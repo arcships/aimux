@@ -58,6 +58,21 @@ Rust implementations that construct `StreamResponseInfo` can set its new
 `body` field to `None` when they only supply headers. Trace fingerprints and
 recording capture have access to the full request body.
 
+### Changed
+
+- xAI's speech, transcription and video models parse `providerOptions.xai`
+  with `parse_provider_options` against the upstream schemas
+  (`xaiSpeechModelOptionsSchema`, `xaiTranscriptionModelOptionsSchema`,
+  `xaiVideoModelOptionsSchema`), their literal unions, ranges, enums and
+  nested objects included: a value outside a schema fails with `Invalid
+  argument for parameter providerOptions: invalid xai provider options` and
+  the serde error as its cause, instead of `xai.<key> must be …`. As
+  upstream, `null` is unset only for the `.nullish()` keys; the `.optional()`
+  ones (the video `mode`, `videoUrl`, `referenceImageUrls`,
+  `referenceVoiceIds`, `keyframes`, `storageOptions`, `user`, and the
+  transcription `streaming` object and its fields) now reject it, where
+  aimux took it as unset. The requests are unchanged (RFC-0046 R1).
+
 ## [0.7.0] - 2026-11-24
 
 **Breaking release** (pre-1.0 SemVer). The Rust API surface changes in a few
