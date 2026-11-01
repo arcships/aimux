@@ -177,6 +177,19 @@ recording capture have access to the full request body.
   instead of `Invalid Bedrock <key>` or a bare `invalid amazonBedrock
   provider options` that also named the legacy key wrongly. The requests
   are unchanged (RFC-0046 R1).
+- The options on an Amazon Bedrock message part are parsed against the
+  schema of its part type, as convert-to-amazon-bedrock-chat-messages.ts
+  does: a user text part against `amazonBedrockTextPartProviderOptions`
+  (`guardContent`, `guardContentQualifiers`), a user image against
+  `amazonBedrockImagePartProviderOptions` (`guardContent`), any other file,
+  in a message or in a tool result, against
+  `amazonBedrockFilePartProviderOptions` (`citations`), and assistant
+  reasoning against `amazonBedrockReasoningMetadataSchema`. A key of another
+  part type's schema is no longer rejected, an assistant text part's
+  options are not read, and a `null` reasoning `signature`, `redactedData`
+  or `redactedContent` fails. A value outside the schema fails with the
+  wording above instead of `Invalid Bedrock <key>`. The requests are
+  unchanged (RFC-0046 R1).
 
 ## [0.7.0] - 2026-11-24
 
