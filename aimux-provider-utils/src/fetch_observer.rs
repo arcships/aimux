@@ -63,14 +63,17 @@ impl FetchErrorKind {
 pub enum FetchExchangeTerminal {
     /// The response body stream reached EOF cleanly.
     Eof,
-    /// The exchange failed before receiving a response or while reading the
-    /// body stream.
+    /// The exchange failed before receiving a response, while reading the
+    /// body stream, or because the request's [`AbortSignal`] fired.
+    ///
+    /// `message` is unverified diagnostic text for logging and transitional
+    /// adapters; schema-3 recorders persist only `kind` (RFC-0048 §3 / §9).
     Error {
         kind: FetchErrorKind,
         message: String,
     },
     /// The in-flight request future or response body stream was dropped before
-    /// reaching EOF or an explicit transport error.
+    /// reaching EOF or an explicit transport/abort error.
     Abandoned,
 }
 
@@ -126,16 +129,9 @@ pub struct ObservedFetch {
 }
 
 impl ObservedFetch {
-    /// Wraps a leaf transport with observation hooks. Prefer [`observe_fetch`]
-    /// when `inner` might already carry an observation layer.
     #[must_use]
-    pub fn new(inner: FetchFunction) -> Self {
+    pub(crate) fn new(inner: FetchFunction) -> Self {
         Self { inner }
-    }
-
-    #[must_use]
-    pub fn inner(&self) -> &FetchFunction {
-        &self.inner
     }
 }
 
@@ -231,7 +227,7 @@ async fn observe_exchange_with_scope(
     match leaf.fetch(request).await {
         Ok(response) => {
             let head_offset = started.elapsed();
-            let (meta, observers) = guard.disarm();
+            let (meta, observers, signal) = guard.disarm();
             let observed_head = ObservedResponseHead {
                 status: response.status,
                 headers: &response.headers,
@@ -246,6 +242,7 @@ async fn observe_exchange_with_scope(
                 meta,
                 observers,
                 started,
+                signal,
                 finished: false,
             };
             Ok(FetchResponse {
@@ -265,18 +262,21 @@ async fn observe_exchange_with_scope(
     }
 }
 
+type ObserverSlice = Arc<[Arc<dyn FetchObserver>]>;
+
 struct InFlightExchangeGuard {
     meta: Option<ExchangeMeta>,
-    observers: Option<Arc<[Arc<dyn FetchObserver>]>>,
+    observers: Option<ObserverSlice>,
     started: Instant,
     signal: Option<AbortSignal>,
 }
 
 impl InFlightExchangeGuard {
-    fn disarm(&mut self) -> (ExchangeMeta, Arc<[Arc<dyn FetchObserver>]>) {
+    fn disarm(&mut self) -> (ExchangeMeta, ObserverSlice, Option<AbortSignal>) {
         (
             self.meta.take().expect("guard disarmed once"),
             self.observers.take().expect("guard disarmed once"),
+            self.signal.take(),
         )
     }
 
@@ -309,8 +309,9 @@ impl Drop for InFlightExchangeGuard {
 struct ObservedBodyStream {
     inner: BoxStream<'static, Result<Bytes, FetchError>>,
     meta: ExchangeMeta,
-    observers: Arc<[Arc<dyn FetchObserver>]>,
+    observers: ObserverSlice,
     started: Instant,
+    signal: Option<AbortSignal>,
     finished: bool,
 }
 
@@ -359,7 +360,15 @@ impl Stream for ObservedBodyStream {
 impl Drop for ObservedBodyStream {
     fn drop(&mut self) {
         if !self.finished {
-            self.finish(FetchExchangeTerminal::Abandoned);
+            let terminal = if self.signal.as_ref().is_some_and(AbortSignal::is_aborted) {
+                FetchExchangeTerminal::Error {
+                    kind: FetchErrorKind::Aborted,
+                    message: "request aborted".to_owned(),
+                }
+            } else {
+                FetchExchangeTerminal::Abandoned
+            };
+            self.finish(terminal);
         }
     }
 }

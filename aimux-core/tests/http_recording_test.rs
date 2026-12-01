@@ -434,6 +434,7 @@ async fn redirect_chain_records_each_hop_with_incrementing_exchange_index() {
     let recording = read_recording(&directory);
     assert_eq!(recording.exchanges.len(), 2);
     assert!(recording.exchanges[0].finalized);
+    assert_eq!(recording.exchanges[0].error, None);
     assert_eq!(recording.exchanges[0].attempt, 1);
     assert_eq!(recording.exchanges[0].exchange_index, 1);
     assert_eq!(
@@ -441,6 +442,7 @@ async fn redirect_chain_records_each_hop_with_incrementing_exchange_index() {
         302
     );
     assert!(recording.exchanges[1].finalized);
+    assert_eq!(recording.exchanges[1].error, None);
     assert_eq!(recording.exchanges[1].attempt, 1);
     assert_eq!(recording.exchanges[1].exchange_index, 2);
     assert_eq!(
@@ -598,4 +600,247 @@ async fn nested_operation_links_parent_call_id_and_avoids_duplicate_recording() 
     assert_eq!(outer_rec.exchanges.len(), 1);
     let inner_rec = ring.get(&seen[1].call_id).expect("inner recorded");
     assert_eq!(inner_rec.exchanges.len(), 1);
+}
+
+#[tokio::test]
+#[serial]
+async fn dropped_stream_after_head_is_recorded_error_free_and_mock_replayable() {
+    use aimux_core::recording::RingRecorder;
+    use aimux_core::replay::MockReplayModel;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider_utils::{FetchRequest, default_fetch};
+    use futures::StreamExt;
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/stream"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/event-stream")
+                .set_body_string(
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n",
+                ),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let ring = Arc::new(RingRecorder::new());
+    let scope = scope_for("call-stream-early-drop", ring.clone());
+    let response = DiagnosticScope::scope(
+        Some(scope),
+        default_fetch().fetch(FetchRequest::new(
+            reqwest::Method::POST,
+            format!("{}/v1/stream", server.uri()).parse().unwrap(),
+        )),
+    )
+    .await
+    .unwrap();
+    let mut body = response.bytes_stream();
+    let first = body.next().await.expect("first chunk").unwrap();
+    assert!(!first.is_empty());
+    // Simulate SSE decoder stopping at `[DONE]` / pump breaking at `Finish`
+    // without polling the transport stream to `None`.
+    drop(body);
+
+    finish_call(ring.as_ref(), "call-stream-early-drop");
+    let recorded = ring
+        .get("call-stream-early-drop")
+        .expect("stream call recorded");
+    assert!(recorded.complete);
+    assert_eq!(recorded.exchanges.len(), 1);
+    assert!(recorded.exchanges[0].finalized);
+    assert_eq!(recorded.exchanges[0].error, None);
+
+    // Mock replay requires an error-free finalized 2xx exchange.
+    let mock = MockReplayModel::new("openai", "gpt-test", vec![recorded]);
+    let replayed = mock
+        .do_stream(&CallOptions::new(vec![
+            aimux_provider::language_model_message::LanguageModelMessage::user_text("hi"),
+        ]))
+        .await;
+    if let Err(err) = replayed {
+        panic!("dropped-after-head stream must remain mock-replayable: {err}");
+    }
+}
+
+#[tokio::test]
+#[serial]
+async fn long_json_request_body_is_not_truncated_to_error_context_placeholder() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/long"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"ok": true})))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let (recorder, directory) = recorder("long-body");
+    let long_prompt = "a".repeat(6_000);
+    DiagnosticScope::scope(
+        Some(scope_for("call-long", recorder.clone())),
+        post_json_to_api(
+            request(format!("{}/v1/long", server.uri()), "call-long"),
+            json!({"prompt": long_prompt, "api_key": "secret-value"}),
+            create_json_response_handler::<Reply>(),
+            failed(),
+        ),
+    )
+    .await
+    .unwrap();
+    finish_call(recorder.as_ref(), "call-long");
+
+    let recorded = read_recording(&directory);
+    let body = recorded.exchanges[0]
+        .request
+        .body
+        .as_deref()
+        .expect("request body recorded");
+    assert!(!body.contains("[STRING "), "{body}");
+    assert!(!body.contains("secret-value"), "{body}");
+    assert!(body.contains(&"a".repeat(6_000)));
+
+    let _ = std::fs::remove_dir_all(directory);
+}
+
+#[tokio::test]
+async fn prepare_prompt_download_runs_under_prepare_phase_of_operation_scope() {
+    use aimux_core::generate::{GenerateTextOptions, generate_text};
+    use aimux_provider::content::UserContentPart;
+    use aimux_provider::download::{DownloadFunction, DownloadedFile, PlannedDownload};
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+    use aimux_provider::shared::FileData;
+    use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage};
+    use aimux_provider_utils::message::{ModelMessage, UserContent};
+    use aimux_provider_utils::{
+        ExchangePhase, FetchExchangeTerminal, FetchRequest, ObservedRequest, default_fetch,
+    };
+    use futures::TryStreamExt;
+    use std::sync::Mutex;
+
+    struct PhaseCapture(Mutex<Vec<(String, ExchangePhase)>>);
+
+    impl FetchObserver for PhaseCapture {
+        fn on_request_started(
+            &self,
+            meta: &aimux_provider_utils::ExchangeMeta,
+            _: ObservedRequest<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push((meta.call_id.to_string(), meta.phase));
+        }
+        fn on_exchange_finished(
+            &self,
+            _: &aimux_provider_utils::ExchangeMeta,
+            _: Duration,
+            _: &FetchExchangeTerminal,
+        ) {
+        }
+    }
+
+    struct DummyModel;
+    #[async_trait::async_trait]
+    impl LanguageModel for DummyModel {
+        fn provider(&self) -> &str {
+            "mock"
+        }
+        fn model_id(&self) -> &str {
+            "dummy"
+        }
+        async fn do_generate(&self, _: &CallOptions) -> Result<GenerateResult, AiMuxError> {
+            Ok(GenerateResult {
+                content: vec![GenerateContent::Text {
+                    text: "ok".into(),
+                    provider_metadata: None,
+                }],
+                finish_reason: FinishReason {
+                    unified: FinishReasonUnified::Stop,
+                    raw: None,
+                },
+                usage: Usage::default(),
+                warnings: Vec::new(),
+                provider_metadata: None,
+                response: None,
+                request: None,
+            })
+        }
+        async fn do_stream(&self, _: &CallOptions) -> Result<StreamResult, AiMuxError> {
+            unreachable!()
+        }
+    }
+
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/asset.png"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "image/png")
+                .set_body_bytes(b"PNGDATA".to_vec()),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let capture = Arc::new(PhaseCapture(Mutex::new(Vec::new())));
+    let observer: Arc<dyn FetchObserver> = capture.clone();
+    let download = DownloadFunction::new(|planned: Vec<PlannedDownload>| async move {
+        let mut out = Vec::with_capacity(planned.len());
+        for item in planned {
+            let resp = default_fetch()
+                .fetch(FetchRequest::new(
+                    reqwest::Method::GET,
+                    item.url.parse().unwrap(),
+                ))
+                .await
+                .map_err(|e| AiMuxError::other(e.to_string()))?;
+            let data = resp
+                .bytes_stream()
+                .try_fold(Vec::new(), |mut acc, chunk| async move {
+                    acc.extend_from_slice(&chunk);
+                    Ok(acc)
+                })
+                .await
+                .map_err(|e| AiMuxError::other(e.to_string()))?;
+            out.push(Some(DownloadedFile {
+                data,
+                media_type: Some("image/png".into()),
+            }));
+        }
+        Ok(out)
+    });
+
+    let messages = vec![ModelMessage::User {
+        content: UserContent::Parts(vec![UserContentPart::File {
+            data: aimux_provider::content::FilePartData::Tagged(FileData::Url {
+                url: format!("{}/asset.png", server.uri()),
+                original_url: None,
+            }),
+            media_type: "image/png".into(),
+            filename: None,
+            provider_options: None,
+        }]),
+        provider_options: None,
+    }];
+    DiagnosticScope::scope(
+        Some(DiagnosticScope::new("prep-call", vec![observer])),
+        generate_text(
+            &DummyModel,
+            messages,
+            GenerateTextOptions {
+                download: Some(download),
+                ..Default::default()
+            },
+        ),
+    )
+    .await
+    .unwrap();
+
+    let events = capture.0.lock().unwrap().clone();
+    assert_eq!(events, vec![("prep-call".into(), ExchangePhase::Prepare)]);
 }

@@ -42,7 +42,7 @@ pub(crate) fn step_scope(
     DiagnosticScope::current().map(|scope| {
         scope.child(
             step.into(),
-            Some(DiagnosticModel::new(model.provider(), model.model_id())),
+            DiagnosticModel::new(model.provider(), model.model_id()),
         )
     })
 }

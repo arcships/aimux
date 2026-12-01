@@ -23,8 +23,8 @@ use aimux_provider::language_model::LanguageModel;
 use aimux_provider::language_model_message::LanguageModelPrompt;
 use aimux_provider::options::CallOptions;
 use aimux_provider::result::{GenerateContent, GenerateResult};
-use aimux_provider_utils::DiagnosticScope;
 use aimux_provider_utils::message::{ModelMessage, ModelPrompt};
+use aimux_provider_utils::{DiagnosticScope, ExchangePhase};
 
 /// The provider id the prompt conversion gets: `'openai'` for `'openai.chat'`
 /// (upstream passes `model.provider.split('.')[0]`, `ai`
@@ -186,17 +186,27 @@ async fn generate_in_operation(
     let operation_timeout = timeout::OperationTimeout::new(settings.timeout.unwrap_or_default())?;
     let abort_signal = options.abort_signal.clone();
 
+    // Establish the operation's DiagnosticScope before prompt preparation so
+    // any prompt asset download runs under `ExchangePhase::Prepare` with this
+    // operation's `call_id` (and never leaks into an enclosing scope as
+    // `ExchangePhase::Model`).
+    let (scope, call_id, recorder) =
+        crate::recording::operation_scope("language-model", model.provider(), model.model_id());
+
     // 1. Convert the user prompt to the provider-facing prompt.
     let (lm_prompt, messages) = match prompt {
         OperationPrompt::User(prompt) => {
-            prepare_prompt(
-                model,
-                prompt,
-                operation_instructions.as_deref(),
-                options.download.clone(),
-                abort_signal.as_ref(),
-                operation_timeout,
-                repair_tool_call.is_some(),
+            DiagnosticScope::scope(
+                Some(scope.clone().with_phase(ExchangePhase::Prepare)),
+                prepare_prompt(
+                    model,
+                    prompt,
+                    operation_instructions.as_deref(),
+                    options.download.clone(),
+                    abort_signal.as_ref(),
+                    operation_timeout,
+                    repair_tool_call.is_some(),
+                ),
             )
             .await?
         }
@@ -207,10 +217,7 @@ async fn generate_in_operation(
     let call_options = options.into_call_options(lm_prompt);
     let retries = retry::prepare_retries(settings.max_retries, abort_signal.clone());
 
-    // 2a. Establish the operation's DiagnosticScope and attach the transitional
-    //     schema-2 RecorderFetchObserver only when global recording is enabled.
-    let (scope, call_id, recorder) =
-        crate::recording::operation_scope("language-model", model.provider(), model.model_id());
+    // 2a. Record schema-2 input/provider once the prompt is ready.
     if let Some(rec) = &recorder {
         rec.record_input(&call_id, &call_options, model.provider(), model.model_id());
         rec.record_provider(

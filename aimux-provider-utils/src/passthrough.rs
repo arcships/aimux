@@ -37,9 +37,7 @@ use http::{HeaderMap, Method, StatusCode};
 use tokio::time::Instant;
 use url::Url;
 
-use crate::fetch::{
-    FetchError, FetchFunction, FetchRequest, FetchResponse, RequestCredentials, default_fetch,
-};
+use crate::fetch::{FetchError, FetchFunction, FetchRequest, FetchResponse, RequestCredentials};
 use crate::headers::normalize_headers;
 use crate::provider_headers::{AuthScheme, Credential, ProviderHeaders};
 
@@ -598,7 +596,9 @@ pub struct NativeExchangeFinished {
     pub incomplete_reason: Option<String>,
 }
 
-/// Observer hook for recording / telemetry at the L0 exchange boundary.
+/// L0 native passthrough observer hook (pre-dates [`crate::FetchObserver`];
+/// leaf exchanges also pass through [`crate::observe_leaf`] when a
+/// [`crate::DiagnosticScope`] carries observers).
 pub trait NativeExchangeObserver: Send + Sync + 'static {
     /// Called immediately before sending an attempt. Returning `Err` marks
     /// the observation incomplete without aborting the live request.
@@ -1103,7 +1103,7 @@ pub async fn native_request(
         &request.retry,
     );
 
-    let fetch = endpoint.fetch.clone().unwrap_or_else(default_fetch);
+    let fetch = crate::observe_leaf(endpoint.fetch.clone());
     let sanitized_target = sanitize_url(&target_url);
     let redacted_req_headers = redact_header_pairs(
         &wire_headers,

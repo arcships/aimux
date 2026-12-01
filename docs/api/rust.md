@@ -411,16 +411,19 @@ optional model methods return `Option<Result<…>>`, and `files()` returns
 
 ## Types
 
-Rust types are split across two crates: V4 provider specification types live in
-`aimux-provider/src/` (`aimux_provider::prelude`), and call-layer types live in
-`aimux-core/src/` (`aimux_core::prelude`):
+Rust types are split across three lower crates: V4 provider specification types
+live in `aimux-provider/src/` (`aimux_provider::prelude`), transport/message/
+catalogue utilities live in `aimux-provider-utils/src/`, and call-layer
+operations live in `aimux-core/src/` (`aimux_core::prelude`):
 
 | Crate / Module | Key types |
 |------|------|
 | `aimux_core::generate_text` | `generate_text` / `stream_text`, `GenerateTextOptions`, `GenerateTextResult`, `StreamTextResult`, `ContentPart`, `TextStreamPart`, `StepResult`, `Output` |
-| `aimux_core::message` | `ModelMessage` (by role: `System` / `User` / `Assistant` / `Tool`), `UserContent`, `AssistantContent`, `ToolContent`, `ModelPrompt` |
 | `aimux_core::prompt` | `ToolChoice`, `prepare_tool_choice` |
 | `aimux_core::util::download` | `create_download`, `create_default_download_function` |
+| `aimux_provider_utils::message` | `ModelMessage` (by role: `System` / `User` / `Assistant` / `Tool`), `UserContent`, `AssistantContent`, `ToolContent`, `ModelPrompt` |
+| `aimux_provider_utils::model_catalogue` | `ModelSpec`, `ModelCapabilities`, `ModelCost`, `ModelModalities`, `Modality`, `ModelType`, `ReasoningSpec` |
+| `aimux_provider_utils::diagnostic_scope` / `fetch_observer` | `DiagnosticScope`, `ExchangeMeta`, `ExchangePhase`, `FetchObserver`, `observe_fetch`, `observe_leaf` |
 | `aimux_provider::language_model` | `LanguageModel` |
 | `aimux_provider::result` | `GenerateResult` (provider result), `GenerateContent` |
 | `aimux_provider::stream_part` | `StreamPart` (provider stream) |

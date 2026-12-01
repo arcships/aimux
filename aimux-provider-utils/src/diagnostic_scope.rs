@@ -65,7 +65,11 @@ impl DiagnosticModel {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExchangeMeta {
     pub call_id: Arc<str>,
+    /// Enclosing operation `call_id` when this exchange belongs to a nested
+    /// operation (for example a tool-call repair running inside a generation).
     pub parent_call_id: Option<Arc<str>>,
+    /// Enclosing Core operation name (for example `"language-model"` or
+    /// `"decision"`) for transport-level telemetry and diagnostics.
     pub operation: Option<Arc<str>>,
     pub phase: ExchangePhase,
     pub model_call: ModelCallAttempt,
@@ -198,10 +202,8 @@ impl DiagnosticScope {
         self.for_attempt(attempt)
     }
 
-    /// Returns a derived scope at an explicit `attempt` number with a fresh
-    /// `exchange_index` counter.
     #[must_use]
-    pub fn for_attempt(&self, attempt: u32) -> Self {
+    fn for_attempt(&self, attempt: u32) -> Self {
         Self {
             call_id: Arc::clone(&self.call_id),
             parent_call_id: self.parent_call_id.clone(),
@@ -250,7 +252,7 @@ impl DiagnosticScope {
     /// parent `(seq, attempt)`, and resets local `attempt` and `exchange_index`
     /// counters so concurrent siblings cannot interfere with each other.
     #[must_use]
-    pub fn child(&self, step_label: impl Into<Arc<str>>, model: Option<DiagnosticModel>) -> Self {
+    pub fn child(&self, step_label: impl Into<Arc<str>>, model: DiagnosticModel) -> Self {
         let seq = self.seq_allocator.fetch_add(1, Ordering::AcqRel) + 1;
         Self {
             call_id: Arc::clone(&self.call_id),
@@ -261,7 +263,7 @@ impl DiagnosticScope {
             attempt: 1,
             parent: Some(self.model_call()),
             step_label: Some(step_label.into()),
-            model,
+            model: Some(model),
             seq_allocator: Arc::clone(&self.seq_allocator),
             attempt_allocator: Arc::new(AtomicU32::new(0)),
             exchange_index: Arc::new(AtomicU32::new(0)),

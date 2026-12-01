@@ -12,10 +12,9 @@ use std::time::Duration;
 use bytes::Bytes;
 
 use aimux_provider_utils::extract_response_headers::extract_response_header_pairs;
-use aimux_provider_utils::logging::redact_error_context_to_string;
 use aimux_provider_utils::{
-    ExchangeMeta, FetchExchangeTerminal, FetchObserver, ObservedRequest, ObservedResponseHead,
-    is_sensitive_key, sanitize_url,
+    ExchangeMeta, ExchangePhase, FetchExchangeTerminal, FetchObserver, ObservedRequest,
+    ObservedResponseHead, is_sensitive_key, redact_json, sanitize_url,
 };
 
 use crate::recording::{HttpExchange, HttpRecord, Recorder, ResponseRecord, TimingRecord};
@@ -30,6 +29,7 @@ pub struct RecorderFetchObserver {
 }
 
 impl RecorderFetchObserver {
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn new(recorder: Arc<dyn Recorder>) -> Self {
         Self {
@@ -49,7 +49,7 @@ impl RecorderFetchObserver {
     }
 
     fn accepts(&self, meta: &ExchangeMeta) -> bool {
-        meta.phase != aimux_provider_utils::ExchangePhase::Auxiliary
+        meta.phase == ExchangePhase::Model
             && self
                 .filter_call_id
                 .as_deref()
@@ -226,10 +226,13 @@ impl FetchObserver for RecorderFetchObserver {
             return;
         };
         if let Some(head) = active.response_head {
+            // Schema 2 has no `abandoned` terminal: SSE decoders stop at `[DONE]`,
+            // stream pumps break at `Finish`, and redirect hops drop 3xx bodies.
+            // Recording post-head `Abandoned` as an error would break mock replay
+            // (`replay::last_response` rejects exchanges with `error.is_some()`).
             let error = match terminal {
-                FetchExchangeTerminal::Eof => None,
+                FetchExchangeTerminal::Eof | FetchExchangeTerminal::Abandoned => None,
                 FetchExchangeTerminal::Error { message, .. } => Some(message.clone()),
-                FetchExchangeTerminal::Abandoned => Some("response body abandoned".to_owned()),
             };
             self.recorder.record_exchange_update(
                 &meta.call_id,
@@ -291,7 +294,7 @@ fn build_http_record(request: ObservedRequest<'_>) -> HttpRecord {
     let body = if request.body.is_empty() {
         None
     } else if let Ok(value) = serde_json::from_slice::<serde_json::Value>(request.body) {
-        redact_error_context_to_string(&value)
+        serde_json::to_string(&redact_json(value)).ok()
     } else {
         Some(String::from_utf8_lossy(request.body).into_owned())
     }

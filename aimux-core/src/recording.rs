@@ -3745,8 +3745,18 @@ mod tests {
         let ring = Arc::new(RingRecorder::new());
         let observer = RecorderFetchObserver::for_call("call-1", ring.clone());
         let root = DiagnosticScope::without_observers("call-1");
-        let child_a = root.child("router[0]:mock/a", None).next_attempt();
-        let child_b = root.child("router[1]:mock/b", None).next_attempt();
+        let child_a = root
+            .child(
+                "router[0]:mock/a",
+                aimux_provider_utils::DiagnosticModel::new("mock", "a"),
+            )
+            .next_attempt();
+        let child_b = root
+            .child(
+                "router[1]:mock/b",
+                aimux_provider_utils::DiagnosticModel::new("mock", "b"),
+            )
+            .next_attempt();
 
         let meta_a = child_a.next_exchange_meta();
         let meta_b = child_b.next_exchange_meta();

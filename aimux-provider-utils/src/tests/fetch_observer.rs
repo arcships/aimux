@@ -605,4 +605,44 @@ async fn early_drop_stream_error_and_in_flight_cancel_each_finish_exactly_once()
             ..
         }
     ));
+
+    // 5. Response body stream dropped after AbortSignal fired -> Error(Aborted), not Abandoned.
+    let obs_body_abort = Arc::new(RecordingObserver::default());
+    let scope = DiagnosticScope::new("c5", vec![obs_body_abort.clone() as Arc<dyn FetchObserver>]);
+    let body_signal = AbortSignal::new();
+    let mut body_req = FetchRequest::new(
+        Method::GET,
+        "https://example.test/abort-body".parse().unwrap(),
+    );
+    body_req.signal = Some(body_signal.clone());
+    let mut body = DiagnosticScope::scope(
+        Some(scope),
+        ObservedFetch::new(Arc::new(TwoChunkLeaf)).fetch(body_req),
+    )
+    .await
+    .unwrap()
+    .bytes_stream();
+    assert_eq!(
+        body.next().await.unwrap().unwrap(),
+        Bytes::from_static(b"first")
+    );
+    body_signal.abort();
+    drop(body);
+
+    let finished: Vec<_> = obs_body_abort
+        .events()
+        .into_iter()
+        .filter(|e| matches!(e, Event::Finished { .. }))
+        .collect();
+    assert_eq!(finished.len(), 1);
+    assert!(matches!(
+        &finished[0],
+        Event::Finished {
+            terminal: FetchExchangeTerminal::Error {
+                kind: FetchErrorKind::Aborted,
+                ..
+            },
+            ..
+        }
+    ));
 }

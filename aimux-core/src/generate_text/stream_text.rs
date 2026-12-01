@@ -35,8 +35,8 @@ use aimux_provider::result::StreamResult;
 use aimux_provider::shared::RequestInfo;
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::FinishReasonUnified;
-use aimux_provider_utils::DiagnosticScope;
 use aimux_provider_utils::message::ModelPrompt;
+use aimux_provider_utils::{DiagnosticScope, ExchangePhase};
 
 /// Stream text from the model.
 ///
@@ -106,14 +106,19 @@ async fn stream_in_operation(
     }
     let stream_timeout = settings.timeout.unwrap_or_default();
     let operation_timeout = timeout::OperationTimeout::new(stream_timeout)?;
-    let (lm_prompt, messages) = prepare_prompt(
-        model,
-        prompt,
-        operation_instructions.as_deref(),
-        options.download.clone(),
-        options.abort_signal.as_ref(),
-        operation_timeout,
-        repair_tool_call.is_some(),
+    let (scope, call_id, recorder) =
+        crate::recording::operation_scope("language-model", model.provider(), model.model_id());
+    let (lm_prompt, messages) = DiagnosticScope::scope(
+        Some(scope.clone().with_phase(ExchangePhase::Prepare)),
+        prepare_prompt(
+            model,
+            prompt,
+            operation_instructions.as_deref(),
+            options.download.clone(),
+            options.abort_signal.as_ref(),
+            operation_timeout,
+            repair_tool_call.is_some(),
+        ),
     )
     .await?;
 
@@ -131,10 +136,7 @@ async fn stream_in_operation(
     let abort_signal = call_options.abort_signal.clone();
     let retries = retry::prepare_retries(settings.max_retries, abort_signal.clone());
 
-    // 2a. Establish the operation's DiagnosticScope and attach the transitional
-    //     schema-2 RecorderFetchObserver only when global recording is enabled.
-    let (scope, call_id, recorder) =
-        crate::recording::operation_scope("language-model", model.provider(), model.model_id());
+    // 2a. Record schema-2 input/provider once the prompt is ready.
     if let Some(rec) = &recorder {
         rec.record_input(&call_id, &call_options, model.provider(), model.model_id());
         rec.record_provider(

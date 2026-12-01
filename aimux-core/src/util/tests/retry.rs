@@ -388,10 +388,11 @@ fn retry_error_messages_match_the_ai_sdk() {
 
 #[tokio::test]
 async fn retry_advances_diagnostic_scope_attempt_and_resets_exchange_counter() {
-    use aimux_provider_utils::DiagnosticScope;
+    use aimux_provider_utils::{DiagnosticModel, DiagnosticScope};
 
     let observed = std::sync::Mutex::new(Vec::new());
-    let root = DiagnosticScope::without_observers("call-retry").child("router[0]:p/m", None);
+    let root = DiagnosticScope::without_observers("call-retry")
+        .child("router[0]:p/m", DiagnosticModel::new("p", "m"));
     let result = DiagnosticScope::scope(
         Some(root),
         retry_with_exponential_backoff(

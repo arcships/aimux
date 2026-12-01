@@ -56,11 +56,11 @@ fn retries_and_composite_children_keep_isolated_seq_attempt_and_exchange_counter
 
     let child_a = root_a1.child(
         "moa.ref[0]:openai/gpt-4o",
-        Some(DiagnosticModel::new("openai.chat", "gpt-4o")),
+        DiagnosticModel::new("openai.chat", "gpt-4o"),
     );
     let child_b = root_a1.child(
         "moa.ref[1]:anthropic/claude",
-        Some(DiagnosticModel::new("anthropic.messages", "claude")),
+        DiagnosticModel::new("anthropic.messages", "claude"),
     );
 
     assert_eq!(child_a.seq(), 1);
@@ -90,7 +90,7 @@ fn retries_and_composite_children_keep_isolated_seq_attempt_and_exchange_counter
     assert_eq!(root_a1.next_exchange_meta().exchange_id(), "0.1.2");
 
     // Nested child under child_a draws from the same root seq allocator.
-    let grandchild = a_attempt2.child("router[0]:mock/g", None);
+    let grandchild = a_attempt2.child("router[0]:mock/g", DiagnosticModel::new("mock", "g"));
     assert_eq!(grandchild.seq(), 3);
     assert_eq!(
         grandchild.parent(),
@@ -108,7 +108,7 @@ async fn scope_stream_binds_scope_during_polls_and_additional_observer_preserves
     assert_eq!(scope.observers().len(), 2);
     assert_eq!(scope.phase(), ExchangePhase::Prepare);
 
-    let child = scope.child("router[0]:p/m", None);
+    let child = scope.child("router[0]:p/m", DiagnosticModel::new("p", "m"));
     let seen: Vec<_> = DiagnosticScope::scope_stream(
         Some(child),
         futures::stream::iter(0..2)

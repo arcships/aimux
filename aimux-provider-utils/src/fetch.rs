@@ -12,9 +12,9 @@
 //! This module owns the real network leaf: [`ReqwestFetch`] (its own
 //! connection pool per tokio runtime, its own proxy routing) and
 //! [`PinnedFetch`] (a single non-redirecting hop connected only to
-//! pre-validated addresses, used by the SSRF download guard). Recording,
-//! response handlers and retry stay above this layer, in `http.rs` and
-//! `aimux-core`.
+//! pre-validated addresses, used by the SSRF download guard). Leaf observation
+//! wraps this boundary via [`crate::ObservedFetch`] and [`crate::DiagnosticScope`];
+//! response handlers, recording persistence, and retry stay above this layer.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -243,19 +243,29 @@ struct DefaultTransport {
     configured: bool,
 }
 
-static DEFAULT_TRANSPORT: OnceLock<RwLock<DefaultTransport>> = OnceLock::new();
-
-fn default_transport_slot() -> &'static RwLock<DefaultTransport> {
-    DEFAULT_TRANSPORT.get_or_init(|| {
-        let transport = Arc::new(ReqwestFetch::default());
+impl DefaultTransport {
+    fn new(transport: ReqwestFetch) -> Self {
+        let transport = Arc::new(transport);
         let observed: FetchFunction = Arc::new(crate::ObservedFetch::new(transport.clone()));
-        RwLock::new(DefaultTransport {
+        Self {
             transport,
             observed,
             frozen: AtomicBool::new(false),
             configured: false,
-        })
-    })
+        }
+    }
+
+    fn replace(&mut self, transport: ReqwestFetch) {
+        let transport = Arc::new(transport);
+        self.observed = Arc::new(crate::ObservedFetch::new(transport.clone()));
+        self.transport = transport;
+    }
+}
+
+static DEFAULT_TRANSPORT: OnceLock<RwLock<DefaultTransport>> = OnceLock::new();
+
+fn default_transport_slot() -> &'static RwLock<DefaultTransport> {
+    DEFAULT_TRANSPORT.get_or_init(|| RwLock::new(DefaultTransport::new(ReqwestFetch::default())))
 }
 
 /// The process default transport, acquired at request time. Acquisition freezes
@@ -303,9 +313,7 @@ pub fn set_default_transport(transport: ReqwestFetch) {
     let mut slot = default_transport_slot()
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let transport = Arc::new(transport);
-    slot.observed = Arc::new(crate::ObservedFetch::new(transport.clone()));
-    slot.transport = transport;
+    slot.replace(transport);
     slot.configured = true;
 }
 
@@ -320,9 +328,7 @@ pub fn configure_startup_proxy(config: ProxyConfig) -> Result<(), StartupProxyFr
         if slot.frozen.load(Ordering::Relaxed) {
             return Err(StartupProxyFrozen);
         }
-        let transport = Arc::new(ReqwestFetch::new(config));
-        slot.observed = Arc::new(crate::ObservedFetch::new(transport.clone()));
-        slot.transport = transport;
+        slot.replace(ReqwestFetch::new(config));
     }
     slot.configured = true;
     Ok(())

@@ -32,13 +32,20 @@ pub async fn transcribe(
         model.provider(),
         model.model_id(),
     );
+    let prepare_scope = scope
+        .clone()
+        .with_phase(aimux_provider_utils::ExchangePhase::Prepare);
     let operation = async {
         if let AudioInput::Url(url) = &options.audio {
             let download = options
                 .download
                 .clone()
                 .unwrap_or_else(|| create_download(None));
-            let file = download.download(url, abort_signal.as_ref()).await?;
+            let file = aimux_provider_utils::DiagnosticScope::scope(
+                Some(prepare_scope),
+                download.download(url, abort_signal.as_ref()),
+            )
+            .await?;
             options.audio = AudioInput::Binary(file.data);
             if let Some(media_type) = file.media_type {
                 options.media_type = media_type;
