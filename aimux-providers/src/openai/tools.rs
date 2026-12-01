@@ -2,9 +2,9 @@
 //! factories and their arguments live in `tool/`, one file per upstream tool,
 //! and are re-exported here.
 
-use aimux_core::tool::ProviderTool;
-use aimux_core::types::NamespacedKind;
-use aimux_core::{AiMuxError, ErrorCause};
+use aimux_provider::tool::ProviderTool;
+use aimux_provider::types::NamespacedKind;
+use aimux_provider::{AiMuxError, ErrorCause};
 use serde::Serialize;
 
 pub use super::tool::apply_patch::apply_patch;

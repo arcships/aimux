@@ -1,6 +1,6 @@
 //! Convert Responses usage to the core usage (convert-openai-responses-usage.ts).
 
-use aimux_core::types::Usage;
+use aimux_provider::types::Usage;
 use serde_json::Value;
 
 use crate::openai::responses::responses_api::ResponsesUsage;
@@ -51,13 +51,13 @@ pub fn convert_responses_usage(usage: Option<&ResponsesUsage>, raw: Option<Value
     let text_tokens = output_tokens - reasoning_tokens;
 
     Usage {
-        input_tokens: aimux_core::types::InputTokenUsage {
+        input_tokens: aimux_provider::types::InputTokenUsage {
             total: Some(input_tokens),
             no_cache: Some(no_cache),
             cache_read: Some(cached_tokens),
             cache_write,
         },
-        output_tokens: aimux_core::types::OutputTokenUsage {
+        output_tokens: aimux_provider::types::OutputTokenUsage {
             total: Some(output_tokens),
             text: Some(text_tokens),
             reasoning: Some(reasoning_tokens),

@@ -1,6 +1,6 @@
 //! Provider options of OpenAI Files uploads (openai-files-options.ts).
 
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::shared::SharedProviderOptions;
 
 /// `openaiFilesOptionsSchema`. Both keys are `.optional()`: absent is
 /// `None`, `null` fails.
@@ -25,7 +25,7 @@ pub(crate) struct OpenAIFilesOptions {
 /// does not match the schema, with the serde error as its cause.
 pub(crate) fn parse_openai_files_options(
     provider_options: Option<&SharedProviderOptions>,
-) -> Result<OpenAIFilesOptions, aimux_core::AiMuxError> {
+) -> Result<OpenAIFilesOptions, aimux_provider::AiMuxError> {
     Ok(
         aimux_provider_utils::parse_provider_options("openai", provider_options)?
             .unwrap_or_default(),

@@ -1,11 +1,11 @@
-use aimux_core::LanguageModel;
-use aimux_core::error::AiMuxError;
 use aimux_core::operation::OperationSettings;
-use aimux_core::options::CallOptions;
-use aimux_core::result::{GenerateResult, StreamResult};
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::OpsError;
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
+use aimux_provider::LanguageModel;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
 use serde_json::Value;
 use std::future::Future;
 use std::pin::Pin;
@@ -36,8 +36,8 @@ impl LanguageModel for FailingChild {
             if self.1 {
                 return Ok(GenerateResult {
                     content: vec![],
-                    finish_reason: aimux_core::types::FinishReason {
-                        unified: aimux_core::types::FinishReasonUnified::Stop,
+                    finish_reason: aimux_provider::types::FinishReason {
+                        unified: aimux_provider::types::FinishReasonUnified::Stop,
                         raw: None,
                     },
                     usage: Default::default(),
@@ -47,14 +47,16 @@ impl LanguageModel for FailingChild {
                     request: None,
                 });
             }
-            Err(AiMuxError::ApiCall(Box::new(aimux_core::ApiCallError {
-                is_retryable: true,
-                response_headers: Some(std::collections::HashMap::from([(
-                    "retry-after-ms".into(),
-                    "0".into(),
-                )])),
-                ..aimux_core::ApiCallError::new("mock", "https://example.test", Value::Null)
-            })))
+            Err(AiMuxError::ApiCall(Box::new(
+                aimux_provider::ApiCallError {
+                    is_retryable: true,
+                    response_headers: Some(std::collections::HashMap::from([(
+                        "retry-after-ms".into(),
+                        "0".into(),
+                    )])),
+                    ..aimux_provider::ApiCallError::new("mock", "https://example.test", Value::Null)
+                },
+            )))
         })
     }
     fn do_stream<'a, 'b, 'f>(
@@ -314,7 +316,7 @@ async fn every_secondary_slot_hides_foreign_handles_and_rejects_wrong_kinds() {
     let wrong = registry
         .insert(
             owner,
-            Entry::Abort(Arc::new(aimux_core::AbortSignal::new())),
+            Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())),
         )
         .unwrap();
     for slot in 0..3 {

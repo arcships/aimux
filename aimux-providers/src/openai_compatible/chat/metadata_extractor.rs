@@ -1,6 +1,6 @@
 //! Vendor metadata of chat responses (`openai-compatible-metadata-extractor.ts`).
 
-use aimux_core::types::ProviderMetadata;
+use aimux_provider::types::ProviderMetadata;
 use serde_json::Value;
 
 /// Captures vendor-specific metadata from responses (the AI SDK's

@@ -2,14 +2,14 @@
 //! (RFC-0026 §4.4: `ResponseMetadata` records id/model). The OpenAI output
 //! is an aimux extension with no AI SDK counterpart.
 
-use aimux_core::error::AiMuxError;
 use aimux_core::generate::{GenerateTextOptions, stream_text_as_openai};
-use aimux_core::language_model::LanguageModel;
 use aimux_core::openai_output::{ChatCompletionChunk, OpenAiStreamOptions};
-use aimux_core::options::CallOptions;
-use aimux_core::result::{GenerateResult, StreamResult};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::types::{FinishReason, FinishReasonUnified, ResponseMetadata, Usage};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReason, FinishReasonUnified, ResponseMetadata, Usage};
 use async_trait::async_trait;
 use futures::StreamExt;
 

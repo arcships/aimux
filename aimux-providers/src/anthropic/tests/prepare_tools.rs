@@ -17,11 +17,11 @@
 //! response and stream parsers decode with (`types::AnthropicResponse`,
 //! `types::StreamEvent`); "validates" is "deserializes".
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
-use aimux_core::tool::{LanguageModelV4ToolChoice, Tool};
-use aimux_core::types::Warning;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
+use aimux_provider::tool::{LanguageModelV4ToolChoice, Tool};
+use aimux_provider::types::Warning;
 use serde_json::{Value, json};
 
 use crate::anthropic::api::{AnthropicResponse, StreamEvent};
@@ -1283,11 +1283,11 @@ mod older_provider_tool_args {
 
     use crate::anthropic::{AnthropicProvider, AnthropicProviderSettings, create_anthropic};
     use crate::test_support::mock_fetch::{Canned, MockFetch};
-    use aimux_core::AiMuxError;
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::LanguageModelMessage;
-    use aimux_core::options::CallOptions;
-    use aimux_core::tool::{ProviderTool, Tool};
+    use aimux_provider::AiMuxError;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::tool::{ProviderTool, Tool};
     use serde_json::{Value, json};
 
     fn provider(fetch: &std::sync::Arc<MockFetch>) -> AnthropicProvider {

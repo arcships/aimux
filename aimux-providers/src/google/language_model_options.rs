@@ -1,8 +1,8 @@
 //! `google-language-model-options.ts`: the `providerOptions.google` schema
 //! (`googleLanguageModelOptions`), checked before a request is built.
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider_utils::optional_field;
 use serde::Deserialize;
 

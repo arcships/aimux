@@ -2,9 +2,9 @@
 
 use serde_json::{Map, Value, json};
 
-use aimux_core::options::CallOptions;
-use aimux_core::tool::{LanguageModelV4ToolChoice, Tool};
-use aimux_core::types::Warning;
+use aimux_provider::options::CallOptions;
+use aimux_provider::tool::{LanguageModelV4ToolChoice, Tool};
+use aimux_provider::types::Warning;
 
 use super::browser_search_models::{
     get_supported_models_string, is_browser_search_supported_model,

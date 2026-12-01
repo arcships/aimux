@@ -4,16 +4,16 @@
 
 use std::sync::{Arc, OnceLock};
 
-use aimux_core::decision_model::DecisionModel;
-use aimux_core::embedding_model::EmbeddingModel;
-use aimux_core::error::AiMuxError;
-use aimux_core::files_model::Files;
-use aimux_core::image_model::ImageModel;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::model_catalogue::RuntimeModel;
-use aimux_core::provider::{Provider, ProviderDiscovery};
-use aimux_core::speech_model::SpeechModel;
-use aimux_core::transcription_model::TranscriptionModel;
+use aimux_provider::decision_model::DecisionModel;
+use aimux_provider::embedding_model::EmbeddingModel;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::files_model::Files;
+use aimux_provider::image_model::ImageModel;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::provider::RuntimeModel;
+use aimux_provider::provider::{Provider, ProviderDiscovery};
+use aimux_provider::speech_model::SpeechModel;
+use aimux_provider::transcription_model::TranscriptionModel;
 use aimux_provider_utils::{
     DecisionLanguageModel, FetchFunction, HeaderMapOpt, HttpRequest, Resolvable, validate_base_url,
 };
@@ -309,13 +309,15 @@ impl Provider for OpenAIProvider {
 
     fn language_model_with_api(
         &self,
-        api: aimux_core::LanguageApi,
+        api: aimux_provider::LanguageApi,
         model_id: &str,
     ) -> Option<Result<Arc<dyn LanguageModel>, AiMuxError>> {
         match api {
-            aimux_core::LanguageApi::Chat => Some(Ok(Arc::new(self.chat(model_id)))),
-            aimux_core::LanguageApi::Responses => Some(Ok(Arc::new(self.responses(model_id)))),
-            aimux_core::LanguageApi::Completion => Some(Ok(Arc::new(self.completion(model_id)))),
+            aimux_provider::LanguageApi::Chat => Some(Ok(Arc::new(self.chat(model_id)))),
+            aimux_provider::LanguageApi::Responses => Some(Ok(Arc::new(self.responses(model_id)))),
+            aimux_provider::LanguageApi::Completion => {
+                Some(Ok(Arc::new(self.completion(model_id))))
+            }
             _ => None,
         }
     }
@@ -362,7 +364,7 @@ struct ModelEntry {
 /// not deserialize into the models list.
 pub(crate) async fn list_models_once(
     config: &OpenAIModelConfig,
-) -> Result<Vec<aimux_core::model_catalogue::RuntimeModel>, AiMuxError> {
+) -> Result<Vec<aimux_provider::provider::RuntimeModel>, AiMuxError> {
     let headers = config.request_headers(None).await?;
     let resp = aimux_provider_utils::get_from_api(
         config.with_transport(HttpRequest {
@@ -379,7 +381,7 @@ pub(crate) async fn list_models_once(
     Ok(parsed
         .data
         .into_iter()
-        .map(|m| aimux_core::model_catalogue::RuntimeModel {
+        .map(|m| aimux_provider::provider::RuntimeModel {
             id: m.id,
             owned_by: m.owned_by,
             created: m.created,

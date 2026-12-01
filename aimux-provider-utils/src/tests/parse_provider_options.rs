@@ -2,8 +2,8 @@
 //! `parse-provider-options.test.ts`; these cover the behaviour of
 //! `parse-provider-options.ts` that its callers rely on.
 
-use aimux_core::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 use serde::Deserialize;
 use serde_json::json;
 

@@ -1,6 +1,6 @@
 //! The token usage of a chat response (`convert-openai-compatible-chat-usage.ts`).
 
-use aimux_core::types::{InputTokenUsage, OutputTokenUsage, Usage};
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 use serde_json::Value;
 
 use super::api_types::UsageResponse;

@@ -1,5 +1,5 @@
-use crate::error::AiMuxError;
 use crate::message::{ModelMessage, ModelPrompt};
+use aimux_provider::error::AiMuxError;
 
 /// Split a `ModelPrompt` into messages + optional instructions.
 ///

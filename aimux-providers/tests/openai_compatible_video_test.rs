@@ -1,11 +1,12 @@
 //! Compatible gateway video protocol and credential-boundary regressions (#530).
 use std::collections::HashMap;
 
-use aimux_core::AiMuxError;
-use aimux_core::provider::Provider;
-use aimux_core::video_model::{
+use aimux_core::generate_video::generate_video;
+use aimux_provider::AiMuxError;
+use aimux_provider::provider::Provider;
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoFile, VideoFileData, VideoFrameImage, VideoFrameType,
-    VideoModel, VideoOperationStatus, VideoPollOptions, generate_video,
+    VideoModel, VideoOperationStatus, VideoPollOptions,
 };
 use aimux_providers::openai_compatible::{
     OpenAICompatibleProvider, OpenAICompatibleProviderSettings, create_openai_compatible,

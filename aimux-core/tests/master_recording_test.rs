@@ -13,13 +13,13 @@
 //!   `aimux-providers/tests/fixtures/jev_systemone_live.jsonl` (two live Jev
 //!   decisions, 2026-10-06), copied byte for byte.
 
-use aimux_core::decision_model::{DecideOptions, decide};
-use aimux_core::error::AiMuxError;
+use aimux_core::decide::{DecideOptions, decide};
 use aimux_core::generate::{GenerateTextOptions, generate_text};
 use aimux_core::recording::{OutcomeStatus, RECORDING_SCHEMA, Recording, RecordingOperation};
 use aimux_core::replay::{
     MockDecisionReplayModel, MockReplayModel, replay_decision_with_model, replay_with_model,
 };
+use aimux_provider::error::AiMuxError;
 
 const LANGUAGE: &str = include_str!("fixtures/master_language_recordings.jsonl");
 const DECISION: &str = include_str!("fixtures/master_decision_recordings.jsonl");

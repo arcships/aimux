@@ -12,11 +12,11 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use futures::{Stream, StreamExt, stream::BoxStream};
 
-use aimux_core::ErrorCause;
 use aimux_core::recording::{
     HttpExchange, HttpRecord, RecordingContext, ResponseRecord, TimingRecord,
 };
-use aimux_core::{AiMuxError, ApiCallError};
+use aimux_provider::ErrorCause;
+use aimux_provider::{AiMuxError, ApiCallError};
 
 use crate::fetch::{
     Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, PinnedFetch, RequestCredentials,
@@ -58,7 +58,7 @@ impl HttpMethod {
 pub struct HttpRequest {
     pub url: String,
     pub headers: Vec<(String, String)>,
-    pub abort_signal: Option<aimux_core::AbortSignal>,
+    pub abort_signal: Option<aimux_provider::AbortSignal>,
     pub call_id: Option<String>,
     pub recording_context: Option<RecordingContext>,
     /// Per-exchange whole-response hang guard. `None` uses the default of
@@ -161,10 +161,10 @@ impl ExchangeKind {
 /// and for language-model and decision calls the call id and recording context
 /// of the operation the call runs in ([`RecordingContext::current`]).
 pub trait ExchangeContext {
-    fn abort_signal(&self) -> Option<aimux_core::AbortSignal>;
+    fn abort_signal(&self) -> Option<aimux_provider::AbortSignal>;
     /// The Core deadline used only to widen a generation's exchange guard.
     /// Providers pass the context through; Core still enforces the deadline.
-    fn operation_timeout(&self) -> Option<&aimux_core::options::TimeoutConfiguration> {
+    fn operation_timeout(&self) -> Option<&aimux_provider::options::TimeoutConfiguration> {
         None
     }
     /// Only language-model `CallOptions` participate in recording; the other
@@ -177,8 +177,8 @@ pub trait ExchangeContext {
     }
 }
 
-impl ExchangeContext for aimux_core::options::CallOptions {
-    fn abort_signal(&self) -> Option<aimux_core::AbortSignal> {
+impl ExchangeContext for aimux_provider::options::CallOptions {
+    fn abort_signal(&self) -> Option<aimux_provider::AbortSignal> {
         self.abort_signal.clone()
     }
     fn call_id(&self) -> Option<String> {
@@ -189,8 +189,8 @@ impl ExchangeContext for aimux_core::options::CallOptions {
     }
 }
 
-impl ExchangeContext for aimux_core::decision_model::DecisionCallOptions {
-    fn abort_signal(&self) -> Option<aimux_core::AbortSignal> {
+impl ExchangeContext for aimux_provider::decision_model::DecisionCallOptions {
+    fn abort_signal(&self) -> Option<aimux_provider::AbortSignal> {
         self.abort_signal.clone()
     }
     fn call_id(&self) -> Option<String> {
@@ -204,7 +204,7 @@ impl ExchangeContext for aimux_core::decision_model::DecisionCallOptions {
 macro_rules! exchange_context_abort_only {
     ($($ty:path),* $(,)?) => {
         $(impl ExchangeContext for $ty {
-            fn abort_signal(&self) -> Option<aimux_core::AbortSignal> {
+            fn abort_signal(&self) -> Option<aimux_provider::AbortSignal> {
                 self.abort_signal.clone()
             }
         })*
@@ -212,21 +212,21 @@ macro_rules! exchange_context_abort_only {
 }
 
 exchange_context_abort_only!(
-    aimux_core::search_model::SearchCallOptions,
-    aimux_core::video_model::VideoCallOptions,
-    aimux_core::transcription_model::TranscriptionCallOptions,
-    aimux_core::embedding_model::EmbeddingCallOptions,
-    aimux_core::reranking_model::RerankingCallOptions,
-    aimux_core::files_model::UploadFileCallOptions,
+    aimux_provider::search_model::SearchCallOptions,
+    aimux_provider::video_model::VideoCallOptions,
+    aimux_provider::transcription_model::TranscriptionCallOptions,
+    aimux_provider::embedding_model::EmbeddingCallOptions,
+    aimux_provider::reranking_model::RerankingCallOptions,
+    aimux_provider::files_model::UploadFileCallOptions,
 );
 
 macro_rules! generation_exchange_context {
     ($($ty:path),* $(,)?) => {
         $(impl ExchangeContext for $ty {
-            fn abort_signal(&self) -> Option<aimux_core::AbortSignal> {
+            fn abort_signal(&self) -> Option<aimux_provider::AbortSignal> {
                 self.abort_signal.clone()
             }
-            fn operation_timeout(&self) -> Option<&aimux_core::options::TimeoutConfiguration> {
+            fn operation_timeout(&self) -> Option<&aimux_provider::options::TimeoutConfiguration> {
                 self.timeout.as_ref()
             }
         })*
@@ -234,8 +234,8 @@ macro_rules! generation_exchange_context {
 }
 
 generation_exchange_context!(
-    aimux_core::image_model::ImageCallOptions,
-    aimux_core::speech_model::SpeechCallOptions,
+    aimux_provider::image_model::ImageCallOptions,
+    aimux_provider::speech_model::SpeechCallOptions,
 );
 
 impl HttpRequest {
@@ -274,7 +274,7 @@ impl HttpRequest {
     #[must_use]
     pub fn generation(
         mut self,
-        operation_timeout: Option<&aimux_core::options::TimeoutConfiguration>,
+        operation_timeout: Option<&aimux_provider::options::TimeoutConfiguration>,
     ) -> Self {
         self.kind = ExchangeKind::Generation;
         let operation_bound = operation_timeout
@@ -314,7 +314,7 @@ pub(crate) struct PreparedRequest {
     parsed_url: Result<url::Url, url::ParseError>,
     headers: Vec<(String, String)>,
     pub(crate) header_layers: Option<std::sync::Arc<[crate::HeaderMapOpt]>>,
-    pub(crate) abort_signal: Option<aimux_core::AbortSignal>,
+    pub(crate) abort_signal: Option<aimux_provider::AbortSignal>,
     call_id: Option<String>,
     recording_context: Option<RecordingContext>,
     pub(crate) response_timeout: Option<std::time::Duration>,
@@ -343,7 +343,7 @@ impl PreparedRequest {
             Ok(bytes) => Ok(bytes.clone()),
             Err(error) => Err(AiMuxError::InvalidArgument {
                 message: format!("request body is not serializable: {error}"),
-                cause: Some(aimux_core::ErrorCause::source(error)),
+                cause: Some(aimux_provider::ErrorCause::source(error)),
             }),
         }
     }
@@ -581,7 +581,7 @@ fn redirect_error(
     AiMuxError::ApiCall(Box::new(ApiCallError {
         status_code: Some(status.as_u16()),
         cause,
-        origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+        origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
         ..api_call_error(request, message)
     }))
 }
@@ -826,7 +826,7 @@ fn build_fetch_request(request: &PreparedRequest) -> Result<FetchRequest, AiMuxE
 /// Returns [`AiMuxError::Aborted`] if the caller cancels during the delay.
 pub async fn sleep_or_abort(
     duration: Duration,
-    abort_signal: Option<&aimux_core::AbortSignal>,
+    abort_signal: Option<&aimux_provider::AbortSignal>,
 ) -> Result<(), AiMuxError> {
     match abort_signal {
         Some(signal) => tokio::select! {
@@ -1281,7 +1281,7 @@ mod tests {
         assert_eq!(invalid.host_str(), "unknown");
         let error = super::build_fetch_request(&invalid).expect_err("invalid URL");
         assert!(
-            matches!(&error, aimux_core::AiMuxError::InvalidArgument { message, .. }
+            matches!(&error, aimux_provider::AiMuxError::InvalidArgument { message, .. }
                 if message.starts_with("invalid request URL: ")),
             "{error:?}"
         );

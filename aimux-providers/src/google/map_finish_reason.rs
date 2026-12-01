@@ -1,6 +1,6 @@
 //! `map-google-finish-reason.ts`.
 
-use aimux_core::types::{FinishReason, FinishReasonUnified};
+use aimux_provider::types::{FinishReason, FinishReasonUnified};
 
 /// Map a Gemini `finishReason` string to the unified `FinishReason`.
 ///

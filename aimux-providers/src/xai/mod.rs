@@ -8,7 +8,7 @@
 //!
 //! The AI SDK's xAI package serves text through the Responses API only
 //! ([`XaiResponsesModel`], `provider()` = `xai.responses`), and
-//! [`language_model`](aimux_core::provider::Provider::language_model) returns it. There is no Chat
+//! [`language_model`](aimux_provider::provider::Provider::language_model) returns it. There is no Chat
 //! Completions model in this package; xAI's OpenAI-compatible endpoint is
 //! reachable through `create_openai_compatible` with `https://api.x.ai/v1`.
 //!

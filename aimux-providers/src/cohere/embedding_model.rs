@@ -9,10 +9,10 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use aimux_core::embedding_model::{
+use aimux_provider::embedding_model::{
     EmbeddingCallOptions, EmbeddingModel, EmbeddingResponse, EmbeddingResult, EmbeddingUsage,
 };
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 use crate::shared::EndpointConfig;
 

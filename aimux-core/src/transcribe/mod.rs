@@ -2,12 +2,12 @@ mod stream_transcribe;
 
 pub use stream_transcribe::stream_transcribe;
 
-use crate::error::AiMuxError;
-use crate::transcription_model::{
-    AudioInput, TranscriptionCallOptions, TranscriptionModel, TranscriptionResult,
-};
 use crate::util::download::create_download;
 use crate::util::{retry, timeout};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::transcription_model::{
+    AudioInput, TranscriptionCallOptions, TranscriptionModel, TranscriptionResult,
+};
 
 /// User-facing non-streaming transcription with Core-owned retry and timeout.
 ///

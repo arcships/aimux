@@ -19,11 +19,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::provider_namespace;
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::RawToolCall;
-use aimux_core::types::ProviderMetadata;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::provider_namespace;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::RawToolCall;
+use aimux_provider::types::ProviderMetadata;
 use aimux_provider_utils::{TransformStreamController, Transformer};
 
 use super::Controller;

@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::{AspectRatio, Size, Warning};
-use aimux_core::video_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::{AspectRatio, Size, Warning};
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoFile, VideoFileData, VideoModel, VideoOperationStatus,
 };
 
@@ -107,7 +107,7 @@ fn start_body(fetch: &RouteFetch) -> Value {
         .json_body()
 }
 
-fn google_options(value: Value) -> aimux_core::shared::SharedProviderOptions {
+fn google_options(value: Value) -> aimux_provider::shared::SharedProviderOptions {
     let Value::Object(map) = value else {
         panic!("options must be an object")
     };
@@ -291,9 +291,9 @@ mod google_video_model {
             // No `currentDate` hook in Rust: the timestamp is the real time.
             let (model, _) = create_mock_model(MockModel::default());
 
-            let before = aimux_core::Timestamp::now();
+            let before = aimux_provider::Timestamp::now();
             let result = model.do_start(&default_options()).await.unwrap();
-            let after = aimux_core::Timestamp::now();
+            let after = aimux_provider::Timestamp::now();
 
             let timestamp = result.response.timestamp.unwrap();
             assert!(before <= timestamp && timestamp <= after);
@@ -609,15 +609,16 @@ mod older_video {
     use std::sync::{Arc, Mutex};
 
     use crate::google::{GoogleProviderSettings, create_google};
-    use aimux_core::download::{Download, DownloadRequest, DownloadedFile};
-    use aimux_core::provider::Provider;
-    use aimux_core::video_model::{VideoCallOptions, generate_video};
+    use aimux_core::generate_video::generate_video;
+    use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
+    use aimux_provider::provider::Provider;
+    use aimux_provider::video_model::VideoCallOptions;
     use serde_json::{Value, json};
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    fn fast_poll() -> Option<aimux_core::video_model::VideoPollOptions> {
-        Some(aimux_core::video_model::VideoPollOptions {
+    fn fast_poll() -> Option<aimux_provider::video_model::VideoPollOptions> {
+        Some(aimux_provider::video_model::VideoPollOptions {
             interval_ms: Some(1),
             timeout_ms: Some(10_000),
         })
@@ -694,7 +695,7 @@ mod older_video {
         );
         assert_eq!(r.videos.len(), 1);
         match &r.videos[0] {
-            aimux_core::video_model::VideoData::Binary { data, media_type } => {
+            aimux_provider::video_model::VideoData::Binary { data, media_type } => {
                 assert_eq!(data, VIDEO_BYTES);
                 assert_eq!(media_type, "video/mp4");
             }
@@ -744,7 +745,7 @@ mod older_video {
             .unwrap()
             .unwrap();
         let mut opts = options("test");
-        opts.aspect_ratio = Some(aimux_core::shared::AspectRatio::new(16, 9));
+        opts.aspect_ratio = Some(aimux_provider::shared::AspectRatio::new(16, 9));
         opts.duration = Some(5);
         generate_video(model.as_ref(), opts).await.unwrap();
         let requests = server.received_requests().await.unwrap();

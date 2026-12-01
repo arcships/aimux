@@ -4,7 +4,7 @@
 //! provider is named. This module is the one place that spells the key.
 
 #[cfg(feature = "realtime")]
-use aimux_core::shared::{JsonObject, SharedProviderOptions};
+use aimux_provider::shared::{JsonObject, SharedProviderOptions};
 
 /// The providerOptions key.
 pub(crate) const NAMESPACE: &str = "elevenlabs";

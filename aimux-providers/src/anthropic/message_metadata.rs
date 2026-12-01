@@ -3,8 +3,8 @@
 
 use serde_json::{Value, json};
 
-use aimux_core::shared::provider_namespace;
-use aimux_core::types::ProviderMetadata;
+use aimux_provider::shared::provider_namespace;
+use aimux_provider::types::ProviderMetadata;
 
 use crate::anthropic::language_model_options::CANONICAL as CANONICAL_KEY;
 

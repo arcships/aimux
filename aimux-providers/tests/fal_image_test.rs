@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{FalProviderSettings, create_fal};
 
@@ -120,7 +120,7 @@ async fn should_pass_size() {
     let model = create_fal(config).unwrap().image("fal-ai/flux/schnell");
     let mut opts = options(PROMPT);
     opts.n = 1;
-    opts.size = Some(aimux_core::shared::Size::new(1024, 1024));
+    opts.size = Some(aimux_provider::shared::Size::new(1024, 1024));
     model.do_generate(&opts).await.unwrap();
     let reqs = server.received_requests().await.unwrap();
     let body: Value = serde_json::from_slice(&reqs[0].body).unwrap();
@@ -141,7 +141,7 @@ async fn should_pass_aspect_ratio() {
     let model = create_fal(config).unwrap().image("fal-ai/flux/schnell");
     let mut opts = options(PROMPT);
     opts.n = 1;
-    opts.aspect_ratio = Some(aimux_core::shared::AspectRatio::new(16, 9));
+    opts.aspect_ratio = Some(aimux_provider::shared::AspectRatio::new(16, 9));
     model.do_generate(&opts).await.unwrap();
     let reqs = server.received_requests().await.unwrap();
     let body: Value = serde_json::from_slice(&reqs[0].body).unwrap();
@@ -290,7 +290,7 @@ async fn should_reject_image_options_outside_the_schema() {
         let mut call = options(PROMPT);
         call.provider_options = serde_json::from_value(json!({ "fal": fal })).unwrap();
         let error = model.do_generate(&call).await.unwrap_err();
-        let aimux_core::error::AiMuxError::InvalidArgument { message, cause } = &error else {
+        let aimux_provider::error::AiMuxError::InvalidArgument { message, cause } = &error else {
             panic!("expected InvalidArgument for {fal}, got {error:?}");
         };
         assert_eq!(
@@ -429,7 +429,7 @@ async fn should_rewrite_the_options_like_the_upstream_transform() {
             "num_inference_steps": 50,
         })
     );
-    let [aimux_core::shared::Warning::Other { message }] = result.warnings.as_slice() else {
+    let [aimux_provider::shared::Warning::Other { message }] = result.warnings.as_slice() else {
         panic!("expected one warning, got {:?}", result.warnings);
     };
     assert!(message.contains("deprecated snake_case"), "{message}");
@@ -489,7 +489,7 @@ async fn should_report_a_validation_error_by_location() {
         .do_generate(&options(PROMPT))
         .await
         .unwrap_err();
-    let aimux_core::error::AiMuxError::ApiCall(detail) = &error else {
+    let aimux_provider::error::AiMuxError::ApiCall(detail) = &error else {
         panic!("expected ApiCall, got {error:?}");
     };
     assert_eq!(
@@ -510,7 +510,7 @@ async fn should_report_a_validation_error_by_location() {
         .do_generate(&options(PROMPT))
         .await
         .unwrap_err();
-    let aimux_core::error::AiMuxError::ApiCall(detail) = &error else {
+    let aimux_provider::error::AiMuxError::ApiCall(detail) = &error else {
         panic!("expected ApiCall, got {error:?}");
     };
     assert_eq!(detail.message, "Unknown fal error");
@@ -664,7 +664,7 @@ async fn should_warn_when_multiple_files_are_sent() {
         .do_generate(&call)
         .await
         .unwrap();
-    let [aimux_core::shared::Warning::Other { message }] = result.warnings.as_slice() else {
+    let [aimux_provider::shared::Warning::Other { message }] = result.warnings.as_slice() else {
         panic!("expected one warning, got {:?}", result.warnings);
     };
     assert_eq!(
@@ -706,18 +706,18 @@ async fn should_default_each_model_to_its_upstream_host() {
         .do_generate(&options(PROMPT))
         .await
         .unwrap();
-    aimux_core::transcription_model::TranscriptionModel::do_generate(
+    aimux_provider::transcription_model::TranscriptionModel::do_generate(
         &provider.transcription("wizper"),
-        &aimux_core::transcription_model::TranscriptionCallOptions::new(
-            aimux_core::transcription_model::AudioInput::Binary(vec![1, 2, 3]),
+        &aimux_provider::transcription_model::TranscriptionCallOptions::new(
+            aimux_provider::transcription_model::AudioInput::Binary(vec![1, 2, 3]),
             "audio/wav",
         ),
     )
     .await
     .unwrap();
-    aimux_core::video_model::VideoModel::do_start(
+    aimux_provider::video_model::VideoModel::do_start(
         &provider.video("fal-ai/kling-video"),
-        &aimux_core::video_model::VideoCallOptions::new(PROMPT),
+        &aimux_provider::video_model::VideoCallOptions::new(PROMPT),
     )
     .await
     .unwrap();

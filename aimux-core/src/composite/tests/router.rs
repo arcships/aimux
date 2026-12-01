@@ -1,16 +1,16 @@
 use super::super::router::*;
 use crate::composite::ChildModel;
-use crate::error::AiMuxError;
-use crate::language_model::LanguageModel;
-use crate::language_model_message::LanguageModelPrompt;
-use crate::options::CallOptions;
 use crate::recording::{
     HttpExchange, OutcomeRecord, ProviderRecord, Recorder, RecordingContext, ResponseRecord,
 };
-use crate::result::GenerateResult;
-use crate::result::StreamResult;
-use crate::stream_part::StreamPart;
-use crate::types::{FinishReason, FinishReasonUnified, Usage};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelPrompt;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::GenerateResult;
+use aimux_provider::result::StreamResult;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage};
 use async_trait::async_trait;
 use futures::stream;
 use std::sync::Arc;
@@ -42,7 +42,7 @@ impl LanguageModel for MockChild {
             return Err(retryable_error(self.name));
         }
         Ok(GenerateResult {
-            content: vec![crate::result::GenerateContent::Text {
+            content: vec![aimux_provider::result::GenerateContent::Text {
                 text: self.text.clone(),
                 provider_metadata: None,
             }],
@@ -90,14 +90,14 @@ impl LanguageModel for MockChild {
 }
 
 fn retryable_error(name: &str) -> AiMuxError {
-    AiMuxError::ApiCall(Box::new(crate::ApiCallError {
+    AiMuxError::ApiCall(Box::new(aimux_provider::ApiCallError {
         status_code: Some(503),
         response_headers: Some(std::collections::HashMap::from([(
             "retry-after-ms".into(),
             "0".into(),
         )])),
         is_retryable: true,
-        ..crate::ApiCallError::new(
+        ..aimux_provider::ApiCallError::new(
             format!("{name} retryable failure"),
             "https://example.test",
             serde_json::json!({}),
@@ -486,7 +486,10 @@ async fn all_children_failing_does_not_replay_the_composite() {
     .await
     .unwrap_err();
 
-    assert!(matches!(error, crate::AiMuxError::Retry(_)), "{error:?}");
+    assert!(
+        matches!(error, aimux_provider::AiMuxError::Retry(_)),
+        "{error:?}"
+    );
     assert_eq!(route_calls.load(Ordering::SeqCst), 1);
     assert_eq!(primary_calls.load(Ordering::SeqCst), 3);
     assert_eq!(backup_calls.load(Ordering::SeqCst), 3);

@@ -3,9 +3,9 @@
 
 use std::sync::Arc;
 
-use aimux_core::provider::ProviderDiscovery;
+use aimux_provider::provider::ProviderDiscovery;
 
-use aimux_core::{
+use aimux_provider::{
     AiMuxError, DecisionModel, EmbeddingModel, Files, ImageModel, LanguageModel, Provider,
     RerankingModel, SearchModel, Skills, SpeechModel, TranscriptionModel, VideoModel,
 };

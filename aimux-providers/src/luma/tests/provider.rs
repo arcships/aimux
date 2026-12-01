@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 
-use aimux_core::image_model::{ImageCallOptions, ImageModel};
+use aimux_provider::image_model::{ImageCallOptions, ImageModel};
 use aimux_provider_utils::Resolvable;
 
 use crate::luma::{LumaProviderSettings, create_luma};

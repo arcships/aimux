@@ -9,8 +9,8 @@
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 
-use aimux_core::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider_utils::{optional_field, parse_provider_options};
 
 /// The providerOptions / providerMetadata key.

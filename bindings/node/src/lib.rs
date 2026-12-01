@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
-use aimux_core::AbortSignal;
+use aimux_provider::AbortSignal;
 use aimux_ops::dispatch::{self, Ctx, WireParams};
 use aimux_ops::envelope::{ErrorEnvelope, OpsError, ProtocolError};
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner, allocate};

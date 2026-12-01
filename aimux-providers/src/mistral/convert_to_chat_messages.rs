@@ -1,13 +1,13 @@
 //! `convert-to-mistral-chat-messages.ts`: `LanguageModelPrompt` to the
 //! Mistral `messages` array.
 
-use aimux_core::AiMuxError;
-use aimux_core::language_model_message::{
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model_message::{
     AssistantPart, LanguageModelMessage, LanguageModelPrompt, ReasoningPart, TextPart,
     ToolCallPart, ToolPart, ToolResultPart, UserPart,
 };
-use aimux_core::shared::FileData;
-use aimux_core::types::Warning;
+use aimux_provider::shared::FileData;
+use aimux_provider::types::Warning;
 use aimux_provider_utils::{get_top_level_media_type, resolve_full_media_type};
 use serde_json::{Value, json};
 

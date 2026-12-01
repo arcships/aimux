@@ -89,7 +89,7 @@ async fn device_login(client_id: &str) -> Tokens {
 ### 4.2 调用（库）
 
 ```rust
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use aimux_core::generate::{generate_text, GenerateTextOptions};
 use aimux_providers::{CodexMode, CodexProviderSettings, create_codex};
 

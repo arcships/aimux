@@ -72,7 +72,7 @@ impl SupportedUrls {
 /// # Implementation notes
 ///
 /// - `do_generate` / `do_stream` are **not** user-facing API. Users call
-///   `generate_text` / `stream_text` (free functions in [`crate::generate`]).
+///   `generate_text` / `stream_text` in the call layer.
 /// - Providers must emit `StreamStart` as the first stream part, and `Finish`
 ///   as the last (before any `Error`).
 /// - Unsupported `CallOptions` fields must produce a `Warning::Unsupported`

@@ -31,7 +31,7 @@ handle removal. Owner release removes all owned entries before disposal.
 Errors project to an `ErrorEnvelope` that depends only on the error; adapters and
 operation status share that projection. The envelope carries no retry hint: read
 `error.responseHeaders`, as with the AI SDK. Core owns generation retries and the
-header parser (`aimux_core::error::retry_after_ms_from_headers`), while uploads
+header parser (`aimux_provider::error::retry_after_ms_from_headers`), while uploads
 and provider control calls do not add retries.
 
 ## Runtime configuration and tracing

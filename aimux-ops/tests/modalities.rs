@@ -4,13 +4,13 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use aimux_core::error::ApiCallError;
-use aimux_core::search_model::{SearchCallOptions, SearchModel, SearchResult};
-use aimux_core::{AbortSignal, AiMuxError};
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::{BindingError, OpsError};
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
 use aimux_ops::op::{Cancellation, RequestBytePolicy, Scope};
+use aimux_provider::error::ApiCallError;
+use aimux_provider::search_model::{SearchCallOptions, SearchModel, SearchResult};
+use aimux_provider::{AbortSignal, AiMuxError};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
@@ -172,11 +172,11 @@ fn manifest_uses_canonical_paths_and_complete_modality_metadata() {
         assert_eq!(descriptor.allowed_handle_kinds, &[kind]);
         assert_eq!(
             (descriptor.request_type.id)().into_owned(),
-            format!("aimux_core::{module}_model::{prefix}CallOptions")
+            format!("aimux_provider::{module}_model::{prefix}CallOptions")
         );
         assert_eq!(
             (descriptor.result_type.id)().into_owned(),
-            format!("aimux_core::{module}_model::{prefix}Result")
+            format!("aimux_provider::{module}_model::{prefix}Result")
         );
         assert_eq!(
             descriptor.runtime_handle_fields,

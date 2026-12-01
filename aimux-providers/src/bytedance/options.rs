@@ -1,6 +1,7 @@
 //! Validated Ark wire options and shared error classification.
 
-use aimux_core::{AiMuxError, shared::SharedProviderOptions};
+use aimux_provider::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 use serde_json::{Map, Value};
 
 pub(super) fn options(

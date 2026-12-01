@@ -1,6 +1,6 @@
 //! The `ApiCallError` of an OpenAI stream error frame (openai-stream-error.ts).
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use serde_json::Value;
 
 /// The `ApiCallError` of an OpenAI stream error frame, as upstream's

@@ -2,13 +2,13 @@
 //! older cases (formerly `tests/groq_test.rs`) checked through the
 //! `do_generate` request body on a wiremock `MockServer` ([`super::support`]).
 
-use aimux_core::language_model_message::FilePart;
+use aimux_provider::language_model_message::FilePart;
 use serde_json::json;
 
-use aimux_core::language_model_message::{
+use aimux_provider::language_model_message::{
     LanguageModelMessage, LanguageModelPrompt, TextPart, UserPart,
 };
-use aimux_core::shared::{FileBytes, FileData};
+use aimux_provider::shared::{FileBytes, FileData};
 use serde_json::Value;
 
 use crate::groq::convert_to_chat_messages::convert_to_groq_chat_messages;
@@ -381,7 +381,7 @@ mod tool_calls {
         let err = result.unwrap_err();
         assert!(matches!(
             err,
-            aimux_core::AiMuxError::UnsupportedFunctionality(_)
+            aimux_provider::AiMuxError::UnsupportedFunctionality(_)
         ));
         assert!(
             err.to_string()

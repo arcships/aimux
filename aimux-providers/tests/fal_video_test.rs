@@ -8,13 +8,14 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::download::{Download, DownloadRequest, DownloadedFile};
-use aimux_core::video_model::{VideoCallOptions, VideoModel, VideoOperationStatus, generate_video};
+use aimux_core::generate_video::generate_video;
+use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
+use aimux_provider::video_model::{VideoCallOptions, VideoModel, VideoOperationStatus};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{FalProviderSettings, create_fal};
 
-fn fast_poll() -> Option<aimux_core::video_model::VideoPollOptions> {
-    Some(aimux_core::video_model::VideoPollOptions {
+fn fast_poll() -> Option<aimux_provider::video_model::VideoPollOptions> {
+    Some(aimux_provider::video_model::VideoPollOptions {
         interval_ms: Some(1),
         timeout_ms: Some(10_000),
     })
@@ -270,7 +271,7 @@ async fn should_reject_video_options_outside_the_schema() {
         json!({ "promptOptimizer": "true" }),
     ] {
         let error = model.do_start(&with_fal(fal.clone())).await.unwrap_err();
-        let aimux_core::error::AiMuxError::InvalidArgument { message, cause } = &error else {
+        let aimux_provider::error::AiMuxError::InvalidArgument { message, cause } = &error else {
             panic!("expected InvalidArgument for {fal}, got {error:?}");
         };
         assert_eq!(
@@ -311,7 +312,7 @@ async fn should_require_a_response_url_from_the_queue() {
         .do_start(&VideoCallOptions::new(LUMA_PROMPT))
         .await
         .unwrap_err();
-    let aimux_core::error::AiMuxError::InvalidResponseData { message, .. } = &error else {
+    let aimux_provider::error::AiMuxError::InvalidResponseData { message, .. } = &error else {
         panic!("expected InvalidResponseData, got {error:?}");
     };
     assert_eq!(message, "No response URL returned from queue endpoint");
@@ -330,7 +331,7 @@ async fn should_require_a_response_url_from_the_queue() {
         .do_start(&VideoCallOptions::new(LUMA_PROMPT))
         .await
         .unwrap_err();
-    let aimux_core::error::AiMuxError::InvalidResponseData { message, .. } = &error else {
+    let aimux_provider::error::AiMuxError::InvalidResponseData { message, .. } = &error else {
         panic!("expected InvalidResponseData, got {error:?}");
     };
     assert_eq!(message, "No response URL returned from queue endpoint");
@@ -394,7 +395,7 @@ async fn should_poll_only_while_the_request_is_in_progress() {
         .do_status(&start.operation, &VideoCallOptions::new(LUMA_PROMPT))
         .await
         .unwrap_err();
-    let aimux_core::error::AiMuxError::ApiCall(detail) = &error else {
+    let aimux_provider::error::AiMuxError::ApiCall(detail) = &error else {
         panic!("expected ApiCall, got {error:?}");
     };
     assert_eq!(detail.status_code, Some(400));
@@ -427,7 +428,7 @@ async fn should_take_the_media_type_from_the_response() {
     let VideoOperationStatus::Completed(result) = status else {
         panic!("expected a completed status, got {status:?}");
     };
-    let aimux_core::video_model::VideoData::Url { media_type, .. } = &result.videos[0] else {
+    let aimux_provider::video_model::VideoData::Url { media_type, .. } = &result.videos[0] else {
         panic!("expected a URL video");
     };
     assert_eq!(media_type, "video/webm");
@@ -482,7 +483,7 @@ async fn should_throw_when_the_video_url_is_missing() {
     let start = model.do_start(&call).await.unwrap();
 
     let error = model.do_status(&start.operation, &call).await.unwrap_err();
-    let aimux_core::error::AiMuxError::InvalidResponseData { message, .. } = &error else {
+    let aimux_provider::error::AiMuxError::InvalidResponseData { message, .. } = &error else {
         panic!("expected InvalidResponseData, got {error:?}");
     };
     assert_eq!(message, "No video URL in response");

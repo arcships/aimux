@@ -1,18 +1,18 @@
 use super::super::moa::*;
 use crate::composite::{ChildModel, build_aggregator_prompt, extract_text};
-use crate::error::AiMuxError;
-use crate::language_model::LanguageModel;
-use crate::language_model_message::{LanguageModelMessage, TextPart, UserPart};
-use crate::options::CallOptions;
-use crate::options::LanguageModelV4ToolChoice;
-use crate::result::GenerateContent;
-use crate::result::Source;
-use crate::result::{GenerateResult, StreamResult};
-use crate::shared::ResponseInfo;
-use crate::stream_part::StreamPart;
-use crate::tool::RawToolCall;
-use crate::types::{FinishReason, FinishReasonUnified, InputTokenUsage, OutputTokenUsage};
-use crate::types::{Usage, Warning};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{LanguageModelMessage, TextPart, UserPart};
+use aimux_provider::options::CallOptions;
+use aimux_provider::options::LanguageModelV4ToolChoice;
+use aimux_provider::result::GenerateContent;
+use aimux_provider::result::Source;
+use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider::shared::ResponseInfo;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::RawToolCall;
+use aimux_provider::types::{FinishReason, FinishReasonUnified, InputTokenUsage, OutputTokenUsage};
+use aimux_provider::types::{Usage, Warning};
 use async_trait::async_trait;
 use futures::StreamExt;
 use futures::stream;
@@ -98,14 +98,14 @@ impl LanguageModel for MockChild {
 }
 
 fn retryable_error(name: &str) -> AiMuxError {
-    AiMuxError::ApiCall(Box::new(crate::ApiCallError {
+    AiMuxError::ApiCall(Box::new(aimux_provider::ApiCallError {
         status_code: Some(503),
         response_headers: Some(std::collections::HashMap::from([(
             "retry-after-ms".into(),
             "0".into(),
         )])),
         is_retryable: true,
-        ..crate::ApiCallError::new(
+        ..aimux_provider::ApiCallError::new(
             format!("{name} retryable failure"),
             "https://example.test",
             serde_json::json!({}),

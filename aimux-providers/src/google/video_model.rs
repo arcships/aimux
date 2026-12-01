@@ -11,9 +11,9 @@
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::{AiMuxError, ApiCallError};
-use aimux_core::shared::{JsonObject, SharedProviderOptions};
-use aimux_core::video_model::{
+use aimux_provider::error::{AiMuxError, ApiCallError};
+use aimux_provider::shared::{JsonObject, SharedProviderOptions};
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoModel, VideoOperationStart, VideoOperationStatus,
     VideoResponse, VideoResult,
 };
@@ -115,7 +115,7 @@ impl VideoModel for GoogleVideoModel {
         &self,
         options: &VideoCallOptions,
     ) -> Result<VideoOperationStart, AiMuxError> {
-        use aimux_core::video_model::VideoFrameType;
+        use aimux_provider::video_model::VideoFrameType;
         let mut warnings = Vec::new();
         let google = google_video_options(&options.provider_options)?;
         let mut instance = Map::new();
@@ -233,7 +233,7 @@ impl VideoModel for GoogleVideoModel {
             warnings,
             provider_metadata: None,
             response: VideoResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 headers: Some(response_headers),
             },
@@ -284,7 +284,7 @@ impl VideoModel for GoogleVideoModel {
                     .and_then(|v| v.as_str())
                     .map(std::string::ToString::to_string),
                 response_body,
-                origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+                origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                 ..ApiCallError::new(msg, poll_url, serde_json::json!({}))
             })));
         }
@@ -334,7 +334,7 @@ impl VideoModel for GoogleVideoModel {
                 json!({"videos": video_metadata}),
             )),
             response: VideoResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 headers: Some(response_headers),
             },
@@ -343,16 +343,16 @@ impl VideoModel for GoogleVideoModel {
 }
 
 fn convert_image(
-    file: &aimux_core::video_model::VideoFile,
-    warnings: &mut Vec<aimux_core::shared::Warning>,
+    file: &aimux_provider::video_model::VideoFile,
+    warnings: &mut Vec<aimux_provider::shared::Warning>,
 ) -> Option<Value> {
-    use aimux_core::video_model::VideoFile;
+    use aimux_provider::video_model::VideoFile;
     match file {
         VideoFile::Url { url, .. } if url.starts_with("gs://") => {
             Some(json!({"gcsUri": url, "mimeType": "image/png"}))
         }
         VideoFile::Url { .. } => {
-            warnings.push(aimux_core::shared::Warning::Unsupported { feature: "URL-based image input".into(), details: Some("Google Generative AI video models require base64-encoded images or GCS URIs. URL will be ignored.".into()) });
+            warnings.push(aimux_provider::shared::Warning::Unsupported { feature: "URL-based image input".into(), details: Some("Google Generative AI video models require base64-encoded images or GCS URIs. URL will be ignored.".into()) });
             None
         }
         VideoFile::File { data, media_type } => {

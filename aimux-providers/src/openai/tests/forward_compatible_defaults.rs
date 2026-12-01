@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use aimux_core::image_model::{ImageCallOptions, ImageModel};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::options::CallOptions;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel};
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
 use serde_json::{Value, json};
 
 use crate::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};

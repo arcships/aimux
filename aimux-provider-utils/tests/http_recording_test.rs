@@ -22,7 +22,7 @@ struct Reply {
     ok: bool,
 }
 
-fn failed() -> aimux_provider_utils::ResponseHandler<aimux_core::AiMuxError> {
+fn failed() -> aimux_provider_utils::ResponseHandler<aimux_provider::AiMuxError> {
     create_json_error_response_handler(|_| ProviderErrorParts {
         message: "request failed".into(),
         provider_code: None,
@@ -39,7 +39,7 @@ fn request_with_signal(
     url: String,
     call_id: &str,
     recorder: Arc<dyn Recorder>,
-    abort_signal: Option<aimux_core::AbortSignal>,
+    abort_signal: Option<aimux_provider::AbortSignal>,
 ) -> HttpRequest {
     HttpRequest {
         url,
@@ -62,8 +62,8 @@ fn request(url: String, call_id: &str, recorder: Arc<dyn Recorder>) -> HttpReque
 }
 
 fn finish_call(recorder: &dyn Recorder, call_id: &str) {
-    use aimux_core::language_model_message::LanguageModelMessage;
-    use aimux_core::options::CallOptions;
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::options::CallOptions;
 
     recorder.record_input(
         call_id,
@@ -284,7 +284,7 @@ async fn provider_auth_headers_are_recorded_redacted() {
 #[tokio::test]
 #[serial]
 async fn cancelled_exchange_is_recorded_as_finalized_failure() {
-    let signal = aimux_core::AbortSignal::new();
+    let signal = aimux_provider::AbortSignal::new();
     let (recorder, directory) = recorder("cancelled");
     recording::init_recording(Some(recorder.clone()));
 
@@ -302,7 +302,10 @@ async fn cancelled_exchange_is_recorded_as_finalized_failure() {
         failed(),
     )
     .await;
-    assert!(matches!(result, Err(aimux_core::AiMuxError::Aborted(_))));
+    assert!(matches!(
+        result,
+        Err(aimux_provider::AiMuxError::Aborted(_))
+    ));
 
     finish_call(recorder.as_ref(), "call-cancelled");
     let recording = read_recording(&directory);
@@ -402,9 +405,9 @@ async fn redirect_chain_is_recorded_as_one_logical_exchange() {
 /// exchange takes it from the recording scope the call runs in.
 #[tokio::test]
 async fn an_exchange_takes_the_call_id_from_the_recording_context() {
-    use aimux_core::language_model_message::LanguageModelMessage;
-    use aimux_core::options::CallOptions;
     use aimux_core::recording::{RecordingContext, RingRecorder};
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::options::CallOptions;
 
     let options = CallOptions::new(vec![LanguageModelMessage::user_text("hi")]);
     let unrecorded = HttpRequest::new("https://example.test", Vec::new(), &options);

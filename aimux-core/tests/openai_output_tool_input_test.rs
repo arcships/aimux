@@ -8,18 +8,20 @@
 //! deltas as they arrive and never rewrites them; an invalid call keeps the
 //! provider's argument text byte for byte on both paths.
 
-use aimux_core::error::AiMuxError;
 use aimux_core::generate::{
     GenerateTextOptions, generate_text, generate_text_as_openai, stream_text, stream_text_as_openai,
 };
-use aimux_core::language_model::LanguageModel;
+use aimux_core::generate_text::TextStreamPart;
+use aimux_core::generate_text::ToolCall;
 use aimux_core::openai_output::OpenAiStreamOptions;
-use aimux_core::options::CallOptions;
 use aimux_core::parse_tool_call::ToolCallRepair;
-use aimux_core::result::{GenerateContent, GenerateResult, StreamResult};
-use aimux_core::stream_part::{StreamPart, TextStreamPart};
-use aimux_core::tool::{FunctionTool, RawToolCall, Tool, ToolCall};
-use aimux_core::types::{FinishReason, FinishReasonUnified, Usage};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{FunctionTool, RawToolCall, Tool};
+use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage};
 use async_trait::async_trait;
 use futures::StreamExt;
 use serde_json::json;

@@ -5,8 +5,10 @@ use serde_json::{Map, Value, json};
 
 use crate::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
 use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
-use aimux_core::shared::SharedProviderOptions;
-use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions, TranscriptionModel};
+use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider::transcription_model::{
+    AudioInput, TranscriptionCallOptions, TranscriptionModel,
+};
 
 const TRANSCRIPTIONS_URL: &str = "https://api.openai.com/v1/audio/transcriptions";
 const BASE_URL: &str = "https://api.openai.com/v1";
@@ -170,8 +172,8 @@ mod ws_mock {
     use serde_json::Value;
     use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
-    use aimux_core::error::AiMuxError;
-    use aimux_core::transcription_model::{
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::transcription_model::{
         AudioChunk, InputAudioFormat, TranscriptionStreamOptions, TranscriptionStreamPart,
     };
     use aimux_provider_utils::ws::{WebSocketRequest, WsConnection, WsConnector};
@@ -868,7 +870,7 @@ mod do_stream {
 
         let result = model
             .do_stream(
-                aimux_core::transcription_model::TranscriptionStreamOptions {
+                aimux_provider::transcription_model::TranscriptionStreamOptions {
                     provider_options: Some(
                         serde_json::from_value(json!({
                             "openai": {
@@ -1151,7 +1153,7 @@ mod do_stream {
 
         let result = model
             .do_stream(
-                aimux_core::transcription_model::TranscriptionStreamOptions {
+                aimux_provider::transcription_model::TranscriptionStreamOptions {
                     // lowercase scheme + lowercase header key, both case-insensitive
                     headers: Some(HashMap::from([(
                         "authorization".to_string(),
@@ -1182,7 +1184,7 @@ mod do_stream {
 
         let result = model
             .do_stream(
-                aimux_core::transcription_model::TranscriptionStreamOptions {
+                aimux_provider::transcription_model::TranscriptionStreamOptions {
                     provider_options: Some(
                         serde_json::from_value(json!({
                             "openai": { "prompt": "context prompt", "temperature": 0.5 },
@@ -1306,9 +1308,9 @@ mod older_transcription {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::openai::{OpenAIProviderSettings, create_openai};
-    use aimux_core::error::AiMuxError;
-    use aimux_core::provider::Provider;
-    use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions};
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::provider::Provider;
+    use aimux_provider::transcription_model::{AudioInput, TranscriptionCallOptions};
 
     // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -1885,9 +1887,9 @@ mod older_transcription_stream {
     use crate::openai::{
         OpenAIProvider, OpenAIProviderSettings, OpenAITranscriptionModel, create_openai,
     };
-    use aimux_core::AbortSignal;
-    use aimux_core::error::AiMuxError;
-    use aimux_core::transcription_model::{
+    use aimux_provider::AbortSignal;
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::transcription_model::{
         AudioChunk, InputAudioFormat, TranscriptionModel, TranscriptionStreamOptions,
         TranscriptionStreamPart,
     };
@@ -2068,7 +2070,7 @@ mod older_transcription_stream {
 
     /// Collect all parts from a do_stream result into a Vec (Err passthrough).
     async fn collect(
-        result: aimux_core::transcription_model::TranscriptionStreamResult,
+        result: aimux_provider::transcription_model::TranscriptionStreamResult,
     ) -> Vec<Result<TranscriptionStreamPart, AiMuxError>> {
         let mut out = Vec::new();
         let mut stream = result.stream;
@@ -2383,7 +2385,7 @@ mod older_transcription_stream {
             abort_signal: None,
             headers: None,
             include_raw_chunks: false,
-            timeout: Some(aimux_core::options::TimeoutConfiguration {
+            timeout: Some(aimux_provider::options::TimeoutConfiguration {
                 first_chunk_ms: Some(300),
                 total_ms: None,
                 step_ms: None,
@@ -2439,7 +2441,7 @@ mod older_transcription_stream {
             abort_signal: None,
             headers: None,
             include_raw_chunks: false,
-            timeout: Some(aimux_core::options::TimeoutConfiguration {
+            timeout: Some(aimux_provider::options::TimeoutConfiguration {
                 // first_chunk covers connect + session ack; 500ms is generous on
                 // loopback but far below the server's 2s hold.
                 first_chunk_ms: Some(500),
@@ -2601,7 +2603,7 @@ mod older_transcription_stream {
             abort_signal: None,
             headers: None,
             include_raw_chunks: false,
-            timeout: Some(aimux_core::options::TimeoutConfiguration {
+            timeout: Some(aimux_provider::options::TimeoutConfiguration {
                 first_chunk_ms: None,
                 total_ms: None,
                 step_ms: None,
@@ -2668,7 +2670,7 @@ mod older_transcription_stream {
             abort_signal: None,
             headers: None,
             include_raw_chunks: false,
-            timeout: Some(aimux_core::options::TimeoutConfiguration {
+            timeout: Some(aimux_provider::options::TimeoutConfiguration {
                 first_chunk_ms: None,
                 total_ms: Some(700),
                 step_ms: None,
@@ -2725,8 +2727,8 @@ mod older_realtime_ws_replay {
     use std::sync::{Arc, Mutex};
 
     use crate::openai::{OpenAIProviderSettings, create_openai};
-    use aimux_core::error::AiMuxError;
-    use aimux_core::transcription_model::{
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::transcription_model::{
         AudioChunk, InputAudioFormat, TranscriptionModel, TranscriptionStreamOptions,
         TranscriptionStreamPart,
     };
@@ -3035,7 +3037,7 @@ mod older_realtime_ws_replay {
 /// schema fails with the upstream message before anything is sent.
 mod provider_options_schema {
     use super::*;
-    use aimux_core::error::AiMuxError;
+    use aimux_provider::error::AiMuxError;
 
     #[tokio::test]
     async fn a_value_outside_the_schema_fails_before_sending() {

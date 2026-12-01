@@ -12,7 +12,7 @@ use serde_json::json;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{
     HttpRequest, create_binary_response_handler, create_json_response_handler,
     create_status_code_error_response_handler, get_from_api,

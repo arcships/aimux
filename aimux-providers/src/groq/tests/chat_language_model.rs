@@ -33,12 +33,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use crate::groq::{GroqChatLanguageModel, GroqProviderSettings, create_groq};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::{CallOptions, ResponseFormat, Tool};
-use aimux_core::result::StreamResult;
-use aimux_core::shared::provider_namespace;
-use aimux_core::tool::FunctionTool;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::{CallOptions, ResponseFormat, Tool};
+use aimux_provider::result::StreamResult;
+use aimux_provider::shared::provider_namespace;
+use aimux_provider::tool::FunctionTool;
 use futures::StreamExt;
 use serde_json::{Value, json};
 
@@ -494,7 +494,7 @@ mod do_generate {
             .await
             .unwrap_err();
         assert!(
-            matches!(&error, aimux_core::AiMuxError::InvalidResponseData { message: m, .. } if m == "Response did not contain any choices."),
+            matches!(&error, aimux_provider::AiMuxError::InvalidResponseData { message: m, .. } if m == "Response did not contain any choices."),
             "{error:?}"
         );
     }
@@ -730,7 +730,7 @@ mod do_generate {
             assert!(body.get("reasoning_effort").is_none());
             assert!(result.warnings.iter().any(|w| matches!(
                 w,
-                aimux_core::types::Warning::Unsupported { feature, details }
+                aimux_provider::types::Warning::Unsupported { feature, details }
                     if feature == "reasoning"
                         && details.as_deref()
                             == Some("reasoning \"none\" is not supported by this model.")
@@ -1731,7 +1731,7 @@ mod do_stream {
         assert!(matches!(&parts[0], StreamPart::StreamStart { warnings } if warnings.is_empty()));
         match &parts[1] {
             StreamPart::Error {
-                error: aimux_core::AiMuxError::ApiCall(error),
+                error: aimux_provider::AiMuxError::ApiCall(error),
             } => {
                 assert_eq!(error.message, "Rate limit reached");
                 assert_eq!(error.status_code, Some(429));
@@ -1749,7 +1749,7 @@ mod do_stream {
                 assert_eq!(finish_reason.raw, None);
                 assert_eq!(
                     serde_json::to_value(usage).unwrap(),
-                    serde_json::to_value(aimux_core::types::Usage::default()).unwrap()
+                    serde_json::to_value(aimux_provider::types::Usage::default()).unwrap()
                 );
             }
             other => panic!("expected Finish, got {other:?}"),
@@ -1823,7 +1823,7 @@ mod do_stream {
                 assert_eq!(finish_reason.raw, None);
                 assert_eq!(
                     serde_json::to_value(usage).unwrap(),
-                    serde_json::to_value(aimux_core::types::Usage::default()).unwrap()
+                    serde_json::to_value(aimux_provider::types::Usage::default()).unwrap()
                 );
                 assert!(provider_metadata.is_none());
             }
@@ -2017,7 +2017,7 @@ async fn stream_start_carries_body_build_warnings() {
             assert!(
                 warnings.iter().any(|w| matches!(
                     w,
-                    aimux_core::types::Warning::Unsupported { feature, .. }
+                    aimux_provider::types::Warning::Unsupported { feature, .. }
                         if feature == "topK"
                 )),
                 "expected topK Unsupported warning in StreamStart, got {warnings:?}"
@@ -2054,7 +2054,7 @@ async fn error_chunk_is_an_error_part_with_status() {
         })
         .expect("an error part");
     match error {
-        aimux_core::AiMuxError::ApiCall(call) => {
+        aimux_provider::AiMuxError::ApiCall(call) => {
             assert_eq!(call.message, "Rate limit reached");
             assert_eq!(call.status_code, Some(429));
             assert!(error.is_retryable());
@@ -2309,7 +2309,7 @@ async fn the_token_limit_is_max_tokens() {
         result
             .warnings
             .iter()
-            .any(|w| matches!(w, aimux_core::types::Warning::Unsupported { feature, .. } if feature == "topK"))
+            .any(|w| matches!(w, aimux_provider::types::Warning::Unsupported { feature, .. } if feature == "topK"))
     );
 }
 
@@ -2402,7 +2402,7 @@ async fn wrong_typed_options_fail_with_the_parse_provider_options_message() {
         .await
         .unwrap_err();
     assert!(
-        matches!(&error, aimux_core::AiMuxError::InvalidArgument { message, cause: Some(_) }
+        matches!(&error, aimux_provider::AiMuxError::InvalidArgument { message, cause: Some(_) }
             if message == "Invalid argument for parameter providerOptions: invalid groq provider options"),
         "{error:?}"
     );

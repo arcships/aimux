@@ -1,7 +1,7 @@
 //! aimux 扩展: validation of the pinned provider tool argument schemas, the
 //! input schemas of upstream's `tool/*.ts` checked in one place.
 
-use aimux_core::AiMuxError;
+use aimux_provider::AiMuxError;
 use serde_json::Value;
 
 fn strings(value: &Value) -> bool {

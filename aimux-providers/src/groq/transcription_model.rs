@@ -9,8 +9,8 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::Value;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::transcription_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::transcription_model::{
     TranscriptionCallOptions, TranscriptionModel, TranscriptionRequest, TranscriptionResponse,
     TranscriptionResult, TranscriptionSegment,
 };
@@ -192,7 +192,7 @@ impl TranscriptionModel for GroqTranscriptionModel {
             warnings: Vec::new(),
             request: Some(TranscriptionRequest { body: None }),
             response: TranscriptionResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 headers: Some(headers),
                 body: Some(raw_body),

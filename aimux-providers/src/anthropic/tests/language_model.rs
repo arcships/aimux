@@ -13,12 +13,12 @@ use futures::StreamExt;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelPrompt;
-use aimux_core::options::CallOptions;
-use aimux_core::result::{GenerateResult, StreamResult};
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelPrompt;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider::stream_part::StreamPart;
 
 use crate::anthropic::language_model_options::CANONICAL;
 use crate::anthropic::{
@@ -555,7 +555,7 @@ fn content_json(result: &GenerateResult) -> Value {
     serde_json::to_value(&result.content).unwrap()
 }
 
-fn warnings_json(warnings: &[aimux_core::types::Warning]) -> Value {
+fn warnings_json(warnings: &[aimux_provider::types::Warning]) -> Value {
     serde_json::to_value(warnings).unwrap()
 }
 
@@ -14087,17 +14087,17 @@ mod older_toolset {
 
     use crate::anthropic::{AnthropicProvider, AnthropicProviderSettings, create_anthropic};
     use crate::test_support::mock_fetch::{Canned, MockFetch};
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::{
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::{
         AssistantPart, LanguageModelMessage, ToolCallPart, ToolPart, ToolResultOutput,
         ToolResultPart,
     };
-    use aimux_core::options::CallOptions;
-    use aimux_core::result::GenerateContent;
-    use aimux_core::shared::{SharedProviderOptions, provider_namespace};
-    use aimux_core::stream_part::StreamPart;
-    use aimux_core::tool::{ProviderTool, Tool};
-    use aimux_core::types::Warning;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::GenerateContent;
+    use aimux_provider::shared::{SharedProviderOptions, provider_namespace};
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::tool::{ProviderTool, Tool};
+    use aimux_provider::types::Warning;
     use futures::StreamExt;
     use serde_json::{Value, json};
 
@@ -14522,14 +14522,14 @@ mod older_upstream_e2e {
 
     use crate::anthropic::{AnthropicProvider, AnthropicProviderSettings, create_anthropic};
     use crate::test_support::mock_fetch::{Canned, MockFetch};
-    use aimux_core::AiMuxError;
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::LanguageModelMessage;
-    use aimux_core::options::{CallOptions, ResponseFormat};
-    use aimux_core::result::GenerateContent;
-    use aimux_core::stream_part::StreamPart;
-    use aimux_core::tool::{FunctionTool, Tool};
-    use aimux_core::types::FinishReasonUnified;
+    use aimux_provider::AiMuxError;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::options::{CallOptions, ResponseFormat};
+    use aimux_provider::result::GenerateContent;
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::tool::{FunctionTool, Tool};
+    use aimux_provider::types::FinishReasonUnified;
     use futures::StreamExt;
     use serde_json::{Value, json};
 
@@ -14914,14 +14914,14 @@ mod older_remaining {
     use super::super::remaining_support::*;
     use crate::anthropic::{AnthropicProviderSettings, create_anthropic};
     use crate::test_support::mock_fetch::{Canned, MockFetch};
-    use aimux_core::error::AiMuxError;
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
-    use aimux_core::result::GenerateContent;
-    use aimux_core::shared::provider_namespace;
-    use aimux_core::stream_part::StreamPart;
-    use aimux_core::tool::{FunctionTool, ProviderTool, Tool};
-    use aimux_core::types::Warning;
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
+    use aimux_provider::result::GenerateContent;
+    use aimux_provider::shared::provider_namespace;
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::tool::{FunctionTool, ProviderTool, Tool};
+    use aimux_provider::types::Warning;
     use serde_json::{Value, json};
 
     mod unknown_model_max_output_tokens {

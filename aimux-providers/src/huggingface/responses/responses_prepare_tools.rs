@@ -2,9 +2,9 @@
 
 use serde_json::{Map, Value, json};
 
-use aimux_core::options::LanguageModelV4ToolChoice;
-use aimux_core::tool::Tool;
-use aimux_core::types::Warning;
+use aimux_provider::options::LanguageModelV4ToolChoice;
+use aimux_provider::tool::Tool;
+use aimux_provider::types::Warning;
 
 /// Prepare tools and tool choice for the Hugging Face Responses API.
 ///

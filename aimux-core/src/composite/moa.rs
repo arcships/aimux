@@ -16,14 +16,14 @@ use serde::Deserialize;
 use crate::composite::{
     ChildModel, add_usage, build_aggregator_prompt, child_max_retries, extract_text, step_context,
 };
-use crate::error::AiMuxError;
-use crate::language_model::LanguageModel;
-use crate::options::CallOptions;
 use crate::recording::RecordingContext;
-use crate::result::{GenerateResult, StreamResult};
 use crate::retry;
-use crate::stream_part::StreamPart;
-use crate::types::{Usage, Warning};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{Usage, Warning};
 
 /// Reference-failure policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, schemars::JsonSchema)]

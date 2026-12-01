@@ -17,17 +17,19 @@ use futures::StreamExt;
 use indexmap::IndexSet;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::language_model_message::{LanguageModelMessage, UserPart};
-use aimux_core::options::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::language_model_message::{LanguageModelMessage, UserPart};
+use aimux_provider::options::{
     CallOptions, FunctionTool, LanguageModelV4ToolChoice, ResponseFormat, Tool,
 };
-use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput, Source, StreamResult};
-use aimux_core::shared::{SharedProviderOptions, provider_namespace};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::{RawToolCall, ToolResult};
-use aimux_core::types::{
+use aimux_provider::result::{
+    GenerateContent, GenerateResult, ReasoningOutput, Source, StreamResult,
+};
+use aimux_provider::shared::{SharedProviderOptions, provider_namespace};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{RawToolCall, ToolResult};
+use aimux_provider::types::{
     FinishReason, FinishReasonUnified, NamespacedKind, ProviderMetadata, ReasoningEffort,
     ResponseMetadata, Warning,
 };
@@ -1387,14 +1389,14 @@ pub(crate) async fn anthropic_generate_core(
         usage,
         warnings,
         provider_metadata: Some(provider_metadata),
-        response: Some(aimux_core::shared::ResponseInfo {
+        response: Some(aimux_provider::shared::ResponseInfo {
             id: Some(data.id),
             timestamp: None,
             model_id: Some(data.model),
             headers: Some(resp.response_headers),
             body: response_body,
         }),
-        request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
+        request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
     })
 }
 
@@ -1497,8 +1499,8 @@ pub(crate) async fn anthropic_stream_core(
     Ok(crate::stream::strict_guard(
         StreamResult {
             stream: Box::pin(stream),
-            request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
-            response: Some(aimux_core::shared::StreamResponseInfo {
+            request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
+            response: Some(aimux_provider::shared::StreamResponseInfo {
                 headers: Some(response_headers),
                 body: None,
             }),

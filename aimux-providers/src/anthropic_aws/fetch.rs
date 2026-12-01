@@ -14,7 +14,7 @@
 //! `auth`, `ANTHROPIC_AWS_API_KEY` when set and SigV4 with the `AWS_*`
 //! credentials otherwise.
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{
     AwsCredentials, FetchFunction, HeaderMapOpt, Resolvable, SigV4AuthFetch, SigV4Fetch,
     SigV4Signing, combine_headers, is_valid_hostname_part, load_optional_setting, load_setting,

@@ -3,7 +3,7 @@
 //! The validator must reject non-HTTP(S) schemes, URLs without a host, and
 //! unparseable input, while accepting valid `http`/`https` base URLs.
 
-use aimux_core::AiMuxError;
+use aimux_provider::AiMuxError;
 use aimux_provider_utils::validate_base_url;
 
 #[test]

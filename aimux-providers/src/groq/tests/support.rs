@@ -5,7 +5,7 @@
 //! A `partial:` marker names an upstream case the test covers only in part,
 //! with the file that has the full port or the reason it cannot match.
 
-pub(super) use aimux_core::tool::RawToolCall;
+pub(super) use aimux_provider::tool::RawToolCall;
 pub(super) use futures::StreamExt;
 pub(super) use serde_json::{Value, json};
 pub(super) use wiremock::matchers::{method, path};
@@ -13,17 +13,17 @@ pub(super) use wiremock::{Mock, MockServer, ResponseTemplate};
 
 pub(super) use serial_test::serial;
 
-pub(super) use aimux_core::AiMuxError;
-pub(super) use aimux_core::language_model::LanguageModel;
-pub(super) use aimux_core::language_model_message::{
+pub(super) use aimux_provider::AiMuxError;
+pub(super) use aimux_provider::language_model::LanguageModel;
+pub(super) use aimux_provider::language_model_message::{
     AssistantPart, LanguageModelMessage, LanguageModelPrompt, ReasoningPart, ToolCallPart,
     ToolPart, ToolResultOutput, ToolResultPart,
 };
-pub(super) use aimux_core::options::{CallOptions, LanguageModelV4ToolChoice};
-pub(super) use aimux_core::provider::Provider;
-pub(super) use aimux_core::result::{GenerateContent, ReasoningOutput};
-pub(super) use aimux_core::stream_part::StreamPart;
-pub(super) use aimux_core::types::{FinishReasonUnified, ReasoningEffort};
+pub(super) use aimux_provider::options::{CallOptions, LanguageModelV4ToolChoice};
+pub(super) use aimux_provider::provider::Provider;
+pub(super) use aimux_provider::result::{GenerateContent, ReasoningOutput};
+pub(super) use aimux_provider::stream_part::StreamPart;
+pub(super) use aimux_provider::types::{FinishReasonUnified, ReasoningEffort};
 
 pub(super) use crate::groq::{GroqChatLanguageModel, GroqProviderSettings, create_groq, groq};
 
@@ -109,7 +109,9 @@ pub(super) fn sse_body(events: &[&str]) -> String {
 }
 
 /// Collect every `StreamPart` from a `StreamResult` into a `Vec`.
-pub(super) async fn collect_stream(result: aimux_core::result::StreamResult) -> Vec<StreamPart> {
+pub(super) async fn collect_stream(
+    result: aimux_provider::result::StreamResult,
+) -> Vec<StreamPart> {
     let mut parts = Vec::new();
     let mut stream = result.stream;
     while let Some(part) = stream.next().await {
@@ -153,7 +155,7 @@ pub(super) async fn first_request_body(server: &MockServer) -> Value {
     body
 }
 
-pub(super) async fn failed_call(status: u16, body: Value) -> aimux_core::error::ApiCallError {
+pub(super) async fn failed_call(status: u16, body: Value) -> aimux_provider::error::ApiCallError {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/chat/completions"))
@@ -164,7 +166,7 @@ pub(super) async fn failed_call(status: u16, body: Value) -> aimux_core::error::
         .do_generate(&default_options(test_prompt()))
         .await
     {
-        Err(aimux_core::AiMuxError::ApiCall(error)) => *error,
+        Err(aimux_provider::AiMuxError::ApiCall(error)) => *error,
         other => panic!("expected an API call error, got {other:?}"),
     }
 }

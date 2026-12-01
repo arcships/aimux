@@ -1,9 +1,11 @@
 //! Shared search exchange, execution, and result-building helpers.
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::search_model::{SearchCallOptions, SearchResponse, SearchResult, SearchResultItem};
-use aimux_core::shared::SharedHeaders;
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::search_model::{
+    SearchCallOptions, SearchResponse, SearchResult, SearchResultItem,
+};
+use aimux_provider::shared::SharedHeaders;
 use aimux_provider_utils::{
     ResponseHandler, create_json_response_handler, get_from_api, post_json_to_api,
 };

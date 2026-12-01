@@ -1,16 +1,17 @@
 use super::super::parse_tool_call::*;
 use super::super::repair_tool_call::*;
-use crate::content::AssistantContentPart;
-use crate::error::{AiMuxError, ErrorCause};
 use crate::generate::GenerateTextResult;
+use crate::generate_text::ContentPart;
+use crate::generate_text::ToolApprovalRequestOutput;
+use crate::generate_text::ToolCall;
 use crate::message::{AssistantContent, ModelMessage};
 use crate::response_messages::ResponseMessageBuilder;
-use crate::result::ContentPart;
-use crate::result::ToolApprovalRequestOutput;
 use crate::step_result::{StepModel, StepResponse, StepResult};
-use crate::tool::FunctionTool;
-use crate::tool::{RawToolCall, Tool, ToolCall};
-use crate::types::FinishReasonUnified;
+use aimux_provider::content::AssistantContentPart;
+use aimux_provider::error::{AiMuxError, ErrorCause};
+use aimux_provider::tool::FunctionTool;
+use aimux_provider::tool::{RawToolCall, Tool};
+use aimux_provider::types::FinishReasonUnified;
 use serde_json::Value;
 
 fn weather_tools() -> Vec<Tool> {
@@ -80,13 +81,13 @@ async fn result_with_invalid_call_and_error(with_approval: bool, with_error: boo
         content: assembled.content,
         finish_reason: FinishReasonUnified::ToolCalls,
         raw_finish_reason: None,
-        usage: crate::types::LanguageModelUsage::default(),
+        usage: crate::generate_text::LanguageModelUsage::default(),
         performance: crate::step_result::StepResultPerformance::default(),
         warnings: Vec::new(),
-        request: crate::shared::RequestInfo::default(),
+        request: aimux_provider::shared::RequestInfo::default(),
         response: StepResponse {
             id: "response".to_string(),
-            timestamp: crate::timestamp::Timestamp::now(),
+            timestamp: aimux_provider::timestamp::Timestamp::now(),
             model_id: "model".to_string(),
             headers: None,
             body: None,

@@ -3,20 +3,22 @@
 
 use std::sync::Arc;
 
-use crate::embedding_model::EmbeddingModel;
-use crate::error::AiMuxError;
-use crate::files_model::Files;
-use crate::image_model::ImageModel;
-use crate::image_model_middleware::{ImageModelMiddleware, wrap_image_model};
-use crate::language_model::LanguageModel;
-use crate::language_model_middleware::{LanguageModelMiddleware, wrap_language_model};
-use crate::provider::{LanguageApi, Provider, ProviderDiscovery};
-use crate::reranking_model::RerankingModel;
-use crate::search_model::SearchModel;
-use crate::skills_model::Skills;
-use crate::speech_model::SpeechModel;
-use crate::transcription_model::TranscriptionModel;
-use crate::video_model::VideoModel;
+use crate::middleware::wrap_image_model;
+use crate::middleware::wrap_language_model;
+use aimux_provider::embedding_model::EmbeddingModel;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::files_model::Files;
+use aimux_provider::image_model::ImageModel;
+use aimux_provider::image_model_middleware::ImageModelMiddleware;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_middleware::LanguageModelMiddleware;
+use aimux_provider::provider::{LanguageApi, Provider, ProviderDiscovery};
+use aimux_provider::reranking_model::RerankingModel;
+use aimux_provider::search_model::SearchModel;
+use aimux_provider::skills_model::Skills;
+use aimux_provider::speech_model::SpeechModel;
+use aimux_provider::transcription_model::TranscriptionModel;
+use aimux_provider::video_model::VideoModel;
 
 /// Wrap every language model of `provider` with `language_model_middleware`
 /// and, when `image_model_middleware` is not empty, every image model with
@@ -95,7 +97,7 @@ impl Provider for WrappedProvider {
     fn decision_model(
         &self,
         id: &str,
-    ) -> Option<Result<Arc<dyn crate::DecisionModel>, AiMuxError>> {
+    ) -> Option<Result<Arc<dyn aimux_provider::DecisionModel>, AiMuxError>> {
         self.provider.decision_model(id)
     }
 

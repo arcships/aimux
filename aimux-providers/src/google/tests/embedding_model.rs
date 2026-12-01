@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::shared::SharedProviderOptions;
 
 use crate::google::{GoogleEmbeddingModel, GoogleProviderSettings, create_google};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
@@ -501,8 +501,8 @@ mod older_embedding {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::google::{GoogleProviderSettings, create_google};
-    use aimux_core::embedding_model::EmbeddingCallOptions;
-    use aimux_core::provider::Provider;
+    use aimux_provider::embedding_model::EmbeddingCallOptions;
+    use aimux_provider::provider::Provider;
 
     const TEST_VALUES: &[&str] = &["sunny day at the beach", "rainy day in the city"];
 
@@ -777,7 +777,7 @@ mod older_embedding {
 /// content part keeps the keys of the first variant it matches.
 mod provider_options_schema {
     use super::*;
-    use aimux_core::error::AiMuxError;
+    use aimux_provider::error::AiMuxError;
 
     #[tokio::test]
     async fn a_value_outside_the_schema_fails_before_sending() {

@@ -1,4 +1,4 @@
-//! Error types for aimux-core.
+//! Error types for aimux-provider.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;

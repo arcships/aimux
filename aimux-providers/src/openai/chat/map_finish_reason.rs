@@ -1,6 +1,6 @@
 //! Map a Chat Completions finish reason to the core finish reason (map-openai-finish-reason.ts).
 
-use aimux_core::types::{FinishReason, FinishReasonUnified};
+use aimux_provider::types::{FinishReason, FinishReasonUnified};
 
 /// Parse OpenAI finish reason string into `FinishReason`.
 #[must_use]

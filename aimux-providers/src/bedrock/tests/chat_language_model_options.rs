@@ -6,8 +6,8 @@
 
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::options::CallOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::CallOptions;
 
 use crate::bedrock::chat_language_model::build_request_body_checked;
 

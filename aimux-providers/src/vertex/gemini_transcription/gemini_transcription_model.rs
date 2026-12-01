@@ -9,9 +9,9 @@ use crate::google::internal::{
 };
 use crate::shared::{EndpointConfig, audio_input_to_base64};
 use crate::vertex::provider_base::ProjectLocationSource;
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::provider_namespace;
-use aimux_core::transcription_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::provider_namespace;
+use aimux_provider::transcription_model::{
     TranscriptionCallOptions, TranscriptionModel, TranscriptionResponse, TranscriptionResult,
     TranscriptionSegment, TranscriptionStreamOptions, TranscriptionStreamResult,
 };
@@ -101,7 +101,7 @@ impl TranscriptionModel for VertexGeminiTranscriptionModel {
             )));
         }
         self.project_location.resolve().await?;
-        let timestamp = aimux_core::Timestamp::now();
+        let timestamp = aimux_provider::Timestamp::now();
         let config =
             TranscriptionOptions::parse(Namespace::Vertex, options.provider_options.as_ref())?
                 .audio_transcription_config();
@@ -215,7 +215,7 @@ impl VertexGeminiTranscriptionModel {
         &self,
         options: TranscriptionStreamOptions,
     ) -> Result<TranscriptionStreamResult, AiMuxError> {
-        use aimux_core::transcription_model::TranscriptionRequest;
+        use aimux_provider::transcription_model::TranscriptionRequest;
         use aimux_provider_utils::ws::{WebSocketRequest, ws_connect};
 
         crate::google::internal::validate_live_input_audio_format(&options)?;
@@ -244,7 +244,7 @@ impl VertexGeminiTranscriptionModel {
             body: Some(setup["setup"].to_string()),
         });
         let response = Some(TranscriptionResponse {
-            timestamp: Some(aimux_core::Timestamp::now()),
+            timestamp: Some(aimux_provider::Timestamp::now()),
             model_id: Some(self.model_id.clone()),
             ..Default::default()
         });

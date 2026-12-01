@@ -1,13 +1,13 @@
 //! The text-completion model (`{name}.completion`,
 //! `openai-compatible-completion-language-model.ts`).
 
-use aimux_core::AiMuxError;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::{GenerateContent, GenerateResult, StreamResult};
-use aimux_core::shared::{RequestInfo, ResponseInfo, StreamResponseInfo};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::types::{FinishReason, Warning};
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+use aimux_provider::shared::{RequestInfo, ResponseInfo, StreamResponseInfo};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReason, Warning};
 use aimux_provider_utils::{
     HttpRequest, Transformer, optional_field, parse_provider_options, pipe_through,
 };
@@ -47,7 +47,7 @@ impl CompletionOptions {
     /// `parseProviderOptions({ provider, providerOptions, schema })`.
     fn parse(
         provider: &str,
-        provider_options: Option<&aimux_core::shared::SharedProviderOptions>,
+        provider_options: Option<&aimux_provider::shared::SharedProviderOptions>,
     ) -> Result<Option<Self>, AiMuxError> {
         parse_provider_options(provider, provider_options)
     }

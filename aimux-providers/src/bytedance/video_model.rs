@@ -3,11 +3,12 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use aimux_core::video_model::{
+use aimux_provider::AiMuxError;
+use aimux_provider::shared::SharedProviderMetadata;
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoFile, VideoFrameType, VideoModel, VideoOperationStart,
     VideoOperationStatus, VideoResult,
 };
-use aimux_core::{AiMuxError, shared::SharedProviderMetadata};
 
 use super::options::{
     check_types, failed_response, http_url, image_url, not_retryable_unless_rate_limited, options,
@@ -225,7 +226,7 @@ impl VideoModel for ByteDanceVideoModel {
             warnings: Vec::new(),
             provider_metadata: None,
             response: video_response(
-                aimux_core::Timestamp::now(),
+                aimux_provider::Timestamp::now(),
                 &self.model_id,
                 response.response_headers,
             ),
@@ -289,7 +290,7 @@ impl VideoModel for ByteDanceVideoModel {
                     warnings: Vec::new(),
                     provider_metadata: Some(metadata),
                     response: video_response(
-                        aimux_core::Timestamp::now(),
+                        aimux_provider::Timestamp::now(),
                         &self.model_id,
                         response.response_headers,
                     ),

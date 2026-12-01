@@ -191,7 +191,7 @@ async fn owner_resolution_and_strict_controls_precede_side_effects() {
     let wrong = HandleRegistry::global()
         .insert(
             owner,
-            Entry::Abort(Arc::new(aimux_core::AbortSignal::new())),
+            Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())),
         )
         .unwrap();
     assert_eq!(
@@ -307,7 +307,7 @@ struct StalledFlush {
     completed: std::sync::atomic::AtomicBool,
 }
 impl Recorder for StalledFlush {
-    fn record_input(&self, _: &str, _: &aimux_core::options::CallOptions, _: &str, _: &str) {}
+    fn record_input(&self, _: &str, _: &aimux_provider::options::CallOptions, _: &str, _: &str) {}
     fn record_provider(&self, _: &str, _: &recording::ProviderRecord) {}
     fn record_exchange(&self, _: &str, _: &recording::HttpExchange) {}
     fn record_exchange_update(
@@ -383,7 +383,7 @@ struct DropRecorder {
     _cleanup: Mutex<StalledDrop>,
 }
 impl Recorder for DropRecorder {
-    fn record_input(&self, _: &str, _: &aimux_core::options::CallOptions, _: &str, _: &str) {}
+    fn record_input(&self, _: &str, _: &aimux_provider::options::CallOptions, _: &str, _: &str) {}
     fn record_provider(&self, _: &str, _: &recording::ProviderRecord) {}
     fn record_exchange(&self, _: &str, _: &recording::HttpExchange) {}
     fn record_exchange_update(

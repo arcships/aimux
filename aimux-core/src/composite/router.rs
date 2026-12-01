@@ -10,13 +10,13 @@
 use async_trait::async_trait;
 
 use crate::composite::{ChildModel, child_max_retries, step_context};
-use crate::error::AiMuxError;
-use crate::language_model::LanguageModel;
-use crate::language_model_message::LanguageModelPrompt;
-use crate::options::CallOptions;
 use crate::recording::RecordingContext;
-use crate::result::{GenerateResult, StreamResult};
 use crate::retry;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelPrompt;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Router trait

@@ -4,8 +4,8 @@
 
 use std::sync::Arc;
 
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
 use serde_json::{Value, json};
 
 use crate::openai_compatible::{

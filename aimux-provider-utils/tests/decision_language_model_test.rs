@@ -14,20 +14,21 @@ use async_trait::async_trait;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
-use aimux_core::AbortSignal;
-use aimux_core::decision_model::{
-    DecideOptions, DecisionAnswer, DecisionCallOptions, DecisionModel, DecisionQuestion,
-    DecisionQuestionType, DecisionResult, decide,
-};
-use aimux_core::error::{AiMuxError, ApiCallError};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{LanguageModelMessage, UserPart};
+use aimux_core::decide::{DecideOptions, decide};
 use aimux_core::operation::OperationSettings;
-use aimux_core::options::{CallOptions, ResponseFormat, TimeoutConfiguration};
 use aimux_core::recording::{RecordingContext, RingRecorder};
-use aimux_core::result::{GenerateContent, GenerateResult, StreamResult};
-use aimux_core::shared::ResponseInfo;
-use aimux_core::types::{
+use aimux_provider::AbortSignal;
+use aimux_provider::decision_model::{
+    DecisionAnswer, DecisionCallOptions, DecisionModel, DecisionQuestion, DecisionQuestionType,
+    DecisionResult,
+};
+use aimux_provider::error::{AiMuxError, ApiCallError};
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{LanguageModelMessage, UserPart};
+use aimux_provider::options::{CallOptions, ResponseFormat, TimeoutConfiguration};
+use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+use aimux_provider::shared::ResponseInfo;
+use aimux_provider::types::{
     FinishReason, FinishReasonUnified, InputTokenUsage, OutputTokenUsage, Usage, Warning,
 };
 use aimux_provider_utils::DecisionLanguageModel;
@@ -96,7 +97,7 @@ fn base_questions() -> Value {
 
 fn options(questions_value: Value) -> DecisionCallOptions {
     DecisionCallOptions::new(
-        serde_json::from_value::<aimux_core::decision_model::DecisionInput>(
+        serde_json::from_value::<aimux_provider::decision_model::DecisionInput>(
             json!({ "text": "test", "events": [1, null] }),
         )
         .unwrap(),
@@ -135,7 +136,7 @@ fn generate_result(text: &str) -> GenerateResult {
         request: None,
         response: Some(ResponseInfo {
             id: Some("response".into()),
-            timestamp: aimux_core::Timestamp::from_unix_millis(0),
+            timestamp: aimux_provider::Timestamp::from_unix_millis(0),
             model_id: Some("resolved".into()),
             headers: Some([("x-request-id".to_string(), "id".to_string())].into()),
             body: Some(json!({ "raw": true })),
@@ -271,7 +272,7 @@ async fn uses_flat_schema_with_internal_option_codes() {
     assert!(call.temperature.is_none() && call.tools.is_none());
     assert_eq!(
         call.reasoning,
-        Some(aimux_core::types::ReasoningEffort::None)
+        Some(aimux_provider::types::ReasoningEffort::None)
     );
 }
 
@@ -310,7 +311,7 @@ async fn forwards_cancellation_headers_and_provider_options() {
     assert_eq!(calls[0].provider_options, opts.provider_options);
     assert_eq!(
         calls[0].reasoning,
-        Some(aimux_core::types::ReasoningEffort::None)
+        Some(aimux_provider::types::ReasoningEffort::None)
     );
 }
 
@@ -483,7 +484,7 @@ async fn joins_text_parts_and_ignores_reasoning() {
         provider_metadata: None,
     };
     result.content = vec![
-        GenerateContent::Reasoning(aimux_core::result::ReasoningOutput {
+        GenerateContent::Reasoning(aimux_provider::result::ReasoningOutput {
             text: "internal".into(),
             provider_metadata: None,
         }),

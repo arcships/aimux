@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::speech_model::{AudioData, SpeechCallOptions, SpeechModel};
+use aimux_provider::speech_model::{AudioData, SpeechCallOptions, SpeechModel};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{LMNTProviderSettings, create_lmnt};
 
@@ -279,7 +279,7 @@ async fn should_handle_different_audio_formats() {
         let model = provider.speech("aurora");
 
         let mut options = speech_options("Hello from the AI SDK!");
-        let mut provider_options = aimux_core::shared::SharedProviderOptions::new();
+        let mut provider_options = aimux_provider::shared::SharedProviderOptions::new();
         provider_options.insert(
             "lmnt".to_string(),
             serde_json::from_value(json!({ "format": format })).unwrap(),

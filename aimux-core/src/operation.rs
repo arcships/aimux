@@ -19,7 +19,7 @@ use std::future::Future;
 
 use serde::{Deserialize, Serialize};
 
-use crate::options::TimeoutConfiguration;
+use aimux_provider::options::TimeoutConfiguration;
 
 tokio::task_local! {
     static CURRENT: OperationSettings;

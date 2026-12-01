@@ -7,7 +7,7 @@
 //! process-global environment variables, every test is marked `#[serial]` so
 //! they cannot run concurrently and race on the shared env var.
 
-use aimux_core::AiMuxError;
+use aimux_provider::AiMuxError;
 use aimux_provider_utils::api_key::{load_optional_setting, load_setting};
 use aimux_provider_utils::load_api_key;
 use serial_test::serial;

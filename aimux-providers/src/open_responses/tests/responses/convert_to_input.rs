@@ -10,13 +10,13 @@ use crate::open_responses::{
     OpenResponsesProviderSettings, convert_to_open_responses_input, create_open_responses,
 };
 use crate::test_support::mock_fetch::MockFetch;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelMessage, LanguageModelPrompt, TextPart, ToolCallPart,
     ToolPart, ToolResultPart, UserPart,
 };
-use aimux_core::options::CallOptions;
-use aimux_core::shared::{FileBytes, FileData};
+use aimux_provider::options::CallOptions;
+use aimux_provider::shared::{FileBytes, FileData};
 use serde_json::{Value, json};
 
 /// The parts of the upstream `convertToOpenResponsesInput` result these
@@ -845,7 +845,7 @@ mod convert_to_open_responses_input {
             // `UnsupportedFunctionalityError({ functionality })` is
             // `AiMuxError::UnsupportedFunctionality(functionality)`.
             match result {
-                Err(aimux_core::error::AiMuxError::UnsupportedFunctionality(functionality)) => {
+                Err(aimux_provider::error::AiMuxError::UnsupportedFunctionality(functionality)) => {
                     assert_eq!(functionality, "file parts with provider references");
                 }
                 Err(error) => panic!("unexpected error: {error:?}"),

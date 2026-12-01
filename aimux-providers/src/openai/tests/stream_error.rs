@@ -1,4 +1,4 @@
-use aimux_core::error::{AiMuxError, ApiCallError};
+use aimux_provider::error::{AiMuxError, ApiCallError};
 use serde_json::{Value, json};
 
 use crate::openai::stream_error::openai_stream_error;

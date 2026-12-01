@@ -4,11 +4,11 @@ use serde_json::json;
 
 use crate::openai::{OpenAIProviderSettings, create_openai};
 use crate::test_support::mock_fetch::{Canned, EnvVar, MockFetch, RouteFetch};
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
 
 const BASE_URL_ENV_VAR: &str = "OPENAI_BASE_URL";
 
@@ -216,7 +216,7 @@ mod create_openai {
 // recorded one (package and provider-utils parts).
 
 mod older_factory {
-    use aimux_core::tool::RawToolCall;
+    use aimux_provider::tool::RawToolCall;
     use std::collections::{BTreeMap, VecDeque};
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
@@ -230,17 +230,17 @@ mod older_factory {
     use serial_test::serial;
 
     use crate::openai::{DEFAULT_BASE_URL, OpenAIProvider, OpenAIProviderSettings, create_openai};
-    use aimux_core::AiMuxError;
-    use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::{
+    use aimux_provider::AiMuxError;
+    use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::{
         AssistantPart, LanguageModelMessage, LanguageModelPrompt, TextPart,
     };
-    use aimux_core::options::CallOptions;
-    use aimux_core::result::{GenerateContent, GenerateResult};
-    use aimux_core::stream_part::StreamPart;
-    use aimux_core::tool::{FunctionTool, LanguageModelV4ToolChoice, Tool};
-    use aimux_core::types::FinishReasonUnified;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::{GenerateContent, GenerateResult};
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::tool::{FunctionTool, LanguageModelV4ToolChoice, Tool};
+    use aimux_provider::types::FinishReasonUnified;
     use aimux_provider_utils::{
         Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, HeaderMapOpt,
     };
@@ -956,7 +956,7 @@ mod older_factory {
         );
     }
 
-    async fn chat_error(status: u16, body: &Value) -> Box<aimux_core::ApiCallError> {
+    async fn chat_error(status: u16, body: &Value) -> Box<aimux_provider::ApiCallError> {
         let mut canned = Canned::json(body);
         canned.status = status;
         let mock = MockFetch::new(vec![canned]);

@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 /// Deepgram errors: `{"err_code": "...", "err_msg": "...", "request_id": ...}`
 /// on most endpoints; some return `{"category": "...", "message": "...",

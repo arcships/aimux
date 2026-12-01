@@ -23,11 +23,11 @@
 //! yields `AiMuxError::ApiCall` with the observed code in `status_code`;
 //! 408/409/429/5xx are stored retryable (`is_retryable`), other 4xx are not.
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
-use aimux_core::options::CallOptions;
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
+use aimux_provider::options::CallOptions;
+use aimux_provider::stream_part::StreamPart;
 use aimux_providers::anthropic::{AnthropicProviderSettings, create_anthropic};
 use aimux_providers::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
 use futures::StreamExt;
@@ -62,7 +62,7 @@ fn options() -> CallOptions {
 }
 
 /// Collect every `StreamPart` from a `StreamResult` into a `Vec`.
-async fn collect_stream(stream: aimux_core::result::StreamResult) -> Vec<StreamPart> {
+async fn collect_stream(stream: aimux_provider::result::StreamResult) -> Vec<StreamPart> {
     let mut parts = Vec::new();
     let mut s = stream.stream;
     while let Some(part) = s.next().await {
@@ -394,7 +394,7 @@ mod openai_stream_errors {
             matches!(parts.last(),
                 Some(StreamPart::Finish { finish_reason, .. })
                     if matches!(finish_reason.unified,
-                        aimux_core::types::FinishReasonUnified::Error)),
+                        aimux_provider::types::FinishReasonUnified::Error)),
             "{parts:?}"
         );
     }

@@ -13,16 +13,16 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::options::CallOptions;
-use aimux_core::provider::Provider;
 use aimux_core::provider_registry::{ProviderRegistryOptions, create_provider_registry};
-use aimux_core::result::{GenerateContent, GenerateResult, StreamResult};
 use aimux_core::router::{FallbackPolicy, RouterConfig, RouterModel, RuleRouter};
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::{BindingError, OpsError};
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::provider::Provider;
+use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
 use futures::future::BoxFuture;
 use serde_json::json;
 
@@ -77,8 +77,8 @@ impl LanguageModel for Model {
                     text: "still alive".into(),
                     provider_metadata: None,
                 }],
-                finish_reason: aimux_core::types::FinishReason {
-                    unified: aimux_core::types::FinishReasonUnified::Stop,
+                finish_reason: aimux_provider::types::FinishReason {
+                    unified: aimux_provider::types::FinishReasonUnified::Stop,
                     raw: None,
                 },
                 usage: Default::default(),

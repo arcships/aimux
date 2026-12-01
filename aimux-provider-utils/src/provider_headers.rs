@@ -4,7 +4,7 @@
 //! `combineHeaders` and `withUserAgentSuffix`; here the providers describe
 //! them as data and resolve them per request (RFC-0046 §3.2).
 
-use aimux_core::AiMuxError;
+use aimux_provider::AiMuxError;
 
 use crate::{HeaderMapOpt, Resolvable, load_api_key};
 

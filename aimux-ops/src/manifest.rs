@@ -410,9 +410,9 @@ fn type_contract(serialize: bool) -> (Vec<Value>, Value) {
             TypeRef::of::<aimux_core::recording::Recording>(),
             TypeRef::of::<aimux_core::trace::TraceRecord>(),
             // These content projections were previously reachable from the text snapshot.
-            TypeRef::of::<aimux_core::result::ReasoningPart>(),
-            TypeRef::of::<aimux_core::result::TaggedToolResult>(),
-            TypeRef::of::<aimux_core::result::TypedSource>(),
+            TypeRef::of::<aimux_core::generate_text::ReasoningPart>(),
+            TypeRef::of::<aimux_core::generate_text::TaggedToolResult>(),
+            TypeRef::of::<aimux_core::generate_text::TypedSource>(),
         ] {
             roots.insert((ty.id)().into_owned(), ty);
         }
@@ -457,7 +457,7 @@ mod tests {
         let value = manifest();
         assert_eq!(
             manifest_digest(),
-            "b33b23e28de58dfa60de3bae30756e0fc0df97b32d23532148cf40ae3fb2d2ee",
+            "9b6b19a97f68ebcdfc21372c1b4351449e2c4068e506e288abcd21848f605e2b",
         );
         assert_eq!(value["abiVersion"], 65536);
         assert_eq!(value["opsVersion"], "1.0");

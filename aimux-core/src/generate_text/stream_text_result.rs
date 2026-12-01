@@ -12,9 +12,9 @@ use super::step_result::{StepModel, StepResponse, StepResult};
 use super::text_stream_part::TextStreamPart;
 use super::to_response_messages::ResponseMessageBuilder;
 use super::usage::LanguageModelUsage;
-use crate::error::AiMuxError;
-use crate::shared::RequestInfo;
-use crate::types::Warning;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::RequestInfo;
+use aimux_provider::types::Warning;
 
 /// Result of `stream_text` (user-facing).
 pub struct StreamTextResult {

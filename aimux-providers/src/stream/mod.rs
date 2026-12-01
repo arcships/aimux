@@ -18,9 +18,9 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use aimux_core::options::CallOptions;
-use aimux_core::stream_part::StreamPart;
-use aimux_core::types::{FinishReason, FinishReasonUnified, Warning};
+use aimux_provider::options::CallOptions;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReason, FinishReasonUnified, Warning};
 use aimux_provider_utils::TransformStreamController;
 
 pub(crate) use chat_tool_calls::{ChatToolCalls, ToolCallDelta};
@@ -141,7 +141,7 @@ where
 pub(crate) fn decode_sse_event<'a, T>(
     data: &'a str,
     include_raw: bool,
-) -> (Option<Value>, Result<T, aimux_core::AiMuxError>)
+) -> (Option<Value>, Result<T, aimux_provider::AiMuxError>)
 where
     T: serde::Deserialize<'a>,
 {
@@ -152,9 +152,9 @@ where
     match aimux_provider_utils::parse_sse_json::<Value>(data) {
         Ok(raw) => (
             Some(raw),
-            parsed.map_err(|error| aimux_core::AiMuxError::InvalidResponseData {
+            parsed.map_err(|error| aimux_provider::AiMuxError::InvalidResponseData {
                 message: error.to_string(),
-                cause: Some(aimux_core::ErrorCause::source(&error)),
+                cause: Some(aimux_provider::ErrorCause::source(&error)),
             }),
         ),
         Err(error) => (None, Err(error)),
@@ -265,8 +265,8 @@ impl Emit for Controller {
 /// Driving a stream's `Transformer` synchronously, without HTTP or SSE.
 #[cfg(test)]
 pub(crate) mod testing {
-    use aimux_core::error::AiMuxError;
-    use aimux_core::stream_part::StreamPart;
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::stream_part::StreamPart;
     use aimux_provider_utils::Transformer;
 
     use super::Controller;

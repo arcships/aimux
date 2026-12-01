@@ -3,10 +3,10 @@
 
 use super::anthropic_model_support::supports_strict_tools;
 use crate::anthropic::internal::{AnthropicTool, prepare_tools_with_provider};
-use aimux_core::AiMuxError;
-use aimux_core::options::LanguageModelV4ToolChoice;
-use aimux_core::tool::{FunctionTool, Tool};
-use aimux_core::types::Warning;
+use aimux_provider::AiMuxError;
+use aimux_provider::options::LanguageModelV4ToolChoice;
+use aimux_provider::tool::{FunctionTool, Tool};
+use aimux_provider::types::Warning;
 use serde_json::{Value, json};
 
 fn input_schema(id: &str) -> Option<Value> {

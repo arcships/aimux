@@ -20,15 +20,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::mistral::{MistralProvider, MistralProviderSettings, create_mistral};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{
     AssistantPart, LanguageModelMessage, TextPart, ToolCallPart, ToolPart, ToolResultOutput,
     ToolResultPart,
 };
-use aimux_core::options::{CallOptions, LanguageModelV4ToolChoice};
-use aimux_core::result::StreamResult;
-use aimux_core::tool::{FunctionTool, Tool};
-use aimux_core::types::{ReasoningEffort, Warning};
+use aimux_provider::options::{CallOptions, LanguageModelV4ToolChoice};
+use aimux_provider::result::StreamResult;
+use aimux_provider::tool::{FunctionTool, Tool};
+use aimux_provider::types::{ReasoningEffort, Warning};
 use futures::StreamExt;
 use serde_json::{Value, json};
 
@@ -1483,8 +1483,8 @@ mod reference_content_parsing {
 mod in_stream_error {
     use super::*;
 
-    use aimux_core::error::AiMuxError;
-    use aimux_core::stream_part::StreamPart;
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::stream_part::StreamPart;
 
     #[tokio::test]
     async fn an_error_chunk_becomes_an_api_call_error_with_its_status_and_data() {
@@ -1609,7 +1609,7 @@ mod in_stream_error {
             matches!(
                 parts.last(),
                 Some(StreamPart::Finish { finish_reason, .. })
-                    if finish_reason.unified == aimux_core::types::FinishReasonUnified::Stop
+                    if finish_reason.unified == aimux_provider::types::FinishReasonUnified::Stop
             ),
             "{parts:?}"
         );
@@ -1623,7 +1623,7 @@ mod in_stream_error {
 mod provider_options_schema {
     use super::*;
 
-    use aimux_core::AiMuxError;
+    use aimux_provider::AiMuxError;
 
     #[tokio::test]
     async fn a_value_outside_the_schema_fails_with_the_upstream_message() {

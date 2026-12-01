@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use aimux_core::types::Usage;
+use aimux_provider::types::Usage;
 
 #[derive(Debug)]
 pub struct UsageResponse {
@@ -47,13 +47,13 @@ pub struct TokenPair {
 pub(super) fn convert_usage(usage: &UsageResponse) -> Usage {
     let tokens = &usage.tokens;
     Usage {
-        input_tokens: aimux_core::types::InputTokenUsage {
+        input_tokens: aimux_provider::types::InputTokenUsage {
             total: Some(tokens.input_tokens),
             no_cache: Some(tokens.input_tokens),
             cache_read: None,
             cache_write: None,
         },
-        output_tokens: aimux_core::types::OutputTokenUsage {
+        output_tokens: aimux_provider::types::OutputTokenUsage {
             total: Some(tokens.output_tokens),
             text: Some(tokens.output_tokens),
             ..Default::default()

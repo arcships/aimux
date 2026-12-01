@@ -13,9 +13,11 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::groq::{GroqProviderSettings, create_groq};
-use aimux_core::Timestamp;
-use aimux_core::shared::SharedProviderOptions;
-use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions, TranscriptionModel};
+use aimux_provider::Timestamp;
+use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider::transcription_model::{
+    AudioInput, TranscriptionCallOptions, TranscriptionModel,
+};
 
 /// Stand-in for `transcript-test.mp3`.
 const AUDIO: [u8; 4] = [0x49, 0x44, 0x33, 0x04];
@@ -302,10 +304,9 @@ mod do_generate {
 /// therefore unsupported before any request is sent.
 #[tokio::test]
 async fn the_model_has_no_streaming_method() {
-    use aimux_core::error::AiMuxError;
-    use aimux_core::transcription_model::{
-        InputAudioFormat, TranscriptionStreamOptions, stream_transcribe,
-    };
+    use aimux_core::transcribe::stream_transcribe;
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::transcription_model::{InputAudioFormat, TranscriptionStreamOptions};
 
     let server = serve(ResponseTemplate::new(200).set_body_json(json_body())).await;
     let model = model_on(&server, None, "whisper-large-v3");
@@ -360,7 +361,7 @@ async fn wrong_typed_options_fail_with_the_parse_provider_options_message() {
         .await
         .unwrap_err();
     assert!(
-        matches!(&error, aimux_core::AiMuxError::InvalidArgument { message, cause: Some(_) }
+        matches!(&error, aimux_provider::AiMuxError::InvalidArgument { message, cause: Some(_) }
             if message == "Invalid argument for parameter providerOptions: invalid groq provider options"),
         "{error:?}"
     );

@@ -4,7 +4,7 @@
 //! provider is named. Packages that parse their options with a schema use
 //! `aimux_provider_utils::parse_provider_options` instead.
 
-use aimux_core::shared::{JsonObject, SharedProviderOptions};
+use aimux_provider::shared::{JsonObject, SharedProviderOptions};
 
 /// The options under `namespace` in a providerOptions map.
 pub(crate) fn namespaced_options<'a>(

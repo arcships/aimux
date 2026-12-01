@@ -11,8 +11,8 @@
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::{AiMuxError, ApiCallError};
-use aimux_core::video_model::{
+use aimux_provider::error::{AiMuxError, ApiCallError};
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoModel, VideoOperationStart, VideoOperationStatus,
     VideoResponse, VideoResult,
 };
@@ -21,8 +21,8 @@ use crate::google::internal::{
     Namespace, VERTEX_VIDEO_METADATA_KEYS, google_failed_response_handler,
 };
 use crate::shared::EndpointConfig;
-use aimux_core::shared::{JsonObject, SharedProviderOptions, Warning, provider_namespace};
-use aimux_core::video_model::{VideoFile, VideoFrameType};
+use aimux_provider::shared::{JsonObject, SharedProviderOptions, Warning, provider_namespace};
+use aimux_provider::video_model::{VideoFile, VideoFrameType};
 
 /// A Google Vertex AI video generation model.
 ///
@@ -274,7 +274,7 @@ impl VideoModel for VertexVideoModel {
             warnings,
             provider_metadata: None,
             response: VideoResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 headers: Some(response_headers),
             },
@@ -323,7 +323,7 @@ impl VideoModel for VertexVideoModel {
                     .and_then(|v| v.as_str())
                     .map(std::string::ToString::to_string),
                 response_body,
-                origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+                origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                 ..ApiCallError::new(msg, poll_url, serde_json::json!({}))
             })));
         }
@@ -401,7 +401,7 @@ impl VideoModel for VertexVideoModel {
             warnings: Vec::new(),
             provider_metadata: Some(metadata),
             response: VideoResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 headers: Some(response_headers),
             },

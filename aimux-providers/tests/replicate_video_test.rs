@@ -1,8 +1,9 @@
 //! Rust translation of the Replicate video model tests.
 //! Source: `reference/ai/packages/replicate/src/replicate-video-model.test.ts`
 
-use aimux_core::download::{Download, DownloadRequest, DownloadedFile};
-use aimux_core::video_model::{VideoCallOptions, generate_video};
+use aimux_core::generate_video::generate_video;
+use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
+use aimux_provider::video_model::VideoCallOptions;
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{ReplicateProviderSettings, create_replicate};
 use serde_json::{Value, json};
@@ -11,8 +12,8 @@ use std::sync::{Arc, Mutex};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-fn fast_poll() -> Option<aimux_core::video_model::VideoPollOptions> {
-    Some(aimux_core::video_model::VideoPollOptions {
+fn fast_poll() -> Option<aimux_provider::video_model::VideoPollOptions> {
+    Some(aimux_provider::video_model::VideoPollOptions {
         interval_ms: Some(1),
         timeout_ms: Some(10_000),
     })

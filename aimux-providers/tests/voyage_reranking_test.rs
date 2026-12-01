@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::reranking_model::{RerankingCallOptions, RerankingDocuments, RerankingModel};
+use aimux_provider::reranking_model::{RerankingCallOptions, RerankingDocuments, RerankingModel};
 use aimux_providers::{VoyageProvider, VoyageProviderSettings, create_voyage};
 
 fn test_provider(api_key: &str, base_url: impl Into<String>) -> VoyageProvider {
@@ -152,7 +152,7 @@ async fn object_docs_should_return_result_with_warnings() {
     let warnings = result.warnings.expect("warnings");
     assert_eq!(warnings.len(), 1);
     match &warnings[0] {
-        aimux_core::types::Warning::Compatibility { feature, details } => {
+        aimux_provider::types::Warning::Compatibility { feature, details } => {
             assert_eq!(feature, "object documents");
             assert_eq!(
                 details.as_deref(),

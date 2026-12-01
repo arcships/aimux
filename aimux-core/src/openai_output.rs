@@ -34,22 +34,20 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::error::AiMuxError;
 use crate::generate::GenerateTextResult;
-use crate::language_model::{LanguageModel, SupportedUrls};
-use crate::options::CallOptions;
+use crate::generate_text::TextStreamPart;
+use crate::generate_text::ToolCall;
+use crate::generate_text::{ContentPart, GeneratedFileOutput, TypedToolError, TypedToolResult};
+use crate::generate_text::{LanguageModelUsage, as_language_model_usage};
 use crate::parse_tool_call::original_tool_call_text;
-use crate::result::StreamResult;
-use crate::result::{
-    ContentPart, GenerateContent, GenerateResult, GeneratedFileOutput, ReasoningOutput, Source,
-    TypedToolError, TypedToolResult,
-};
-use crate::shared::GeneratedFileData;
-use crate::stream_part::{StreamPart, TextStreamPart};
-use crate::tool::ToolCall;
-use crate::types::{
-    FinishReasonUnified, LanguageModelUsage, ResponseMetadata, as_language_model_usage,
-};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::StreamResult;
+use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput, Source};
+use aimux_provider::shared::GeneratedFileData;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReasonUnified, ResponseMetadata};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Non-streaming response types
@@ -359,7 +357,7 @@ enum CompletionContent<'a> {
 fn build_chat_completion<'a>(
     content: impl Iterator<Item = CompletionContent<'a>>,
     finish_reason: Option<String>,
-    provider_metadata: Option<&crate::types::ProviderMetadata>,
+    provider_metadata: Option<&aimux_provider::types::ProviderMetadata>,
     id: Option<String>,
     model: String,
     usage: ChatCompletionUsage,
@@ -1321,10 +1319,10 @@ fn file_data_to_text(data: &GeneratedFileData, media_type: &str) -> String {
     match data {
         GeneratedFileData::Url { url, .. } => url.clone(),
         GeneratedFileData::Data { data } => match data {
-            crate::shared::FileBytes::Base64(b64) => {
+            aimux_provider::shared::FileBytes::Base64(b64) => {
                 format!("data:{media_type};base64,{b64}")
             }
-            crate::shared::FileBytes::Binary(bytes) => {
+            aimux_provider::shared::FileBytes::Binary(bytes) => {
                 use base64::Engine;
                 let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
                 format!("data:{media_type};base64,{b64}")
@@ -1388,12 +1386,12 @@ fn random_id() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::SourceError;
-    use crate::result::GenerateResult;
-    use crate::result::ReasoningOutput;
-    use crate::shared::ResponseInfo;
-    use crate::tool::RawToolCall;
-    use crate::types::{
+    use aimux_provider::error::SourceError;
+    use aimux_provider::result::GenerateResult;
+    use aimux_provider::result::ReasoningOutput;
+    use aimux_provider::shared::ResponseInfo;
+    use aimux_provider::tool::RawToolCall;
+    use aimux_provider::types::{
         FinishReason, FinishReasonUnified, InputTokenUsage, OutputTokenUsage, Usage,
     };
     use futures::StreamExt;
@@ -1563,10 +1561,12 @@ mod tests {
             // A failed repair callback wraps the pre-repair error.
             ("get_weather", r#"{"a":"#, Some(&failing_repair)),
         ];
-        let tools = [crate::tool::Tool::Function(crate::tool::FunctionTool::new(
-            "get_weather",
-            json!({"type": "object", "properties": {}, "additionalProperties": false}),
-        ))];
+        let tools = [aimux_provider::tool::Tool::Function(
+            aimux_provider::tool::FunctionTool::new(
+                "get_weather",
+                json!({"type": "object", "properties": {}, "additionalProperties": false}),
+            ),
+        )];
 
         for (tool_name, raw_input, repair) in cases {
             let parsed = crate::parse_tool_call::parse_tool_call(
@@ -2145,7 +2145,7 @@ mod tests {
                 provider_metadata: None,
             }),
             Ok(TextStreamPart::Error {
-                error: AiMuxError::ApiCall(Box::new(crate::error::ApiCallError::new(
+                error: AiMuxError::ApiCall(Box::new(aimux_provider::error::ApiCallError::new(
                     "something went wrong",
                     "https://example.test/v1",
                     serde_json::json!({}),

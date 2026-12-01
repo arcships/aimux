@@ -8,13 +8,13 @@
 //!
 //! Both endpoints return the same JSON response shape (`openaiImageResponseSchema`).
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageFileData, ImageModel, ImageOutputs, ImageResponse,
     ImageResult, ImageUsage,
 };
-use aimux_core::shared::{SharedProviderMetadata, Warning};
+use aimux_provider::shared::{SharedProviderMetadata, Warning};
 use aimux_provider_utils::HttpBody;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
@@ -115,7 +115,7 @@ impl ImageModel for OpenAIImageModel {
             });
         }
 
-        let timestamp = aimux_core::Timestamp::now();
+        let timestamp = aimux_provider::Timestamp::now();
         let headers = self
             .config
             .request_headers(options.headers.as_ref())
@@ -489,7 +489,7 @@ fn distribute_token_details(details: Option<&Value>, index: usize, total: usize)
 /// `outputFormat`, and distributed token details. Fields with null/absent
 /// values are omitted (matching JSON serialization of TS `undefined`).
 pub(crate) fn extract_provider_metadata(response: &Value) -> SharedProviderMetadata {
-    let mut metadata = aimux_core::shared::NamespaceMap::new();
+    let mut metadata = aimux_provider::shared::NamespaceMap::new();
 
     let data = response.get("data").and_then(|d| d.as_array());
     let created = response.get("created").and_then(serde_json::Value::as_u64);

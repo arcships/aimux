@@ -7,7 +7,9 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions, TranscriptionModel};
+use aimux_provider::transcription_model::{
+    AudioInput, TranscriptionCallOptions, TranscriptionModel,
+};
 use aimux_providers::{ElevenLabsProvider, ElevenLabsProviderSettings, create_elevenlabs};
 
 fn test_provider(
@@ -298,7 +300,7 @@ async fn should_reject_transcription_options_outside_the_schema() {
         call.provider_options =
             Some(serde_json::from_value(json!({ "elevenlabs": elevenlabs })).unwrap());
         let error = model.do_generate(&call).await.unwrap_err();
-        let aimux_core::error::AiMuxError::InvalidArgument { message, cause } = &error else {
+        let aimux_provider::error::AiMuxError::InvalidArgument { message, cause } = &error else {
             panic!("expected InvalidArgument for {elevenlabs}, got {error:?}");
         };
         assert_eq!(
@@ -333,7 +335,7 @@ async fn should_warn_about_streaming_options_on_a_batch_transcription() {
 
     assert_eq!(
         result.warnings,
-        vec![aimux_core::shared::Warning::Unsupported {
+        vec![aimux_provider::shared::Warning::Unsupported {
             feature: "providerOptions.elevenlabs.streaming".to_string(),
             details: Some(
                 "ElevenLabs batch transcription does not support streaming options.".to_string()

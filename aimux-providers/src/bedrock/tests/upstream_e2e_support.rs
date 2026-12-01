@@ -4,8 +4,8 @@
 use crate::bedrock::event_stream_decoder::encode_message;
 use crate::bedrock::{AmazonBedrockProviderSettings, create_amazon_bedrock};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
 use aimux_provider_utils::Resolvable;
 use serde_json::{Value, json};
 

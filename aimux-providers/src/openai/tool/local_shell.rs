@@ -1,6 +1,6 @@
 //! The local shell provider tool and its arguments (tool/local-shell.ts).
 
-use aimux_core::tool::ProviderTool;
+use aimux_provider::tool::ProviderTool;
 
 use crate::openai::tools::openai_id;
 

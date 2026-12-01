@@ -9,10 +9,10 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Number, Value, json};
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderMetadata;
-use aimux_core::transcription_model::{
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderMetadata;
+use aimux_provider::transcription_model::{
     AudioInput, TranscriptionCallOptions, TranscriptionModel, TranscriptionResponse,
     TranscriptionResult, TranscriptionSegment,
 };
@@ -227,7 +227,7 @@ impl TranscriptionModel for MistralTranscriptionModel {
             warnings: Vec::new(),
             request: None,
             response: TranscriptionResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(response.model),
                 headers: Some(resp.response_headers),
                 body: resp.raw_value,

@@ -8,10 +8,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use aimux_core::decision_model::{DecideOptions, decide};
+use aimux_core::decide::{DecideOptions, decide};
 use aimux_core::recording::{self, OutcomeStatus, Recording, RingRecorder};
 use aimux_core::replay::MockDecisionReplayModel;
-use aimux_core::{AiMuxError, Provider};
+use aimux_provider::{AiMuxError, Provider};
 use aimux_providers::{OpenAIProviderSettings, PresetSettings, create_openai, create_provider};
 use serde_json::{Value, json};
 use serial_test::serial;

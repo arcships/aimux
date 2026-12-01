@@ -1,7 +1,7 @@
 //! The event stream response handler of the Converse stream
 //! (amazon-bedrock-event-stream-response-handler.ts).
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use bytes::Bytes;
 use futures::StreamExt;
 use futures::stream::BoxStream;
@@ -18,12 +18,12 @@ pub(super) fn bedrock_event_stream_response_handler()
         let redacted_body = body_source.into_redacted_arc();
         let stream = input.response.bytes_stream().map(move |result| {
             result.map_err(|error| {
-                AiMuxError::ApiCall(Box::new(aimux_core::ApiCallError {
+                AiMuxError::ApiCall(Box::new(aimux_provider::ApiCallError {
                     response_headers: Some(headers.clone()),
                     is_retryable: true,
-                    cause: Some(aimux_core::ErrorCause::source(&error)),
-                    origin: aimux_core::ApiCallErrorOrigin::Transport,
-                    ..aimux_core::ApiCallError::new(
+                    cause: Some(aimux_provider::ErrorCause::source(&error)),
+                    origin: aimux_provider::ApiCallErrorOrigin::Transport,
+                    ..aimux_provider::ApiCallError::new(
                         error.to_string(),
                         url.clone(),
                         (*redacted_body).clone(),

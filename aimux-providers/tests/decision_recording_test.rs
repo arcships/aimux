@@ -5,12 +5,13 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use aimux_core::Provider;
-use aimux_core::decision_model::*;
+use aimux_core::decide::{DecideOptions, decide};
 use aimux_core::recording::{
     self, JsonlRecorder, OutcomeStatus, Recording, RecordingOperation, RingRecorder,
 };
 use aimux_core::replay::{MockDecisionReplayModel, replay_decision_with_model};
+use aimux_provider::Provider;
+use aimux_provider::decision_model::*;
 use aimux_providers::{JevConfig, JevProvider};
 use serde_json::{Value, json};
 use serial_test::serial;
@@ -220,7 +221,7 @@ async fn failed_response_and_timeout_have_complete_error_recordings() {
         .mount(&delayed)
         .await;
     let mut request = options();
-    request.timeout = Some(aimux_core::options::TimeoutConfiguration {
+    request.timeout = Some(aimux_provider::options::TimeoutConfiguration {
         total_ms: Some(30),
         ..Default::default()
     });
@@ -295,7 +296,7 @@ async fn recorded_native_calls_replay_offline_and_rebuild_uses_registered_endpoi
 #[serial]
 async fn abort_keeps_the_original_recorder_snapshot_after_global_replacement() {
     struct AbortResponse {
-        signal: aimux_core::AbortSignal,
+        signal: aimux_provider::AbortSignal,
         replacement: Arc<RingRecorder>,
     }
     impl Respond for AbortResponse {
@@ -311,7 +312,7 @@ async fn abort_keeps_the_original_recorder_snapshot_after_global_replacement() {
     let replacement = Arc::new(RingRecorder::new());
     recording::init_recording(Some(original.clone()));
     let _stop = StopRecording;
-    let signal = aimux_core::AbortSignal::new();
+    let signal = aimux_provider::AbortSignal::new();
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(AbortResponse {
@@ -324,7 +325,7 @@ async fn abort_keeps_the_original_recorder_snapshot_after_global_replacement() {
     request.abort_signal = Some(signal);
     assert!(matches!(
         decide(model(&server).as_ref(), request).await,
-        Err(aimux_core::AiMuxError::Aborted(_))
+        Err(aimux_provider::AiMuxError::Aborted(_))
     ));
     let records = original.completed();
     assert_eq!(records.len(), 1);

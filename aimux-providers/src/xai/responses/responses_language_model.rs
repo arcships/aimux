@@ -18,13 +18,15 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput, Source, StreamResult};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::{RawToolCall, ToolResult};
-use aimux_core::types::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::{
+    GenerateContent, GenerateResult, ReasoningOutput, Source, StreamResult,
+};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{RawToolCall, ToolResult};
+use aimux_provider::types::{
     FinishReason, FinishReasonUnified, ProviderMetadata, ReasoningEffort, Usage, Warning,
 };
 use aimux_provider_utils::{Transformer, pipe_through};
@@ -52,13 +54,13 @@ fn generate_source_id() -> String {
 
 fn zero_usage() -> Usage {
     Usage {
-        input_tokens: aimux_core::types::InputTokenUsage {
+        input_tokens: aimux_provider::types::InputTokenUsage {
             total: Some(0),
             no_cache: Some(0),
             cache_read: Some(0),
             cache_write: Some(0),
         },
-        output_tokens: aimux_core::types::OutputTokenUsage {
+        output_tokens: aimux_provider::types::OutputTokenUsage {
             total: Some(0),
             text: Some(0),
             reasoning: Some(0),
@@ -72,7 +74,7 @@ fn response_provider_metadata(
     service_tier: Option<&str>,
     prompt_cache_key: Option<&str>,
     safety_identifier: Option<&str>,
-) -> Option<aimux_core::types::ProviderMetadata> {
+) -> Option<aimux_provider::types::ProviderMetadata> {
     let mut metadata = serde_json::Map::new();
     if let Some(cost) = cost {
         metadata.insert("costInUsdTicks".into(), json!(cost));
@@ -538,7 +540,7 @@ impl LanguageModel for XaiResponsesModel {
             usage,
             warnings: request_result.warnings,
             provider_metadata,
-            response: Some(aimux_core::shared::ResponseInfo {
+            response: Some(aimux_provider::shared::ResponseInfo {
                 headers: Some(response_headers),
                 body: Some(raw_value),
                 ..aimux_provider_utils::create_language_model_response_metadata(
@@ -548,7 +550,7 @@ impl LanguageModel for XaiResponsesModel {
                 )
                 .into()
             }),
-            request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
+            request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
         })
     }
 
@@ -597,8 +599,8 @@ impl LanguageModel for XaiResponsesModel {
         Ok(crate::stream::strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
-                request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
-                response: Some(aimux_core::shared::StreamResponseInfo {
+                request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
+                response: Some(aimux_provider::shared::StreamResponseInfo {
                     headers: Some(response_headers),
                     body: None,
                 }),

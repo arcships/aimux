@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
 use aimux_providers::PresetSettings;
 
 /// Build a model from a provider name + model id + optional key / base URL.

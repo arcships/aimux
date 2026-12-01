@@ -165,5 +165,3 @@ pub trait RerankingModel: Send + Sync {
         options: &RerankingCallOptions,
     ) -> Result<RerankingResult, AiMuxError>;
 }
-
-pub use crate::rerank::rerank;

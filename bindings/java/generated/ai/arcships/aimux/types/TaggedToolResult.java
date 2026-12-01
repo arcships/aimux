@@ -12,7 +12,7 @@ import java.util.*;
  * with its `type` tag, as the AI SDK writes it (`ai`
  * `generate-text/tool-result.ts:12`, `generate-text-result.ts:93`).
  *
- * Schema view of the tag written by [`crate::wire::typed_vec`].
+ * Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)

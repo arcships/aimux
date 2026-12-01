@@ -1,7 +1,7 @@
 //! Upstream `xai-error.test.ts`.
 
-use aimux_core::ApiCallError;
-use aimux_core::error::AiMuxError;
+use aimux_provider::ApiCallError;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{FetchResponse, ResponseHandlerInput};
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderValue};
 use reqwest::{StatusCode, Url};

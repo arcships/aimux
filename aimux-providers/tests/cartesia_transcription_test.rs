@@ -7,8 +7,10 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions, TranscriptionModel};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::transcription_model::{
+    AudioInput, TranscriptionCallOptions, TranscriptionModel,
+};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{CartesiaProviderSettings, create_cartesia};
 
@@ -246,16 +248,18 @@ async fn should_warn_about_streaming_options() {
     let model = provider.transcription("best");
 
     let mut opts = options(mock_audio(), "audio/wav");
-    let po =
-        aimux_core::shared::provider_namespace("cartesia", json!({"streaming": {"delay": "low"}}))
-            .unwrap();
+    let po = aimux_provider::shared::provider_namespace(
+        "cartesia",
+        json!({"streaming": {"delay": "low"}}),
+    )
+    .unwrap();
     opts.provider_options = Some(po);
 
     let result = model.do_generate(&opts).await.unwrap();
 
     assert_eq!(result.warnings.len(), 1);
     match &result.warnings[0] {
-        aimux_core::types::Warning::Unsupported { feature, .. } => {
+        aimux_provider::types::Warning::Unsupported { feature, .. } => {
             assert_eq!(feature, "providerOptions.cartesia.streaming");
         }
         w => panic!("expected Unsupported warning, got: {w:?}"),
@@ -276,7 +280,7 @@ async fn should_pass_language_and_timestamp_granularities() {
     let model = provider.transcription("best");
 
     let mut opts = options(mock_audio(), "audio/wav");
-    let po = aimux_core::shared::provider_namespace(
+    let po = aimux_provider::shared::provider_namespace(
         "cartesia",
         json!({"language": "en", "timestampGranularities": ["word"]}),
     )

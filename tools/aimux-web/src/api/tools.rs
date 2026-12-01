@@ -5,7 +5,7 @@ use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 use crate::agents;
 use crate::api::err_response;

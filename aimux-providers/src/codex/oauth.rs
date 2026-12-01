@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::HttpRequest;
 
 use super::CodexTokens;

@@ -3,8 +3,8 @@
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider_utils::optional_field;
 
 /// `cohereEmbeddingModelOptions`.

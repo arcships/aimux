@@ -5,20 +5,20 @@ use crate::bedrock::api_types::BedrockUsage;
 use crate::bedrock::chat_language_model::build_request_body_checked;
 use crate::bedrock::{AmazonBedrockProviderSettings, BedrockModel, create_amazon_bedrock};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
-use aimux_core::language_model_message::{
+use aimux_provider::language_model_message::{
     AssistantPart, TextPart, ToolCallPart, ToolPart, ToolResultOutput, ToolResultPart, UserPart,
 };
-use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
-use aimux_core::options::CallOptions;
-use aimux_core::result::GenerateContent;
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::RawToolCall;
+use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::GenerateContent;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::RawToolCall;
 use aimux_provider_utils::Resolvable;
 use futures::StreamExt;
 use serde_json::{Value, json};
 
-pub(super) fn test_tool() -> aimux_core::tool::FunctionTool {
-    aimux_core::tool::FunctionTool {
+pub(super) fn test_tool() -> aimux_provider::tool::FunctionTool {
+    aimux_provider::tool::FunctionTool {
         name: "getWeather".into(),
         description: None,
         input_schema: json!({"type":"object"}),
@@ -127,7 +127,9 @@ pub(super) fn as_tool_call(item: &GenerateContent) -> (&str, &str, &str) {
     }
 }
 
-pub(super) async fn collect_stream(result: aimux_core::result::StreamResult) -> Vec<StreamPart> {
+pub(super) async fn collect_stream(
+    result: aimux_provider::result::StreamResult,
+) -> Vec<StreamPart> {
     let mut parts = Vec::new();
     let mut stream = result.stream;
     while let Some(part) = stream.next().await {

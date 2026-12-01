@@ -9,8 +9,8 @@ use super::api_types::BedrockUsage;
 /// `Usage` (the TS `undefined` fields). The original provider payload is
 /// retained in `raw`; `outputTokens.text` mirrors the TS field.
 #[must_use]
-pub fn convert_usage(usage: Option<&BedrockUsage>) -> aimux_core::types::Usage {
-    use aimux_core::types::Usage;
+pub fn convert_usage(usage: Option<&BedrockUsage>) -> aimux_provider::types::Usage {
+    use aimux_provider::types::Usage;
 
     let Some(usage) = usage else {
         return Usage::default();
@@ -22,13 +22,13 @@ pub fn convert_usage(usage: Option<&BedrockUsage>) -> aimux_core::types::Usage {
     let cache_write = usage.cache_write_input_tokens.unwrap_or(0);
 
     Usage {
-        input_tokens: aimux_core::types::InputTokenUsage {
+        input_tokens: aimux_provider::types::InputTokenUsage {
             total: Some(input + cache_read + cache_write),
             no_cache: Some(input),
             cache_read: Some(cache_read),
             cache_write: Some(cache_write),
         },
-        output_tokens: aimux_core::types::OutputTokenUsage {
+        output_tokens: aimux_provider::types::OutputTokenUsage {
             total: Some(output),
             text: Some(output),
             ..Default::default()

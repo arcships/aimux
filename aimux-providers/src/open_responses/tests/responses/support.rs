@@ -4,9 +4,9 @@
 use crate::open_responses::{
     OpenResponsesModel, OpenResponsesProviderSettings, create_open_responses,
 };
-use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
-use aimux_core::options::CallOptions;
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
+use aimux_provider::options::CallOptions;
+use aimux_provider::stream_part::StreamPart;
 use futures::StreamExt;
 use serde_json::{Value, json};
 use wiremock::matchers::method;
@@ -73,7 +73,9 @@ pub(super) fn sse_body(events: &[&str]) -> String {
 }
 
 /// Collect every `StreamPart` from a `StreamResult` into a `Vec`.
-pub(super) async fn collect_stream(result: aimux_core::result::StreamResult) -> Vec<StreamPart> {
+pub(super) async fn collect_stream(
+    result: aimux_provider::result::StreamResult,
+) -> Vec<StreamPart> {
     let mut parts = Vec::new();
     let mut stream = result.stream;
     while let Some(part) = stream.next().await {

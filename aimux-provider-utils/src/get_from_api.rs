@@ -1,6 +1,6 @@
 //! Single-exchange GET helper aligned with AI SDK.
 
-use aimux_core::AiMuxError;
+use aimux_provider::AiMuxError;
 
 use crate::http::{HttpBody, HttpMethod, HttpRequest};
 use crate::response_handler::{ResponseHandler, ResponseHandlerOutput};

@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use aimux_core::AiMuxError;
-use aimux_core::Timestamp;
-use aimux_core::image_model::{
+use aimux_provider::AiMuxError;
+use aimux_provider::Timestamp;
+use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageFileData, ImageModel, ImageOutputs,
 };
-use aimux_core::shared::{AspectRatio, Size};
+use aimux_provider::shared::{AspectRatio, Size};
 use aimux_provider_utils::{HeaderMapOpt, ProviderErrorParts};
 
 use crate::openai_compatible::OpenAICompatibleImageModel;
@@ -851,9 +851,9 @@ mod open_ai_compatible_image_model {
 // End-to-end subset of the pinned openai-compatible upstream tests.
 
 mod upstream_e2e {
-    use aimux_core::AiMuxError;
-    use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
-    use aimux_core::shared::Size;
+    use aimux_provider::AiMuxError;
+    use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
+    use aimux_provider::shared::Size;
     use serde_json::json;
 
     use crate::openai_compatible::tests::support::*;

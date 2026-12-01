@@ -4,7 +4,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::error::AiMuxError;
 use crate::generate_text::content_part::{
     GeneratedFileOutput, ToolApprovalRequestOutput, ToolApprovalResponseOutput, ToolOutputDenied,
     TypedToolError, TypedToolResult,
@@ -12,10 +11,11 @@ use crate::generate_text::content_part::{
 use crate::generate_text::step_result::{StepResponseMetadata, StepResultPerformance};
 use crate::generate_text::tool_call::ToolCall;
 use crate::generate_text::usage::LanguageModelUsage;
-use crate::result::Source;
-use crate::shared::RequestInfo;
-use crate::stream_part::StreamPart;
-use crate::types::{FinishReasonUnified, NamespacedKind, ProviderMetadata, Warning};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::result::Source;
+use aimux_provider::shared::RequestInfo;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReasonUnified, NamespacedKind, ProviderMetadata, Warning};
 
 /// A public call-layer stream chunk: the AI SDK's `TextStreamPart`
 /// (ai@7.0.127 `generate-text/stream-text-result.ts:581-607`).

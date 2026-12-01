@@ -8,13 +8,13 @@ use std::task::{Context, Poll};
 use aimux_core::generate::{
     GenerateTextOptions, generate_text, generate_text_as_openai, stream_text,
 };
+use aimux_core::generate_text::TextStreamPart;
 use aimux_core::message::ModelPrompt;
 use aimux_core::openai_output::{
     ChatCompletionChunk, OpenAiStreamOptions, ResponseIdentity,
     to_chat_completion_stream_with_identity,
 };
-use aimux_core::stream_part::TextStreamPart;
-use aimux_core::{AbortSignal, AiMuxError, LanguageModel};
+use aimux_provider::{AbortSignal, AiMuxError, LanguageModel};
 use futures::{Stream, StreamExt};
 use serde::Deserialize;
 use tokio::sync::oneshot;
@@ -100,7 +100,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         OpMode::Stream,
         TypeRef::of::<TextRequest>(),
         TypeRef::of::<crate::frame::StreamFrame>(),
-        Some(TypeRef::of::<aimux_core::stream_part::TextStreamPart>()),
+        Some(TypeRef::of::<aimux_core::generate_text::TextStreamPart>()),
         &["aimux_stream_text", "aimux_stream_text_with_abort"],
     ),
     descriptor(
@@ -471,10 +471,10 @@ impl Stream for OpenAiEvents {
 mod tests {
     use super::*;
     use crate::handle::{HandleRegistry, Owner};
-    use aimux_core::options::CallOptions;
-    use aimux_core::result::{GenerateContent, GenerateResult, StreamResult};
-    use aimux_core::stream_part::StreamPart;
-    use aimux_core::types::{FinishReason, FinishReasonUnified, ResponseMetadata, Usage};
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::types::{FinishReason, FinishReasonUnified, ResponseMetadata, Usage};
     use serde_json::Value;
     use serde_json::json;
     use std::sync::Mutex;
@@ -1198,7 +1198,7 @@ mod tests {
         register(&mut registrations);
         let dispatcher = crate::dispatch::Dispatcher::new(&registry, &registrations);
         for name in ["text.stream", "text.streamOpenAI"] {
-            let mut api = aimux_core::error::ApiCallError::new(
+            let mut api = aimux_provider::error::ApiCallError::new(
                 "retry later",
                 "https://mock.invalid",
                 json!({}),

@@ -32,10 +32,10 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
-use aimux_core::AbortSignal;
-use aimux_core::error::{AiMuxError, ApiCallError};
-use aimux_core::options::TimeoutConfiguration;
-use aimux_core::{ErrorCause, SourceError};
+use aimux_provider::AbortSignal;
+use aimux_provider::error::{AiMuxError, ApiCallError};
+use aimux_provider::options::TimeoutConfiguration;
+use aimux_provider::{ErrorCause, SourceError};
 
 /// A request to open a WebSocket connection.
 #[derive(Debug)]
@@ -67,7 +67,7 @@ impl WebSocketRequest {
     pub fn for_transcription(
         url: String,
         headers: Vec<(String, String)>,
-        options: &aimux_core::transcription_model::TranscriptionStreamOptions,
+        options: &aimux_provider::transcription_model::TranscriptionStreamOptions,
         connector: Option<Arc<dyn WsConnector>>,
     ) -> Self {
         Self {
@@ -181,7 +181,7 @@ fn ws_error(
     url: &str,
     msg: impl std::fmt::Display,
     source: Option<&(dyn std::error::Error + 'static)>,
-    origin: aimux_core::ApiCallErrorOrigin,
+    origin: aimux_provider::ApiCallErrorOrigin,
 ) -> AiMuxError {
     AiMuxError::ApiCall(Box::new(ApiCallError {
         is_retryable: true,
@@ -626,9 +626,9 @@ async fn connect_tungstenite(
                     is_retryable: if status == 0 {
                         true
                     } else {
-                        aimux_core::error::is_retryable_status(status)
+                        aimux_provider::error::is_retryable_status(status)
                     },
-                    origin: aimux_core::ApiCallErrorOrigin::Transport,
+                    origin: aimux_provider::ApiCallErrorOrigin::Transport,
                     ..ApiCallError::new(
                         format!("proxy rejected websocket CONNECT: {reason}"),
                         crate::http::sanitized_request_url(&req.url),
@@ -645,12 +645,12 @@ async fn connect_tungstenite(
                 let status = response.status().as_u16();
                 return Err(AiMuxError::ApiCall(Box::new(ApiCallError {
                     status_code: Some(status),
-                    is_retryable: aimux_core::error::is_retryable_status(status),
+                    is_retryable: aimux_provider::error::is_retryable_status(status),
                     response_body: response
                         .body()
                         .as_ref()
                         .map(|body| String::from_utf8_lossy(body).into_owned()),
-                    origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+                    origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                     ..ApiCallError::new(
                         format!("websocket connect rejected: HTTP {status}"),
                         crate::http::sanitized_request_url(&req.url),
@@ -663,7 +663,7 @@ async fn connect_tungstenite(
                     &req.url,
                     format!("websocket connect failed: {e}"),
                     Some(&e),
-                    aimux_core::ApiCallErrorOrigin::Transport,
+                    aimux_provider::ApiCallErrorOrigin::Transport,
                 ));
             }
         },
@@ -736,7 +736,7 @@ impl WsConnection {
                         &self.url,
                         format!("websocket send failed: {e}"),
                         Some(&e),
-                        aimux_core::ApiCallErrorOrigin::Transport,
+                        aimux_provider::ApiCallErrorOrigin::Transport,
                     )
                 })
             }
@@ -763,7 +763,7 @@ impl WsConnection {
                         &self.url,
                         format!("websocket send failed: {e}"),
                         Some(&e),
-                        aimux_core::ApiCallErrorOrigin::Transport,
+                        aimux_provider::ApiCallErrorOrigin::Transport,
                     )
                 })
             }
@@ -821,7 +821,7 @@ impl WsConnection {
                             &self.url,
                             format!("{PEER_CLOSE}{detail}"),
                             None,
-                            aimux_core::ApiCallErrorOrigin::StreamEvent,
+                            aimux_provider::ApiCallErrorOrigin::StreamEvent,
                         )));
                     }
                     Some(Err(e)) => {
@@ -829,7 +829,7 @@ impl WsConnection {
                             &self.url,
                             format!("websocket error: {e}"),
                             Some(&e),
-                            aimux_core::ApiCallErrorOrigin::Transport,
+                            aimux_provider::ApiCallErrorOrigin::Transport,
                         )));
                     }
                 },

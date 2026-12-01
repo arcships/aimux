@@ -21,6 +21,7 @@ futures = { workspace = true }
 
 [dev-dependencies]
 aimux-core = { workspace = true }
+aimux-provider = { workspace = true }
 async-trait = { workspace = true }
 
 [lints]

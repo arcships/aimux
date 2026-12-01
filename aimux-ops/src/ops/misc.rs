@@ -1,15 +1,14 @@
 //! Catalogue, host-side repair, subscription refresh and OpenAI output conversion.
 
-use aimux_core::ErrorCause;
+use aimux_provider::ErrorCause;
 use std::time::Duration;
 
-use aimux_core::{
-    AiMuxError,
-    generate::{GenerateTextOptions, GenerateTextResult},
-    message::ModelPrompt,
-    parse_tool_call::{self, ToolCallRepairReply},
-    tool::ToolCall,
-};
+use aimux_core::generate::{GenerateTextOptions, GenerateTextResult};
+use aimux_core::generate_text::ToolCall;
+use aimux_core::message::ModelPrompt;
+use aimux_core::parse_tool_call;
+use aimux_core::parse_tool_call::ToolCallRepairReply;
+use aimux_provider::AiMuxError;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
@@ -65,7 +64,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         mode: OpMode::Call,
         allowed_handle_kinds: &[],
         request_type: TypeRef::of::<ToolRepairApplyRequest>(),
-        result_type: TypeRef::of::<aimux_core::tool::ToolCall>(),
+        result_type: TypeRef::of::<aimux_core::generate_text::ToolCall>(),
         event_type: None,
         scope: Scope::Current,
         terminal_type: None,
@@ -258,11 +257,11 @@ struct ToolRepairContextResult(#[schemars(with = "Option<ToolRepairContextSchema
 #[schemars(rename_all = "camelCase")]
 #[allow(dead_code)]
 struct ToolRepairContextSchema {
-    #[schemars(with = "aimux_core::tool::TaggedRawToolCall", extend("x-aimux-codec" = "tagged"))]
-    tool_call: aimux_core::tool::RawToolCall,
-    error: aimux_core::AiMuxError,
+    #[schemars(with = "aimux_provider::tool::TaggedRawToolCall", extend("x-aimux-codec" = "tagged"))]
+    tool_call: aimux_provider::tool::RawToolCall,
+    error: aimux_provider::AiMuxError,
     input_schema: Value,
-    tools: Vec<aimux_core::tool::Tool>,
+    tools: Vec<aimux_provider::tool::Tool>,
     messages: Vec<aimux_core::message::ModelMessage>,
     instructions: Option<String>,
 }
@@ -292,7 +291,7 @@ fn repair_apply(_ctx: Ctx, _target: Target, value: Params<'_>) -> CallFuture<'_>
             request.reply,
         )
         .map_err(OpsError::AiMux)?;
-        output(aimux_core::wire::Tagged(&repaired))
+        output(aimux_provider::wire::Tagged(&repaired))
     })
 }
 
@@ -380,9 +379,9 @@ mod tests {
         Target::Global
     }
 
-    fn tools() -> Vec<aimux_core::tool::Tool> {
+    fn tools() -> Vec<aimux_provider::tool::Tool> {
         vec![
-            aimux_core::tool::FunctionTool::new(
+            aimux_provider::tool::FunctionTool::new(
                 "weather",
                 json!({
                     "type":"object", "properties":{"city":{"type":"string"}}, "required":["city"]
@@ -394,7 +393,7 @@ mod tests {
 
     async fn invalid_call() -> ToolCall {
         parse_tool_call::parse_tool_call(
-            aimux_core::tool::RawToolCall {
+            aimux_provider::tool::RawToolCall {
                 tool_call_id: "call-1".into(),
                 tool_name: "weather".into(),
                 input: r#"{"city":7}"#.into(),
@@ -513,7 +512,7 @@ mod tests {
             .await
             .unwrap();
             let actual: Value = serde_json::from_str(&actual).unwrap();
-            assert_eq!(actual, json!(aimux_core::wire::Tagged(&expected)));
+            assert_eq!(actual, json!(aimux_provider::wire::Tagged(&expected)));
             assert_eq!(actual["type"], "tool-call");
         }
         assert!(matches!(
@@ -537,8 +536,8 @@ mod tests {
                 provider: "test".into(),
                 model_id: "model".into(),
             },
-            content: vec![aimux_core::result::ContentPart::ToolCall(call.clone())],
-            finish_reason: aimux_core::types::FinishReasonUnified::ToolCalls,
+            content: vec![aimux_core::generate_text::ContentPart::ToolCall(call.clone())],
+            finish_reason: aimux_provider::types::FinishReasonUnified::ToolCalls,
             raw_finish_reason: None,
             usage: Default::default(),
             performance: Default::default(),
@@ -546,7 +545,7 @@ mod tests {
             request: Default::default(),
             response: aimux_core::step_result::StepResponse {
                 id: "response".into(),
-                timestamp: aimux_core::timestamp::Timestamp::now(),
+                timestamp: aimux_provider::timestamp::Timestamp::now(),
                 model_id: "model".into(),
                 headers: None,
                 body: None,
@@ -556,8 +555,7 @@ mod tests {
             },
             provider_metadata: None,
         };
-        let result =
-            json!({"steps":[step],"totalUsage":aimux_core::types::LanguageModelUsage::default()});
+        let result = json!({"steps":[step],"totalUsage":aimux_core::generate_text::LanguageModelUsage::default()});
         let expected = parse_tool_call::apply_tool_call_repair_to_result(
             &result,
             Some(&tools()),

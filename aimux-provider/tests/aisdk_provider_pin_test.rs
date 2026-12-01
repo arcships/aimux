@@ -1,4 +1,4 @@
-//! The `@ai-sdk/provider` release whose V4 model specifications aimux-core
+//! The `@ai-sdk/provider` release whose V4 model specifications aimux-provider
 //! ports. It must equal its pin in `fixtures/aisdk/VERSIONS.json`.
 //!
 //! 4.0.22 is the first release with `DecisionModelV4`

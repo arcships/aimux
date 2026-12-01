@@ -4,11 +4,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model_middleware::ImageModelMiddleware;
-use aimux_core::language_model_middleware::LanguageModelMiddleware;
-use aimux_core::provider::{LanguageApi, Provider};
 use aimux_core::wrap_provider::wrap_provider;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model_middleware::ImageModelMiddleware;
+use aimux_provider::language_model_middleware::LanguageModelMiddleware;
+use aimux_provider::provider::{LanguageApi, Provider};
 use aimux_provider_utils::{FetchFunction, ModalityKind, StringOrEnv};
 use aimux_providers::{
     CodexModeSpec, EnvLookupPolicy, ProviderConfigSettings, ProviderEntrySpec,
@@ -124,7 +124,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<HandleResult>(),
         true,
         false,
-        &["aimux_core::provider::Provider"],
+        &["aimux_provider::provider::Provider"],
         &[],
     ),
     descriptor(
@@ -134,7 +134,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<ProviderInvokeResult>(),
         false,
         true,
-        &["aimux_core::provider::ProviderDiscovery::list_models"],
+        &["aimux_provider::provider::ProviderDiscovery::list_models"],
         INVOKE_HANDLES,
     ),
     descriptor(
@@ -326,7 +326,7 @@ struct ProviderInvokeParams {
     _abort: Option<HandleId>,
 }
 
-type ProviderInvokeResult = Vec<aimux_core::model_catalogue::RuntimeModel>;
+type ProviderInvokeResult = Vec<aimux_provider::provider::RuntimeModel>;
 
 #[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -653,7 +653,7 @@ fn create_package(
 }
 
 fn offered_language_entry(
-    model: Option<Result<Arc<dyn aimux_core::language_model::LanguageModel>, AiMuxError>>,
+    model: Option<Result<Arc<dyn aimux_provider::language_model::LanguageModel>, AiMuxError>>,
     method: &str,
 ) -> Result<Entry, OpsError> {
     Ok(Entry::Language(
@@ -834,7 +834,7 @@ fn custom(ctx: Ctx, _entry: Target, params: Params<'_>) -> CallFuture<'_> {
         }
         models!(language_models, Language);
         let resolve_language_api_map = |raw: HashMap<String, HandleId>| -> Result<
-            HashMap<String, Arc<dyn aimux_core::language_model::LanguageModel>>,
+            HashMap<String, Arc<dyn aimux_provider::language_model::LanguageModel>>,
             OpsError,
         > {
             let mut out = HashMap::with_capacity(raw.len());
@@ -912,12 +912,12 @@ mod tests {
     use futures::future::BoxFuture;
 
     use super::*;
-    use aimux_core::embedding_model::EmbeddingModel;
-    use aimux_core::files_model::Files;
-    use aimux_core::image_model::ImageModel;
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::model_catalogue::RuntimeModel;
-    use aimux_core::provider::ProviderDiscovery;
+    use aimux_provider::embedding_model::EmbeddingModel;
+    use aimux_provider::files_model::Files;
+    use aimux_provider::image_model::ImageModel;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::provider::ProviderDiscovery;
+    use aimux_provider::provider::RuntimeModel;
     use aimux_provider_utils::fetch::{Fetch, FetchError, FetchRequest, FetchResponse};
     use serde_json::json;
 
@@ -1270,7 +1270,7 @@ mod tests {
     async fn invoke_cancels_pending_discovery() {
         let owner = owner();
         let (provider, _) = mock(owner, Discovery::Pending);
-        let abort = aimux_core::AbortSignal::new();
+        let abort = aimux_provider::AbortSignal::new();
         let mut context = ctx(owner);
         context.abort = Some(abort.clone());
         let future = crate::dispatch::call(
@@ -1660,7 +1660,7 @@ mod tests {
             panic!()
         };
         let result = model
-            .do_generate(&aimux_core::options::CallOptions::new(vec![]))
+            .do_generate(&aimux_provider::options::CallOptions::new(vec![]))
             .await;
         assert!(result.is_err());
         assert_eq!(fetch.0.load(Ordering::Relaxed), 1);

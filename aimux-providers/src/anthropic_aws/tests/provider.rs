@@ -13,12 +13,12 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use aimux_core::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
-use aimux_core::provider::Provider;
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
+use aimux_provider::provider::Provider;
+use aimux_provider::stream_part::StreamPart;
 use aimux_provider_utils::{AwsCredentials, Resolvable};
 use futures::StreamExt;
 use regex::Regex;

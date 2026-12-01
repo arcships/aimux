@@ -32,9 +32,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::{SharedProviderOptions, Warning};
-use aimux_core::transcription_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::{SharedProviderOptions, Warning};
+use aimux_provider::transcription_model::{
     AudioChunk, AudioInput, InputAudioFormat, TranscriptionCallOptions, TranscriptionModel,
     TranscriptionResponse, TranscriptionResult, TranscriptionStreamOptions,
     TranscriptionStreamPart,
@@ -655,8 +655,8 @@ mod socket {
     use std::sync::{Arc, Mutex};
     use std::task::{Context, Poll};
 
-    use aimux_core::error::AiMuxError;
-    use aimux_core::transcription_model::AudioChunk;
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::transcription_model::AudioChunk;
     use aimux_provider_utils::ws::{WebSocketRequest, WsConnection, WsConnector};
     use async_trait::async_trait;
     use futures::{Sink, Stream};
@@ -877,8 +877,8 @@ mod do_stream {
     use std::sync::atomic::Ordering;
     use std::time::Duration;
 
-    use aimux_core::error::AiMuxError;
-    use aimux_core::transcription_model::{
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::transcription_model::{
         InputAudioFormat, TranscriptionStreamOptions, TranscriptionStreamPart,
     };
     use futures::StreamExt;

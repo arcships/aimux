@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{
     AwsCredentials, FetchFunction, HeaderMapOpt, Resolvable, SigV4Fetch, SigV4Signing,
     default_fetch, load_optional_setting, load_setting, validate_base_url,

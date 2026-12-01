@@ -1,6 +1,6 @@
 //! responses/map-open-responses-finish-reason.ts.
 
-use aimux_core::types::FinishReasonUnified;
+use aimux_provider::types::FinishReasonUnified;
 
 // == Finish reason mapping ==
 

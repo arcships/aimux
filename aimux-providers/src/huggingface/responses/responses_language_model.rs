@@ -1,21 +1,23 @@
 //! The Hugging Face Responses language model (`huggingface-responses-language-model.ts`):
 //! request body, `doGenerate`, `doStream` and the response parsing.
 
-use aimux_core::tool::RawToolCall;
-use aimux_core::tool::ToolResult;
+use aimux_provider::tool::RawToolCall;
+use aimux_provider::tool::ToolResult;
 use std::collections::HashMap;
 
 use async_trait::async_trait;
 use futures::StreamExt;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::error::ApiCallError;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput, Source, StreamResult};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::types::{FinishReason, FinishReasonUnified, Warning};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::error::ApiCallError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::{
+    GenerateContent, GenerateResult, ReasoningOutput, Source, StreamResult,
+};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReason, FinishReasonUnified, Warning};
 
 use aimux_provider_utils::{Transformer, pipe_through};
 
@@ -57,7 +59,7 @@ fn huggingface_successful_response_handler() -> aimux_provider_utils::ResponseHa
                     .map(str::to_string),
                 response_body: Some(output.value.to_string()),
                 response_headers: Some(output.response_headers.clone()),
-                origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+                origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                 ..ApiCallError::new(message, url, body_source.materialize())
             })));
         }
@@ -216,7 +218,7 @@ impl LanguageModel for HuggingFaceResponsesModel {
             provider_metadata: Some(options::huggingface_metadata(
                 json!({ "responseId": response_id }),
             )),
-            response: Some(aimux_core::shared::ResponseInfo {
+            response: Some(aimux_provider::shared::ResponseInfo {
                 headers: Some(response_headers),
                 body: Some(response),
                 ..aimux_provider_utils::create_language_model_response_metadata(
@@ -226,7 +228,7 @@ impl LanguageModel for HuggingFaceResponsesModel {
                 )
                 .into()
             }),
-            request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
+            request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
         })
     }
 
@@ -277,8 +279,8 @@ impl LanguageModel for HuggingFaceResponsesModel {
         Ok(crate::stream::strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
-                request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
-                response: Some(aimux_core::shared::StreamResponseInfo {
+                request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
+                response: Some(aimux_provider::shared::StreamResponseInfo {
                     headers: Some(response_headers),
                     body: None,
                 }),

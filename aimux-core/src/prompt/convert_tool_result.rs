@@ -2,15 +2,16 @@ use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexSet;
 
-use crate::content::{self as user, AssistantContentPart, ToolContentPart};
-use crate::error::AiMuxError;
-use crate::language_model_message::{
+use crate::message::{AssistantContent, ModelMessage};
+use aimux_provider::content as user;
+use aimux_provider::content::{AssistantContentPart, ToolContentPart};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelMessage, TextPart, ToolPart, ToolResultContent,
     ToolResultOutput, ToolResultPart,
 };
-use crate::message::{AssistantContent, ModelMessage};
-use crate::shared::FileData;
-use crate::types::Warning;
+use aimux_provider::shared::FileData;
+use aimux_provider::types::Warning;
 
 use super::convert_to_language_model_prompt::Context;
 use super::download_assets::DownloadedAssets;
@@ -296,7 +297,8 @@ pub(super) fn push_combining_tool_messages(
             ToolPart::ToolResult(part) => &mut part.provider_options,
             ToolPart::ToolApprovalResponse(part) => &mut part.provider_options,
         };
-        *part_options = crate::shared::merge_objects(last_options.as_ref(), part_options.as_ref());
+        *part_options =
+            crate::util::merge_objects::merge_objects(last_options.as_ref(), part_options.as_ref());
     }
     last_content.extend(content.iter().cloned());
     last_options.clone_from(provider_options);

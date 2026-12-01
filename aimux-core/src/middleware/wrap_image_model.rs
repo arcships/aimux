@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use crate::error::AiMuxError;
-use crate::image_model::{ImageCallOptions, ImageModel, ImageResult};
-use crate::image_model_middleware::ImageModelMiddleware;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageResult};
+use aimux_provider::image_model_middleware::ImageModelMiddleware;
 
 struct WrappedImageModel {
     model: Arc<dyn ImageModel>,

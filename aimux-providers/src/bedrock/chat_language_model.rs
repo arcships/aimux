@@ -18,15 +18,15 @@ use super::options;
 use super::prepare_tools::{is_strict_schema_compatible, prepare_tools};
 use crate::shared::EndpointConfig;
 use crate::stream::{Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext, strict_error};
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::language_model_message::{AssistantPart, LanguageModelMessage};
-use aimux_core::options::{CallOptions, LanguageModelV4ToolChoice, ResponseFormat};
-use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::{FunctionTool, RawToolCall, Tool};
-use aimux_core::types::{
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage};
+use aimux_provider::options::{CallOptions, LanguageModelV4ToolChoice, ResponseFormat};
+use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{FunctionTool, RawToolCall, Tool};
+use aimux_provider::types::{
     FinishReason, FinishReasonUnified, ProviderMetadata, ResponseMetadata, Usage,
 };
 use aimux_provider_utils::{
@@ -185,16 +185,16 @@ impl LanguageModel for BedrockModel {
             usage,
             warnings,
             provider_metadata,
-            response: Some(aimux_core::shared::ResponseInfo {
+            response: Some(aimux_provider::shared::ResponseInfo {
                 id: request_id,
                 timestamp: response_headers
                     .get("date")
-                    .and_then(|date| aimux_core::Timestamp::from_http_date(date)),
+                    .and_then(|date| aimux_provider::Timestamp::from_http_date(date)),
                 model_id: Some(self.model_id.clone()),
                 headers: Some(response_headers),
                 body: resp.raw_value,
             }),
-            request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
+            request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
         })
     }
 
@@ -226,7 +226,7 @@ impl LanguageModel for BedrockModel {
         // (RFC1123). Keeps stream/non-stream timestamps consistent.
         let response_timestamp = response_headers
             .get("date")
-            .and_then(|date| aimux_core::Timestamp::from_http_date(date));
+            .and_then(|date| aimux_provider::Timestamp::from_http_date(date));
 
         let stream = pipe_through(
             super::event_stream_decoder::decode_stream(body_stream),
@@ -250,8 +250,8 @@ impl LanguageModel for BedrockModel {
         Ok(crate::stream::strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
-                request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
-                response: Some(aimux_core::shared::StreamResponseInfo {
+                request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
+                response: Some(aimux_provider::shared::StreamResponseInfo {
                     headers: Some(response_headers),
                     body: None,
                 }),
@@ -266,7 +266,7 @@ impl LanguageModel for BedrockModel {
 struct AmazonBedrockChatStream {
     ctx: StreamContext,
     request_id: Option<String>,
-    response_timestamp: Option<aimux_core::Timestamp>,
+    response_timestamp: Option<aimux_provider::Timestamp>,
     model_id: String,
     uses_json_tool: bool,
     extractor: Option<JsonObjectTextExtractor>,
@@ -986,12 +986,12 @@ impl JsonObjectTextExtractor {
 // Bedrock's separate strict-tool support list. Unknown newer model IDs assume
 // adaptive thinking and reject sampling; legacy IDs retain their defaults.
 /// `amazonBedrockReasoningEffortMap` of amazon-bedrock-chat-language-model.ts.
-const AMAZON_BEDROCK_REASONING_EFFORT_MAP: &[(aimux_core::types::ReasoningEffort, &str)] = &[
-    (aimux_core::types::ReasoningEffort::Minimal, "low"),
-    (aimux_core::types::ReasoningEffort::Low, "low"),
-    (aimux_core::types::ReasoningEffort::Medium, "medium"),
-    (aimux_core::types::ReasoningEffort::High, "high"),
-    (aimux_core::types::ReasoningEffort::Xhigh, "max"),
+const AMAZON_BEDROCK_REASONING_EFFORT_MAP: &[(aimux_provider::types::ReasoningEffort, &str)] = &[
+    (aimux_provider::types::ReasoningEffort::Minimal, "low"),
+    (aimux_provider::types::ReasoningEffort::Low, "low"),
+    (aimux_provider::types::ReasoningEffort::Medium, "medium"),
+    (aimux_provider::types::ReasoningEffort::High, "high"),
+    (aimux_provider::types::ReasoningEffort::Xhigh, "max"),
 ];
 
 fn reasoning_capabilities(model_id: &str) -> (u32, bool, bool, bool) {
@@ -1047,8 +1047,8 @@ pub fn build_request_body_checked(
     model_id: &str,
     call: &CallOptions,
     model_family: Option<&str>,
-) -> Result<(Value, Vec<aimux_core::types::Warning>, bool, bool), aimux_core::AiMuxError> {
-    use aimux_core::types::{ReasoningEffort, Warning};
+) -> Result<(Value, Vec<aimux_provider::types::Warning>, bool, bool), aimux_provider::AiMuxError> {
+    use aimux_provider::types::{ReasoningEffort, Warning};
     let mut warnings = Vec::new();
     let mut compatibility = Vec::new();
     let mut warn = |feature: &str, details: Option<&str>| {
@@ -1335,7 +1335,7 @@ pub fn build_request_body_checked(
             .as_str()
             .is_some_and(|v| ["outputFormat", "jsonTool", "auto"].contains(&v))
     {
-        return Err(aimux_core::AiMuxError::invalid_argument(
+        return Err(aimux_provider::AiMuxError::invalid_argument(
             "Invalid Anthropic structuredOutputMode",
         ));
     }
@@ -1343,7 +1343,7 @@ pub fn build_request_body_checked(
         .and_then(|p| p.get("disableParallelToolUse"))
         .is_some_and(|v| !v.is_boolean())
     {
-        return Err(aimux_core::AiMuxError::invalid_argument(
+        return Err(aimux_provider::AiMuxError::invalid_argument(
             "Invalid Anthropic disableParallelToolUse",
         ));
     }

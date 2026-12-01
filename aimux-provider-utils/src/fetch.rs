@@ -32,7 +32,7 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use aimux_core::{AbortSignal, SourceError};
+use aimux_provider::{AbortSignal, SourceError};
 
 /// Proxy routing of one transport: a [`ReqwestFetch`], a [`PinnedFetch`]
 /// hop, or the WebSocket connector. With every field empty, HTTP follows the
@@ -749,12 +749,12 @@ mod tests {
             "https://api.example/v1",
             &serde_json::Value::Null,
         );
-        let aimux_core::AiMuxError::ApiCall(api) = api else {
+        let aimux_provider::AiMuxError::ApiCall(api) = api else {
             panic!("{api:?}")
         };
         assert!(api.is_retryable);
         assert!(
-            matches!(&api.cause, Some(aimux_core::ErrorCause::Source(cause)) if cause == source),
+            matches!(&api.cause, Some(aimux_provider::ErrorCause::Source(cause)) if cause == source),
             "{:?}",
             api.cause
         );

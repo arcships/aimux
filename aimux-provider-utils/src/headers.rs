@@ -82,7 +82,7 @@ pub fn normalize_headers(headers: HeaderMapOpt) -> Vec<(String, String)> {
 pub(crate) fn merge_header_layers(
     layers: &[HeaderMapOpt],
     allow_name: impl Fn(&str) -> bool,
-) -> Result<http::HeaderMap, aimux_core::AiMuxError> {
+) -> Result<http::HeaderMap, aimux_provider::AiMuxError> {
     let mut entries = Vec::with_capacity(layers.iter().map(HeaderMapOpt::len).sum());
     for (layer, headers) in layers.iter().enumerate() {
         entries.extend(headers.iter().filter_map(|(name, value)| {
@@ -107,8 +107,8 @@ pub(crate) fn merge_header_layers(
         }
         if let Some(value) = value {
             insert_header(&mut headers, name, value).map_err(|error| match error {
-                aimux_core::AiMuxError::InvalidArgument { message, cause } => {
-                    aimux_core::AiMuxError::InvalidArgument {
+                aimux_provider::AiMuxError::InvalidArgument { message, cause } => {
+                    aimux_provider::AiMuxError::InvalidArgument {
                         message: message.to_ascii_lowercase(),
                         cause,
                     }
@@ -124,8 +124,8 @@ pub(crate) fn insert_header(
     headers: &mut http::HeaderMap,
     name: &str,
     value: &str,
-) -> Result<(), aimux_core::AiMuxError> {
-    use aimux_core::{AiMuxError, ErrorCause};
+) -> Result<(), aimux_provider::AiMuxError> {
+    use aimux_provider::{AiMuxError, ErrorCause};
 
     let header_name =
         http::HeaderName::try_from(name).map_err(|error| AiMuxError::InvalidArgument {

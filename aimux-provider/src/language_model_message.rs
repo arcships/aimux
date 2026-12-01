@@ -251,5 +251,3 @@ impl LanguageModelMessage {
         }
     }
 }
-
-pub use crate::prompt::{convert_file_part_data, convert_to_language_model_prompt};

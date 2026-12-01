@@ -8,15 +8,17 @@
 //! speak the OpenAI chat-completions wire format (notably Azure OpenAI) reuse
 //! the conversion + streaming logic while supplying their own URL and auth.
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput, Source, StreamResult};
-use aimux_core::shared::{SharedProviderOptions, provider_namespace};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::{FunctionTool, RawToolCall, Tool};
-use aimux_core::types::{FinishReason, ReasoningEffort, Usage, Warning};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::{
+    GenerateContent, GenerateResult, ReasoningOutput, Source, StreamResult,
+};
+use aimux_provider::shared::{SharedProviderOptions, provider_namespace};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{FunctionTool, RawToolCall, Tool};
+use aimux_provider::types::{FinishReason, ReasoningEffort, Usage, Warning};
 use aimux_provider_utils::{HttpRequest, Transformer, pipe_through};
 use async_trait::async_trait;
 use futures::StreamExt;
@@ -96,7 +98,7 @@ impl LanguageModel for OpenAIModel {
         &self.model_id
     }
 
-    async fn supported_urls(&self) -> aimux_core::language_model::SupportedUrls {
+    async fn supported_urls(&self) -> aimux_provider::language_model::SupportedUrls {
         self.config.supported_urls.clone()
     }
 
@@ -293,7 +295,7 @@ pub(crate) async fn execute_generate(
         usage,
         warnings: request_result.warnings,
         provider_metadata,
-        response: Some(aimux_core::shared::ResponseInfo {
+        response: Some(aimux_provider::shared::ResponseInfo {
             headers: Some(response_headers),
             body: response_body,
             // `created || undefined`: Azure content-filter chunks use 0 as a
@@ -307,7 +309,7 @@ pub(crate) async fn execute_generate(
             )
             .into()
         }),
-        request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
+        request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
     })
 }
 
@@ -385,8 +387,8 @@ pub(crate) async fn execute_stream(
     Ok(crate::stream::strict_guard(
         StreamResult {
             stream: Box::pin(stream),
-            request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
-            response: Some(aimux_core::shared::StreamResponseInfo {
+            request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
+            response: Some(aimux_provider::shared::StreamResponseInfo {
                 headers: Some(response_headers),
                 body: None,
             }),
@@ -1056,7 +1058,7 @@ pub(crate) fn build_request_body_with_chat_options(
         parse,
     )?
     .map(|parsed| {
-        aimux_core::shared::NamespaceMap::from([(
+        aimux_provider::shared::NamespaceMap::from([(
             crate::openai::chat::chat_language_model_options::NAMESPACE.to_string(),
             parsed,
         )])

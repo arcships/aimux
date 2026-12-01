@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use crate::error::AiMuxError;
-use crate::language_model::{LanguageModel, SupportedUrls};
-use crate::language_model_middleware::{LanguageModelMiddleware, LanguageModelOperation};
-use crate::options::CallOptions;
-use crate::result::{GenerateResult, StreamResult};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::language_model_middleware::{LanguageModelMiddleware, LanguageModelOperation};
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
 
 struct WrappedLanguageModel {
     model: Arc<dyn LanguageModel>,

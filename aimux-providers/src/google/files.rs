@@ -19,11 +19,11 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use aimux_core::ErrorCause;
-use aimux_core::error::{AiMuxError, ApiCallError};
-use aimux_core::files_model::{Files, UploadFileCallOptions, UploadFileResult};
-use aimux_core::shared::SharedProviderOptions;
-use aimux_core::types::Warning;
+use aimux_provider::ErrorCause;
+use aimux_provider::error::{AiMuxError, ApiCallError};
+use aimux_provider::files_model::{Files, UploadFileCallOptions, UploadFileResult};
+use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider::types::Warning;
 
 use aimux_provider_utils::{HttpBody, HttpRequest, sleep_or_abort};
 
@@ -336,7 +336,7 @@ impl Files for GoogleFiles {
                 provider_code: Some("FAILED".to_string()),
                 message: format!("File processing failed for {}", file.name),
                 response_body: last_poll_body,
-                origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+                origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                 ..ApiCallError::new(
                     format!("File processing failed for {}", file.name),
                     last_poll_url,
@@ -370,7 +370,7 @@ impl Files for GoogleFiles {
             metadata.insert("sha256Hash".to_string(), json!(sha256_hash));
         }
 
-        let mut provider_ref = aimux_core::shared::SharedProviderReference::new();
+        let mut provider_ref = aimux_provider::shared::SharedProviderReference::new();
         provider_ref.insert(GOOGLE.to_string(), file.uri.clone());
 
         let result_media_type = if file.mime_type.is_empty() {
@@ -383,7 +383,7 @@ impl Files for GoogleFiles {
             provider_reference: provider_ref,
             media_type: result_media_type,
             filename: None,
-            provider_metadata: Some(aimux_core::shared::NamespaceMap::from([(
+            provider_metadata: Some(aimux_provider::shared::NamespaceMap::from([(
                 GOOGLE.to_string(),
                 metadata,
             )])),

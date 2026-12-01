@@ -149,7 +149,7 @@ async fn sessions_export_and_idempotent_clear_preserve_ffi_query_semantics() {
         .await
         .unwrap_err();
     assert!(
-        matches!(&error, OpsError::AiMux(aimux_core::AiMuxError::InvalidArgument { message, .. }) if message == "unknown session")
+        matches!(&error, OpsError::AiMux(aimux_provider::AiMuxError::InvalidArgument { message, .. }) if message == "unknown session")
     );
     let envelope = serde_json::to_value(error.envelope()).unwrap();
     assert_eq!(envelope["kind"], "aimux");
@@ -277,7 +277,7 @@ async fn trace_ownership_and_drop_use_real_dispatch_without_disclosure() {
     let wrong = HandleRegistry::global()
         .insert(
             trace.owner,
-            Entry::Abort(Arc::new(aimux_core::AbortSignal::new())),
+            Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())),
         )
         .unwrap();
     for (op, params) in [

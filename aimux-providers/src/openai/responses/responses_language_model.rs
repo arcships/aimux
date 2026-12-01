@@ -33,17 +33,17 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::pin::Pin;
 
-use aimux_core::AiMuxError;
-use aimux_core::error::ApiCallError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::{
+use aimux_provider::AiMuxError;
+use aimux_provider::error::ApiCallError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::{
     GenerateContent, GenerateResult, RawToolApprovalRequest, ReasoningOutput, Source, StreamResult,
 };
-use aimux_core::shared::{SharedProviderOptions, provider_namespace};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::{RawToolCall, Tool, ToolResult};
-use aimux_core::types::{
+use aimux_provider::shared::{SharedProviderOptions, provider_namespace};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{RawToolCall, Tool, ToolResult};
+use aimux_provider::types::{
     FinishReason, FinishReasonUnified, NamespacedKind, ProviderMetadata, ReasoningEffort, Warning,
 };
 use aimux_provider_utils::{ToolNameMapping, Transformer, create_tool_name_mapping, pipe_through};
@@ -106,7 +106,7 @@ impl OpenAIResponsesModel {
     ) -> Result<ResponsesRequestBodyResult, AiMuxError> {
         let profile = &self.config.responses;
         let mut unused_warnings = Vec::new();
-        if let Some(aimux_core::options::ResponseFormat::Json {
+        if let Some(aimux_provider::options::ResponseFormat::Json {
             schema: Some(schema),
             ..
         }) = &options.response_format
@@ -117,7 +117,7 @@ impl OpenAIResponsesModel {
             )?;
         }
         for tool in options.tools.as_deref().unwrap_or_default() {
-            if let aimux_core::tool::Tool::Function(tool) = tool {
+            if let aimux_provider::tool::Tool::Function(tool) = tool {
                 crate::openai::normalize_json_schema::normalize_json_schema(
                     &tool.input_schema,
                     &mut unused_warnings,
@@ -135,10 +135,10 @@ impl OpenAIResponsesModel {
             .namespace
             .validate(options.provider_options.as_ref())?;
         for message in &options.prompt {
-            use aimux_core::language_model_message::{
+            use aimux_provider::language_model_message::{
                 AssistantPart, LanguageModelMessage, UserPart,
             };
-            use aimux_core::shared::FileData;
+            use aimux_provider::shared::FileData;
             let (files, user) = match message {
                 LanguageModelMessage::User { content, .. } => (
                     content
@@ -230,7 +230,7 @@ impl LanguageModel for OpenAIResponsesModel {
         &self.config.provider
     }
 
-    async fn supported_urls(&self) -> aimux_core::language_model::SupportedUrls {
+    async fn supported_urls(&self) -> aimux_provider::language_model::SupportedUrls {
         self.config.supported_urls.clone()
     }
 
@@ -320,8 +320,8 @@ impl LanguageModel for OpenAIResponsesModel {
         Ok(crate::stream::strict_guard(
             StreamResult {
                 stream,
-                request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
-                response: Some(aimux_core::shared::StreamResponseInfo {
+                request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
+                response: Some(aimux_provider::shared::StreamResponseInfo {
                     headers: Some(response_headers),
                     body: None,
                 }),
@@ -394,7 +394,7 @@ impl ResponsesToolNames {
 }
 
 fn prompt_approval_tool_call_ids(options: &CallOptions) -> HashMap<String, String> {
-    use aimux_core::language_model_message::{AssistantPart, LanguageModelMessage};
+    use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage};
 
     let mut mapping = HashMap::new();
     for message in &options.prompt {
@@ -1098,7 +1098,7 @@ fn build_validated_request_body(
 
 /// Pinned, boxed stream of model stream parts.
 ///
-/// Matches the `stream` field of [`aimux_core::result::StreamResult`]. Used as
+/// Matches the `stream` field of [`aimux_provider::result::StreamResult`]. Used as
 /// the return type of the shared streaming reducer so the boxed trait object
 /// does not leak a complex type into call sites.
 pub type ResponsesEventStream = Pin<Box<dyn Stream<Item = Result<StreamPart, AiMuxError>> + Send>>;
@@ -1177,7 +1177,7 @@ pub(crate) fn build_responses_generate_result_with_tools(
             provider_code,
             response_body: Some(String::from_utf8_lossy(raw_body).into_owned()),
             response_headers: Some(response_headers.clone()),
-            origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+            origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
             ..ApiCallError::new(
                 message,
                 request_url,
@@ -1222,7 +1222,7 @@ pub(crate) fn build_responses_generate_result_with_tools(
                             status_code: Some(200),
                             response_body: Some(String::from_utf8_lossy(raw_body).into_owned()),
                             response_headers: Some(response_headers.clone()),
-                            origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+                            origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                             ..ApiCallError::new(
                                 format!(
                                     "Invalid JSON response: message content part of type {} is not output_text",
@@ -1429,7 +1429,7 @@ pub(crate) fn build_responses_generate_result_with_tools(
         usage,
         warnings: request_warnings,
         provider_metadata,
-        response: Some(aimux_core::shared::ResponseInfo {
+        response: Some(aimux_provider::shared::ResponseInfo {
             headers: Some(response_headers),
             body: Some(data),
             ..aimux_provider_utils::create_language_model_response_metadata(
@@ -1439,7 +1439,7 @@ pub(crate) fn build_responses_generate_result_with_tools(
             )
             .into()
         }),
-        request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
+        request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
     })
 }
 
@@ -2299,15 +2299,20 @@ impl Transformer for OpenAIResponsesStream {
                     }
 
                     "response.image_generation_call.partial_image" => {
-                        controller.enqueue(StreamPart::ToolResult(aimux_core::tool::ToolResult {
-                            tool_call_id: parsed["item_id"].as_str().unwrap_or_default().to_owned(),
-                            tool_name: tool_names.to_custom_tool_name("image_generation"),
-                            result: json!({"result": parsed["partial_image_b64"]}),
-                            preliminary: Some(true),
-                            is_error: None,
-                            dynamic: None,
-                            provider_metadata: None,
-                        }));
+                        controller.enqueue(StreamPart::ToolResult(
+                            aimux_provider::tool::ToolResult {
+                                tool_call_id: parsed["item_id"]
+                                    .as_str()
+                                    .unwrap_or_default()
+                                    .to_owned(),
+                                tool_name: tool_names.to_custom_tool_name("image_generation"),
+                                result: json!({"result": parsed["partial_image_b64"]}),
+                                preliminary: Some(true),
+                                is_error: None,
+                                dynamic: None,
+                                provider_metadata: None,
+                            },
+                        ));
                     }
                     "response.code_interpreter_call_code.delta"
                     | "response.apply_patch_call_operation_diff.delta" => {

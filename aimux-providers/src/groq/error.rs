@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{
     ProviderErrorParts, ResponseHandler, create_json_error_response_handler,
 };

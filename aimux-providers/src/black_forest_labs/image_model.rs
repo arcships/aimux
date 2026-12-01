@@ -6,10 +6,12 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{ImageCallOptions, ImageFile, ImageModel, ImageOutputs, ImageResult};
-use aimux_core::shared::Warning;
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{
+    ImageCallOptions, ImageFile, ImageModel, ImageOutputs, ImageResult,
+};
+use aimux_provider::shared::Warning;
 use aimux_provider_utils::HttpRequest;
 
 use crate::shared::{
@@ -374,7 +376,7 @@ impl ImageModel for BlackForestLabsImageModel {
         let download_headers: HashMap<String, String> = HashMap::new();
 
         // Build provider metadata
-        let mut metadata = aimux_core::shared::NamespaceMap::new();
+        let mut metadata = aimux_provider::shared::NamespaceMap::new();
         let mut bfl_meta = Map::new();
         let mut img_meta = Map::new();
         if let Some(s) = result_seed {
@@ -406,7 +408,7 @@ impl ImageModel for BlackForestLabsImageModel {
             warnings,
             provider_metadata: Some(metadata),
             response: image_response(
-                aimux_core::Timestamp::now(),
+                aimux_provider::Timestamp::now(),
                 &self.model_id,
                 download_headers,
             ),

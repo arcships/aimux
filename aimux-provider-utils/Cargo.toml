@@ -11,6 +11,7 @@ exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"
 
 [dependencies]
 schemars = { workspace = true }
+aimux-provider = { workspace = true }
 aimux-core = { workspace = true }
 aimux-stream = { workspace = true }
 

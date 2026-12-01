@@ -9,6 +9,7 @@ pub use crate::json_repair::{PartialJson, fix_json};
 pub use crate::math::{UtilError, cosine_similarity};
 
 pub mod download;
+pub(crate) mod merge_objects;
 pub mod retry;
 pub(crate) mod timeout;
 

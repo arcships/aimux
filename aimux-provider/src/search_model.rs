@@ -180,5 +180,3 @@ pub trait SearchModel: Send + Sync {
     /// Naming: the `do_` prefix prevents accidental direct usage by users.
     async fn do_search(&self, options: &SearchCallOptions) -> Result<SearchResult, AiMuxError>;
 }
-
-pub use crate::search::search;

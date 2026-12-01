@@ -191,5 +191,3 @@ pub trait SpeechModel: Send + Sync {
     /// Naming: the `do_` prefix prevents accidental direct usage by users.
     async fn do_generate(&self, options: &SpeechCallOptions) -> Result<SpeechResult, AiMuxError>;
 }
-
-pub use crate::generate_speech::generate_speech;

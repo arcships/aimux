@@ -3,11 +3,11 @@
 
 use crate::anthropic::{AnthropicMessagesModel, AnthropicProviderSettings, create_anthropic};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
-use aimux_core::options::CallOptions;
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
+use aimux_provider::options::CallOptions;
+use aimux_provider::stream_part::StreamPart;
 use futures::StreamExt;
 use serde_json::{Value, json};
 use std::sync::Arc;

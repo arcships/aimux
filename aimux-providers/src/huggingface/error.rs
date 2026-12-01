@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 pub(super) fn huggingface_failed_response_handler()
 -> aimux_provider_utils::ResponseHandler<AiMuxError> {

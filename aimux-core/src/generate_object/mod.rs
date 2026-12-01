@@ -4,12 +4,12 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::error::AiMuxError;
 use crate::generate_text::{GenerateTextOptions, LanguageModelUsage, Output, generate_text};
-use crate::language_model::LanguageModel;
 use crate::message::ModelPrompt;
-use crate::shared::{RequestInfo, SharedHeaders};
-use crate::types::{FinishReasonUnified, ProviderMetadata, Warning};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::shared::{RequestInfo, SharedHeaders};
+use aimux_provider::types::{FinishReasonUnified, ProviderMetadata, Warning};
 
 /// Result of the deprecated [`generate_object`]: the AI SDK's
 /// `GenerateObjectResult` (`generate-object/generate-object-result.ts`).
@@ -44,7 +44,7 @@ pub struct GenerateObjectResult {
 #[serde(rename_all = "camelCase")]
 pub struct GenerateObjectResponse {
     pub id: String,
-    pub timestamp: crate::timestamp::Timestamp,
+    pub timestamp: aimux_provider::timestamp::Timestamp,
     pub model_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headers: Option<SharedHeaders>,
@@ -66,7 +66,7 @@ pub struct GenerateObjectResponse {
 /// ```
 /// # #![allow(deprecated)]
 /// # use aimux_core::prelude::*;
-/// # async fn example(model: &dyn aimux_core::LanguageModel) -> Result<(), aimux_core::error::AiMuxError> {
+/// # async fn example(model: &dyn aimux_provider::LanguageModel) -> Result<(), aimux_provider::error::AiMuxError> {
 /// let result = generate_object(
 ///     model,
 ///     "Extract: John is 25 years old.",

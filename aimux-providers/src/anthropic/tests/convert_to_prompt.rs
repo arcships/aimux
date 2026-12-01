@@ -11,10 +11,10 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::LanguageModelPrompt;
-use aimux_core::tool::Tool;
-use aimux_core::types::Warning;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::LanguageModelPrompt;
+use aimux_provider::tool::Tool;
+use aimux_provider::types::Warning;
 use serde_json::{Value, json};
 
 use crate::anthropic::convert_to_prompt::{
@@ -4600,8 +4600,8 @@ mod toolsets {
 
 mod older_remaining {
 
-    use aimux_core::language_model_message::LanguageModelPrompt;
-    use aimux_core::types::Warning;
+    use aimux_provider::language_model_message::LanguageModelPrompt;
+    use aimux_provider::types::Warning;
     use serde_json::json;
 
     /// Upstream drops the caller of a historical tool call whose source code execution call was pruned, with a warning.

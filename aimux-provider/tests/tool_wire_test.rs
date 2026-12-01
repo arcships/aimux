@@ -1,7 +1,7 @@
 //! V4 tool types that constrain their JSON beyond its shape.
 
-use aimux_core::tool::{ProviderTool, Tool, ToolResult};
-use aimux_core::types::NamespacedKind;
+use aimux_provider::tool::{ProviderTool, Tool, ToolResult};
+use aimux_provider::types::NamespacedKind;
 use serde_json::json;
 
 /// `LanguageModelV4ProviderTool.id` is `${string}.${string}`

@@ -32,7 +32,7 @@ fn request(url: String) -> HttpRequest {
     }
 }
 
-fn failed() -> aimux_provider_utils::ResponseHandler<aimux_core::AiMuxError> {
+fn failed() -> aimux_provider_utils::ResponseHandler<aimux_provider::AiMuxError> {
     create_json_error_response_handler(|_| ProviderErrorParts {
         message: "request failed".into(),
         provider_code: None,

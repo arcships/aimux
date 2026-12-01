@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use aimux_core::download::{create_default_download_function, create_download};
-use aimux_core::{AbortSignal, AiMuxError};
+use aimux_core::util::download::{create_default_download_function, create_download};
+use aimux_provider::{AbortSignal, AiMuxError};
 use aimux_provider_utils::fetch::{ProxyConfig, ReqwestFetch};
 use aimux_provider_utils::ws::TungsteniteConnector;
 use serde::de::DeserializeOwned;
@@ -220,11 +220,11 @@ struct TraceMiddleware {
     audit_mode: aimux_core::trace::store::TraceAuditMode,
 }
 
-impl aimux_core::language_model_middleware::LanguageModelMiddleware for TraceMiddleware {
+impl aimux_provider::language_model_middleware::LanguageModelMiddleware for TraceMiddleware {
     fn wrap_model(
         &self,
-        model: Arc<dyn aimux_core::LanguageModel>,
-    ) -> Option<Arc<dyn aimux_core::LanguageModel>> {
+        model: Arc<dyn aimux_provider::LanguageModel>,
+    ) -> Option<Arc<dyn aimux_provider::LanguageModel>> {
         use aimux_core::trace::store::TraceAuditMode;
         let mut layer = aimux_core::trace::TraceLayer::new(model, self.store.clone());
         if let Some(name) = &self.scope_name {
@@ -266,7 +266,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         result_ownership: "owned",
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "none",
-        source_symbols: &["aimux_core::abort_signal::AbortSignal::new"],
+        source_symbols: &["aimux_provider::abort_signal::AbortSignal::new"],
     },
     OpDescriptor {
         name: "abort.signal",
@@ -285,7 +285,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         result_ownership: "owned",
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "none",
-        source_symbols: &["aimux_core::abort_signal::AbortSignal::abort"],
+        source_symbols: &["aimux_provider::abort_signal::AbortSignal::abort"],
     },
     OpDescriptor {
         name: "transport.create",
@@ -307,8 +307,8 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         source_symbols: &[
             "aimux_provider_utils::fetch::ReqwestFetch::new",
             "aimux_provider_utils::ws::TungsteniteConnector::new",
-            "aimux_core::download::create_download",
-            "aimux_core::download::create_default_download_function",
+            "aimux_core::util::download::create_download",
+            "aimux_core::util::download::create_default_download_function",
         ],
     },
     OpDescriptor {

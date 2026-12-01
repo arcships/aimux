@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::image_model::{ImageCallOptions, ImageFile, ImageModel, ImageOutputs};
+use aimux_provider::image_model::{ImageCallOptions, ImageFile, ImageModel, ImageOutputs};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{LumaProviderSettings, create_luma};
 
@@ -88,7 +88,7 @@ async fn should_pass_aspect_ratio() {
     };
     let model = create_luma(config).unwrap().image("ray2");
     let mut opts = options(PROMPT);
-    opts.aspect_ratio = Some(aimux_core::shared::AspectRatio::new(16, 9));
+    opts.aspect_ratio = Some(aimux_provider::shared::AspectRatio::new(16, 9));
     model.do_generate(&opts).await.unwrap();
     let reqs = server.received_requests().await.unwrap();
     let body: Value = serde_json::from_slice(&reqs[0].body).unwrap();
@@ -109,7 +109,7 @@ async fn should_warn_for_seed() {
     let mut opts = options(PROMPT);
     opts.seed = Some(42);
     let result = model.do_generate(&opts).await.unwrap();
-    assert!(result.warnings.iter().any(|w| matches!(w, aimux_core::types::Warning::Unsupported { feature, .. } if feature == "seed")));
+    assert!(result.warnings.iter().any(|w| matches!(w, aimux_provider::types::Warning::Unsupported { feature, .. } if feature == "seed")));
 }
 
 /// partial: `should return warnings for unsupported parameters`; full port in src/luma/tests/image_model.rs.
@@ -124,9 +124,9 @@ async fn should_warn_for_size() {
     };
     let model = create_luma(config).unwrap().image("ray2");
     let mut opts = options(PROMPT);
-    opts.size = Some(aimux_core::shared::Size::new(1024, 1024));
+    opts.size = Some(aimux_provider::shared::Size::new(1024, 1024));
     let result = model.do_generate(&opts).await.unwrap();
-    assert!(result.warnings.iter().any(|w| matches!(w, aimux_core::types::Warning::Unsupported { feature, .. } if feature == "size")));
+    assert!(result.warnings.iter().any(|w| matches!(w, aimux_provider::types::Warning::Unsupported { feature, .. } if feature == "size")));
 }
 
 /// partial: `should pass headers`; full port in src/luma/tests/image_model.rs.
@@ -268,7 +268,7 @@ async fn should_reject_more_than_4_character_images_per_identity() {
     let error = model.do_generate(&opts).await.unwrap_err();
     assert_eq!(
         error.to_string(),
-        aimux_core::error::AiMuxError::invalid_argument(
+        aimux_provider::error::AiMuxError::invalid_argument(
             "Luma AI character supports up to 4 images per identity. Identity 'identity0' has 5 images."
         )
         .to_string()
@@ -315,7 +315,7 @@ async fn should_fail_with_invalid_response_data_for_a_failed_or_imageless_genera
         assert!(
             matches!(
                 &error,
-                aimux_core::error::AiMuxError::InvalidResponseData { message: m, .. } if m == message
+                aimux_provider::error::AiMuxError::InvalidResponseData { message: m, .. } if m == message
             ),
             "{error:?}"
         );
@@ -337,13 +337,13 @@ async fn should_refuse_a_mask_before_the_files() {
     let mut opts = options(PROMPT);
     opts.files = Some(vec![ImageFile::File {
         media_type: "image/png".into(),
-        data: aimux_core::image_model::ImageFileData::Binary(vec![137, 80, 78, 71]),
+        data: aimux_provider::image_model::ImageFileData::Binary(vec![137, 80, 78, 71]),
     }]);
     opts.mask = Some(url_file("https://example.com/mask.png"));
     let error = model.do_generate(&opts).await.unwrap_err();
     assert_eq!(
         error.to_string(),
-        aimux_core::error::AiMuxError::invalid_argument(
+        aimux_provider::error::AiMuxError::invalid_argument(
             "Luma AI does not support mask-based image editing. Use the prompt to describe the changes you want to make, along with `prompt.images` containing the source image URL."
         )
         .to_string()
@@ -353,7 +353,7 @@ async fn should_refuse_a_mask_before_the_files() {
     let error = model.do_generate(&opts).await.unwrap_err();
     assert_eq!(
         error.to_string(),
-        aimux_core::error::AiMuxError::invalid_argument(
+        aimux_provider::error::AiMuxError::invalid_argument(
             "Luma AI only supports URL-based images. Please provide image URLs using `prompt.images` with publicly accessible URLs. Base64 and Uint8Array data are not supported."
         )
         .to_string()
@@ -367,7 +367,7 @@ async fn should_refuse_a_mask_before_the_files() {
     let error = model.do_generate(&opts).await.unwrap_err();
     assert_eq!(
         error.to_string(),
-        aimux_core::error::AiMuxError::invalid_argument(
+        aimux_provider::error::AiMuxError::invalid_argument(
             "Luma AI image supports up to 4 reference images. You provided 5 images."
         )
         .to_string()
@@ -379,7 +379,7 @@ async fn should_refuse_a_mask_before_the_files() {
     let error = model.do_generate(&opts).await.unwrap_err();
     assert_eq!(
         error.to_string(),
-        aimux_core::error::AiMuxError::invalid_argument(
+        aimux_provider::error::AiMuxError::invalid_argument(
             "Luma AI modify_image only supports a single input image. You provided 2 images."
         )
         .to_string()
@@ -423,7 +423,7 @@ async fn should_parse_the_luma_provider_options() {
         let mut opts = options(PROMPT);
         opts.provider_options = serde_json::from_value(json!({ "luma": luma })).unwrap();
         let error = model.do_generate(&opts).await.unwrap_err();
-        let aimux_core::error::AiMuxError::InvalidArgument { message, cause } = &error else {
+        let aimux_provider::error::AiMuxError::InvalidArgument { message, cause } = &error else {
             panic!("expected InvalidArgument for {luma}, got {error:?}");
         };
         assert_eq!(
@@ -541,7 +541,7 @@ async fn should_stop_polling_after_max_poll_attempts() {
     .unwrap();
     let error = model.do_generate(&opts).await.unwrap_err();
     assert!(
-        matches!(error, aimux_core::error::AiMuxError::Timeout(_)),
+        matches!(error, aimux_provider::error::AiMuxError::Timeout(_)),
         "{error:?}"
     );
     let polls = server

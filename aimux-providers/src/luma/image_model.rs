@@ -6,11 +6,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageModel, ImageOutputs, ImageResponse, ImageResult,
 };
-use aimux_core::shared::Warning;
+use aimux_provider::shared::Warning;
 use aimux_provider_utils::HttpRequest;
 
 use crate::shared::{
@@ -397,7 +397,7 @@ impl ImageModel for LumaImageModel {
             warnings,
             provider_metadata: None,
             response: ImageResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 headers: Some(rh),
             },

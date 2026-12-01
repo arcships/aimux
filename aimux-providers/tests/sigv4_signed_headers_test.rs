@@ -15,13 +15,13 @@
 use wiremock::matchers::any;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-use aimux_core::image_model::{ImageCallOptions, ImageModel};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{LanguageModelMessage, TextPart, UserPart};
-use aimux_core::options::CallOptions;
-use aimux_core::reranking_model::{RerankingCallOptions, RerankingDocuments, RerankingModel};
-use aimux_core::speech_model::{SpeechCallOptions, SpeechModel};
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::image_model::{ImageCallOptions, ImageModel};
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{LanguageModelMessage, TextPart, UserPart};
+use aimux_provider::options::CallOptions;
+use aimux_provider::reranking_model::{RerankingCallOptions, RerankingDocuments, RerankingModel};
+use aimux_provider::speech_model::{SpeechCallOptions, SpeechModel};
 use aimux_provider_utils::{AwsCredentials, Resolvable};
 use aimux_providers::aws_polly::{AwsPollyProviderSettings, create_aws_polly};
 use aimux_providers::{
@@ -274,7 +274,7 @@ async fn anthropic_aws_signed_headers_without_workspace_id() {
         .await
         .unwrap_err();
     assert!(
-        matches!(&error, aimux_core::AiMuxError::LoadSetting { env_var, .. } if env_var == "ANTHROPIC_AWS_WORKSPACE_ID"),
+        matches!(&error, aimux_provider::AiMuxError::LoadSetting { env_var, .. } if env_var == "ANTHROPIC_AWS_WORKSPACE_ID"),
         "{error:?}"
     );
     assert!(server.received_requests().await.unwrap().is_empty());

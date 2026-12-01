@@ -12,7 +12,7 @@ import java.util.*;
  * request's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's
  * `TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).
  *
- * Schema view of the tag written by [`crate::wire::typed`].
+ * Schema view of the tag written by [`aimux_provider::wire::typed`].
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)

@@ -7,7 +7,7 @@
 //! This is the only non-chat model type with an optional streaming method,
 //! [`TranscriptionModel::do_stream`]. As the optional `doStream?` of
 //! `TranscriptionModelV4`, a model without it returns `None` (the default);
-//! users enter through [`stream_transcribe`], which reports such a model as
+//! users enter through `stream_transcribe`, which reports such a model as
 //! [`AiMuxError::UnsupportedFunctionality`] before any I/O.
 
 use std::pin::Pin;
@@ -20,8 +20,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::AbortSignal;
 use crate::download::Download;
-#[cfg(doc)]
-use crate::download::create_download;
 use crate::error::AiMuxError;
 use crate::shared::{SharedHeaders, SharedProviderMetadata, SharedProviderOptions, Warning};
 
@@ -38,7 +36,7 @@ pub enum AudioInput {
     Binary(Vec<u8>),
     /// A base64-encoded string.
     Base64(String),
-    /// A URL that [`transcribe`] downloads before calling the model, the AI
+    /// A URL that `transcribe` downloads before calling the model, the AI
     /// SDK's `audio: URL` (ai@7.0.127 `transcribe/transcribe.ts:192-196`).
     /// A model takes audio data and never receives a URL.
     Url(String),
@@ -46,7 +44,7 @@ pub enum AudioInput {
 
 impl AudioInput {
     /// The error a transcription model returns for an [`AudioInput::Url`]:
-    /// only [`transcribe`] downloads a URL.
+    /// only `transcribe` downloads a URL.
     #[must_use]
     pub fn url_error() -> AiMuxError {
         AiMuxError::invalid_argument(
@@ -109,7 +107,7 @@ pub struct TranscriptionSegment {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TranscriptionCallOptions {
     /// Audio to transcribe: raw bytes, a base64-encoded string, or a URL
-    /// that [`transcribe`] downloads.
+    /// that `transcribe` downloads.
     pub audio: AudioInput,
 
     /// The IANA media type of the audio data, e.g. `"audio/mp3"`. For a URL,
@@ -140,7 +138,7 @@ pub struct TranscriptionCallOptions {
 
     /// The download of an [`AudioInput::Url`], the AI SDK's `transcribe`
     /// `download` option (`transcribe.ts:56`, `:109-117`). `None` uses the
-    /// guarded download ([`create_download`]`(None)`, 2 GiB limit).
+    /// guarded download (`create_download(None)`, 2 GiB limit).
     ///
     /// Runtime handle; never crosses the JSON boundary.
     #[serde(skip)]
@@ -428,5 +426,3 @@ pub trait TranscriptionModel: Send + Sync {
         None
     }
 }
-
-pub use crate::transcribe::{stream_transcribe, transcribe};

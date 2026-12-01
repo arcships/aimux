@@ -10,9 +10,9 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Role};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
-use aimux_core::transcription_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider::transcription_model::{
     AudioChunk, AudioInput, InputAudioFormat, TranscriptionCallOptions, TranscriptionModel,
     TranscriptionStreamOptions, TranscriptionStreamPart,
 };
@@ -447,10 +447,10 @@ mod older_transcription {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::google::{GoogleProviderSettings, create_google};
-    use aimux_core::error::AiMuxError;
-    use aimux_core::provider::Provider;
-    use aimux_core::shared::SharedProviderOptions;
-    use aimux_core::transcription_model::{
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::provider::Provider;
+    use aimux_provider::shared::SharedProviderOptions;
+    use aimux_provider::transcription_model::{
         AudioChunk, AudioInput, InputAudioFormat, TranscriptionCallOptions, TranscriptionModel,
         TranscriptionStreamOptions, TranscriptionStreamPart,
     };

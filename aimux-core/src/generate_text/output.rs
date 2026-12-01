@@ -16,8 +16,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::error::{AiMuxError, ErrorCause, SourceError};
-use crate::options::ResponseFormat;
+use aimux_provider::error::{AiMuxError, ErrorCause, SourceError};
+use aimux_provider::options::ResponseFormat;
 
 /// What the final text of a generation is parsed into.
 ///

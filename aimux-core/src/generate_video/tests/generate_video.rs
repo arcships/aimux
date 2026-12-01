@@ -5,10 +5,10 @@ use std::time::Duration;
 use async_trait::async_trait;
 
 use super::super::{PollPacing, downloaded_video_media_type, generate_video};
-use crate::download::Download;
-use crate::error::{AiMuxError, ApiCallError};
-use crate::shared::{SharedHeaders, Warning};
-use crate::video_model::{
+use aimux_provider::download::Download;
+use aimux_provider::error::{AiMuxError, ApiCallError};
+use aimux_provider::shared::{SharedHeaders, Warning};
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoModel, VideoOperationStart, VideoOperationStatus,
     VideoPollOptions, VideoResponse, VideoResult,
 };
@@ -161,7 +161,7 @@ fn fast_poll_options() -> VideoCallOptions {
         timeout_ms: Some(2_000),
     });
     options.download = Some(Download::new(|_| async {
-        Ok(crate::download::DownloadedFile {
+        Ok(aimux_provider::download::DownloadedFile {
             data: b"video".to_vec(),
             media_type: None,
         })
@@ -466,10 +466,10 @@ async fn url_videos_are_downloaded_with_the_injected_download() {
     let mut options = fast_poll_options();
     let recorded = requests.clone();
     options.download = Some(Download::new(
-        move |request: crate::download::DownloadRequest| {
+        move |request: aimux_provider::download::DownloadRequest| {
             recorded.lock().unwrap().push(request.url);
             async {
-                Ok(crate::download::DownloadedFile {
+                Ok(aimux_provider::download::DownloadedFile {
                     data: vec![7, 7],
                     media_type: Some("video/webm".into()),
                 })

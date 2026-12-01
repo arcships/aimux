@@ -13,6 +13,7 @@ exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"
 test-support = []
 
 [dependencies]
+aimux-provider = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -26,17 +27,13 @@ indexmap = { workspace = true }
 tokio = { version = "1", features = ["time", "macros", "rt", "sync", "net"] }
 reqwest = { workspace = true }
 url = { workspace = true }
-tokio-util = "0.7"
-httpdate = { workspace = true }
 rand = { workspace = true }
 base64 = "0.22"
-# `Timestamp`: RFC 3339 / RFC 2822 parsing and `toISOString` formatting.
-jiff = { workspace = true }
 jsonschema = { workspace = true }
-regex = "1"
 
 [dev-dependencies]
 aimux-core = { path = ".", features = ["test-support"] }
+regex = "1"
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 
 [lints]

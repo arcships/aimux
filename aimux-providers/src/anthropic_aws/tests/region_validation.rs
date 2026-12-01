@@ -16,9 +16,9 @@ use serial_test::serial;
 
 use crate::anthropic_aws::{AnthropicAwsAuth, AnthropicAwsProviderSettings, create_anthropic_aws};
 use crate::test_support::mock_fetch::{EnvVar, MockFetch};
-use aimux_core::AiMuxError;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
 use aimux_provider_utils::{
     Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, Resolvable,
 };

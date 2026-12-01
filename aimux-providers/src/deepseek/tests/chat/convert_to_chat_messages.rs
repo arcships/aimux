@@ -8,12 +8,12 @@
 //! `FileBytes::Binary` directly: JSON can only carry base64, which parses to the
 //! other variant.
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::{
     FilePart, LanguageModelMessage, LanguageModelPrompt, ToolPart, ToolResultContent,
     ToolResultOutput, ToolResultPart,
 };
-use aimux_core::shared::{FileBytes, FileData};
+use aimux_provider::shared::{FileBytes, FileData};
 use serde_json::{Value, json};
 
 use crate::deepseek::chat::convert_to_chat_messages::convert_to_deepseek_chat_messages;
@@ -879,7 +879,7 @@ mod convert_to_deep_seek_chat_messages {
     /// and emit the same wire messages as `is_error: None`.
     #[test]
     fn warns_once_and_keeps_wire_messages_for_content_tool_result_error_flag() {
-        use aimux_core::types::Warning;
+        use aimux_provider::types::Warning;
         for (case, content) in [
             ("text-only", json!([{ "type": "text", "text": "boom" }])),
             (

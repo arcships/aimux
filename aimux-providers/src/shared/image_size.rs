@@ -1,6 +1,6 @@
 //! Image size helpers that several image packages share.
 
-use aimux_core::shared::Size;
+use aimux_provider::shared::Size;
 
 /// The reduced `"W:H"` aspect ratio of a pixel size, or `None` when a side is
 /// zero.

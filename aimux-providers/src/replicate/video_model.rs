@@ -3,9 +3,9 @@
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::Warning;
-use aimux_core::video_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::Warning;
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoFile, VideoModel, VideoOperationStart, VideoOperationStatus,
     VideoResult,
 };
@@ -100,7 +100,7 @@ impl VideoModel for ReplicateVideoModel {
             warnings,
             provider_metadata: None,
             response: video_response(
-                aimux_core::Timestamp::now(),
+                aimux_provider::Timestamp::now(),
                 &self.model_id,
                 response_headers,
             ),
@@ -184,7 +184,7 @@ impl VideoModel for ReplicateVideoModel {
             warnings: Vec::new(),
             provider_metadata: None,
             response: video_response(
-                aimux_core::Timestamp::now(),
+                aimux_provider::Timestamp::now(),
                 &self.model_id,
                 response_headers,
             ),

@@ -4,7 +4,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "allOf": [
     {
-      "description": "Provider-facing tool call before Core parses and validates its input.\n\nThe wire shape matches [`ToolCall`] field for field, except that `input`\nis the provider's raw argument *text* rather than a parsed value.",
+      "description": "Provider-facing tool call before Core parses and validates its input.\n\nThe wire shape matches `ToolCall` field for field, except that `input`\nis the provider's raw argument *text* rather than a parsed value.",
       "properties": {
         "dynamic": {
           "type": [

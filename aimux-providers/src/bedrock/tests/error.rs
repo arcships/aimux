@@ -9,7 +9,7 @@ use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderValue};
 use serde_json::{Value, json};
 use url::Url;
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{FetchResponse, ResponseHandlerInput};
 
 use crate::bedrock::error::bedrock_failed_response_handler;
@@ -72,9 +72,9 @@ mod amazon_bedrock_failed_response_handler {
 
 mod bedrock_upstream_e2e {
     use crate::bedrock::tests::upstream_e2e_support::*;
-    use aimux_core::AiMuxError;
+    use aimux_provider::AiMuxError;
 
-    use aimux_core::language_model::LanguageModel;
+    use aimux_provider::language_model::LanguageModel;
 
     use crate::test_support::mock_fetch::{Canned, MockFetch};
     use serde_json::json;

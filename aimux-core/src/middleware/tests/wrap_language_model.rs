@@ -6,11 +6,11 @@ use async_trait::async_trait;
 use regex::Regex;
 
 use super::super::wrap_language_model;
-use crate::error::AiMuxError;
-use crate::language_model::{LanguageModel, SupportedUrls};
-use crate::language_model_middleware::LanguageModelMiddleware;
-use crate::options::CallOptions;
-use crate::result::{GenerateResult, StreamResult};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::language_model_middleware::LanguageModelMiddleware;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
 
 fn urls(media_type: &str, pattern: &str) -> SupportedUrls {
     SupportedUrls(HashMap::from([(

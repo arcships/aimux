@@ -9,10 +9,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use aimux_core::language_model::LanguageModel;
-use aimux_core::options::CallOptions;
-use aimux_core::result::{GenerateResult, StreamResult};
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider::stream_part::StreamPart;
 use aimux_provider_utils::{HeaderMapOpt, Resolvable};
 use futures::StreamExt;
 use serde_json::{Value, json};
@@ -7478,17 +7478,19 @@ mod gemma_model_system_instruction_fix {
 mod older_upstream_e2e {
     use crate::google::{GoogleProviderSettings, create_google};
     use crate::test_support::mock_fetch::{Canned, MockFetch};
-    use aimux_core::AiMuxError;
-    use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-    use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::LanguageModelMessage;
-    use aimux_core::options::CallOptions;
-    use aimux_core::result::GenerateContent;
-    use aimux_core::stream_part::StreamPart;
-    use aimux_core::tool::{FunctionTool, Tool};
-    use aimux_core::types::FinishReasonUnified;
-    use aimux_core::video_model::{VideoCallOptions, VideoData, VideoModel, VideoOperationStatus};
+    use aimux_provider::AiMuxError;
+    use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+    use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::GenerateContent;
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::tool::{FunctionTool, Tool};
+    use aimux_provider::types::FinishReasonUnified;
+    use aimux_provider::video_model::{
+        VideoCallOptions, VideoData, VideoModel, VideoOperationStatus,
+    };
     use futures::StreamExt;
     use serde_json::{Value, json};
     use std::sync::Arc;
@@ -8220,7 +8222,7 @@ mod terminal_chunk {
 mod in_stream_error {
     use super::*;
 
-    use aimux_core::error::AiMuxError;
+    use aimux_provider::error::AiMuxError;
 
     #[tokio::test]
     async fn an_error_event_becomes_an_api_call_error_with_its_status_and_data() {
@@ -8278,7 +8280,7 @@ mod in_stream_error {
 /// before anything is sent, for generate and stream alike.
 mod provider_options_schema {
     use super::*;
-    use aimux_core::error::AiMuxError;
+    use aimux_provider::error::AiMuxError;
 
     fn assert_invalid(error: &AiMuxError, namespace: &str, case: &Value) {
         let AiMuxError::InvalidArgument { message, cause } = error else {

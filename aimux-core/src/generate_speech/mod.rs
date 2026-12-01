@@ -1,6 +1,6 @@
-use crate::error::AiMuxError;
-use crate::speech_model::{SpeechCallOptions, SpeechModel, SpeechResult};
 use crate::util::{retry, timeout};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::speech_model::{SpeechCallOptions, SpeechModel, SpeechResult};
 
 /// User-facing speech generation with Core-owned retry and timeout.
 ///

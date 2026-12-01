@@ -1,8 +1,9 @@
-use crate::content::{self as user, FilePartData};
-use crate::download::DownloadedFile;
-use crate::error::{AiMuxError, ErrorCause};
-use crate::language_model_message::{FilePart, TextPart};
-use crate::shared::{FileBytes, FileData, SharedProviderOptions, SharedProviderReference};
+use aimux_provider::content as user;
+use aimux_provider::content::FilePartData;
+use aimux_provider::download::DownloadedFile;
+use aimux_provider::error::{AiMuxError, ErrorCause};
+use aimux_provider::language_model_message::{FilePart, TextPart};
+use aimux_provider::shared::{FileBytes, FileData, SharedProviderOptions, SharedProviderReference};
 
 pub(super) fn file_part(
     data: FileData,

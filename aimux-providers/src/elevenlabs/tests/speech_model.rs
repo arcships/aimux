@@ -14,8 +14,8 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use aimux_core::shared::Warning;
-use aimux_core::speech_model::{SpeechCallOptions, SpeechModel, SpeechResult};
+use aimux_provider::shared::Warning;
+use aimux_provider::speech_model::{SpeechCallOptions, SpeechModel, SpeechResult};
 use aimux_provider_utils::Resolvable;
 
 use crate::elevenlabs::{ElevenLabsProviderSettings, ElevenLabsSpeechModel, create_elevenlabs};

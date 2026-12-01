@@ -4,10 +4,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use aimux_core::AiMuxError;
-use aimux_core::ErrorCause;
-use aimux_core::decision_model::{DecisionCallOptions, DecisionQuestion};
-use aimux_core::shared::{ResponseInfo, SharedProviderMetadata};
+use aimux_provider::AiMuxError;
+use aimux_provider::ErrorCause;
+use aimux_provider::decision_model::{DecisionCallOptions, DecisionQuestion};
+use aimux_provider::shared::{ResponseInfo, SharedProviderMetadata};
 use aimux_provider_utils::HttpRequest;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -119,7 +119,7 @@ pub(crate) fn inline_image(image: &DecisionImage) -> Result<InlineImage, AiMuxEr
     }
     // The image's bytes are a base64 string, read as the AI SDK reads
     // base64 (`convertBase64ToUint8Array`) and sent on verbatim.
-    let decoded_len = aimux_core::wire::decode_base64(&image.data)
+    let decoded_len = aimux_provider::wire::decode_base64(&image.data)
         .map_err(|e| AiMuxError::InvalidArgument {
             message: format!("decision image base64: {e}"),
             cause: Some(ErrorCause::source(&e)),

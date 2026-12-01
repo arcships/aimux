@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 /// fal errors are FastAPI-style: `{"detail": "..."}` or
 /// `{"detail": [{"loc": [...], "msg": "...", "type": "..."}]}` where `type`

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{ProdiaProviderSettings, create_prodia};
 
@@ -97,7 +97,7 @@ async fn should_pass_size() {
     };
     let model = create_prodia(config).unwrap().image("sdxl");
     let mut opts = options(PROMPT);
-    opts.size = Some(aimux_core::shared::Size::new(1024, 1024));
+    opts.size = Some(aimux_provider::shared::Size::new(1024, 1024));
     model.do_generate(&opts).await.unwrap();
     let reqs = server.received_requests().await.unwrap();
     let req_body: Value = serde_json::from_slice(&reqs[0].body).unwrap();

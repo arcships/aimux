@@ -3,12 +3,13 @@ use crate::test_support::mock_fetch::{Canned, RouteFetch, Seen};
 use crate::vertex::{
     VertexProvider, VertexProviderSettings, VertexVideoModel, create_google_vertex,
 };
-use aimux_core::Provider;
-use aimux_core::download::{Download, DownloadRequest, DownloadedFile};
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::{AspectRatio, SharedProviderOptions, Size};
-use aimux_core::video_model::{
-    VideoCallOptions, VideoFile, VideoFileData, VideoModel, VideoOperationStatus, generate_video,
+use aimux_core::generate_video::generate_video;
+use aimux_provider::Provider;
+use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::{AspectRatio, SharedProviderOptions, Size};
+use aimux_provider::video_model::{
+    VideoCallOptions, VideoFile, VideoFileData, VideoModel, VideoOperationStatus,
 };
 use aimux_provider_utils::HeaderMapOpt;
 use serde_json::{Value, json};
@@ -283,7 +284,7 @@ mod google_vertex_video_model {
         async fn should_include_warnings_and_response_metadata() {
             // aimux cannot inject `currentDate`: the timestamp is asserted to
             // be set, not to equal a fixed date.
-            let before = aimux_core::Timestamp::now();
+            let before = aimux_provider::Timestamp::now();
             let (model, _) = create_mock_model(MockModel::default());
             let result = model.do_start(&default_options()).await.unwrap();
             assert!(result.warnings.is_empty());
@@ -534,8 +535,8 @@ mod google_vertex_video_model {
 // Rust translation of the Google Vertex video model tests.
 // Source: `reference/ai/packages/google-vertex/src/google-vertex-video-model.test.ts`
 
-fn fast_poll() -> Option<aimux_core::video_model::VideoPollOptions> {
-    Some(aimux_core::video_model::VideoPollOptions {
+fn fast_poll() -> Option<aimux_provider::video_model::VideoPollOptions> {
+    Some(aimux_provider::video_model::VideoPollOptions {
         interval_ms: Some(1),
         timeout_ms: Some(10_000),
     })
@@ -612,7 +613,7 @@ async fn should_generate_video() {
     assert_eq!(*requests.lock().unwrap(), ["gs://bucket/video.mp4"]);
     assert_eq!(r.videos.len(), 1);
     match &r.videos[0] {
-        aimux_core::video_model::VideoData::Binary { data, media_type } => {
+        aimux_provider::video_model::VideoData::Binary { data, media_type } => {
             assert_eq!(data, VIDEO_BYTES);
             assert_eq!(media_type, "video/mp4");
         }

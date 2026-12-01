@@ -19,9 +19,9 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
-use aimux_core::AbortSignal;
-use aimux_core::files_model::{Files, UploadFileCallOptions, UploadFileData};
-use aimux_core::shared::FileBytes;
+use aimux_provider::AbortSignal;
+use aimux_provider::files_model::{Files, UploadFileCallOptions, UploadFileData};
+use aimux_provider::shared::FileBytes;
 
 use crate::google::{GoogleFiles, GoogleProviderSettings, create_google};
 
@@ -595,9 +595,9 @@ mod older_files {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::google::{GoogleProvider, GoogleProviderSettings, create_google};
-    use aimux_core::files_model::{UploadFileCallOptions, UploadFileData};
-    use aimux_core::provider::Provider;
-    use aimux_core::shared::FileBytes;
+    use aimux_provider::files_model::{UploadFileCallOptions, UploadFileData};
+    use aimux_provider::provider::Provider;
+    use aimux_provider::shared::FileBytes;
 
     // -- helpers -----------------------------------------------------------------
 
@@ -722,7 +722,7 @@ mod older_files {
 
         assert_eq!(result.warnings.len(), 1);
         match &result.warnings[0] {
-            aimux_core::types::Warning::Unsupported { feature, .. } => {
+            aimux_provider::types::Warning::Unsupported { feature, .. } => {
                 assert_eq!(feature, "filename");
             }
             other => panic!("expected Unsupported warning, got {other:?}"),
@@ -1183,7 +1183,7 @@ async fn wrong_typed_options_fail_with_the_parse_provider_options_message() {
         .await
         .unwrap_err();
     assert!(
-        matches!(&error, aimux_core::AiMuxError::InvalidArgument { message, cause: Some(_) }
+        matches!(&error, aimux_provider::AiMuxError::InvalidArgument { message, cause: Some(_) }
             if message == "Invalid argument for parameter providerOptions: invalid google provider options"),
         "{error:?}"
     );

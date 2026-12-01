@@ -9,8 +9,8 @@ use super::super::sigv4_fetch::Auth;
 use super::reranking_api::BedrockRerankingResponse;
 use super::reranking_model_options::parse_bedrock_reranking_options;
 use crate::shared::EndpointConfig;
-use aimux_core::error::AiMuxError;
-use aimux_core::reranking_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::reranking_model::{
     RerankingCallOptions, RerankingDocuments, RerankingModel, RerankingRank, RerankingResponse,
     RerankingResult,
 };

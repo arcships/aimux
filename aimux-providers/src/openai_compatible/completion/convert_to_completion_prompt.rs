@@ -1,8 +1,8 @@
 //! The prompt of a text completion (`convert-to-openai-compatible-completion-prompt.ts`).
 
-use aimux_core::AiMuxError;
-use aimux_core::language_model_message::{AssistantPart, LanguageModelMessage, UserPart};
-use aimux_core::options::CallOptions;
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage, UserPart};
+use aimux_provider::options::CallOptions;
 
 pub(super) fn completion_prompt(options: &CallOptions) -> Result<String, AiMuxError> {
     let mut text = String::new();

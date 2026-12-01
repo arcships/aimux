@@ -6,9 +6,9 @@
 //! tool result output. Eight vendors here share one copy, so it lives in
 //! provider-utils (RFC-0046 §3.2).
 
-use aimux_core::language_model_message::{ToolResultContent, ToolResultOutput};
-use aimux_core::shared::{FileBytes, FileData};
-use aimux_core::types::Warning;
+use aimux_provider::language_model_message::{ToolResultContent, ToolResultOutput};
+use aimux_provider::shared::{FileBytes, FileData};
+use aimux_provider::types::Warning;
 use serde_json::{Value, json};
 
 /// The tool message content upstream's chat converters build: the text of a

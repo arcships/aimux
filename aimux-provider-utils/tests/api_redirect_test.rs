@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use aimux_core::AiMuxError;
+use aimux_provider::AiMuxError;
 use aimux_provider_utils::{
     AwsCredentials, HttpRequest, ProviderErrorParts, Resolvable, SigV4Fetch, SigV4Signing,
     create_json_error_response_handler, create_json_response_handler, default_fetch,
@@ -22,7 +22,7 @@ struct Reply {
     ok: bool,
 }
 
-fn failed() -> aimux_provider_utils::ResponseHandler<aimux_core::AiMuxError> {
+fn failed() -> aimux_provider_utils::ResponseHandler<aimux_provider::AiMuxError> {
     create_json_error_response_handler(|_| ProviderErrorParts {
         message: "request failed".into(),
         provider_code: None,

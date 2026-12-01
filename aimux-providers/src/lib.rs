@@ -14,10 +14,10 @@ macro_rules! __unsupported_required_model {
             &self,
             id: &str,
         ) -> ::std::result::Result<
-            ::std::sync::Arc<dyn ::aimux_core::$trait>,
-            ::aimux_core::AiMuxError,
+            ::std::sync::Arc<dyn ::aimux_provider::$trait>,
+            ::aimux_provider::AiMuxError,
         > {
-            ::std::result::Result::Err(::aimux_core::AiMuxError::no_such_model(id, $model_type))
+            ::std::result::Result::Err(::aimux_provider::AiMuxError::no_such_model(id, $model_type))
         }
     };
 }
@@ -91,7 +91,7 @@ macro_rules! __modality_provider {
     };
     (@sort $ty:ty; [$($l:tt)*]; [$($e:tt)*]; [$($i:tt)*];
         [$(($method:ident $p:ident $id:ident $build:expr))*];) => {
-        impl ::aimux_core::Provider for $ty {
+        impl ::aimux_provider::Provider for $ty {
             $crate::__required_model!(language_model, LanguageModel, "languageModel", [$($l)*]);
             $crate::__required_model!(embedding_model, EmbeddingModel, "embeddingModel", [$($e)*]);
             $crate::__required_model!(image_model, ImageModel, "imageModel", [$($i)*]);
@@ -113,8 +113,8 @@ macro_rules! __required_model {
             &self,
             $id: &str,
         ) -> ::std::result::Result<
-            ::std::sync::Arc<dyn ::aimux_core::$trait>,
-            ::aimux_core::AiMuxError,
+            ::std::sync::Arc<dyn ::aimux_provider::$trait>,
+            ::aimux_provider::AiMuxError,
         > {
             let $p = self;
             ::std::result::Result::Ok(::std::sync::Arc::new($build))
@@ -148,8 +148,8 @@ macro_rules! __optional_model {
             $id: &str,
         ) -> ::std::option::Option<
             ::std::result::Result<
-                ::std::sync::Arc<dyn ::aimux_core::$trait>,
-                ::aimux_core::AiMuxError,
+                ::std::sync::Arc<dyn ::aimux_provider::$trait>,
+                ::aimux_provider::AiMuxError,
             >,
         > {
             let $p = self;

@@ -7,7 +7,7 @@
 //! different strict settings" depends on that state and is not ported (no
 //! boolean reproduces it; see the report).
 
-use aimux_core::tool::Tool;
+use aimux_provider::tool::Tool;
 use serde_json::{Value, json};
 
 use crate::deepseek::chat::prepare_tools::prepare_tools;

@@ -13,10 +13,10 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
-use aimux_core::types::ProviderMetadata;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
+use aimux_provider::types::ProviderMetadata;
 
 use crate::openai_compatible::CompatModelConfig;
 use crate::openai_compatible::completion::OpenAICompatibleCompletionModel;
@@ -430,16 +430,16 @@ mod recorded_fixtures {
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
 
-    use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::{
+    use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::{
         AssistantPart, LanguageModelMessage, LanguageModelPrompt, TextPart,
     };
-    use aimux_core::options::CallOptions;
-    use aimux_core::result::{GenerateContent, GenerateResult};
-    use aimux_core::stream_part::StreamPart;
-    use aimux_core::tool::{FunctionTool, LanguageModelV4ToolChoice, Tool};
-    use aimux_core::types::FinishReasonUnified;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::{GenerateContent, GenerateResult};
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::tool::{FunctionTool, LanguageModelV4ToolChoice, Tool};
+    use aimux_provider::types::FinishReasonUnified;
     use aimux_provider_utils::{
         Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, HeaderMapOpt,
     };
@@ -1086,7 +1086,7 @@ mod recorded_fixtures {
                 counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 Box::pin(async {
                     tokio::task::yield_now().await;
-                    aimux_core::language_model::SupportedUrls(HashMap::from([(
+                    aimux_provider::language_model::SupportedUrls(HashMap::from([(
                         "image/*".to_string(),
                         vec![regex::Regex::new("^https://").unwrap()],
                     )]))

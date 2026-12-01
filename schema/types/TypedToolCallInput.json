@@ -77,5 +77,5 @@
       "type": "object"
     }
   ],
-  "description": "A tool call outside `content` (a text result's `toolCalls`, an approval\nrequest's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's\n`TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).\n\nSchema view of the tag written by [`crate::wire::typed`]."
+  "description": "A tool call outside `content` (a text result's `toolCalls`, an approval\nrequest's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's\n`TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).\n\nSchema view of the tag written by [`aimux_provider::wire::typed`]."
 }

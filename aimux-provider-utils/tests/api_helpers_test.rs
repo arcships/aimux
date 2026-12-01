@@ -6,7 +6,7 @@ use serde_json::json;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::{AbortSignal, AiMuxError};
+use aimux_provider::{AbortSignal, AiMuxError};
 use aimux_provider_utils::{
     HttpBody, HttpRequest, ProviderErrorParts, create_binary_response_handler,
     create_event_source_response_handler, create_json_bytes_response_handler,
@@ -311,7 +311,7 @@ async fn event_source_handler_ends_at_done_while_the_body_stays_open() {
     let _ = release.send(());
 }
 
-fn origin_of(error: &AiMuxError) -> aimux_core::ApiCallErrorOrigin {
+fn origin_of(error: &AiMuxError) -> aimux_provider::ApiCallErrorOrigin {
     match error {
         AiMuxError::ApiCall(detail) => detail.origin,
         other => panic!("expected an ApiCall error, got {other:?}"),
@@ -324,7 +324,7 @@ fn origin_of(error: &AiMuxError) -> aimux_core::ApiCallErrorOrigin {
 /// exchange response timeout.
 #[tokio::test]
 async fn api_call_errors_record_where_they_were_built() {
-    use aimux_core::ApiCallErrorOrigin;
+    use aimux_provider::ApiCallErrorOrigin;
 
     // Nothing listens on the port: no response arrived.
     let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -384,7 +384,7 @@ async fn api_call_errors_record_where_they_were_built() {
     // A provider's own error handler that does not set an origin.
     let own_handler = aimux_provider_utils::ResponseHandler::new(|input| async move {
         Ok(aimux_provider_utils::ResponseHandlerOutput {
-            value: AiMuxError::ApiCall(Box::new(aimux_core::ApiCallError::new(
+            value: AiMuxError::ApiCall(Box::new(aimux_provider::ApiCallError::new(
                 "provider error",
                 input.url,
                 input.request_body_values,
@@ -420,7 +420,7 @@ async fn api_call_errors_record_where_they_were_built() {
 /// a body whose connection breaks is a transport failure (#400).
 #[tokio::test]
 async fn event_stream_errors_record_where_they_were_built() {
-    use aimux_core::ApiCallErrorOrigin;
+    use aimux_provider::ApiCallErrorOrigin;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     // Invalid UTF-8 inside an event: the SSE decoder rejects the frame.

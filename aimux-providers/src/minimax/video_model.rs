@@ -4,9 +4,9 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::{AiMuxError, ApiCallError, ApiCallErrorOrigin};
-use aimux_core::shared::Warning;
-use aimux_core::video_model::{
+use aimux_provider::error::{AiMuxError, ApiCallError, ApiCallErrorOrigin};
+use aimux_provider::shared::Warning;
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoFile, VideoFrameType, VideoModel, VideoOperationStart,
     VideoOperationStatus, VideoResult,
 };
@@ -189,8 +189,10 @@ fn frame_url(file: &VideoFile, which: &str) -> Result<String, AiMuxError> {
         VideoFile::Url { url, .. } => frame_url_string(url, which),
         VideoFile::File { media_type, data } => {
             let bytes = match data {
-                aimux_core::video_model::VideoFileData::Binary(bytes) => bytes.clone(),
-                aimux_core::video_model::VideoFileData::Base64(text) => decode_base64(text, which)?,
+                aimux_provider::video_model::VideoFileData::Binary(bytes) => bytes.clone(),
+                aimux_provider::video_model::VideoFileData::Base64(text) => {
+                    decode_base64(text, which)?
+                }
             };
             check_frame(media_type, &bytes, which)?;
             Ok(format!(
@@ -226,7 +228,7 @@ fn decode_base64(text: &str, which: &str) -> Result<Vec<u8>, AiMuxError> {
     aimux_provider_utils::convert_base64_to_uint8_array(text).map_err(|e| {
         AiMuxError::InvalidArgument {
             message: format!("MiniMax {which}: invalid base64: {e}"),
-            cause: Some(aimux_core::ErrorCause::source(&e)),
+            cause: Some(aimux_provider::ErrorCause::source(&e)),
         }
     })
 }
@@ -499,7 +501,7 @@ impl VideoModel for MiniMaxVideoModel {
             warnings,
             provider_metadata: None,
             response: video_response(
-                aimux_core::Timestamp::now(),
+                aimux_provider::Timestamp::now(),
                 &self.model_id,
                 resp.response_headers,
             ),
@@ -577,7 +579,7 @@ impl VideoModel for MiniMaxVideoModel {
                         metadata.insert(key.into(), value);
                     }
                 }
-                let mut provider_metadata = aimux_core::shared::SharedProviderMetadata::new();
+                let mut provider_metadata = aimux_provider::shared::SharedProviderMetadata::new();
                 provider_metadata.insert(NAMESPACE.to_string(), metadata);
                 Ok(VideoOperationStatus::Completed(VideoResult {
                     // Core downloads the URL without the provider headers.
@@ -587,7 +589,11 @@ impl VideoModel for MiniMaxVideoModel {
                     }],
                     warnings: Vec::new(),
                     provider_metadata: Some(provider_metadata),
-                    response: video_response(aimux_core::Timestamp::now(), &self.model_id, headers),
+                    response: video_response(
+                        aimux_provider::Timestamp::now(),
+                        &self.model_id,
+                        headers,
+                    ),
                 }))
             }
             "failed" | "cancelled" | "expired" => {
@@ -612,7 +618,7 @@ impl VideoModel for MiniMaxVideoModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aimux_core::video_model::{VideoFileData, VideoFrameImage};
+    use aimux_provider::video_model::{VideoFileData, VideoFrameImage};
 
     fn png(width: u32, height: u32) -> Vec<u8> {
         let mut data = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();

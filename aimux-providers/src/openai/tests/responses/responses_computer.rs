@@ -1,5 +1,5 @@
-use aimux_core::language_model::LanguageModel;
-use aimux_core::options::CallOptions;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
 use futures::StreamExt;
 use serde_json::{Value, json};
 

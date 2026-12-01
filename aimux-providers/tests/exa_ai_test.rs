@@ -3,8 +3,8 @@
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::provider::Provider;
-use aimux_core::search_model::{SearchCallOptions, SearchModel};
+use aimux_provider::provider::Provider;
+use aimux_provider::search_model::{SearchCallOptions, SearchModel};
 
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{ExaAiProvider, ExaAiProviderSettings, create_exa_ai};

@@ -12,16 +12,17 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::download::{Download, DownloadRequest, DownloadedFile};
-use aimux_core::video_model::{VideoCallOptions, VideoModel, generate_video};
+use aimux_core::generate_video::generate_video;
+use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
+use aimux_provider::video_model::{VideoCallOptions, VideoModel};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{RunwaymlProviderSettings, create_runwayml};
 
 const MODEL_ID: &str = "gen3a_turbo";
 const VIDEO_URL: &str = "https://cdn.runwayml.com/video.mp4";
 
-fn fast_poll() -> Option<aimux_core::video_model::VideoPollOptions> {
-    Some(aimux_core::video_model::VideoPollOptions {
+fn fast_poll() -> Option<aimux_provider::video_model::VideoPollOptions> {
+    Some(aimux_provider::video_model::VideoPollOptions {
         interval_ms: Some(1),
         timeout_ms: Some(10_000),
     })
@@ -120,7 +121,7 @@ async fn should_generate_video_from_prompt() {
     assert_eq!(*requests.lock().unwrap(), [VIDEO_URL]);
     assert_eq!(result.videos.len(), 1);
     match &result.videos[0] {
-        aimux_core::video_model::VideoData::Binary { data, media_type } => {
+        aimux_provider::video_model::VideoData::Binary { data, media_type } => {
             assert_eq!(data, VIDEO_BYTES);
             assert_eq!(media_type, "video/mp4");
         }

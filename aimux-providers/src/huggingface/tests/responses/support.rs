@@ -2,24 +2,24 @@
 //! builds the model through `create_huggingface(..).responses(model)` against a
 //! loopback `MockServer`.
 
-pub(super) use aimux_core::tool::ToolResult;
-pub(super) use aimux_core::tool::{FunctionTool, RawToolCall};
+pub(super) use aimux_provider::tool::ToolResult;
+pub(super) use aimux_provider::tool::{FunctionTool, RawToolCall};
 
 pub(super) use futures::StreamExt;
 pub(super) use serde_json::{Value, json};
 pub(super) use wiremock::matchers::{method, path};
 pub(super) use wiremock::{Mock, MockServer, ResponseTemplate};
 
-pub(super) use aimux_core::error::AiMuxError;
 pub(super) use aimux_core::generate::{GenerateTextOptions, generate_text};
-pub(super) use aimux_core::language_model_message::{
+pub(super) use aimux_provider::error::AiMuxError;
+pub(super) use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelPrompt, ReasoningPart, TextPart, ToolCallPart, UserPart,
 };
-pub(super) use aimux_core::options::{CallOptions, LanguageModelV4ToolChoice, Tool};
-pub(super) use aimux_core::result::{GenerateContent, ReasoningOutput, Source};
-pub(super) use aimux_core::shared::{FileBytes, FileData};
-pub(super) use aimux_core::stream_part::StreamPart;
-pub(super) use aimux_core::types::{FinishReasonUnified, ResponseMetadata};
+pub(super) use aimux_provider::options::{CallOptions, LanguageModelV4ToolChoice, Tool};
+pub(super) use aimux_provider::result::{GenerateContent, ReasoningOutput, Source};
+pub(super) use aimux_provider::shared::{FileBytes, FileData};
+pub(super) use aimux_provider::stream_part::StreamPart;
+pub(super) use aimux_provider::types::{FinishReasonUnified, ResponseMetadata};
 
 pub(super) use crate::huggingface::responses::convert_to_huggingface_responses_messages;
 pub(super) use crate::huggingface::{
@@ -84,7 +84,9 @@ pub(super) fn sse_body(events: &[String]) -> String {
 }
 
 /// Collect every `StreamPart` from a `StreamResult` into a `Vec`.
-pub(super) async fn collect_stream(result: aimux_core::result::StreamResult) -> Vec<StreamPart> {
+pub(super) async fn collect_stream(
+    result: aimux_provider::result::StreamResult,
+) -> Vec<StreamPart> {
     let mut parts = Vec::new();
     let mut stream = result.stream;
     while let Some(part) = stream.next().await {

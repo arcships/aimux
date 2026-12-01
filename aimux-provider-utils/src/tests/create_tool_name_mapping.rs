@@ -1,8 +1,8 @@
 //! Rust translation of `packages/provider-utils/src/create-tool-name-mapping.test.ts`
 //! (@ai-sdk/provider-utils).
 
-use aimux_core::tool::{FunctionTool, ProviderTool, Tool};
-use aimux_core::types::NamespacedKind;
+use aimux_provider::tool::{FunctionTool, ProviderTool, Tool};
+use aimux_provider::types::NamespacedKind;
 use serde_json::{Map, json};
 
 use crate::create_tool_name_mapping;

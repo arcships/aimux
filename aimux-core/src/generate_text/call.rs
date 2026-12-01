@@ -10,20 +10,20 @@ use super::convert_content::{
 use super::generate_text_result::{GenerateTextResult, generate_output};
 use super::options::GenerateTextOptions;
 use super::parse_tool_call::parse_tool_call;
-use crate::AbortSignal;
-use crate::download::DownloadFunction;
-use crate::error::AiMuxError;
-use crate::language_model::LanguageModel;
-use crate::language_model_message::LanguageModelPrompt;
 use crate::message::{ModelMessage, ModelPrompt};
 use crate::operation::OperationSettings;
-use crate::options::CallOptions;
 use crate::prompt::{
     convert_with_downloaded_assets, download_assets, may_need_downloads, standardize_prompt,
 };
-use crate::result::{GenerateContent, GenerateResult};
 use crate::util::download::create_default_download_function;
 use crate::util::{retry, timeout};
+use aimux_provider::AbortSignal;
+use aimux_provider::download::DownloadFunction;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelPrompt;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateContent, GenerateResult};
 
 /// The provider id the prompt conversion gets: `'openai'` for `'openai.chat'`
 /// (upstream passes `model.provider.split('.')[0]`, `ai`
@@ -39,6 +39,7 @@ fn provider_id(model: &dyn LanguageModel) -> Option<&str> {
 ///
 /// ```no_run
 /// use aimux_core::prelude::*;
+/// use aimux_provider::prelude::*;
 ///
 /// # async fn example(model: &dyn LanguageModel) -> Result<(), AiMuxError> {
 /// let result = generate_text(

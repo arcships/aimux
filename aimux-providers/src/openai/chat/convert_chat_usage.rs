@@ -1,6 +1,6 @@
 //! Convert Chat Completions usage to the core usage (convert-openai-chat-usage.ts).
 
-use aimux_core::types::Usage;
+use aimux_provider::types::Usage;
 use serde_json::Value;
 
 use crate::openai::chat::chat_api::UsageResponse;
@@ -57,13 +57,13 @@ pub(crate) fn convert_usage(usage: &UsageResponse, usage_raw: Option<&Value>) ->
         completion_tokens.map(|total| total.saturating_sub(reasoning_tokens.unwrap_or(0)));
 
     Usage {
-        input_tokens: aimux_core::types::InputTokenUsage {
+        input_tokens: aimux_provider::types::InputTokenUsage {
             total: prompt_tokens,
             no_cache,
             cache_read: cached,
             cache_write,
         },
-        output_tokens: aimux_core::types::OutputTokenUsage {
+        output_tokens: aimux_provider::types::OutputTokenUsage {
             total: completion_tokens,
             text: text_tokens,
             reasoning: reasoning_tokens,

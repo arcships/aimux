@@ -5,8 +5,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
-use aimux_core::AiMuxError;
-use aimux_core::video_model::{
+use aimux_provider::AiMuxError;
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoFile, VideoFileData, VideoFrameType, VideoModel,
     VideoOperationStart, VideoOperationStatus, VideoResponse, VideoResult,
 };
@@ -286,7 +286,7 @@ impl VideoModel for OpenAICompatibleVideoModel {
             warnings: Vec::new(),
             provider_metadata: None,
             response: VideoResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 headers: Some(response.response_headers),
             },
@@ -338,7 +338,7 @@ impl VideoModel for OpenAICompatibleVideoModel {
             warnings: Vec::new(),
             provider_metadata: None,
             response: VideoResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 headers: Some(response.response_headers),
             },
@@ -856,10 +856,10 @@ mod tests {
     fn only_rate_limited_creates_stay_retryable() {
         for (status, retryable) in [(Some(429), true), (Some(500), false), (None, false)] {
             let error = not_retryable_unless_rate_limited(AiMuxError::ApiCall(Box::new(
-                aimux_core::ApiCallError {
+                aimux_provider::ApiCallError {
                     status_code: status,
                     is_retryable: true,
-                    ..aimux_core::ApiCallError::new("failed", BASE_URL, Value::Null)
+                    ..aimux_provider::ApiCallError::new("failed", BASE_URL, Value::Null)
                 },
             )));
             assert_eq!(error.is_retryable(), retryable, "{status:?}");

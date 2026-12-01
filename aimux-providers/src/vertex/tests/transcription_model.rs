@@ -3,10 +3,12 @@ use crate::test_support::mock_fetch::{Canned, MockFetch, RouteFetch};
 use crate::vertex::{
     VertexProvider, VertexProviderSettings, VertexTranscriptionModel, create_google_vertex,
 };
-use aimux_core::Provider;
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
-use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions, TranscriptionModel};
+use aimux_provider::Provider;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider::transcription_model::{
+    AudioInput, TranscriptionCallOptions, TranscriptionModel,
+};
 use aimux_provider_utils::{HeaderMapOpt, Resolvable};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -460,7 +462,7 @@ mod do_generate {
         );
         // aimux cannot inject `currentDate`: the timestamp is asserted to be
         // set, not to equal a fixed date.
-        let before = aimux_core::Timestamp::now();
+        let before = aimux_provider::Timestamp::now();
         let result = custom_model
             .do_generate(&options(audio(), None))
             .await

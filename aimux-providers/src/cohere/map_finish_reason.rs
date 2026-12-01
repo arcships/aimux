@@ -1,6 +1,6 @@
 //! `map-cohere-finish-reason.ts`.
 
-use aimux_core::types::{FinishReason, FinishReasonUnified};
+use aimux_provider::types::{FinishReason, FinishReasonUnified};
 
 /// Parse Cohere finish reason string into `FinishReason`.
 #[must_use]

@@ -38,17 +38,18 @@ mod anthropic_provider_custom_provider_name {
 mod older_factory {
 
     use crate::anthropic::{AnthropicProviderSettings, create_anthropic};
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
-    use aimux_core::options::CallOptions;
-    use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput};
-    use aimux_core::shared::provider_namespace;
-    use aimux_core::stream_part::StreamPart;
-    use aimux_core::tool::RawToolCall;
-    use aimux_core::tool::{FunctionTool, LanguageModelV4ToolChoice, Tool};
-    use aimux_core::types::{
-        FinishReasonUnified, LanguageModelUsage, add_language_model_usage, as_language_model_usage,
+    use aimux_core::generate_text::{
+        LanguageModelUsage, add_language_model_usage, as_language_model_usage,
     };
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput};
+    use aimux_provider::shared::provider_namespace;
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::tool::RawToolCall;
+    use aimux_provider::tool::{FunctionTool, LanguageModelV4ToolChoice, Tool};
+    use aimux_provider::types::FinishReasonUnified;
     use aimux_provider_utils::{Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse};
     use async_trait::async_trait;
     use bytes::Bytes;
@@ -735,8 +736,8 @@ mod older_remaining {
     use super::super::remaining_support::*;
     use crate::anthropic::{AnthropicProviderSettings, create_anthropic};
     use crate::test_support::mock_fetch::EnvVar;
-    use aimux_core::error::AiMuxError;
-    use aimux_core::language_model::LanguageModel;
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::language_model::LanguageModel;
     use serial_test::serial;
 
     mod create_anthropic {

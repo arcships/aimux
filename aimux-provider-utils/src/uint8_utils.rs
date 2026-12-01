@@ -2,9 +2,9 @@
 
 use std::borrow::Cow;
 
-use aimux_core::image_model::ImageFileData;
-use aimux_core::shared::FileBytes;
-use aimux_core::video_model::VideoFileData;
+use aimux_provider::image_model::ImageFileData;
+use aimux_provider::shared::FileBytes;
+use aimux_provider::video_model::VideoFileData;
 use base64::Engine as _;
 
 /// Base64 text that `atob` does not accept (`convertBase64ToUint8Array`).

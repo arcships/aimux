@@ -16,8 +16,8 @@ use futures::StreamExt;
 use http::{HeaderMap, StatusCode};
 use serde_json::json;
 
-use aimux_core::options::TimeoutConfiguration;
-use aimux_core::{AiMuxError, SourceError};
+use aimux_provider::options::TimeoutConfiguration;
+use aimux_provider::{AiMuxError, SourceError};
 use aimux_provider_utils::{
     ExchangeKind, Fetch, FetchError, FetchRequest, FetchResponse, HttpRequest,
     create_json_response_handler, create_status_code_error_response_handler, post_json_to_api,
@@ -199,9 +199,9 @@ fn generation_context_forwards_media_operation_deadlines() {
         step_ms: Some(15 * 60_000),
         ..TimeoutConfiguration::default()
     };
-    let mut image = aimux_core::image_model::ImageCallOptions::new("image");
+    let mut image = aimux_provider::image_model::ImageCallOptions::new("image");
     image.timeout = Some(timeout);
-    let mut speech = aimux_core::speech_model::SpeechCallOptions::new("speech");
+    let mut speech = aimux_provider::speech_model::SpeechCallOptions::new("speech");
     speech.timeout = Some(timeout);
     for request in [
         HttpRequest::default().generation_for(&image),

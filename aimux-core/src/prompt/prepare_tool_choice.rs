@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::tool::LanguageModelV4ToolChoice;
+use aimux_provider::tool::LanguageModelV4ToolChoice;
 
 /// How the model should choose tools, as the caller gives it
 /// (`GenerateTextOptions.tool_choice`).

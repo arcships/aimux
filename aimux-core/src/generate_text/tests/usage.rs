@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use super::super::usage::{LanguageModelUsage, add_language_model_usage, as_language_model_usage};
-use crate::types::{InputTokenUsage, OutputTokenUsage, Usage};
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 
 fn provider_usage() -> Usage {
     Usage {

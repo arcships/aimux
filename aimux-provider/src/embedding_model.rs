@@ -157,5 +157,3 @@ pub trait EmbeddingModel: Send + Sync {
     async fn do_embed(&self, options: &EmbeddingCallOptions)
     -> Result<EmbeddingResult, AiMuxError>;
 }
-
-pub use crate::embed::embed;

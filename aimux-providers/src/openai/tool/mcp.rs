@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use aimux_core::AiMuxError;
-use aimux_core::tool::ProviderTool;
+use aimux_provider::AiMuxError;
+use aimux_provider::tool::ProviderTool;
 use serde::{Deserialize, Serialize};
 
 use crate::openai::tools::provider_tool;

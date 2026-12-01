@@ -10,9 +10,9 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::Value;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::{SharedProviderOptions, Warning};
-use aimux_core::transcription_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::{SharedProviderOptions, Warning};
+use aimux_provider::transcription_model::{
     TranscriptionCallOptions, TranscriptionModel, TranscriptionRequest, TranscriptionResponse,
     TranscriptionResult, TranscriptionSegment,
 };
@@ -399,7 +399,7 @@ impl TranscriptionModel for ElevenLabsTranscriptionModel {
             .and_then(|w| w.last())
             .and_then(|w| w.end);
 
-        let timestamp = aimux_core::Timestamp::now();
+        let timestamp = aimux_provider::Timestamp::now();
 
         Ok(TranscriptionResult {
             text: parsed.text,
@@ -422,11 +422,11 @@ impl TranscriptionModel for ElevenLabsTranscriptionModel {
     /// `ElevenLabsTranscriptionModel::stream_transcription`.
     fn do_stream(
         &self,
-        options: aimux_core::transcription_model::TranscriptionStreamOptions,
+        options: aimux_provider::transcription_model::TranscriptionStreamOptions,
     ) -> Option<
         futures::future::BoxFuture<
             '_,
-            Result<aimux_core::transcription_model::TranscriptionStreamResult, AiMuxError>,
+            Result<aimux_provider::transcription_model::TranscriptionStreamResult, AiMuxError>,
         >,
     > {
         Some(Box::pin(self.stream_transcription(options)))
@@ -451,9 +451,11 @@ impl ElevenLabsTranscriptionModel {
     #[cfg(feature = "realtime")]
     async fn stream_transcription(
         &self,
-        options: aimux_core::transcription_model::TranscriptionStreamOptions,
-    ) -> Result<aimux_core::transcription_model::TranscriptionStreamResult, AiMuxError> {
-        use aimux_core::transcription_model::{TranscriptionStreamPart, TranscriptionStreamResult};
+        options: aimux_provider::transcription_model::TranscriptionStreamOptions,
+    ) -> Result<aimux_provider::transcription_model::TranscriptionStreamResult, AiMuxError> {
+        use aimux_provider::transcription_model::{
+            TranscriptionStreamPart, TranscriptionStreamResult,
+        };
         use aimux_provider_utils::ws::{WebSocketRequest, WsMessage, ws_connect};
         use futures::StreamExt;
 
@@ -593,7 +595,7 @@ impl ElevenLabsTranscriptionModel {
                                 commit_deadline = Some(tokio::time::Instant::now() + settle);
                                 (held.take().unwrap_or_default(), true)
                             }
-                            Some(aimux_core::transcription_model::AudioChunk::Binary(bytes)) => {
+                            Some(aimux_provider::transcription_model::AudioChunk::Binary(bytes)) => {
                                 let b64 = aimux_provider_utils::convert_uint8_array_to_base64(bytes);
                                 match held.replace(b64) {
                                     Some(previous) => (previous, false),
@@ -601,7 +603,7 @@ impl ElevenLabsTranscriptionModel {
                                     None => continue,
                                 }
                             }
-                            Some(aimux_core::transcription_model::AudioChunk::Base64(b64)) => {
+                            Some(aimux_provider::transcription_model::AudioChunk::Base64(b64)) => {
                                 match held.replace(b64) {
                                     Some(previous) => (previous, false),
                                     None => continue,
@@ -643,12 +645,12 @@ impl ElevenLabsTranscriptionModel {
                         match event {
                             None => {
                                 yield Err(AiMuxError::ApiCall(Box::new(
-                                    aimux_core::error::ApiCallError::new(
+                                    aimux_provider::error::ApiCallError::new(
                                         "realtime transcription socket closed before the committed transcript",
                                         error_url.clone(),
                                         serde_json::json!({}),
                                     )
-                                    .with_origin(aimux_core::ApiCallErrorOrigin::Transport),
+                                    .with_origin(aimux_provider::ApiCallErrorOrigin::Transport),
                                 )));
                                 break;
                             }
@@ -767,11 +769,11 @@ impl ElevenLabsTranscriptionModel {
                                             | "resource_exhausted"
                                         );
                                         yield Err(AiMuxError::ApiCall(Box::new(
-                                            aimux_core::error::ApiCallError {
+                                            aimux_provider::error::ApiCallError {
                                                 is_retryable,
                                                 response_body: Some(value.to_string()),
-                                                origin: aimux_core::ApiCallErrorOrigin::StreamEvent,
-                                                ..aimux_core::error::ApiCallError::new(
+                                                origin: aimux_provider::ApiCallErrorOrigin::StreamEvent,
+                                                ..aimux_provider::error::ApiCallError::new(
                                                     format!("elevenlabs realtime: {message}"),
                                                     error_url.clone(),
                                                     serde_json::json!({}),
@@ -794,7 +796,7 @@ impl ElevenLabsTranscriptionModel {
             stream: Box::pin(stream),
             request: Some(TranscriptionRequest { body: Some(ws_url) }),
             response: Some(TranscriptionResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(model_id),
                 headers: None,
                 body: None,
@@ -806,8 +808,8 @@ impl ElevenLabsTranscriptionModel {
     #[cfg(not(feature = "realtime"))]
     async fn stream_transcription(
         &self,
-        _options: aimux_core::transcription_model::TranscriptionStreamOptions,
-    ) -> Result<aimux_core::transcription_model::TranscriptionStreamResult, AiMuxError> {
+        _options: aimux_provider::transcription_model::TranscriptionStreamOptions,
+    ) -> Result<aimux_provider::transcription_model::TranscriptionStreamResult, AiMuxError> {
         Err(AiMuxError::UnsupportedFunctionality(format!(
             "streaming transcription with `{}` requires building aimux-providers \
              with the `realtime` feature",

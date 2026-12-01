@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
-use aimux_core::options::CallOptions;
-use aimux_core::types::Warning;
+use aimux_provider::options::CallOptions;
+use aimux_provider::types::Warning;
 
 use crate::openai_compatible::ChatSettings;
 use crate::openai_compatible::chat::chat_language_model::{

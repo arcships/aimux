@@ -5,10 +5,10 @@
 //! values as the upstream `.snap` file, minus those keys.
 
 use crate::mistral::convert_to_chat_messages::convert_prompt_to_mistral_messages;
-use aimux_core::language_model_message::{
+use aimux_provider::language_model_message::{
     FilePart, LanguageModelMessage, LanguageModelPrompt, TextPart, UserPart,
 };
-use aimux_core::shared::{FileBytes, FileData};
+use aimux_provider::shared::{FileBytes, FileData};
 use serde_json::{Value, json};
 
 /// Build a prompt from its upstream shape, written as JSON.

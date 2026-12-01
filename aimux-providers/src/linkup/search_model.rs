@@ -2,9 +2,11 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::search_model::{SearchCallOptions, SearchModel, SearchResult, SearchResultItem};
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::search_model::{
+    SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
+};
+use aimux_provider::shared::SharedProviderOptions;
 
 use crate::shared::{EndpointConfig, namespaced_options, post_json_search};
 

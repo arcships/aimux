@@ -12,7 +12,7 @@ use std::task::{Context, Poll, ready};
 
 use futures::Stream;
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 /// What a transformer writes to: the `TransformStreamDefaultController`.
 ///

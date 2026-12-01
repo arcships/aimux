@@ -1,6 +1,6 @@
-use crate::error::AiMuxError;
-use crate::reranking_model::{RerankingCallOptions, RerankingModel, RerankingResult};
 use crate::util::{retry, timeout};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::reranking_model::{RerankingCallOptions, RerankingModel, RerankingResult};
 
 /// User-facing reranking with Core-owned retry and timeout.
 ///

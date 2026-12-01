@@ -8,13 +8,14 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::download::{Download, DownloadRequest, DownloadedFile};
-use aimux_core::video_model::{VideoCallOptions, VideoModel, generate_video};
+use aimux_core::generate_video::generate_video;
+use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
+use aimux_provider::video_model::{VideoCallOptions, VideoModel};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{KlingAIProviderSettings, create_klingai};
 
-fn fast_poll() -> Option<aimux_core::video_model::VideoPollOptions> {
-    Some(aimux_core::video_model::VideoPollOptions {
+fn fast_poll() -> Option<aimux_provider::video_model::VideoPollOptions> {
+    Some(aimux_provider::video_model::VideoPollOptions {
         interval_ms: Some(1),
         timeout_ms: Some(10_000),
     })
@@ -108,7 +109,7 @@ async fn should_generate_video_from_prompt() {
     );
     assert_eq!(result.videos.len(), 1);
     match &result.videos[0] {
-        aimux_core::video_model::VideoData::Binary { data, .. } => {
+        aimux_provider::video_model::VideoData::Binary { data, .. } => {
             assert_eq!(data, VIDEO_BYTES);
         }
         v => panic!("expected the downloaded video, got: {v:?}"),
@@ -187,7 +188,7 @@ async fn should_pass_seed_duration_and_aspect_ratio() {
     let mut opts = options("test");
     opts.seed = Some(42);
     opts.duration = Some(5);
-    opts.aspect_ratio = Some(aimux_core::shared::AspectRatio::new(16, 9));
+    opts.aspect_ratio = Some(aimux_provider::shared::AspectRatio::new(16, 9));
 
     generate_video(&model, opts).await.unwrap();
 

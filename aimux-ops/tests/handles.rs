@@ -2,13 +2,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use aimux_core::download::PlannedDownload;
 use aimux_core::trace::RingTraceStore;
-use aimux_core::{AbortSignal, AiMuxError};
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::{BindingError, OpsError, ProtocolError};
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
 use aimux_ops::op::{Cancellation, OpMode, RequestBytePolicy, Scope};
+use aimux_provider::download::PlannedDownload;
+use aimux_provider::{AbortSignal, AiMuxError};
 use serde_json::{Value, json};
 
 struct TestOwner(Owner);

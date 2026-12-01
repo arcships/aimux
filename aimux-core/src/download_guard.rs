@@ -10,8 +10,8 @@
 
 use std::net::IpAddr;
 
-use crate::error::AiMuxError;
-use crate::error::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::error::ErrorCause;
 
 /// Compare scheme, host, and effective port. Unparseable inputs are never
 /// same-origin. Public so providers can build credential allowlists on top

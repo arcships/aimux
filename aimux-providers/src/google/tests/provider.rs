@@ -16,15 +16,15 @@ use std::sync::Arc;
 
 use serde_json::json;
 
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-use aimux_core::image_model::{ImageCallOptions, ImageModel};
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::options::CallOptions;
-use aimux_core::provider::Provider;
-use aimux_core::result::GenerateContent;
-use aimux_core::speech_model::{SpeechCallOptions, SpeechModel};
-use aimux_core::tool::RawToolCall;
-use aimux_core::video_model::{VideoCallOptions, VideoModel};
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::image_model::{ImageCallOptions, ImageModel};
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::options::CallOptions;
+use aimux_provider::provider::Provider;
+use aimux_provider::result::GenerateContent;
+use aimux_provider::speech_model::{SpeechCallOptions, SpeechModel};
+use aimux_provider::tool::RawToolCall;
+use aimux_provider::video_model::{VideoCallOptions, VideoModel};
 
 use crate::google::{GoogleImageSettings, GoogleProvider, GoogleProviderSettings, create_google};
 use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
@@ -63,7 +63,7 @@ fn first_request(mock: &MockFetch) -> Seen {
 async fn language_request(model: &dyn LanguageModel, mock: &MockFetch) -> Seen {
     let _ = model
         .do_generate(&CallOptions::new(vec![
-            aimux_core::language_model_message::LanguageModelMessage::user_text("Hello"),
+            aimux_provider::language_model_message::LanguageModelMessage::user_text("Hello"),
         ]))
         .await;
     first_request(mock)
@@ -176,7 +176,7 @@ mod google_provider {
 
         let result = model
             .do_generate(&CallOptions::new(vec![
-                aimux_core::language_model_message::LanguageModelMessage::user_text("Hello"),
+                aimux_provider::language_model_message::LanguageModelMessage::user_text("Hello"),
             ]))
             .await
             .unwrap();
@@ -529,7 +529,7 @@ mod google_provider_speech {
 // recorded one (package and provider-utils parts).
 
 mod older_factory {
-    use aimux_core::tool::RawToolCall;
+    use aimux_provider::tool::RawToolCall;
     use std::collections::BTreeMap;
     use std::path::PathBuf;
     use std::sync::Arc;
@@ -538,14 +538,14 @@ mod older_factory {
     use serde_json::{Value, json};
 
     use crate::google::{GoogleProviderSettings, create_google};
-    use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
-    use aimux_core::options::CallOptions;
-    use aimux_core::result::{GenerateContent, GenerateResult};
-    use aimux_core::stream_part::StreamPart;
-    use aimux_core::tool::{FunctionTool, LanguageModelV4ToolChoice, Tool};
-    use aimux_core::types::FinishReasonUnified;
+    use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::{GenerateContent, GenerateResult};
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::tool::{FunctionTool, LanguageModelV4ToolChoice, Tool};
+    use aimux_provider::types::FinishReasonUnified;
 
     use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
 

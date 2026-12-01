@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::provider::Provider;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::provider::Provider;
 use aimux_provider_utils::{
     AwsCredentials, FetchFunction, Resolvable, StringOrEnv, package_descriptor::EnvVarRef,
 };

@@ -4,8 +4,8 @@
 //! response metadata under `huggingface`, whatever the provider is named. This
 //! module is the one place that spells the key.
 
-use aimux_core::shared::{SharedProviderOptions, provider_namespace};
-use aimux_core::types::ProviderMetadata;
+use aimux_provider::shared::{SharedProviderOptions, provider_namespace};
+use aimux_provider::types::ProviderMetadata;
 use serde_json::Value;
 
 /// The providerOptions / providerMetadata key.
@@ -37,7 +37,7 @@ pub(crate) struct HuggingFaceResponsesOptions {
 /// namespace does not match the schema, with the serde error as its cause.
 pub(crate) fn huggingface_options(
     provider_options: Option<&SharedProviderOptions>,
-) -> Result<HuggingFaceResponsesOptions, aimux_core::AiMuxError> {
+) -> Result<HuggingFaceResponsesOptions, aimux_provider::AiMuxError> {
     Ok(
         aimux_provider_utils::parse_provider_options(NAMESPACE, provider_options)?
             .unwrap_or_default(),

@@ -1,6 +1,6 @@
 //! `map-mistral-finish-reason.ts`.
 
-use aimux_core::types::{FinishReason, FinishReasonUnified};
+use aimux_provider::types::{FinishReason, FinishReasonUnified};
 
 /// Parse Mistral finish reason string into `FinishReason`.
 ///

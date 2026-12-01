@@ -14,7 +14,7 @@ use crate::tool::{RawToolCall, ToolResult};
 use crate::types::{FinishReason, NamespacedKind, ProviderMetadata, Usage, Warning};
 
 /// A content item a provider returns (V4 `LanguageModelV4Content`). Text
-/// generation turns it into the core [`ContentPart`].
+/// generation turns it into the core `ContentPart`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "type",
@@ -169,9 +169,3 @@ impl std::fmt::Debug for StreamResult {
             .finish()
     }
 }
-
-pub use crate::generate_text::{
-    ContentPart, GeneratedFile, GeneratedFileOutput, ReasoningPart, TaggedToolResult,
-    ToolApprovalRequestOutput, ToolApprovalResponseOutput, ToolOutputDenied, TypedSource,
-    TypedToolError, TypedToolResult,
-};

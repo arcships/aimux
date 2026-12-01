@@ -13,7 +13,7 @@ include!(concat!(env!("OUT_DIR"), "/contract.rs"));
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
-use aimux_core::AbortSignal;
+use aimux_provider::AbortSignal;
 use aimux_ops::dispatch::{self, Ctx, WireParams};
 #[cfg(feature = "contract-tests")]
 use aimux_ops::envelope::SourceError;

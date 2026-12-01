@@ -3,10 +3,10 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use aimux_core::decision_model::{DecisionCallOptions, DecisionModel, DecisionUsage};
-use aimux_core::error::AiMuxError;
-use aimux_core::provider::Provider;
-use aimux_core::shared::provider_namespace;
+use aimux_provider::decision_model::{DecisionCallOptions, DecisionModel, DecisionUsage};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::provider::Provider;
+use aimux_provider::shared::provider_namespace;
 
 use crate::anthropic::language_model_options::CANONICAL;
 use crate::anthropic::{AnthropicProviderSettings, create_anthropic};
@@ -51,7 +51,7 @@ fn options_with_questions(questions: Value) -> DecisionCallOptions {
     .unwrap()
 }
 
-fn anthropic_options(options: Value) -> Option<aimux_core::shared::SharedProviderOptions> {
+fn anthropic_options(options: Value) -> Option<aimux_provider::shared::SharedProviderOptions> {
     Some(provider_namespace(CANONICAL, options).unwrap())
 }
 
@@ -380,8 +380,8 @@ mod older_evaluation {
 
     use crate::anthropic::{AnthropicProviderSettings, create_anthropic};
     use crate::test_support::mock_fetch::{Canned, MockFetch};
-    use aimux_core::decision_model::{DecisionAnswer, DecisionCallOptions};
-    use aimux_core::provider::Provider;
+    use aimux_provider::decision_model::{DecisionAnswer, DecisionCallOptions};
+    use aimux_provider::provider::Provider;
     use serde_json::json;
     use std::collections::BTreeMap;
     use std::sync::Arc;

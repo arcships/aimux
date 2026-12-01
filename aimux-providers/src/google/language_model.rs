@@ -9,20 +9,20 @@ use async_trait::async_trait;
 use futures::StreamExt;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::language_model_message::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelMessage, ToolPart, ToolResultContent, ToolResultOutput,
     UserPart,
 };
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::{
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::{
     GenerateContent, GenerateResult, LanguageModelFile, ReasoningOutput, Source, StreamResult,
 };
-use aimux_core::shared::{FileBytes, FileData, GeneratedFileData};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::{RawToolCall, Tool, ToolResult};
-use aimux_core::types::{
+use aimux_provider::shared::{FileBytes, FileData, GeneratedFileData};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{RawToolCall, Tool, ToolResult};
+use aimux_provider::types::{
     FinishReason, FinishReasonUnified, ProviderMetadata, ResponseMetadata, Usage, Warning,
 };
 use aimux_provider_utils::{Transformer, pipe_through};
@@ -238,14 +238,14 @@ impl LanguageModel for GoogleModel {
             usage,
             warnings,
             provider_metadata,
-            response: Some(aimux_core::shared::ResponseInfo {
+            response: Some(aimux_provider::shared::ResponseInfo {
                 id: data.response_id,
                 timestamp: None,
                 model_id: None,
                 headers: Some(response_headers),
                 body: response_body,
             }),
-            request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
+            request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
         })
     }
 
@@ -290,8 +290,8 @@ impl LanguageModel for GoogleModel {
         Ok(crate::stream::strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
-                request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
-                response: Some(aimux_core::shared::StreamResponseInfo {
+                request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
+                response: Some(aimux_provider::shared::StreamResponseInfo {
                     headers: Some(response_headers),
                     body: None,
                 }),
@@ -1178,7 +1178,7 @@ fn set_provider_metadata(item: &mut GenerateContent, meta: ProviderMetadata) {
         | GenerateContent::Custom {
             provider_metadata, ..
         }
-        | GenerateContent::ToolApprovalRequest(aimux_core::result::RawToolApprovalRequest {
+        | GenerateContent::ToolApprovalRequest(aimux_provider::result::RawToolApprovalRequest {
             provider_metadata,
             ..
         })
@@ -1550,15 +1550,15 @@ pub(crate) fn build_request_body_with_warnings_for_namespace(
 /// Validate prompt constraints and provider options before sending a request.
 pub(crate) fn validate_call_options(
     options: &CallOptions,
-) -> Result<(), aimux_core::error::AiMuxError> {
+) -> Result<(), aimux_provider::error::AiMuxError> {
     validate_call_options_for_namespace(options, Namespace::Google)
 }
 
 pub(crate) fn validate_call_options_for_namespace(
     options: &CallOptions,
     namespace: Namespace,
-) -> Result<(), aimux_core::error::AiMuxError> {
-    use aimux_core::error::AiMuxError;
+) -> Result<(), aimux_provider::error::AiMuxError> {
+    use aimux_provider::error::AiMuxError;
     let mut initial = true;
     for message in &options.prompt {
         if matches!(message, LanguageModelMessage::System { .. }) {
@@ -1602,7 +1602,7 @@ pub(crate) fn validate_call_options_for_namespace(
                         AssistantPart::ReasoningFile(file)
                             if matches!(
                                 file.data,
-                                aimux_core::shared::GeneratedFileData::Url { .. }
+                                aimux_provider::shared::GeneratedFileData::Url { .. }
                             ) =>
                         {
                             return Err(AiMuxError::UnsupportedFunctionality(
@@ -1640,8 +1640,8 @@ pub(crate) fn validate_call_options_for_namespace(
 fn validate_file_part(
     file: &FilePart,
     assistant: bool,
-) -> Result<(), aimux_core::error::AiMuxError> {
-    use aimux_core::error::AiMuxError;
+) -> Result<(), aimux_provider::error::AiMuxError> {
+    use aimux_provider::error::AiMuxError;
     if !matches!(file.data, FileData::Text { .. }) {
         aimux_provider_utils::resolve_full_media_type(file)?;
     }
@@ -1657,11 +1657,11 @@ fn validate_file_part(
 }
 
 fn resolve_thinking(
-    reasoning: Option<aimux_core::types::ReasoningEffort>,
+    reasoning: Option<aimux_provider::types::ReasoningEffort>,
     model_id: &str,
     warnings: &mut Vec<Warning>,
 ) -> Option<Map<String, Value>> {
-    use aimux_core::types::ReasoningEffort as R;
+    use aimux_provider::types::ReasoningEffort as R;
     let reasoning = reasoning.filter(|effort| *effort != R::ProviderDefault)?;
     let lower = model_id.to_lowercase();
     if get_google_model_capabilities(model_id).uses_gemini_3_features

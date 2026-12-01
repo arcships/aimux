@@ -167,7 +167,7 @@ mod get_open_ai_language_model_capabilities {
                 ("gpt-99", true),
                 ("custom-model", false),
             ] {
-                let options: aimux_core::options::CallOptions =
+                let options: aimux_provider::options::CallOptions =
                     serde_json::from_value(serde_json::json!({
                         "prompt": [{"role": "user", "content": [{"type": "text", "text": "Hi"}]}],
                         "tools": [{

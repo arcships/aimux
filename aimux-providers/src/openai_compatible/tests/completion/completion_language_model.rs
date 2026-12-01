@@ -7,12 +7,12 @@ use std::sync::Arc;
 use futures::StreamExt;
 use serde_json::{Value, json};
 
-use aimux_core::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
-use aimux_core::result::StreamResult;
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::StreamResult;
+use aimux_provider::stream_part::StreamPart;
 
 use crate::openai_compatible::completion::OpenAICompatibleCompletionModel;
 use crate::openai_compatible::{BaseUrl, ChatSettings, CompatModelConfig};
@@ -958,9 +958,9 @@ mod do_stream {
 // End-to-end subset of the pinned openai-compatible upstream tests.
 
 mod upstream_e2e {
-    use aimux_core::AiMuxError;
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::stream_part::StreamPart;
+    use aimux_provider::AiMuxError;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::stream_part::StreamPart;
     use futures::StreamExt;
     use serde_json::json;
 

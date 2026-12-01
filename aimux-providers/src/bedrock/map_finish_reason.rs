@@ -1,6 +1,6 @@
 //! Map a Bedrock stop reason to the finish reason (map-amazon-bedrock-finish-reason.ts).
 
-use aimux_core::types::{FinishReason, FinishReasonUnified};
+use aimux_provider::types::{FinishReason, FinishReasonUnified};
 
 /// Map a Bedrock `stopReason` to the unified `FinishReason`.
 #[must_use]

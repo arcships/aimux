@@ -5,9 +5,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs, ImageResult};
-use aimux_core::shared::Warning;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs, ImageResult};
+use aimux_provider::shared::Warning;
 use aimux_provider_utils::HttpRequest;
 
 use crate::shared::{
@@ -259,7 +259,7 @@ impl ImageModel for ReplicateImageModel {
             images: ImageOutputs::Binary(downloaded),
             warnings,
             provider_metadata: None,
-            response: image_response(aimux_core::Timestamp::now(), &self.model_id, rh),
+            response: image_response(aimux_provider::Timestamp::now(), &self.model_id, rh),
             usage: None,
         })
     }

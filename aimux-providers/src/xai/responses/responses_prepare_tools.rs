@@ -1,9 +1,9 @@
 //! Tools and tool choice for the Responses API (`xai-responses-prepare-tools.ts`).
 
-use aimux_core::error::AiMuxError;
-use aimux_core::options::LanguageModelV4ToolChoice;
-use aimux_core::tool::Tool;
-use aimux_core::types::Warning;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::LanguageModelV4ToolChoice;
+use aimux_provider::tool::Tool;
+use aimux_provider::types::Warning;
 use serde_json::{Value, json};
 
 use super::responses_language_model_options::{string_array, validate_value};
@@ -114,7 +114,7 @@ pub(super) fn prepare_responses_tools_slice(
 }
 
 fn prepare_provider_tool(
-    pt: &aimux_core::tool::ProviderTool,
+    pt: &aimux_provider::tool::ProviderTool,
     warnings: &mut Vec<Warning>,
 ) -> Option<Value> {
     let args = &pt.args;
@@ -209,7 +209,7 @@ fn prepare_provider_tool(
     }
 }
 
-fn validate_provider_tool(tool: &aimux_core::tool::ProviderTool) -> Result<(), AiMuxError> {
+fn validate_provider_tool(tool: &aimux_provider::tool::ProviderTool) -> Result<(), AiMuxError> {
     let id = tool.id.as_str();
     if ![
         "xai.web_search",

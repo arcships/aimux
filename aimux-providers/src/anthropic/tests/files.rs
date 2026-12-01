@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use aimux_core::files_model::{Files, UploadFileCallOptions, UploadFileData};
-use aimux_core::shared::FileBytes;
+use aimux_provider::files_model::{Files, UploadFileCallOptions, UploadFileData};
+use aimux_provider::shared::FileBytes;
 
 use crate::anthropic::language_model_options::CANONICAL;
 use crate::anthropic::{AnthropicFiles, AnthropicProviderSettings, create_anthropic};
@@ -141,9 +141,9 @@ mod anthropic_files {
 mod older_files {
 
     use crate::anthropic::{AnthropicProvider, AnthropicProviderSettings, create_anthropic};
-    use aimux_core::files_model::{UploadFileCallOptions, UploadFileData};
-    use aimux_core::provider::Provider;
-    use aimux_core::shared::FileBytes;
+    use aimux_provider::files_model::{UploadFileCallOptions, UploadFileData};
+    use aimux_provider::provider::Provider;
+    use aimux_provider::shared::FileBytes;
     use serde_json::{Value, json};
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};

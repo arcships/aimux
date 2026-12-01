@@ -6,9 +6,9 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs, ImageResult};
-use aimux_core::shared::Warning;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs, ImageResult};
+use aimux_provider::shared::Warning;
 use aimux_provider_utils::HttpRequest;
 
 use crate::shared::{
@@ -227,7 +227,7 @@ impl FalImageModel {
         format!("/{}", self.model_id)
     }
 
-    fn convert_aspect_ratio_to_size(ar: &aimux_core::shared::AspectRatio) -> Option<Value> {
+    fn convert_aspect_ratio_to_size(ar: &aimux_provider::shared::AspectRatio) -> Option<Value> {
         Some(match (ar.width(), ar.height()) {
             (1, 1) => json!("square_hd"),
             (16, 9) => json!("landscape_16_9"),
@@ -453,7 +453,7 @@ impl ImageModel for FalImageModel {
             }
         }
 
-        let mut metadata = aimux_core::shared::NamespaceMap::new();
+        let mut metadata = aimux_provider::shared::NamespaceMap::new();
         let mut fm = Map::new();
         // `nsfw` of image `index`: `has_nsfw_concepts?.[index] ??
         // nsfw_content_detected?.[index]`, left out when neither has it.
@@ -515,7 +515,7 @@ impl ImageModel for FalImageModel {
             images: ImageOutputs::Binary(downloaded),
             warnings,
             provider_metadata: Some(metadata),
-            response: image_response(aimux_core::Timestamp::now(), &self.model_id, rh),
+            response: image_response(aimux_provider::Timestamp::now(), &self.model_id, rh),
             usage: None,
         })
     }

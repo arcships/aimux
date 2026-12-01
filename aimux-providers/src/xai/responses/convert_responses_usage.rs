@@ -3,7 +3,7 @@
 use super::responses_api::XaiResponsesUsage;
 
 #[must_use]
-pub fn convert_xai_responses_usage(usage: &XaiResponsesUsage) -> aimux_core::types::Usage {
+pub fn convert_xai_responses_usage(usage: &XaiResponsesUsage) -> aimux_provider::types::Usage {
     let cache_read = usage
         .input_tokens_details
         .as_ref()
@@ -27,14 +27,14 @@ pub fn convert_xai_responses_usage(usage: &XaiResponsesUsage) -> aimux_core::typ
         usage.input_tokens
     };
 
-    aimux_core::types::Usage {
-        input_tokens: aimux_core::types::InputTokenUsage {
+    aimux_provider::types::Usage {
+        input_tokens: aimux_provider::types::InputTokenUsage {
             total: Some(input_total as u32),
             no_cache: Some(input_no_cache as u32),
             cache_read: Some(cache_read as u32),
             cache_write: None,
         },
-        output_tokens: aimux_core::types::OutputTokenUsage {
+        output_tokens: aimux_provider::types::OutputTokenUsage {
             total: Some(usage.output_tokens as u32),
             text: Some((usage.output_tokens - reasoning) as u32),
             reasoning: Some(reasoning as u32),

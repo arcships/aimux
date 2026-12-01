@@ -13,10 +13,10 @@
 use std::sync::Arc;
 
 use crate::deepseek::{DeepSeekProvider, DeepSeekProviderSettings, create_deepseek};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
+use aimux_provider::stream_part::StreamPart;
 use futures::StreamExt;
 use serde_json::{Value, json};
 

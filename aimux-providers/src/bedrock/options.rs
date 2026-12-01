@@ -1,7 +1,7 @@
 //! Amazon Bedrock canonical and legacy option namespaces.
 
-use aimux_core::shared::{JsonObject, SharedProviderOptions, provider_namespace};
-use aimux_core::types::ProviderMetadata;
+use aimux_provider::shared::{JsonObject, SharedProviderOptions, provider_namespace};
+use aimux_provider::types::ProviderMetadata;
 use serde_json::Value;
 
 /// The namespace: read and written.

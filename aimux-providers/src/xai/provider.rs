@@ -2,15 +2,15 @@
 
 use std::sync::{Arc, OnceLock};
 
-use aimux_core::embedding_model::EmbeddingModel;
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::ImageModel;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::model_catalogue::RuntimeModel;
-use aimux_core::provider::{Provider, ProviderDiscovery};
-use aimux_core::speech_model::SpeechModel;
-use aimux_core::transcription_model::TranscriptionModel;
-use aimux_core::video_model::VideoModel;
+use aimux_provider::embedding_model::EmbeddingModel;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::ImageModel;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::provider::RuntimeModel;
+use aimux_provider::provider::{Provider, ProviderDiscovery};
+use aimux_provider::speech_model::SpeechModel;
+use aimux_provider::transcription_model::TranscriptionModel;
+use aimux_provider::video_model::VideoModel;
 use aimux_provider_utils::{FetchFunction, HeaderMapOpt, Resolvable};
 use futures::future::BoxFuture;
 
@@ -211,11 +211,11 @@ impl Provider for XAIProvider {
 
     fn language_model_with_api(
         &self,
-        api: aimux_core::LanguageApi,
+        api: aimux_provider::LanguageApi,
         model_id: &str,
     ) -> Option<Result<Arc<dyn LanguageModel>, AiMuxError>> {
         match api {
-            aimux_core::LanguageApi::Responses => Some(Ok(Arc::new(self.responses(model_id)))),
+            aimux_provider::LanguageApi::Responses => Some(Ok(Arc::new(self.responses(model_id)))),
             _ => None,
         }
     }

@@ -10,10 +10,10 @@
 
 use std::sync::Arc;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::RawToolCall;
-use aimux_core::types::ProviderMetadata;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::RawToolCall;
+use aimux_provider::types::ProviderMetadata;
 
 use super::tool_call_arguments::{StreamingToolCallArgumentState, starts_with_structured_value};
 use super::{Controller, Emit, GenerateId};

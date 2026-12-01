@@ -2,13 +2,13 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use crate::AiMuxError;
-use crate::decision_model::{
-    DecideOptions, DecideResult, DecisionCallOptions, DecisionModel, DecisionQuestionType,
-    DecisionResult, DecisionUsage, decide,
-};
-use crate::error::ErrorCause;
+use crate::decide::{DecideOptions, DecideResult, decide};
 use crate::recording::{OutcomeStatus, Recording, RecordingOperation};
+use aimux_provider::AiMuxError;
+use aimux_provider::decision_model::{
+    DecisionCallOptions, DecisionModel, DecisionQuestionType, DecisionResult, DecisionUsage,
+};
+use aimux_provider::error::ErrorCause;
 
 /// Appended to a replay error when recordings written by aimux 0.5 or
 /// earlier (no `provider_id`) are involved: their decision options and

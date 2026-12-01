@@ -19,9 +19,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::cohere::{CohereProvider, CohereProviderSettings, create_cohere};
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-use aimux_core::provider::Provider;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::provider::Provider;
+use aimux_provider::shared::SharedProviderOptions;
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -380,7 +380,7 @@ mod do_embed {
 mod provider_options_schema {
     use super::*;
 
-    use aimux_core::AiMuxError;
+    use aimux_provider::AiMuxError;
 
     #[tokio::test]
     async fn a_value_outside_the_schema_fails_with_the_upstream_message() {

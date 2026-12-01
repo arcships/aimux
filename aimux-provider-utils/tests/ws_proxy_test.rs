@@ -10,7 +10,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use aimux_core::options::TimeoutConfiguration;
+use aimux_provider::options::TimeoutConfiguration;
 use aimux_provider_utils::ws::{TungsteniteConnector, WebSocketRequest, ws_connect};
 use aimux_provider_utils::{ProxyConfig, ReqwestFetch, set_default_transport};
 use futures::{SinkExt, StreamExt};
@@ -298,7 +298,7 @@ async fn proxy_rejection_surfaces_as_non_retryable_api_call() {
         Ok(_) => panic!("proxy answers 407, connect must fail"),
     };
     match error {
-        aimux_core::AiMuxError::ApiCall(api_call) => {
+        aimux_provider::AiMuxError::ApiCall(api_call) => {
             assert_eq!(api_call.status_code, Some(407));
             assert!(
                 !api_call.is_retryable,
@@ -323,7 +323,7 @@ async fn transient_proxy_503_is_retryable() {
         Ok(_) => panic!("proxy answers 503, connect must fail"),
     };
     match error {
-        aimux_core::AiMuxError::ApiCall(api_call) => {
+        aimux_provider::AiMuxError::ApiCall(api_call) => {
             assert_eq!(api_call.status_code, Some(503));
             assert!(
                 api_call.is_retryable,
@@ -350,7 +350,7 @@ async fn unresponsive_proxy_times_out_under_first_chunk_budget() {
         Ok(_) => panic!("proxy never answers, connect must time out"),
     };
     assert!(
-        matches!(error, aimux_core::AiMuxError::Timeout(_)),
+        matches!(error, aimux_provider::AiMuxError::Timeout(_)),
         "expected Timeout, got {error:?}"
     );
 }
@@ -359,7 +359,7 @@ async fn unresponsive_proxy_times_out_under_first_chunk_budget() {
 #[serial_test::serial]
 async fn abort_during_connect_tunnel_surfaces_as_aborted() {
     let fixture = fixture();
-    let abort = aimux_core::AbortSignal::new();
+    let abort = aimux_provider::AbortSignal::new();
     let fire = abort.clone();
     tokio::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(80)).await;
@@ -373,7 +373,7 @@ async fn abort_during_connect_tunnel_surfaces_as_aborted() {
         Ok(_) => panic!("aborted connect must not succeed"),
     };
     assert!(
-        matches!(error, aimux_core::AiMuxError::Aborted(_)),
+        matches!(error, aimux_provider::AiMuxError::Aborted(_)),
         "expected Aborted, got {error:?}"
     );
 }
@@ -495,7 +495,10 @@ fn socks_and_https_proxies_fail_loudly() {
         let error = aimux_provider_utils::ws::ws__proxy_decision_for(&target, &config)
             .expect_err("must refuse");
         assert!(
-            matches!(error, aimux_core::AiMuxError::UnsupportedFunctionality(_)),
+            matches!(
+                error,
+                aimux_provider::AiMuxError::UnsupportedFunctionality(_)
+            ),
             "{scheme} must be refused, got {error:?}"
         );
     }
@@ -591,7 +594,7 @@ async fn live_wss_handshake_through_connect_proxy() {
     let saw_server_response = match ws_connect(&request).await {
         // Handshake rejected with a real HTTP status: tunnel + TLS + upgrade
         // all executed; the server answered.
-        Err(aimux_core::AiMuxError::ApiCall(api_call)) => {
+        Err(aimux_provider::AiMuxError::ApiCall(api_call)) => {
             assert!(
                 api_call.status_code.is_some(),
                 "expected an HTTP status from the real endpoint, got {api_call:?}"

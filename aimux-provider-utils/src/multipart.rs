@@ -4,7 +4,7 @@
 //! reqwest's `multipart` feature (which pulls in `mime_guess`, whose build
 //! script may be blocked by application control policies on some systems).
 
-use aimux_core::AiMuxError;
+use aimux_provider::AiMuxError;
 
 /// A simple multipart form-data builder.
 ///

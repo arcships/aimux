@@ -1,6 +1,6 @@
 //! The computer use provider tool and its arguments (tool/computer.ts).
 
-use aimux_core::tool::ProviderTool;
+use aimux_provider::tool::ProviderTool;
 use serde::{Deserialize, Serialize};
 
 use crate::openai::tools::openai_id;

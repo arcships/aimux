@@ -13,7 +13,7 @@ import java.util.*;
  *
  * Carries only what the provider's list response declares: always `id`, and
  * `owned_by`, `created` and the token `limits` when the provider sends them.
- * Configuration comes from [`ModelSpec`] (community knowledge); the host
+ * Configuration comes from `ModelSpec` (community knowledge); the host
  * merges the two as needed (RFC-0027). aimux itself does not combine them.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)

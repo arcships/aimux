@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 
 use crate::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
-use aimux_core::shared::SharedProviderOptions;
-use aimux_core::speech_model::{SpeechCallOptions, SpeechModel};
+use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider::speech_model::{SpeechCallOptions, SpeechModel};
 
 const SPEECH_URL: &str = "https://api.openai.com/v1/audio/speech";
 const BASE_URL: &str = "https://api.openai.com/v1";
@@ -161,8 +161,8 @@ mod older_speech {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::openai::{OpenAIProviderSettings, create_openai};
-    use aimux_core::provider::Provider;
-    use aimux_core::speech_model::{AudioData, SpeechCallOptions};
+    use aimux_provider::provider::Provider;
+    use aimux_provider::speech_model::{AudioData, SpeechCallOptions};
 
     // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -403,7 +403,7 @@ mod older_speech {
                 let model = provider.speech_model("tts-1").unwrap().unwrap();
 
                 let mut options = speech_options("Hello from the AI SDK!");
-                options.provider_options = Some(aimux_core::shared::NamespaceMap::from([(
+                options.provider_options = Some(aimux_provider::shared::NamespaceMap::from([(
                     "openai".into(),
                     serde_json::Map::from_iter([(
                         "response_format".into(),
@@ -517,7 +517,7 @@ mod older_speech {
 /// sent; `null` reads as absent (`.nullish()`).
 mod provider_options_schema {
     use super::*;
-    use aimux_core::error::AiMuxError;
+    use aimux_provider::error::AiMuxError;
 
     fn call(openai: Value) -> SpeechCallOptions {
         SpeechCallOptions {

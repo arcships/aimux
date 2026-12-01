@@ -3,9 +3,9 @@
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs, ImageResult};
-use aimux_core::shared::Warning;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs, ImageResult};
+use aimux_provider::shared::Warning;
 
 use crate::shared::{EndpointConfig, image_response, namespaced_options};
 
@@ -197,7 +197,7 @@ impl ImageModel for ProdiaImageModel {
         let job_result = job_result.unwrap_or(Value::Null);
 
         // Build provider metadata
-        let mut metadata = aimux_core::shared::NamespaceMap::new();
+        let mut metadata = aimux_provider::shared::NamespaceMap::new();
         let mut prodia_meta = Map::new();
         prodia_meta.insert("images".into(), json!([job_result]));
         metadata.insert(NAMESPACE.into(), prodia_meta);
@@ -206,7 +206,7 @@ impl ImageModel for ProdiaImageModel {
             images: ImageOutputs::Binary(vec![image_bytes]),
             warnings,
             provider_metadata: Some(metadata),
-            response: image_response(aimux_core::Timestamp::now(), &self.model_id, rh),
+            response: image_response(aimux_provider::Timestamp::now(), &self.model_id, rh),
             usage: None,
         })
     }

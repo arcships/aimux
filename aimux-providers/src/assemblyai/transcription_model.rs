@@ -6,9 +6,9 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::{SharedProviderMetadata, Warning};
-use aimux_core::transcription_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::{SharedProviderMetadata, Warning};
+use aimux_provider::transcription_model::{
     TranscriptionCallOptions, TranscriptionModel, TranscriptionRequest, TranscriptionResult,
     TranscriptionSegment,
 };
@@ -318,7 +318,7 @@ impl TranscriptionModel for AssemblyAITranscriptionModel {
             provider_metadata = Some(md);
         }
 
-        let timestamp = aimux_core::Timestamp::now();
+        let timestamp = aimux_provider::Timestamp::now();
 
         Ok(TranscriptionResult {
             text,

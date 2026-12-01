@@ -10,8 +10,8 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::mistral::{MistralProviderSettings, create_mistral};
-use aimux_core::embedding_model::EmbeddingCallOptions;
-use aimux_core::provider::Provider;
+use aimux_provider::embedding_model::EmbeddingCallOptions;
+use aimux_provider::provider::Provider;
 
 const TEST_VALUES: &[&str] = &["sunny day at the beach", "rainy day in the city"];
 

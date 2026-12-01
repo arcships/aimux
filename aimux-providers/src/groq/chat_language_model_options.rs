@@ -6,8 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::options::CallOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::CallOptions;
 
 /// The providerOptions key.
 pub(crate) const NAMESPACE: &str = "groq";

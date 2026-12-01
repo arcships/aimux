@@ -28,8 +28,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use url::Url;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::provider::ProviderDiscovery;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::provider::ProviderDiscovery;
 use aimux_provider_utils::{
     AwsCredentials, Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, HeaderMapOpt,
     ProxyConfig, RequestCredentials, ReqwestFetch, Resolvable, set_default_transport,

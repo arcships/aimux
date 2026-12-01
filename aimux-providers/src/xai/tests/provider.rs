@@ -15,12 +15,14 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::options::CallOptions;
-use aimux_core::provider::Provider;
-use aimux_core::speech_model::{SpeechCallOptions, SpeechModel};
-use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions, TranscriptionModel};
-use aimux_core::video_model::{VideoCallOptions, VideoModel};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::CallOptions;
+use aimux_provider::provider::Provider;
+use aimux_provider::speech_model::{SpeechCallOptions, SpeechModel};
+use aimux_provider::transcription_model::{
+    AudioInput, TranscriptionCallOptions, TranscriptionModel,
+};
+use aimux_provider::video_model::{VideoCallOptions, VideoModel};
 use serde_json::{Value, json};
 
 use crate::shared::aisdk_pins;

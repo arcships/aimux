@@ -7,7 +7,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use aimux_core::AbortSignal;
+use aimux_provider::AbortSignal;
 use tokio::sync::Notify;
 
 use crate::envelope::{OpsError, ProtocolError};
@@ -236,7 +236,7 @@ impl<T: QueueItem, E> QueueSender<T, E> {
             {
                 let mut state = self.shared.lock();
                 if abort.is_some_and(AbortSignal::is_aborted) {
-                    return Err(OpsError::AiMux(aimux_core::error::AiMuxError::Aborted(
+                    return Err(OpsError::AiMux(aimux_provider::error::AiMuxError::Aborted(
                         "queue send aborted".into(),
                     )));
                 }
@@ -256,7 +256,7 @@ impl<T: QueueItem, E> QueueSender<T, E> {
                 tokio::select! {
                     biased;
                     () = abort.cancelled() => {
-                        return Err(OpsError::AiMux(aimux_core::error::AiMuxError::Aborted(
+                        return Err(OpsError::AiMux(aimux_provider::error::AiMuxError::Aborted(
                             "queue send aborted".into(),
                         )));
                     }

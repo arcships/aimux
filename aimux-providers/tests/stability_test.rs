@@ -7,8 +7,8 @@
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{StabilityProviderSettings, create_stability};
 
@@ -199,7 +199,7 @@ async fn should_pass_seed_and_aspect_ratio() {
         .image("stable-image-ultra");
     let mut opts = options(PROMPT);
     opts.seed = Some(42);
-    opts.aspect_ratio = Some(aimux_core::shared::AspectRatio::new(16, 9));
+    opts.aspect_ratio = Some(aimux_provider::shared::AspectRatio::new(16, 9));
     model.do_generate(&opts).await.unwrap();
 
     let reqs = server.received_requests().await.unwrap();

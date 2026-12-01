@@ -20,12 +20,12 @@
 
 use std::sync::Arc;
 
-use crate::language_model::LanguageModel;
-use crate::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
 use crate::operation::OperationSettings;
 use crate::recording::RecordingContext;
-use crate::result::GenerateContent;
-use crate::types::{InputTokenUsage, OutputTokenUsage, Usage};
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
+use aimux_provider::result::GenerateContent;
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 
 /// Composite-model child handle. `Arc` (not `Box`) so children are `Clone`,
 /// match the FFI/Node registry shape, and stay alive after a child handle is

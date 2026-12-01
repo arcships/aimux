@@ -6,9 +6,9 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::{SharedProviderMetadata, Warning, provider_namespace};
-use aimux_core::transcription_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::{SharedProviderMetadata, Warning, provider_namespace};
+use aimux_provider::transcription_model::{
     TranscriptionCallOptions, TranscriptionModel, TranscriptionRequest, TranscriptionResult,
     TranscriptionSegment,
 };
@@ -217,7 +217,7 @@ impl TranscriptionModel for GladiaTranscriptionModel {
         let language = result.transcription.languages.first().cloned();
         let duration_in_seconds = Some(result.metadata.audio_duration);
 
-        let timestamp = aimux_core::Timestamp::now();
+        let timestamp = aimux_provider::Timestamp::now();
 
         let provider_metadata: Option<SharedProviderMetadata> =
             Some(provider_namespace(NAMESPACE, raw_body.clone())?);

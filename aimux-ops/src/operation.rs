@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use aimux_core::AbortSignal;
-use aimux_core::error::AiMuxError;
-use aimux_core::transcription_model::{
+use aimux_provider::AbortSignal;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::transcription_model::{
     AudioChunk, InputAudioFormat, TranscriptionModel, TranscriptionStreamOptions,
     TranscriptionStreamPart,
 };
@@ -70,10 +70,10 @@ impl OperationLimits {
 #[derive(Default)]
 pub struct OperationOptions {
     pub input_audio_format: Option<InputAudioFormat>,
-    pub provider_options: Option<aimux_core::shared::SharedProviderOptions>,
-    pub headers: Option<aimux_core::shared::SharedHeaders>,
+    pub provider_options: Option<aimux_provider::shared::SharedProviderOptions>,
+    pub headers: Option<aimux_provider::shared::SharedHeaders>,
     pub include_raw_chunks: bool,
-    pub timeout: Option<aimux_core::options::TimeoutConfiguration>,
+    pub timeout: Option<aimux_provider::options::TimeoutConfiguration>,
     pub limits: OperationLimits,
 }
 

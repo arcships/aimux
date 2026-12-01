@@ -9,8 +9,8 @@
 //! `rejectsForcedToolUse` is derived by aimux from the model id (every model
 //! upstream passes it for rejects forced tool use).
 
-use aimux_core::options::CallOptions;
-use aimux_core::shared::provider_namespace;
+use aimux_provider::options::CallOptions;
+use aimux_provider::shared::provider_namespace;
 use serde_json::{Value, json};
 
 use crate::bedrock::chat_language_model::build_request_body_checked;
@@ -842,8 +842,8 @@ mod prepare_tools {
 mod bedrock_convert {
     use serde_json::{Value, json};
 
-    use aimux_core::options::LanguageModelV4ToolChoice;
-    use aimux_core::tool::FunctionTool;
+    use aimux_provider::options::LanguageModelV4ToolChoice;
+    use aimux_provider::tool::FunctionTool;
 
     use crate::bedrock::prepare_tools::prepare_tools;
 
@@ -952,9 +952,9 @@ mod bedrock_convert {
 
 mod bedrock_upstream_e2e {
     use crate::bedrock::tests::upstream_e2e_support::*;
-    use aimux_core::AiMuxError;
+    use aimux_provider::AiMuxError;
 
-    use aimux_core::language_model::LanguageModel;
+    use aimux_provider::language_model::LanguageModel;
 
     use crate::test_support::mock_fetch::{Canned, MockFetch};
     use serde_json::{Value, json};
@@ -964,7 +964,7 @@ mod bedrock_upstream_e2e {
     #[tokio::test]
     async fn provider_tool_args_are_checked_before_the_request() {
         let tool = |id: &str, args: Value| {
-            aimux_core::tool::Tool::Provider(aimux_core::tool::ProviderTool {
+            aimux_provider::tool::Tool::Provider(aimux_provider::tool::ProviderTool {
                 id: id.parse().unwrap(),
                 name: "web".into(),
                 args: args.as_object().cloned().unwrap(),

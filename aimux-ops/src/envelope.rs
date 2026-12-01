@@ -2,9 +2,9 @@
 
 use std::fmt;
 
-use aimux_core::error::AiMuxError;
-pub use aimux_core::error::SourceError;
 use aimux_core::recording::RecordingError;
+use aimux_provider::error::AiMuxError;
+pub use aimux_provider::error::SourceError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 

@@ -197,7 +197,7 @@ async fn owner_checks_hide_foreign_handles_and_drop_is_idempotent() {
     let wrong_kind = HandleRegistry::global()
         .insert(
             owner.0,
-            Entry::Abort(Arc::new(aimux_core::AbortSignal::new())),
+            Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())),
         )
         .unwrap();
     for (op, params) in [

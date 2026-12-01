@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::transcription_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::transcription_model::{
     AudioInput, TranscriptionCallOptions, TranscriptionModel, TranscriptionResult,
 };
 use aimux_provider_utils::{HeaderMapOpt, Resolvable};
@@ -285,9 +285,9 @@ mod do_generate {
                     ("x-ratelimit-remaining", "123"),
                 ],
             )]);
-            let before = aimux_core::Timestamp::now();
+            let before = aimux_provider::Timestamp::now();
             let result = generate(&custom_model(&fetch), &call(None)).await;
-            let after = aimux_core::Timestamp::now();
+            let after = aimux_provider::Timestamp::now();
 
             let response = result.response;
             assert_eq!(response.body, Some(fixture()));
@@ -307,9 +307,9 @@ mod do_generate {
         #[tokio::test]
         async fn should_use_real_date_when_no_custom_date_provider_is_specified() {
             let fetch = fixture_fetch();
-            let before = aimux_core::Timestamp::now();
+            let before = aimux_provider::Timestamp::now();
             let result = generate(&custom_model(&fetch), &call(None)).await;
-            let after = aimux_core::Timestamp::now();
+            let after = aimux_provider::Timestamp::now();
 
             let timestamp = result.response.timestamp.expect("a timestamp");
             assert!(before <= timestamp && timestamp <= after);

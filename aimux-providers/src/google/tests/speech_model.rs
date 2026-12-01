@@ -3,9 +3,9 @@ use std::sync::Arc;
 use base64::Engine;
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
-use aimux_core::speech_model::{AudioData, SpeechCallOptions, SpeechModel, SpeechResult};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider::speech_model::{AudioData, SpeechCallOptions, SpeechModel, SpeechResult};
 
 use crate::google::{GoogleProviderSettings, GoogleSpeechModel, create_google};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
@@ -178,12 +178,12 @@ mod do_generate {
         let mock = MockFetch::new(vec![audio_response("audio/L16;rate=24000", PCM_BASE64)]);
         let model = speech_model(&mock, "gemini-2.5-flash-preview-tts");
 
-        let before_date = aimux_core::Timestamp::now();
+        let before_date = aimux_provider::Timestamp::now();
         let result = model
             .do_generate(&SpeechCallOptions::new("Hello from the AI SDK!"))
             .await
             .unwrap();
-        let after_date = aimux_core::Timestamp::now();
+        let after_date = aimux_provider::Timestamp::now();
 
         let timestamp = result.response.timestamp.unwrap();
         assert!(timestamp.unix_millis() >= before_date.unix_millis());
@@ -318,10 +318,10 @@ mod older_speech {
     use crate::google::options::Namespace;
     use crate::google::{GoogleProviderSettings, GoogleSpeechModel, create_google};
     use crate::shared::EndpointConfig;
-    use aimux_core::error::AiMuxError;
-    use aimux_core::provider::Provider;
-    use aimux_core::shared::{SharedProviderOptions, Warning};
-    use aimux_core::speech_model::{AudioData, SpeechCallOptions, SpeechModel, SpeechResult};
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::provider::Provider;
+    use aimux_provider::shared::{SharedProviderOptions, Warning};
+    use aimux_provider::speech_model::{AudioData, SpeechCallOptions, SpeechModel, SpeechResult};
     use aimux_provider_utils::{AuthScheme, Credential, ProviderHeaders, Resolvable};
 
     // 8 bytes of raw PCM ([1..8]) base64-encoded.

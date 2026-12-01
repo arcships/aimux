@@ -4,9 +4,9 @@ use std::future::{Future, pending};
 
 use tokio::time::Instant;
 
-use crate::AbortSignal;
-use crate::error::AiMuxError;
-use crate::options::TimeoutConfiguration;
+use aimux_provider::AbortSignal;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::TimeoutConfiguration;
 
 /// Deadlines shared by the establishment and streaming phases of one model
 /// operation. No timer task is spawned: the future currently driving the

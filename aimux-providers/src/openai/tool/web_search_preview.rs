@@ -1,7 +1,7 @@
 //! The web search preview provider tool and its arguments (tool/web-search-preview.ts).
 
-use aimux_core::AiMuxError;
-use aimux_core::tool::ProviderTool;
+use aimux_provider::AiMuxError;
+use aimux_provider::tool::ProviderTool;
 use serde::{Deserialize, Serialize};
 
 use crate::openai::tool::web_search::{SearchContextSize, UserLocation};

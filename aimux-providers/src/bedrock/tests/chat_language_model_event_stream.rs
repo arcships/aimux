@@ -1,10 +1,10 @@
 use futures::StreamExt;
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::options::CallOptions;
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::stream_part::StreamPart;
 use aimux_provider_utils::Resolvable;
 
 use crate::bedrock::{AmazonBedrockProviderSettings, BedrockModel, create_amazon_bedrock};
@@ -503,7 +503,7 @@ mod bedrock_remaining {
 
     use futures::StreamExt;
 
-    use aimux_core::language_model::LanguageModel;
+    use aimux_provider::language_model::LanguageModel;
 
     use crate::test_support::mock_fetch::{Canned, MockFetch};
 
@@ -541,7 +541,7 @@ mod bedrock_remaining {
         assert!(
             matches!(
                 error,
-                aimux_core::AiMuxError::InvalidResponseData { message, .. }
+                aimux_provider::AiMuxError::InvalidResponseData { message, .. }
                     if *message == format!(
                         "The message checksum ({computed}) did not match the expected value of {}",
                         computed ^ 0xff
@@ -585,7 +585,7 @@ mod bedrock_remaining {
         assert!(
             matches!(
                 error,
-                aimux_core::AiMuxError::InvalidResponseData { message, .. }
+                aimux_provider::AiMuxError::InvalidResponseData { message, .. }
                     if *message == format!(
                         "The prelude checksum specified in the message ({}) does not match the calculated CRC32 checksum ({computed})",
                         computed ^ 0xff
@@ -599,7 +599,7 @@ mod bedrock_remaining {
 mod content_block_delta_validation {
     use super::*;
 
-    use aimux_core::types::FinishReasonUnified;
+    use aimux_provider::types::FinishReasonUnified;
 
     fn event(event_type: &str, payload: Value) -> Vec<u8> {
         create_event(event_type, &payload.to_string())
@@ -911,8 +911,8 @@ mod strict_content_block_layout {
                 matches!(
                     items.last(),
                     Some(Ok(StreamPart::Finish {
-                        finish_reason: aimux_core::types::FinishReason {
-                            unified: aimux_core::types::FinishReasonUnified::Stop,
+                        finish_reason: aimux_provider::types::FinishReason {
+                            unified: aimux_provider::types::FinishReasonUnified::Stop,
                             ..
                         },
                         ..

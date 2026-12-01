@@ -14,12 +14,12 @@ use futures::StreamExt;
 use std::sync::Arc;
 use wiremock::MockServer;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
-use aimux_core::options::CallOptions;
-use aimux_core::result::GenerateContent;
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::GenerateContent;
+use aimux_provider::stream_part::StreamPart;
 
 use aimux_providers::anthropic::{AnthropicProvider, AnthropicProviderSettings, create_anthropic};
 use aimux_providers::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
@@ -71,7 +71,7 @@ fn default_options(prompt: LanguageModelPrompt) -> CallOptions {
     CallOptions::new(prompt)
 }
 
-async fn collect_stream(result: aimux_core::result::StreamResult) -> Vec<StreamPart> {
+async fn collect_stream(result: aimux_provider::result::StreamResult) -> Vec<StreamPart> {
     let mut parts = Vec::new();
     let mut stream = result.stream;
     while let Some(part) = stream.next().await {
@@ -122,8 +122,8 @@ fn has_tool_call_part(parts: &[StreamPart]) -> bool {
 /// rather than a provider parsing gap. Such errors must fail the test loudly;
 /// the tolerant `Err` arms below use this to avoid silently swallowing 404s
 /// that would otherwise masquerade as "unsupported feature" passes.
-fn is_infrastructure_error(e: &aimux_core::error::AiMuxError) -> bool {
-    use aimux_core::error::AiMuxError;
+fn is_infrastructure_error(e: &aimux_provider::error::AiMuxError) -> bool {
+    use aimux_provider::error::AiMuxError;
     match e {
         // wiremock returns 404 when no Mock matches the request path/method.
         AiMuxError::ApiCall(d) => d.status_code == Some(404),

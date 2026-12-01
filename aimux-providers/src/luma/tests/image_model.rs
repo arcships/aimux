@@ -21,11 +21,11 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageFileData, ImageModel, ImageOutputs,
 };
-use aimux_core::shared::{AspectRatio, Size, Warning};
+use aimux_provider::shared::{AspectRatio, Size, Warning};
 use aimux_provider_utils::HeaderMapOpt;
 
 use crate::luma::LumaImageModel;
@@ -471,13 +471,13 @@ mod luma_image_model {
             #[tokio::test]
             async fn should_include_timestamp_headers_and_model_id_in_response() {
                 let server = Server::new().await;
-                let before = aimux_core::Timestamp::now();
+                let before = aimux_provider::Timestamp::now();
                 let result = server
                     .model(None)
                     .do_generate(&options(PROMPT, json!({})))
                     .await
                     .unwrap();
-                let after = aimux_core::Timestamp::now();
+                let after = aimux_provider::Timestamp::now();
 
                 let timestamp = result.response.timestamp.expect("a timestamp");
                 assert!(before <= timestamp && timestamp <= after);

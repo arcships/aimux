@@ -2,9 +2,9 @@
 
 use std::borrow::Cow;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::FilePart;
-use aimux_core::shared::{FileBytes, FileData};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::FilePart;
+use aimux_provider::shared::{FileBytes, FileData};
 
 /// Inline data accepted by the media type detector.
 #[derive(Clone, Copy, Debug)]

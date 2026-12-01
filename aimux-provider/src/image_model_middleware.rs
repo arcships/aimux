@@ -56,5 +56,3 @@ pub trait ImageModelMiddleware: Send + Sync {
         do_generate().await
     }
 }
-
-pub use crate::middleware::wrap_image_model;

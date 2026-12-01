@@ -96,5 +96,5 @@
       "type": "object"
     }
   ],
-  "description": "A source in a text result's `sources`: a [`Source`] with its `type` tag,\nthe AI SDK's `Source` (`ai` `generate-text/generate-text-result.ts:73`).\n\nSchema view of the tag written by [`crate::wire::typed_vec`]."
+  "description": "A source in a text result's `sources`: a [`Source`] with its `type` tag,\nthe AI SDK's `Source` (`ai` `generate-text/generate-text-result.ts:73`).\n\nSchema view of the tag written by [`aimux_provider::wire::typed_vec`]."
 }

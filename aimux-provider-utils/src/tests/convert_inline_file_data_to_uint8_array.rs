@@ -3,8 +3,8 @@
 //! (@ai-sdk/provider-utils). `UploadFileData` has no stream variant, so the
 //! case that rejects stream data has no Rust counterpart.
 
-use aimux_core::files_model::UploadFileData;
-use aimux_core::shared::FileBytes;
+use aimux_provider::files_model::UploadFileData;
+use aimux_provider::shared::FileBytes;
 
 use crate::convert_inline_file_data_to_uint8_array;
 

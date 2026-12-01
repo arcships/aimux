@@ -11,13 +11,13 @@ use super::convert_content::ms_between;
 use super::step_result::{StepResponseMetadata, StepResultPerformance};
 use super::text_stream_part::TextStreamPart;
 use super::usage::{LanguageModelUsage, add_language_model_usage, as_language_model_usage};
-use crate::AbortSignal;
-use crate::error::AiMuxError;
-use crate::result::GenerateContent;
-use crate::shared::SharedHeaders;
-use crate::stream_part::StreamPart;
-use crate::types::{FinishReasonUnified, ProviderMetadata, Warning};
 use crate::util::timeout;
+use aimux_provider::AbortSignal;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::result::GenerateContent;
+use aimux_provider::shared::SharedHeaders;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReasonUnified, ProviderMetadata, Warning};
 
 /// Matches the AI SDK's `isOutputChunk`: only chunks containing model output
 /// start or reset the first/chunk output timers.
@@ -43,7 +43,7 @@ pub(super) struct StreamStep {
     raw_finish_reason: Option<String>,
     usage: LanguageModelUsage,
     provider_metadata: Option<ProviderMetadata>,
-    response: crate::types::ResponseMetadata,
+    response: aimux_provider::types::ResponseMetadata,
     call_started: Instant,
     first_output_ms: Option<f64>,
     previous_output: Option<Instant>,
@@ -53,7 +53,10 @@ pub(super) struct StreamStep {
 }
 
 impl StreamStep {
-    pub(super) fn new(call_started: Instant, response: crate::types::ResponseMetadata) -> Self {
+    pub(super) fn new(
+        call_started: Instant,
+        response: aimux_provider::types::ResponseMetadata,
+    ) -> Self {
         Self {
             started: false,
             warnings: Vec::new(),
@@ -87,7 +90,7 @@ impl StreamStep {
     }
 
     /// `model-call-response-metadata` (stream-text.ts:2962-2968).
-    pub(super) fn response_metadata(&mut self, metadata: crate::types::ResponseMetadata) {
+    pub(super) fn response_metadata(&mut self, metadata: aimux_provider::types::ResponseMetadata) {
         if metadata.id.is_some() {
             self.response.id = metadata.id;
         }
@@ -103,8 +106,8 @@ impl StreamStep {
     /// (`stream-language-model-call.ts:593-624`, stream-text.ts:2971-2983).
     pub(super) fn finish(
         &mut self,
-        finish_reason: crate::types::FinishReason,
-        usage: &crate::types::Usage,
+        finish_reason: aimux_provider::types::FinishReason,
+        usage: &aimux_provider::types::Usage,
         provider_metadata: Option<ProviderMetadata>,
         arrived: Instant,
     ) {
@@ -140,7 +143,7 @@ impl StreamStep {
                     timestamp: self
                         .response
                         .timestamp
-                        .unwrap_or_else(crate::timestamp::Timestamp::now),
+                        .unwrap_or_else(aimux_provider::timestamp::Timestamp::now),
                     model_id: self.response.model_id.unwrap_or_default(),
                     headers,
                 },
@@ -273,11 +276,12 @@ impl StreamedContent {
             Some(&idx) => idx,
             None => {
                 let idx = self.content.len();
-                self.content
-                    .push(GenerateContent::Reasoning(crate::result::ReasoningOutput {
+                self.content.push(GenerateContent::Reasoning(
+                    aimux_provider::result::ReasoningOutput {
                         text: String::new(),
                         provider_metadata: provider_metadata.cloned(),
-                    }));
+                    },
+                ));
                 self.reasoning.insert(id.to_owned(), idx);
                 idx
             }

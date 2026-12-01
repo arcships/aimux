@@ -12,8 +12,8 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use aimux_core::language_model::SupportedUrls;
-use aimux_core::{AiMuxError, ErrorCause};
+use aimux_provider::language_model::SupportedUrls;
+use aimux_provider::{AiMuxError, ErrorCause};
 use aimux_provider_utils::ProviderHeaders;
 use aimux_provider_utils::{
     ExchangeContext, FetchFunction, HeaderMapOpt, HttpRequest, Resolvable, combine_headers,

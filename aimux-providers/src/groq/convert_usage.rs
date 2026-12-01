@@ -1,6 +1,6 @@
 //! Mirrors `convert-groq-usage.ts`.
 
-use aimux_core::types::{InputTokenUsage, OutputTokenUsage, Usage};
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 
 use super::api_types::GroqUsage;
 

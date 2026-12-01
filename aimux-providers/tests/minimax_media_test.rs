@@ -9,12 +9,14 @@ use serde_json::{Value, json};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
-use aimux_core::AiMuxError;
-use aimux_core::download::{Download, DownloadRequest, DownloadedFile};
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs, generate_image};
-use aimux_core::video_model::{
+use aimux_core::generate_image::generate_image;
+use aimux_core::generate_video::generate_video;
+use aimux_provider::AiMuxError;
+use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoFile, VideoFileData, VideoModel, VideoOperationStatus,
-    VideoPollOptions, generate_video,
+    VideoPollOptions,
 };
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{MiniMaxProviderSettings, create_minimax};
@@ -601,8 +603,8 @@ async fn the_video_prompt_limit_counts_every_character() {
 
 #[tokio::test]
 async fn named_minimax_presets_keep_chat_and_serve_media_on_the_regional_endpoint() {
-    use aimux_core::language_model_message::LanguageModelMessage;
-    use aimux_core::options::CallOptions;
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::options::CallOptions;
     use aimux_providers::preset::PresetSettings;
     use aimux_providers::test_support::mock_fetch::{Canned, MockFetch};
 
@@ -861,7 +863,7 @@ fn a_base_url_with_a_query_or_a_fragment_is_rejected() {
 
 #[test]
 fn the_provider_serves_video_and_image_models() {
-    use aimux_core::provider::Provider;
+    use aimux_provider::provider::Provider;
     let provider = provider("https://api.minimaxi.com/v1");
     assert_eq!(
         provider

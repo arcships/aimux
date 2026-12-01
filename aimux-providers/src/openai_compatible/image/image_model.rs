@@ -8,13 +8,13 @@
 //!
 //! Provider-name options are forwarded to the endpoint as given.
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageFileData, ImageModel, ImageOutputs, ImageResponse,
     ImageResult, ImageUsage,
 };
-use aimux_core::shared::Warning;
+use aimux_provider::shared::Warning;
 use aimux_provider_utils::{HttpBody, MultipartForm};
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
@@ -126,7 +126,7 @@ impl ImageModel for OpenAICompatibleImageModel {
             });
         }
 
-        let timestamp = aimux_core::Timestamp::now();
+        let timestamp = aimux_provider::Timestamp::now();
         let headers = self
             .config
             .request_headers(options.headers.as_ref())

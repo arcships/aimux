@@ -1,7 +1,7 @@
 //! Provider options of the OpenAI embedding model (openai-embedding-model-options.ts).
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 
 #[derive(Default, serde::Deserialize)]
 pub(crate) struct OpenAIEmbeddingProviderOptions {

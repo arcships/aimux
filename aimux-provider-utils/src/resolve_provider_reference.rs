@@ -1,8 +1,8 @@
 //! The provider's identifier in a provider reference
 //! (`resolve-provider-reference.ts`).
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderReference;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderReference;
 
 /// The identifier the reference maps `provider` to
 /// (`resolveProviderReference`).

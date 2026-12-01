@@ -12,12 +12,11 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{
-    ImageCallOptions, ImageFile, ImageFileData, ImageOutputs, generate_image,
-};
-use aimux_core::provider::Provider;
-use aimux_core::shared::Size;
+use aimux_core::generate_image::generate_image;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{ImageCallOptions, ImageFile, ImageFileData, ImageOutputs};
+use aimux_provider::provider::Provider;
+use aimux_provider::shared::Size;
 use aimux_provider_utils::{Fetch, FetchError, FetchRequest, FetchResponse, Resolvable};
 use aimux_providers::{CodexMode, CodexProvider, CodexProviderSettings, create_codex};
 
@@ -307,7 +306,7 @@ impl Fetch for ResetFetch {
     async fn fetch(&self, _request: FetchRequest) -> Result<FetchResponse, FetchError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         let reset = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset");
-        Err(FetchError::Io(aimux_core::SourceError::new(&reset)))
+        Err(FetchError::Io(aimux_provider::SourceError::new(&reset)))
     }
 }
 

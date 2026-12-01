@@ -2,7 +2,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use aimux_core::{AbortSignal, AiMuxError};
+use aimux_provider::{AbortSignal, AiMuxError};
 use futures::{Stream, StreamExt};
 use serde::Serialize;
 
@@ -45,7 +45,7 @@ pub enum StreamFrame {
 // Keep native events inline rather than allocating a box for every frame.
 #[allow(clippy::large_enum_variant)]
 pub enum StreamEvent {
-    Text(aimux_core::stream_part::TextStreamPart),
+    Text(aimux_core::generate_text::TextStreamPart),
     OpenAi(aimux_core::openai_output::ChatCompletionChunk),
     #[schemars(skip)]
     Json(serde_json::Value),
@@ -317,7 +317,7 @@ impl futures::stream::FusedStream for FrameStream {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aimux_core::stream_part::TextStreamPart;
+    use aimux_core::generate_text::TextStreamPart;
 
     #[test]
     fn direct_text_frame_matches_typed_frame_wire_bytes() {

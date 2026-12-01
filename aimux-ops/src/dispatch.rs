@@ -19,7 +19,7 @@ pub use crate::request::{Params, WireParams};
 #[derive(Clone)]
 pub struct Ctx {
     pub owner: Owner,
-    pub abort: Option<aimux_core::AbortSignal>,
+    pub abort: Option<aimux_provider::AbortSignal>,
 }
 
 #[derive(Clone)]
@@ -224,7 +224,7 @@ impl<'a> Dispatcher<'a> {
         validate_secondary(self.registry, &mut ctx, descriptor, &params)?;
         let abort = ctx
             .abort
-            .get_or_insert_with(aimux_core::AbortSignal::new)
+            .get_or_insert_with(aimux_provider::AbortSignal::new)
             .clone();
         match handler {
             Handler::Stream(run) => Ok(FrameStream::new(
@@ -243,7 +243,9 @@ fn invalid_op(name: &str) -> OpsError {
     OpsError::Protocol(ProtocolError::InvalidOp(name.into()))
 }
 fn aborted() -> OpsError {
-    OpsError::AiMux(aimux_core::AiMuxError::Aborted("request aborted".into()))
+    OpsError::AiMux(aimux_provider::AiMuxError::Aborted(
+        "request aborted".into(),
+    ))
 }
 fn resolve(
     registry: &dyn ResourceRegistry,
@@ -515,7 +517,7 @@ mod tests {
             ..crate::ops::runtime::OPS[0]
         };
         let registry = HandleRegistry::default();
-        let signal = aimux_core::AbortSignal::new();
+        let signal = aimux_provider::AbortSignal::new();
         let local = registry
             .insert(Owner::CProcess, Entry::Abort(Arc::new(signal.clone())))
             .unwrap();

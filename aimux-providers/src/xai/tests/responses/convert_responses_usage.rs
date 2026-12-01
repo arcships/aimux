@@ -3,7 +3,7 @@
 //! `undefined` in the upstream expectations is an absent key in the serialized
 //! `Usage` (serde skips `None`), so the expected JSON omits it.
 
-use aimux_core::types::Usage;
+use aimux_provider::types::Usage;
 use serde_json::{Value, json};
 
 use crate::xai::responses::XaiResponsesUsage;

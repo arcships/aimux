@@ -1,9 +1,9 @@
 //! Trace decorators reached through model and provider wrapping.
-use aimux_core::options::CallOptions;
-use aimux_core::result::{GenerateResult, StreamResult};
 use aimux_core::trace::RingTraceStore;
-use aimux_core::{AiMuxError, LanguageModel};
 use aimux_ops::{Ctx, Entry, HandleId, HandleKind, HandleRegistry, Owner, dispatch};
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider::{AiMuxError, LanguageModel};
 use futures::StreamExt;
 use serde_json::{Value, json};
 use std::{future::Future, pin::Pin, sync::Arc};
@@ -53,7 +53,7 @@ impl LanguageModel for Model {
                 request: result.request,
                 response: None,
                 stream: Box::pin(futures::stream::iter([Ok(
-                    aimux_core::stream_part::StreamPart::Finish {
+                    aimux_provider::stream_part::StreamPart::Finish {
                         finish_reason: result.finish_reason,
                         usage: result.usage,
                         provider_metadata: None,

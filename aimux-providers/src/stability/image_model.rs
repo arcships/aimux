@@ -4,10 +4,10 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use serde_json::Value;
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs, ImageResult};
-use aimux_core::shared::Warning;
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs, ImageResult};
+use aimux_provider::shared::Warning;
 use aimux_provider_utils::{HttpBody, MultipartForm};
 
 use crate::shared::{
@@ -65,13 +65,13 @@ fn stability_successful_response_handler() -> aimux_provider_utils::ResponseHand
             .await?;
         let value = if is_json {
             let value = serde_json::from_slice(&bytes).map_err(|error| {
-                AiMuxError::ApiCall(Box::new(aimux_core::ApiCallError {
+                AiMuxError::ApiCall(Box::new(aimux_provider::ApiCallError {
                     status_code: Some(status),
                     response_headers: Some(headers.clone()),
                     response_body: Some(String::from_utf8_lossy(&bytes).into_owned()),
-                    cause: Some(aimux_core::ErrorCause::source(&error)),
-                    origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
-                    ..aimux_core::ApiCallError::new(
+                    cause: Some(aimux_provider::ErrorCause::source(&error)),
+                    origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
+                    ..aimux_provider::ApiCallError::new(
                         format!("Invalid JSON response: {error}"),
                         input.url,
                         body_source.materialize(),
@@ -248,7 +248,7 @@ impl ImageModel for StabilityImageModel {
             images: ImageOutputs::Binary(vec![image_bytes]),
             warnings,
             provider_metadata: None,
-            response: image_response(aimux_core::Timestamp::now(), &self.model_id, rh),
+            response: image_response(aimux_provider::Timestamp::now(), &self.model_id, rh),
             usage: None,
         })
     }

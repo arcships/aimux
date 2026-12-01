@@ -27,15 +27,15 @@ use super::text_stream_part::{
     widen_stream_part,
 };
 use super::tool_call::ToolCall;
-use crate::error::AiMuxError;
-use crate::language_model::LanguageModel;
 use crate::message::ModelPrompt;
 use crate::operation::OperationSettings;
-use crate::result::StreamResult;
-use crate::shared::RequestInfo;
-use crate::stream_part::StreamPart;
-use crate::types::FinishReasonUnified;
 use crate::util::{retry, timeout};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::result::StreamResult;
+use aimux_provider::shared::RequestInfo;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::FinishReasonUnified;
 
 /// Stream text from the model.
 ///
@@ -43,6 +43,7 @@ use crate::util::{retry, timeout};
 ///
 /// ```no_run
 /// use aimux_core::prelude::*;
+/// use aimux_provider::prelude::*;
 /// use futures::StreamExt;
 ///
 /// # async fn example(model: &dyn LanguageModel) -> Result<(), AiMuxError> {
@@ -269,14 +270,16 @@ async fn stream_in_operation(
     let needs_streamed_content = matches!(
         tool_choice,
         Some(
-            crate::tool::LanguageModelV4ToolChoice::Required
-                | crate::tool::LanguageModelV4ToolChoice::Tool { .. }
+            aimux_provider::tool::LanguageModelV4ToolChoice::Required
+                | aimux_provider::tool::LanguageModelV4ToolChoice::Tool { .. }
         )
     );
     let step_provider = model.provider().to_owned();
     let step_model_id = model.model_id().to_owned();
-    let response_metadata =
-        response_metadata_defaults(crate::types::ResponseMetadata::default(), model.model_id());
+    let response_metadata = response_metadata_defaults(
+        aimux_provider::types::ResponseMetadata::default(),
+        model.model_id(),
+    );
     let stream_response_headers = response_headers.clone();
     let mut step_request = Some(RequestInfo {
         body: request_body.clone(),
