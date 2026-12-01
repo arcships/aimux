@@ -72,6 +72,15 @@ recording capture have access to the full request body.
   `referenceVoiceIds`, `keyframes`, `storageOptions`, `user`, and the
   transcription `streaming` object and its fields) now reject it, where
   aimux took it as unset. The requests are unchanged (RFC-0046 R1).
+- Cohere's chat, embedding and reranking models and its image parts parse
+  `providerOptions.cohere` with `parse_provider_options` against the
+  upstream schemas (`cohereLanguageModelChatOptions`,
+  `cohereImagePartProviderOptions`, `cohereEmbeddingModelOptions`,
+  `cohereRerankingModelOptionsSchema`): a value outside a schema fails with
+  `Invalid argument for parameter providerOptions: invalid cohere provider
+  options` and the serde error as its cause, instead of `cohere.thinking
+  must be an object`, `Invalid cohere.<key>` and the like. The requests are
+  unchanged (RFC-0046 R1).
 
 ## [0.7.0] - 2026-11-24
 
