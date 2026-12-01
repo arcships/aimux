@@ -20,8 +20,6 @@
 pub mod composite;
 pub mod decide;
 mod decision_replay;
-#[doc(hidden)]
-pub mod download_guard;
 pub mod embed;
 pub mod generate;
 pub mod generate_image;
@@ -31,13 +29,12 @@ pub mod generate_text;
 pub mod generate_video;
 pub mod json_repair;
 pub mod math;
-pub mod message;
 pub mod middleware;
-pub mod model_catalogue;
 pub mod openai_output;
 pub mod operation;
 pub mod prompt;
 pub mod recording;
+mod recording_observer;
 pub mod registry;
 pub mod replay;
 pub mod rerank;
@@ -76,15 +73,8 @@ pub mod prelude {
         ToolApprovalResponseOutput, ToolCall, ToolOutputDenied, TypedToolError, TypedToolResult,
     };
     pub use crate::generate_video::generate_video;
-    pub use crate::message::{
-        AssistantContent, ModelMessage, ModelPrompt, ToolContent, UserContent,
-    };
     pub use crate::middleware::{wrap_image_model, wrap_language_model};
     pub use crate::moa::{MoaConfig, MoaFailMode, MoaModel};
-    pub use crate::model_catalogue::{
-        CatalogueSource, Modality, ModelCapabilities, ModelCost, ModelModalities, ModelSpec,
-        ModelType, ReasoningMode, ReasoningSpec, ReasoningVisibility,
-    };
     pub use crate::openai_output::{
         ChatCompletion, ChatCompletionChunk, ChatCompletionStream, DONE_FRAME, OpenAiStreamOptions,
         ResponseIdentity, encode_chunk_sse, to_chat_completion, to_chat_completion_stream,

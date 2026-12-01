@@ -141,20 +141,20 @@ pub async fn run(args: &ProviderArgs) -> anyhow::Result<Option<serde_json::Value
         .prompt
         .clone()
         .unwrap_or_else(|| DEFAULT_SYSTEM.to_string());
-    let rounds: Vec<Vec<aimux_core::message::ModelMessage>> = (0..args.max_requests)
+    let rounds: Vec<Vec<aimux_provider_utils::message::ModelMessage>> = (0..args.max_requests)
         .map(|i| {
             let mut msgs = vec![
-                aimux_core::message::ModelMessage::system(system.clone()),
-                aimux_core::message::ModelMessage::user(format!(
+                aimux_provider_utils::message::ModelMessage::system(system.clone()),
+                aimux_provider_utils::message::ModelMessage::user(format!(
                     "Question {i}: what is the capital of Atlantis?"
                 )),
             ];
             // 追加历史轮次(前缀延续:每轮在前面基础上加 assistant+user)。
             for j in 0..i {
-                msgs.push(aimux_core::message::ModelMessage::assistant(format!(
-                    "The capital of Atlantis is Poseidonia (round {j})."
-                )));
-                msgs.push(aimux_core::message::ModelMessage::user(format!(
+                msgs.push(aimux_provider_utils::message::ModelMessage::assistant(
+                    format!("The capital of Atlantis is Poseidonia (round {j})."),
+                ));
+                msgs.push(aimux_provider_utils::message::ModelMessage::user(format!(
                     "Follow-up {i}.{j}: how deep is the canal?"
                 )));
             }
@@ -177,7 +177,7 @@ pub async fn run(args: &ProviderArgs) -> anyhow::Result<Option<serde_json::Value
         let started = std::time::Instant::now();
         let result = aimux_core::generate::generate_text(
             &*traced,
-            aimux_core::message::ModelPrompt::Messages(msgs.clone()),
+            aimux_provider_utils::message::ModelPrompt::Messages(msgs.clone()),
             options,
         )
         .await;

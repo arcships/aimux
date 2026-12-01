@@ -14,9 +14,6 @@ use async_trait::async_trait;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
-use aimux_core::decide::{DecideOptions, decide};
-use aimux_core::operation::OperationSettings;
-use aimux_core::recording::{RecordingContext, RingRecorder};
 use aimux_provider::AbortSignal;
 use aimux_provider::decision_model::{
     DecisionAnswer, DecisionCallOptions, DecisionModel, DecisionQuestion, DecisionQuestionType,
@@ -25,20 +22,18 @@ use aimux_provider::decision_model::{
 use aimux_provider::error::{AiMuxError, ApiCallError};
 use aimux_provider::language_model::LanguageModel;
 use aimux_provider::language_model_message::{LanguageModelMessage, UserPart};
-use aimux_provider::options::{CallOptions, ResponseFormat, TimeoutConfiguration};
+use aimux_provider::options::{CallOptions, ResponseFormat};
 use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
 use aimux_provider::shared::ResponseInfo;
 use aimux_provider::types::{
     FinishReason, FinishReasonUnified, InputTokenUsage, OutputTokenUsage, Usage, Warning,
 };
-use aimux_provider_utils::DecisionLanguageModel;
+use aimux_provider_utils::{DecisionLanguageModel, DiagnosticScope};
 
 struct MockLanguageModel {
     result: Mutex<Result<GenerateResult, AiMuxError>>,
     calls: Mutex<Vec<CallOptions>>,
-    /// The operation settings each call ran in.
-    operations: Mutex<Vec<Option<OperationSettings>>>,
-    /// The call id of the recording scope each call ran in.
+    /// The call id of the diagnostic scope each call ran in.
     recordings: Mutex<Vec<Option<String>>>,
     /// Aborted from inside `do_generate`, as the TS test does.
     abort_during_call: Option<AbortSignal>,
@@ -54,14 +49,10 @@ impl LanguageModel for MockLanguageModel {
     }
     async fn do_generate(&self, options: &CallOptions) -> Result<GenerateResult, AiMuxError> {
         self.calls.lock().unwrap().push(options.clone());
-        self.operations
-            .lock()
-            .unwrap()
-            .push(OperationSettings::current());
         self.recordings
             .lock()
             .unwrap()
-            .push(RecordingContext::current().map(|context| context.call_id));
+            .push(DiagnosticScope::current().map(|scope| scope.call_id().to_owned()));
         if let Some(signal) = &self.abort_during_call {
             signal.abort();
         }
@@ -151,7 +142,6 @@ fn setup_with(
     let language_model = Arc::new(MockLanguageModel {
         result: Mutex::new(result),
         calls: Mutex::default(),
-        operations: Mutex::default(),
         recordings: Mutex::default(),
         abort_during_call,
     });
@@ -587,7 +577,6 @@ fn provider_defaults_to_the_language_provider_with_a_decision_suffix() {
     let language_model = Arc::new(MockLanguageModel {
         result: Mutex::new(Ok(generate_result(DEFAULT_TEXT))),
         calls: Mutex::default(),
-        operations: Mutex::default(),
         recordings: Mutex::default(),
         abort_during_call: None,
     });
@@ -657,48 +646,17 @@ async fn errors_use_the_upstream_decision_messages() {
     );
 }
 
-/// The language-model exchange belongs to the decision's recording: the
-/// call runs in the recording scope `decide` sets (aimux; upstream has no
-/// recorder).
+/// The language-model exchange belongs to the decision's diagnostic scope: the
+/// call runs in the `DiagnosticScope` `decide` sets.
 #[tokio::test]
 async fn the_language_model_call_joins_the_decision_recording() {
     let (model, mock) = setup(DEFAULT_TEXT);
-    let context = RecordingContext::new("call-decision", Arc::new(RingRecorder::new()));
-    RecordingContext::scope(Some(context), model.do_decide(&options(base_questions())))
+    let scope = DiagnosticScope::without_observers("call-decision");
+    DiagnosticScope::scope(Some(scope), model.do_decide(&options(base_questions())))
         .await
         .unwrap();
     assert_eq!(
         *mock.recordings.lock().unwrap(),
         [Some("call-decision".to_owned())]
-    );
-}
-
-/// `decide` runs the model call inside the operation's settings, as
-/// `generate_text` does (docs/aisdk-architecture-alignment.md §3.5): a
-/// language model below the decision, such as a router whose children take
-/// the operation's retry count, reads the decision's `max_retries` and
-/// `timeout`. A direct `do_decide` runs in no operation.
-#[tokio::test]
-async fn the_language_model_call_runs_in_the_decision_operation_settings() {
-    let (model, mock) = setup(DEFAULT_TEXT);
-    let timeout = TimeoutConfiguration {
-        total_ms: Some(30_000),
-        ..Default::default()
-    };
-    let mut settings = DecideOptions::new("A state", questions(base_questions()));
-    settings.max_retries = Some(0);
-    settings.timeout = Some(timeout);
-    decide(&model, settings).await.unwrap();
-    model.do_decide(&options(base_questions())).await.unwrap();
-    assert_eq!(
-        *mock.operations.lock().unwrap(),
-        [
-            Some(OperationSettings {
-                max_retries: Some(0),
-                timeout: Some(timeout),
-                session_id: None,
-            }),
-            None,
-        ]
     );
 }

@@ -9,14 +9,15 @@
 //! See [`crate::composite`] for the shared skeleton (`ChildModel`, `add_usage`,
 //! `build_aggregator_prompt`).
 
+use std::sync::Mutex;
+
 use async_trait::async_trait;
 use futures::{StreamExt, future::join_all};
 use serde::Deserialize;
 
 use crate::composite::{
-    ChildModel, add_usage, build_aggregator_prompt, child_max_retries, extract_text, step_context,
+    ChildModel, add_usage, build_aggregator_prompt, child_max_retries, extract_text, step_scope,
 };
-use crate::recording::RecordingContext;
 use crate::retry;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
@@ -24,6 +25,7 @@ use aimux_provider::options::CallOptions;
 use aimux_provider::result::{GenerateResult, StreamResult};
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::{Usage, Warning};
+use aimux_provider_utils::DiagnosticScope;
 
 /// Reference-failure policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, schemars::JsonSchema)]
@@ -115,13 +117,16 @@ impl MoaModel {
         o
     }
 
-    /// The recording context of the aggregator step.
-    fn aggregator_context(&self) -> Option<RecordingContext> {
-        step_context(format!(
-            "moa.aggregator:{}/{}",
-            self.aggregator.provider(),
-            self.aggregator.model_id()
-        ))
+    /// The diagnostic scope of the aggregator step.
+    fn aggregator_scope(&self) -> Option<DiagnosticScope> {
+        step_scope(
+            format!(
+                "moa.aggregator:{}/{}",
+                self.aggregator.provider(),
+                self.aggregator.model_id()
+            ),
+            self.aggregator.as_ref(),
+        )
     }
 
     /// Fan out references in parallel (non-streaming), accumulate usage, and
@@ -137,25 +142,20 @@ impl MoaModel {
             return Ok((Vec::new(), Usage::default(), Vec::new()));
         }
         let ref_opts = self.reference_options(options);
-        let results = join_all(self.references.iter().enumerate().map(|(i, m)| {
-            let context = step_context(format!("moa.ref[{i}]:{}/{}", m.provider(), m.model_id()));
-            let ref_opts = &ref_opts;
-            let retries =
-                retry::prepare_retries(child_max_retries(), ref_opts.abort_signal.clone());
-            async move {
-                RecordingContext::scope(
-                    context.clone(),
-                    retries.retry(|| {
-                        if let Some(context) = &context {
-                            let _ = context.start_attempt();
-                        }
-                        m.do_generate(ref_opts)
-                    }),
-                )
-                .await
-            }
-        }))
-        .await;
+        let results =
+            join_all(self.references.iter().enumerate().map(|(i, m)| {
+                let scope = step_scope(
+                    format!("moa.ref[{i}]:{}/{}", m.provider(), m.model_id()),
+                    m.as_ref(),
+                );
+                let ref_opts = &ref_opts;
+                let retries =
+                    retry::prepare_retries(child_max_retries(), ref_opts.abort_signal.clone());
+                async move {
+                    DiagnosticScope::scope(scope, retries.retry(|| m.do_generate(ref_opts))).await
+                }
+            }))
+            .await;
 
         let mut usage = Usage::default();
         let mut warnings = Vec::new();
@@ -213,15 +213,10 @@ impl LanguageModel for MoaModel {
 
         // 3. Run the aggregator.
         let retries = retry::prepare_retries(child_max_retries(), agg_opts.abort_signal.clone());
-        let context = self.aggregator_context();
-        let mut agg = RecordingContext::scope(
-            context.clone(),
-            retries.retry(|| {
-                if let Some(context) = &context {
-                    let _ = context.start_attempt();
-                }
-                self.aggregator.do_generate(&agg_opts)
-            }),
+        let scope = self.aggregator_scope();
+        let mut agg = DiagnosticScope::scope(
+            scope,
+            retries.retry(|| self.aggregator.do_generate(&agg_opts)),
         )
         .await?;
 
@@ -249,18 +244,24 @@ impl LanguageModel for MoaModel {
         //    usage onto its Finish. We swallow the aggregator's StreamStart
         //    (we've already emitted ours).
         let retries = retry::prepare_retries(child_max_retries(), agg_opts.abort_signal.clone());
-        let context = self.aggregator_context();
-        let agg = RecordingContext::scope(
-            context.clone(),
+        let scope = self.aggregator_scope();
+        let winning_scope = Mutex::new(scope.clone());
+        let agg = DiagnosticScope::scope(
+            scope,
             retries.retry(|| {
-                if let Some(context) = &context {
-                    let _ = context.start_attempt();
+                if let Some(current) = DiagnosticScope::current() {
+                    *winning_scope
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(current);
                 }
                 self.aggregator.do_stream(&agg_opts)
             }),
         )
         .await?;
-        let mut agg_stream = RecordingContext::scope_stream(context, agg.stream);
+        let stream_scope = winning_scope
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut agg_stream = DiagnosticScope::scope_stream(stream_scope, agg.stream);
 
         let stream = async_stream::stream! {
             yield Ok(StreamPart::StreamStart { warnings: drop_warnings });

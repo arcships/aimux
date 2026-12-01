@@ -65,8 +65,8 @@ mod deep_equal_tests {
     use super::super::super::to_response_messages::{ResponseMessageBuilder, is_deep_equal_data};
     use crate::generate_text::ToolApprovalRequestOutput;
     use crate::generate_text::ToolCall;
-    use crate::message::{AssistantContent, ModelMessage};
     use aimux_provider::content::AssistantContentPart;
+    use aimux_provider_utils::message::{AssistantContent, ModelMessage};
 
     /// Each case is `[a, b, isDeepEqualData(JSON.parse(a), JSON.parse(b))]`
     /// for `ai` `util/is-deep-equal-data.ts:8-48`: `===` on numbers (doubles),

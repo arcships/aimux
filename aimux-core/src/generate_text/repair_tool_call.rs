@@ -153,10 +153,10 @@ fn required_tools(tools: Option<&[Tool]>) -> Result<&[Tool], AiMuxError> {
 /// rule are `generate_text`'s, and stay in one place.
 #[must_use]
 pub fn tool_call_repair_inputs(
-    prompt: impl Into<crate::message::ModelPrompt>,
+    prompt: impl Into<aimux_provider_utils::message::ModelPrompt>,
     options: &crate::generate::GenerateTextOptions,
 ) -> (
-    Vec<crate::message::ModelMessage>,
+    Vec<aimux_provider_utils::message::ModelMessage>,
     Option<&str>,
     Option<&[Tool]>,
 ) {
@@ -185,7 +185,7 @@ pub fn tool_call_repair_inputs(
 pub fn tool_call_repair_context(
     tool_call: &ToolCall,
     tools: Option<&[Tool]>,
-    messages: &[crate::message::ModelMessage],
+    messages: &[aimux_provider_utils::message::ModelMessage],
     instructions: Option<&str>,
 ) -> Result<Option<Value>, AiMuxError> {
     let Some(tools) = tools else {
@@ -335,8 +335,8 @@ pub fn apply_tool_call_repair_to_result(
         });
         for message in &mut step.response.messages {
             match message {
-                crate::message::ModelMessage::Assistant {
-                    content: crate::message::AssistantContent::Parts(parts),
+                aimux_provider_utils::message::ModelMessage::Assistant {
+                    content: aimux_provider_utils::message::AssistantContent::Parts(parts),
                     ..
                 } => {
                     for part in parts {
@@ -358,7 +358,9 @@ pub fn apply_tool_call_repair_to_result(
                         }
                     }
                 }
-                crate::message::ModelMessage::Tool { content, .. } if had_tool_error => {
+                aimux_provider_utils::message::ModelMessage::Tool { content, .. }
+                    if had_tool_error =>
+                {
                     content.retain_mut(|part| match part {
                         ToolContentPart::ToolResult(result)
                             if result.tool_call_id == tool_call_id =>
@@ -384,7 +386,7 @@ pub fn apply_tool_call_repair_to_result(
             }
         }
         step.response.messages.retain(|message| {
-            !matches!(message, crate::message::ModelMessage::Tool { content, .. } if content.is_empty())
+            !matches!(message, aimux_provider_utils::message::ModelMessage::Tool { content, .. } if content.is_empty())
         });
     }
 

@@ -28,7 +28,6 @@ fn request(
         headers: vec![("authorization".into(), "Bearer test".into())],
         abort_signal: None,
         call_id: None,
-        recording_context: None,
         response_timeout: None,
         kind: aimux_provider_utils::ExchangeKind::Standard,
         max_json_response_bytes: None,

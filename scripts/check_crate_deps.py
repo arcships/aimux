@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify crate layering and dependency-edge invariants (RFC-0044 §8).
 
-Checks (C2 baseline, extended as later RFC-0044 steps land):
+Checks (C2 + C3 baseline, extended as later RFC-0044 steps land):
   1. `aimux-provider` has zero dependencies (normal, dev, or build) on any
      workspace / `aimux-*` crate.
   2. `aimux-provider`'s transitive dependency closure does not include
@@ -10,10 +10,13 @@ Checks (C2 baseline, extended as later RFC-0044 steps land):
      any `tokio` network / I/O / process / multi-threaded runtime features
      (`net`, `io-util`, `io-std`, `process`, `signal`, `fs`, `full`,
      `rt-multi-thread`).
-  4. `aimux-core` does not depend (normal, dev, or build) on
+  4. `aimux-provider-utils` depends (normal, dev, build, and transitive
+     closure) only on `aimux-provider` (plus `aimux-stream` until C0 merges
+     it into `aimux-provider-utils`) — never `aimux-core` or any higher crate.
+  5. `aimux-core` does not depend (normal, dev, or build) on
      `aimux-providers`.
-  5. L1 no-reexport invariant: `aimux-core/src` does not re-export
-     `aimux_provider` items.
+  6. L1 no-reexport invariant: `aimux-core/src` does not re-export
+     `aimux_provider` or `aimux_provider_utils` items.
 """
 
 from __future__ import annotations
@@ -41,6 +44,9 @@ FORBIDDEN_TOKIO_FEATURES = frozenset(
         "rt-multi-thread",
     }
 )
+
+# `aimux-stream` remains allowed until RFC-0044 C0 merges it into `aimux-provider-utils`.
+ALLOWED_PROVIDER_UTILS_INTERNAL_DEPS = frozenset({"aimux-provider", "aimux-stream"})
 
 
 def load_cargo_metadata(repo_root: Path) -> dict[str, Any]:
@@ -173,7 +179,33 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
             f"aimux-provider dependency `{requester}` enables forbidden tokio features: {', '.join(feats)}"
         )
 
-    # 4. aimux-core must not depend (normal, dev, or build) on aimux-providers
+    # 4. aimux-provider-utils may only depend on aimux-provider (and aimux-stream
+    #    until C0 merges it), never on aimux-core or higher workspace crates.
+    if "aimux-provider-utils" not in workspace_by_name:
+        errors.append("workspace member `aimux-provider-utils` not found in cargo metadata")
+    else:
+        utils_id = workspace_by_name["aimux-provider-utils"]
+        utils_pkg = pkg_by_id[utils_id]
+        for dep in utils_pkg.get("dependencies", []):
+            dep_name = dep["name"]
+            if (dep_name in workspace_names or dep_name.startswith("aimux-")) and (
+                dep_name not in ALLOWED_PROVIDER_UTILS_INTERNAL_DEPS
+            ):
+                kind = dep.get("kind") or "normal"
+                errors.append(
+                    f"aimux-provider-utils must not depend on internal crate `{dep_name}` ({kind} dependency)"
+                )
+        utils_closure = _transitive_closure(utils_id, node_by_id, include_dev=True)
+        for pid in sorted(utils_closure):
+            name = pkg_by_id[pid]["name"]
+            if (name in workspace_names or name.startswith("aimux-")) and (
+                name not in ALLOWED_PROVIDER_UTILS_INTERNAL_DEPS
+            ):
+                errors.append(
+                    f"aimux-provider-utils transitive dependency graph includes forbidden internal crate `{name}`"
+                )
+
+    # 5. aimux-core must not depend (normal, dev, or build) on aimux-providers
     if "aimux-core" in workspace_by_name:
         core_pkg = pkg_by_id[workspace_by_name["aimux-core"]]
         for dep in core_pkg.get("dependencies", []):
@@ -197,9 +229,9 @@ def check_no_core_reexports(repo_root: Path) -> list[str]:
         rel = path.relative_to(repo_root)
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             code = line.split("//", 1)[0]
-            if re.search(r"\bpub\s+use\s+(::)?aimux_provider\b", code):
+            if re.search(r"\bpub\s+use\s+(::)?(aimux_provider|aimux_provider_utils)\b", code):
                 errors.append(
-                    f"{rel}:{lineno}: L1 violation: compatibility re-export of aimux_provider ({line.strip()})"
+                    f"{rel}:{lineno}: L1 violation: compatibility re-export of lower crate ({line.strip()})"
                 )
     return errors
 

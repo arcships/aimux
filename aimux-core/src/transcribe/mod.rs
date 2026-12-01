@@ -27,6 +27,11 @@ pub async fn transcribe(
     let timeout = timeout::OperationTimeout::new(options.timeout.unwrap_or_default())?;
     let abort_signal = options.abort_signal.clone();
     let retries = retry::prepare_retries(options.max_retries, abort_signal.clone());
+    let scope = crate::recording::unrecorded_operation_scope(
+        "transcription-model",
+        model.provider(),
+        model.model_id(),
+    );
     let operation = async {
         if let AudioInput::Url(url) = &options.audio {
             let download = options
@@ -41,7 +46,12 @@ pub async fn transcribe(
         }
         retries.retry(|| model.do_generate(&options)).await
     };
-    timeout::run(operation, abort_signal.as_ref(), timeout).await
+    timeout::run(
+        aimux_provider_utils::DiagnosticScope::scope(Some(scope), operation),
+        abort_signal.as_ref(),
+        timeout,
+    )
+    .await
 }
 
 #[cfg(test)]

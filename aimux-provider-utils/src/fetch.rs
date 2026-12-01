@@ -207,6 +207,12 @@ pub trait Fetch: Send + Sync + 'static {
     /// Returns a [`FetchError`] when no response could be produced.
     async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError>;
 
+    /// Whether this transport (or an inner transport it delegates to) already
+    /// carries a leaf observation point ([`crate::ObservedFetch`]).
+    fn is_observed(&self) -> bool {
+        false
+    }
+
     /// Whether this transport signs requests with AWS SigV4 (so `authorization`,
     /// `host`, and `x-amz-*` headers must be protected against caller overrides).
     fn protects_sigv4_headers(&self) -> bool {
@@ -232,6 +238,7 @@ pub type FetchFunction = Arc<dyn Fetch>;
 
 struct DefaultTransport {
     transport: Arc<ReqwestFetch>,
+    observed: FetchFunction,
     frozen: AtomicBool,
     configured: bool,
 }
@@ -240,8 +247,11 @@ static DEFAULT_TRANSPORT: OnceLock<RwLock<DefaultTransport>> = OnceLock::new();
 
 fn default_transport_slot() -> &'static RwLock<DefaultTransport> {
     DEFAULT_TRANSPORT.get_or_init(|| {
+        let transport = Arc::new(ReqwestFetch::default());
+        let observed: FetchFunction = Arc::new(crate::ObservedFetch::new(transport.clone()));
         RwLock::new(DefaultTransport {
-            transport: Arc::new(ReqwestFetch::default()),
+            transport,
+            observed,
             frozen: AtomicBool::new(false),
             configured: false,
         })
@@ -252,7 +262,11 @@ fn default_transport_slot() -> &'static RwLock<DefaultTransport> {
 /// startup proxy configuration for HTTP, WebSocket and guarded downloads alike.
 #[must_use]
 pub fn default_fetch() -> FetchFunction {
-    default_transport()
+    let slot = default_transport_slot()
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    slot.frozen.store(true, Ordering::Relaxed);
+    slot.observed.clone()
 }
 
 /// The process default transport as a [`Fetch`], looked up on every request,
@@ -266,6 +280,10 @@ pub struct ProcessDefaultFetch;
 impl Fetch for ProcessDefaultFetch {
     async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
         default_fetch().fetch(request).await
+    }
+
+    fn is_observed(&self) -> bool {
+        true
     }
 }
 
@@ -285,7 +303,9 @@ pub fn set_default_transport(transport: ReqwestFetch) {
     let mut slot = default_transport_slot()
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    slot.transport = Arc::new(transport);
+    let transport = Arc::new(transport);
+    slot.observed = Arc::new(crate::ObservedFetch::new(transport.clone()));
+    slot.transport = transport;
     slot.configured = true;
 }
 
@@ -300,7 +320,9 @@ pub fn configure_startup_proxy(config: ProxyConfig) -> Result<(), StartupProxyFr
         if slot.frozen.load(Ordering::Relaxed) {
             return Err(StartupProxyFrozen);
         }
-        slot.transport = Arc::new(ReqwestFetch::new(config));
+        let transport = Arc::new(ReqwestFetch::new(config));
+        slot.observed = Arc::new(crate::ObservedFetch::new(transport.clone()));
+        slot.transport = transport;
     }
     slot.configured = true;
     Ok(())

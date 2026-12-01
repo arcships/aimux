@@ -8,12 +8,12 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::json;
 
-use aimux_core::message::ModelPrompt;
 use aimux_core::prompt::convert_to_language_model_prompt;
 use aimux_core::recording::Recording;
 use aimux_core::replay::{MockReplayModel, ReplayOverrides, replay_with_model};
 use aimux_provider::error::{AiMuxError, ErrorCause};
 use aimux_provider::language_model::LanguageModel;
+use aimux_provider_utils::message::ModelPrompt;
 
 use crate::api::err_response;
 use crate::state::AppState;

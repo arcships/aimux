@@ -422,7 +422,7 @@ impl SigV4Fetch {
         signing: SigV4Signing,
     ) -> Self {
         Self {
-            inner,
+            inner: crate::observe_fetch(inner),
             credentials,
             service: service.into(),
             clock: Timestamp::now,
@@ -505,6 +505,10 @@ impl Fetch for SigV4Fetch {
         self.inner.fetch(request).await
     }
 
+    fn is_observed(&self) -> bool {
+        self.inner.is_observed()
+    }
+
     fn protects_sigv4_headers(&self) -> bool {
         true
     }
@@ -543,7 +547,7 @@ impl SigV4AuthFetch {
     ) -> Self {
         Self {
             signing,
-            inner,
+            inner: crate::observe_fetch(inner),
             api_key_header,
             provider_utils: None,
             user_agent: None,
@@ -592,6 +596,10 @@ impl Fetch for SigV4AuthFetch {
         } else {
             self.signing.fetch(request).await
         }
+    }
+
+    fn is_observed(&self) -> bool {
+        self.signing.is_observed() && self.inner.is_observed()
     }
 
     fn protects_sigv4_headers(&self) -> bool {

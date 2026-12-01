@@ -440,7 +440,6 @@ mod tests {
             headers: vec![],
             abort_signal: None,
             call_id: None,
-            recording_context: None,
             ..Default::default()
         };
         let error = call_to_api_with_deadline(

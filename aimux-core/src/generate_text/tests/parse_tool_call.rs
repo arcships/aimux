@@ -4,7 +4,6 @@ use crate::generate::GenerateTextResult;
 use crate::generate_text::ContentPart;
 use crate::generate_text::ToolApprovalRequestOutput;
 use crate::generate_text::ToolCall;
-use crate::message::{AssistantContent, ModelMessage};
 use crate::response_messages::ResponseMessageBuilder;
 use crate::step_result::{StepModel, StepResponse, StepResult};
 use aimux_provider::content::AssistantContentPart;
@@ -12,6 +11,7 @@ use aimux_provider::error::{AiMuxError, ErrorCause};
 use aimux_provider::tool::FunctionTool;
 use aimux_provider::tool::{RawToolCall, Tool};
 use aimux_provider::types::FinishReasonUnified;
+use aimux_provider_utils::message::{AssistantContent, ModelMessage};
 use serde_json::Value;
 
 fn weather_tools() -> Vec<Tool> {

@@ -7,7 +7,7 @@
 use std::sync::{Arc, Mutex};
 
 use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
-use aimux_core::recording::{Recorder, RecordingContext, RingRecorder, init_recording};
+use aimux_core::recording::{Recorder, RingRecorder, init_recording};
 use aimux_core::replay::{ReplayOverrides, replay_with_model};
 use aimux_core::trace::{RingTraceStore, TraceLayer};
 use aimux_provider::error::AiMuxError;
@@ -17,6 +17,7 @@ use aimux_provider::options::CallOptions;
 use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage};
+use aimux_provider_utils::DiagnosticScope;
 use async_trait::async_trait;
 use futures::StreamExt;
 
@@ -29,7 +30,7 @@ struct Echo {
 
 impl Echo {
     fn observe(&self, options: &CallOptions) {
-        let call_id = RecordingContext::current().map(|context| context.call_id);
+        let call_id = DiagnosticScope::current().map(|scope| scope.call_id().to_owned());
         self.seen.lock().unwrap().push((options.clone(), call_id));
     }
 

@@ -9,12 +9,12 @@
 use aimux_core::generate::{GenerateTextOptions, IncludeOptions, generate_text, stream_text};
 use aimux_core::generate_text::TextStreamPart;
 use aimux_core::generate_text::ToolCall;
-use aimux_core::message::ModelMessage;
 use aimux_core::prompt::ToolChoice;
 use aimux_provider::content::{AssistantContentPart, ToolContentPart, ToolResultOutput};
 use aimux_provider::error::AiMuxError;
 use aimux_provider::tool::{FunctionTool, Tool};
 use aimux_provider::types::FinishReasonUnified;
+use aimux_provider_utils::message::ModelMessage;
 use aimux_providers::anthropic::{AnthropicProvider, AnthropicProviderSettings, create_anthropic};
 use aimux_providers::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
 use aimux_providers::{

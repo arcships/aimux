@@ -5,25 +5,22 @@
 //! process default) and leaves successful/failed body interpretation to the
 //! response handlers selected by the provider.
 
-use std::pin::Pin;
-use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
-use futures::{Stream, StreamExt, stream::BoxStream};
 
-use aimux_core::recording::{
-    HttpExchange, HttpRecord, RecordingContext, ResponseRecord, TimingRecord,
-};
 use aimux_provider::ErrorCause;
 use aimux_provider::{AiMuxError, ApiCallError};
 
+use crate::diagnostic_scope::DiagnosticScope;
+use crate::download_guard;
 use crate::fetch::{
     Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, PinnedFetch, RequestCredentials,
-    default_fetch,
 };
+use crate::fetch_observer::{ObservedFetch, observe_leaf};
 use crate::handle_fetch_error::fetch_error_to_ai_mux_error;
 use crate::logging::{body_logging_enabled, redact_body};
+use crate::redaction::{sanitize_unparseable_url, sanitize_url, sanitize_url_str};
 
 /// Redirect ceiling for the manual validated-download loop.
 const MAX_REDIRECTS: usize = 10;
@@ -60,7 +57,6 @@ pub struct HttpRequest {
     pub headers: Vec<(String, String)>,
     pub abort_signal: Option<aimux_provider::AbortSignal>,
     pub call_id: Option<String>,
-    pub recording_context: Option<RecordingContext>,
     /// Per-exchange whole-response hang guard. `None` uses the default of
     /// [`HttpRequest::kind`] (30s, or 10 minutes for
     /// [`ExchangeKind::Generation`]); a provider whose endpoint legitimately
@@ -93,7 +89,7 @@ pub struct HttpRequest {
     /// this value — from the first request and on every redirect hop. `None`
     /// means the caller gates its own headers (e.g. BFL's host allowlist).
     pub credentialed_origin: Option<String>,
-    /// Transport for this exchange. `None` resolves [`default_fetch`] when the
+    /// Transport for this exchange. `None` resolves [`crate::default_fetch`] when the
     /// request is sent. Ignored when `validate_url` is set: downloads of
     /// provider-supplied URLs always use the SSRF guard's pinned transport,
     /// never a provider-injected one.
@@ -158,8 +154,8 @@ impl ExchangeKind {
 }
 
 /// The per-operation context of an exchange: the call options' cancellation,
-/// and for language-model and decision calls the call id and recording context
-/// of the operation the call runs in ([`RecordingContext::current`]).
+/// and for language-model and decision calls the call id of the active
+/// [`DiagnosticScope`].
 pub trait ExchangeContext {
     fn abort_signal(&self) -> Option<aimux_provider::AbortSignal>;
     /// The Core deadline used only to widen a generation's exchange guard.
@@ -167,12 +163,9 @@ pub trait ExchangeContext {
     fn operation_timeout(&self) -> Option<&aimux_provider::options::TimeoutConfiguration> {
         None
     }
-    /// Only language-model `CallOptions` participate in recording; the other
-    /// modalities have no call id to correlate on.
+    /// Only language-model and decision calls participate in correlation;
+    /// other modalities carry no call id by default.
     fn call_id(&self) -> Option<String> {
-        None
-    }
-    fn recording_context(&self) -> Option<RecordingContext> {
         None
     }
 }
@@ -182,10 +175,7 @@ impl ExchangeContext for aimux_provider::options::CallOptions {
         self.abort_signal.clone()
     }
     fn call_id(&self) -> Option<String> {
-        RecordingContext::current().map(|ctx| ctx.call_id)
-    }
-    fn recording_context(&self) -> Option<RecordingContext> {
-        RecordingContext::current()
+        DiagnosticScope::current().map(|scope| scope.call_id().to_owned())
     }
 }
 
@@ -194,10 +184,7 @@ impl ExchangeContext for aimux_provider::decision_model::DecisionCallOptions {
         self.abort_signal.clone()
     }
     fn call_id(&self) -> Option<String> {
-        RecordingContext::current().map(|ctx| ctx.call_id)
-    }
-    fn recording_context(&self) -> Option<RecordingContext> {
-        RecordingContext::current()
+        DiagnosticScope::current().map(|scope| scope.call_id().to_owned())
     }
 }
 
@@ -247,7 +234,7 @@ impl HttpRequest {
     }
 
     /// A plain exchange that inherits the operation's cancellation and
-    /// recording context. Downloads of provider-supplied URLs set the guard
+    /// diagnostic call id. Downloads of provider-supplied URLs set the guard
     /// fields explicitly instead.
     #[must_use]
     pub fn new(
@@ -260,7 +247,6 @@ impl HttpRequest {
             headers,
             abort_signal: options.abort_signal(),
             call_id: options.call_id(),
-            recording_context: options.recording_context(),
             ..Self::default()
         }
     }
@@ -316,7 +302,6 @@ pub(crate) struct PreparedRequest {
     pub(crate) header_layers: Option<std::sync::Arc<[crate::HeaderMapOpt]>>,
     pub(crate) abort_signal: Option<aimux_provider::AbortSignal>,
     call_id: Option<String>,
-    recording_context: Option<RecordingContext>,
     pub(crate) response_timeout: Option<std::time::Duration>,
     pub(crate) kind: ExchangeKind,
     pub(crate) max_json_response_bytes: Option<usize>,
@@ -352,7 +337,7 @@ impl PreparedRequest {
     /// again.
     pub(crate) fn sanitized_url(&self) -> String {
         match &self.parsed_url {
-            Ok(parsed) => sanitize_parsed_url(parsed),
+            Ok(parsed) => sanitize_url(parsed),
             Err(_) => sanitize_unparseable_url(&self.url),
         }
     }
@@ -381,9 +366,9 @@ impl HttpRequest {
         let mut headers = self.headers;
         let mut credentials = RequestCredentials::Include;
         if let Some(origin) = self.credentialed_origin.as_deref()
-            && !aimux_core::download_guard::same_origin(&self.url, origin)
+            && !download_guard::same_origin(&self.url, origin)
         {
-            aimux_core::download_guard::retain_user_agent(&mut headers);
+            download_guard::retain_user_agent(&mut headers);
             credentials = RequestCredentials::Omit;
         }
         PreparedRequest {
@@ -396,7 +381,6 @@ impl HttpRequest {
             header_layers: None,
             abort_signal: self.abort_signal,
             call_id: self.call_id,
-            recording_context: self.recording_context,
             response_timeout: self.response_timeout,
             kind: self.kind,
             max_json_response_bytes: self.max_json_response_bytes,
@@ -419,66 +403,11 @@ fn api_call_error(request: &PreparedRequest, message: impl Into<String>) -> ApiC
     )
 }
 
-struct ExchangeGuard<'a> {
-    request: &'a PreparedRequest,
-    attempt: u32,
-    exchange_index: u32,
-    started: Instant,
-    armed: bool,
-}
-
-impl<'a> ExchangeGuard<'a> {
-    fn new(
-        request: &'a PreparedRequest,
-        attempt: u32,
-        exchange_index: u32,
-        started: Instant,
-    ) -> Self {
-        Self {
-            request,
-            attempt,
-            exchange_index,
-            started,
-            armed: true,
-        }
-    }
-
-    fn fail(&mut self, error: &str) {
-        if self.armed {
-            record_failed_exchange(
-                self.request,
-                self.attempt,
-                self.exchange_index,
-                self.started.elapsed().as_millis() as u64,
-                error,
-            );
-            record_transport_closed(self.request);
-            self.armed = false;
-        }
-    }
-
-    fn disarm(&mut self) {
-        self.armed = false;
-    }
-}
-
-impl Drop for ExchangeGuard<'_> {
-    fn drop(&mut self) {
-        self.fail("exchange future cancelled");
-    }
-}
-
 /// Execute exactly one HTTP exchange. Core owns retry and operation timeout.
 pub(crate) async fn send_request_once(
     request: &PreparedRequest,
 ) -> Result<FetchResponse, AiMuxError> {
     let started = Instant::now();
-    let (attempt, exchange_index) = request
-        .recording_context
-        .as_ref()
-        .map(RecordingContext::next_exchange)
-        .unwrap_or((1, 1));
-    let mut exchange = ExchangeGuard::new(request, attempt, exchange_index, started);
     tracing::debug!(
         target: "aimux_provider_utils::http",
         method = request.method.as_str(),
@@ -499,15 +428,7 @@ pub(crate) async fn send_request_once(
         );
     }
 
-    let sent = send_following_redirects(request).await;
-    let response = match sent {
-        Ok(response) => response,
-        Err(error) => {
-            exchange.fail(&error.to_string());
-            return Err(error);
-        }
-    };
-    exchange.disarm();
+    let response = send_following_redirects(request).await?;
     let latency_ms = started.elapsed().as_millis() as u64;
     tracing::debug!(
         target: "aimux_provider_utils::http",
@@ -515,14 +436,7 @@ pub(crate) async fn send_request_once(
         latency_ms,
         "response"
     );
-    Ok(observe_response(
-        response,
-        request,
-        started,
-        latency_ms,
-        attempt,
-        exchange_index,
-    ))
+    Ok(response)
 }
 
 async fn send_one_request(
@@ -617,27 +531,24 @@ async fn send_following_redirects(request: &PreparedRequest) -> Result<FetchResp
         Some(_) => {
             // First-request credential gating already ran in `prepare`; this
             // strips hop-by-hop, forwarding, and metadata-service headers.
-            aimux_core::download_guard::sanitize_download_headers(&mut current.headers);
-            Some(
-                aimux_core::download_guard::validate_download_target(&current.url, trusted_origin)
-                    .await?,
-            )
+            download_guard::sanitize_download_headers(&mut current.headers);
+            Some(download_guard::validate_download_target(&current.url, trusted_origin).await?)
         }
         None => None,
     };
     // Resolved per request, so a late change of the process default is
     // honored by providers created before it.
-    let api_fetch = request.fetch.clone().unwrap_or_else(default_fetch);
+    let api_fetch = observe_leaf(request.fetch.clone());
     for redirect_count in 0..=MAX_REDIRECTS {
         let response = match &pinned {
             // Empty pins mean the hop is on the trusted origin.
             // D26: the download hop is never provider-injected; it routes
             // through the default transport's proxy settings.
             Some(pins) => {
-                let hop = PinnedFetch::new(
+                let hop = ObservedFetch::new(std::sync::Arc::new(PinnedFetch::new(
                     pins.clone(),
                     crate::fetch::default_transport().proxy().clone(),
-                );
+                )));
                 send_one_request(&hop, &current).await?
             }
             None => send_one_request(api_fetch.as_ref(), &current).await?,
@@ -691,11 +602,8 @@ async fn send_following_redirects(request: &PreparedRequest) -> Result<FetchResp
         // potentially slow DNS check for the next hop.
         drop(response);
         if pinned.is_some() {
-            let hop_trusted =
-                aimux_core::download_guard::hop_trusted_origin(trusted_origin, &current.url);
-            pinned = Some(
-                aimux_core::download_guard::validate_download_target(&next, hop_trusted).await?,
-            );
+            let hop_trusted = download_guard::hop_trusted_origin(trusted_origin, &current.url);
+            pinned = Some(download_guard::validate_download_target(&next, hop_trusted).await?);
         }
         // Credentials are scoped to the credential anchor, not the previous
         // hop: once a redirect leaves it, headers cannot come back. An API
@@ -704,8 +612,8 @@ async fn send_following_redirects(request: &PreparedRequest) -> Result<FetchResp
         // only `User-Agent`, as `fetchWithValidatedRedirects` does: the fetch
         // spec strips only `Authorization`, and provider keys also travel in
         // custom headers. Signing decorators see `RequestCredentials::Omit`.
-        if !aimux_core::download_guard::same_origin(&next, credential_anchor) {
-            aimux_core::download_guard::retain_user_agent(&mut current.headers);
+        if !download_guard::same_origin(&next, credential_anchor) {
+            download_guard::retain_user_agent(&mut current.headers);
             current.credentials = RequestCredentials::Omit;
         }
         if status == http::StatusCode::SEE_OTHER
@@ -749,7 +657,7 @@ fn build_fetch_request(request: &PreparedRequest) -> Result<FetchRequest, AiMuxE
             (request.credentials != RequestCredentials::Omit
                 || name.eq_ignore_ascii_case("user-agent"))
                 && (request.validation.is_none()
-                    || aimux_core::download_guard::is_download_header_allowed(name))
+                    || download_guard::is_download_header_allowed(name))
         })?
     } else {
         http::HeaderMap::new()
@@ -841,311 +749,6 @@ pub async fn sleep_or_abort(
     }
 }
 
-fn observe_response(
-    response: FetchResponse,
-    request: &PreparedRequest,
-    started: Instant,
-    latency_ms: u64,
-    attempt: u32,
-    exchange_index: u32,
-) -> FetchResponse {
-    let status = response.status;
-    let recording = request.recording_context.as_ref().map(|context| {
-        let redacted_headers = redacted_response_headers(&response.headers);
-        let response = ResponseRecord {
-            status: status.as_u16(),
-            headers: redacted_headers.clone(),
-            body: None,
-            stream_chunks: Some(0),
-            ttfb_ms: Some(latency_ms),
-        };
-        record_exchange(
-            request,
-            HttpExchange {
-                step: request
-                    .recording_context
-                    .as_ref()
-                    .and_then(RecordingContext::step),
-                attempt,
-                exchange_index,
-                request: to_http_record(request),
-                response: Some(response),
-                timing: TimingRecord {
-                    latency_ms,
-                    ttfb_ms: Some(latency_ms),
-                },
-                error: None,
-                finalized: false,
-            },
-        );
-        ResponseRecording {
-            context: context.clone(),
-            attempt,
-            exchange_index,
-            status: status.as_u16(),
-            headers: redacted_headers,
-            ttfb_ms: Some(latency_ms),
-            body: ByteAccumulator::new(RECORD_BODY_CAP),
-            chunks: 0,
-            finalized: false,
-        }
-    });
-    let observed = ObservedBody {
-        inner: response.body,
-        started,
-        chunks: 0,
-        done: false,
-        recording,
-    };
-    FetchResponse {
-        status,
-        headers: response.headers,
-        url: response.url,
-        body: observed.boxed(),
-    }
-}
-
-struct ObservedBody {
-    inner: BoxStream<'static, Result<Bytes, FetchError>>,
-    started: Instant,
-    chunks: usize,
-    done: bool,
-    recording: Option<ResponseRecording>,
-}
-
-impl Stream for ObservedBody {
-    type Item = Result<Bytes, FetchError>;
-
-    fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        if self.done {
-            return Poll::Ready(None);
-        }
-        let result = self.inner.as_mut().poll_next(context);
-        match &result {
-            Poll::Ready(Some(Ok(bytes))) => {
-                self.chunks += 1;
-                let chunks = self.chunks;
-                if let Some(recording) = &mut self.recording {
-                    recording.body.push(bytes);
-                    recording.chunks = chunks;
-                }
-            }
-            Poll::Ready(Some(Err(error))) => {
-                self.done = true;
-                if let Some(recording) = &mut self.recording {
-                    recording.finalize(Some(error.to_string()));
-                }
-            }
-            Poll::Ready(None) => {
-                self.done = true;
-                tracing::debug!(
-                    target: "aimux_provider_utils::http",
-                    chunks = self.chunks,
-                    duration_ms = self.started.elapsed().as_millis() as u64,
-                    "response_body_end"
-                );
-                if let Some(recording) = &mut self.recording {
-                    recording.finalize(None);
-                }
-            }
-            Poll::Pending => {}
-        }
-        result
-    }
-}
-
-impl Drop for ObservedBody {
-    fn drop(&mut self) {
-        if !self.done
-            && let Some(recording) = &mut self.recording
-        {
-            recording.finalize(Some("response body abandoned".into()));
-        }
-    }
-}
-
-struct ResponseRecording {
-    context: RecordingContext,
-    attempt: u32,
-    exchange_index: u32,
-    status: u16,
-    headers: Vec<(String, String)>,
-    ttfb_ms: Option<u64>,
-    body: ByteAccumulator,
-    chunks: usize,
-    finalized: bool,
-}
-
-impl ResponseRecording {
-    fn finalize(&mut self, error: Option<String>) {
-        if self.finalized {
-            return;
-        }
-        self.finalized = true;
-        self.context.recorder.record_exchange_update(
-            &self.context.call_id,
-            self.attempt,
-            self.exchange_index,
-            &ResponseRecord {
-                status: self.status,
-                headers: self.headers.clone(),
-                body: self.body.decode(),
-                stream_chunks: Some(self.chunks),
-                ttfb_ms: self.ttfb_ms,
-            },
-            error,
-        );
-        self.context
-            .recorder
-            .record_transport_closed(&self.context.call_id);
-    }
-}
-
-const RECORD_BODY_CAP: usize = 1 << 20;
-
-struct ByteAccumulator {
-    bytes: Vec<u8>,
-    truncated: bool,
-}
-
-impl ByteAccumulator {
-    fn new(capacity: usize) -> Self {
-        Self {
-            bytes: Vec::with_capacity(capacity.min(8 * 1024)),
-            truncated: false,
-        }
-    }
-
-    fn push(&mut self, bytes: &[u8]) {
-        let remaining = RECORD_BODY_CAP.saturating_sub(self.bytes.len());
-        if bytes.len() > remaining {
-            self.bytes.extend_from_slice(&bytes[..remaining]);
-            self.truncated = true;
-        } else {
-            self.bytes.extend_from_slice(bytes);
-        }
-    }
-
-    fn decode(&self) -> Option<String> {
-        if self.bytes.is_empty() {
-            return None;
-        }
-        let mut value = String::from_utf8_lossy(&self.bytes).into_owned();
-        if self.truncated {
-            while value.ends_with('\u{FFFD}') {
-                value.pop();
-            }
-            value.push_str("…(truncated)");
-        }
-        Some(value)
-    }
-}
-
-fn to_http_record(request: &PreparedRequest) -> HttpRecord {
-    use aimux_core::recording::is_sensitive_key;
-    // The wire fast path keeps provider layers separate from explicit
-    // headers. Reconstruct the pre-transport header list for the recording,
-    // including failed exchanges where no wire HeaderMap was built.
-    let layered = request
-        .header_layers
-        .as_deref()
-        .map(|layers| {
-            let layers: Vec<_> = layers.iter().collect();
-            crate::normalize_headers(crate::combine_headers(&layers))
-        })
-        .unwrap_or_default();
-    let headers = layered
-        .iter()
-        .filter(|(name, _)| request.credentials != RequestCredentials::Omit || name == "user-agent")
-        .chain(&request.headers)
-        .map(|(name, value)| {
-            (
-                name.clone(),
-                if is_sensitive_key(name) {
-                    "[REDACTED]".into()
-                } else {
-                    value.clone()
-                },
-            )
-        })
-        .collect();
-    let body = match &*request.body {
-        HttpBody::Json(value) => crate::logging::redact_error_context_to_string(value),
-        HttpBody::Bytes(bytes, _) => Some(String::from_utf8_lossy(bytes).into_owned()),
-        HttpBody::Empty => None,
-    }
-    .map(|mut body| {
-        if body.len() > RECORD_BODY_CAP {
-            let end = truncate_utf8(&body, RECORD_BODY_CAP).len();
-            body.truncate(end);
-        }
-        body
-    });
-    HttpRecord {
-        method: request.method.as_str().into(),
-        url: request.sanitized_url(),
-        headers,
-        body,
-    }
-}
-
-fn record_exchange(request: &PreparedRequest, exchange: HttpExchange) {
-    if let Some(context) = &request.recording_context {
-        context
-            .recorder
-            .record_exchange(&context.call_id, &exchange);
-    }
-}
-
-fn record_transport_closed(request: &PreparedRequest) {
-    if let Some(context) = &request.recording_context {
-        context.recorder.record_transport_closed(&context.call_id);
-    }
-}
-
-fn record_failed_exchange(
-    request: &PreparedRequest,
-    attempt: u32,
-    exchange_index: u32,
-    latency_ms: u64,
-    error: &str,
-) {
-    record_exchange(
-        request,
-        HttpExchange {
-            step: request
-                .recording_context
-                .as_ref()
-                .and_then(RecordingContext::step),
-            attempt,
-            exchange_index,
-            request: to_http_record(request),
-            response: None,
-            timing: TimingRecord {
-                latency_ms,
-                ttfb_ms: None,
-            },
-            error: Some(error.to_owned()),
-            finalized: true,
-        },
-    );
-}
-
-fn redacted_response_headers(headers: &http::HeaderMap) -> Vec<(String, String)> {
-    crate::extract_response_headers::extract_response_header_pairs(headers)
-}
-
-fn truncate_utf8(value: &str, maximum: usize) -> &str {
-    if value.len() <= maximum {
-        return value;
-    }
-    let mut end = maximum;
-    while end > 0 && !value.is_char_boundary(end) {
-        end -= 1;
-    }
-    &value[..end]
-}
-
 fn request_body_size(request: &PreparedRequest) -> u64 {
     match &*request.body {
         HttpBody::Json(_) => request
@@ -1160,34 +763,7 @@ fn request_body_size(request: &PreparedRequest) -> u64 {
 /// The request URL as logs, errors and recordings show it: without the query
 /// (API keys travel there) and without the `user:password@` userinfo.
 pub(crate) fn sanitized_request_url(url: &str) -> String {
-    match url::Url::parse(url) {
-        Ok(parsed) => sanitize_parsed_url(&parsed),
-        Err(_) => sanitize_unparseable_url(url),
-    }
-}
-
-fn sanitize_parsed_url(parsed: &url::Url) -> String {
-    if parsed.query().is_none() && parsed.username().is_empty() && parsed.password().is_none() {
-        return parsed.as_str().to_owned();
-    }
-    let mut clean = parsed.clone();
-    clean.set_query(None);
-    // Both fail only for URLs that cannot carry userinfo at all.
-    let _ = clean.set_username("");
-    let _ = clean.set_password(None);
-    clean.into()
-}
-
-fn sanitize_unparseable_url(url: &str) -> String {
-    let without_query = url.split('?').next().unwrap_or(url);
-    // Unparseable: drop anything up to the last '@' of the authority.
-    if let Some((scheme, rest)) = without_query.split_once("://") {
-        let authority = &rest[..rest.find('/').unwrap_or(rest.len())];
-        if let Some(at) = authority.rfind('@') {
-            return format!("{scheme}://{}", &rest[at + 1..]);
-        }
-    }
-    without_query.to_owned()
+    sanitize_url_str(url)
 }
 
 #[cfg(test)]

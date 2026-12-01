@@ -9,13 +9,13 @@
 //!   `src/generate-text/content-part.ts:16`, `stream-text-result.ts:475`.
 
 use aimux_core::generate_text::ContentPart;
-use aimux_core::message::{AssistantContent, ModelMessage};
 use aimux_core::prompt::convert_to_language_model_prompt;
 use aimux_provider::content::AssistantContentPart;
 use aimux_provider::language_model_message::{AssistantPart, CustomPart, LanguageModelMessage};
 use aimux_provider::result::GenerateContent;
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::NamespacedKind;
+use aimux_provider_utils::message::{AssistantContent, ModelMessage};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};

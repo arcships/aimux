@@ -12,7 +12,6 @@ exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"
 [dependencies]
 schemars = { workspace = true }
 aimux-provider = { workspace = true }
-aimux-core = { workspace = true }
 aimux-stream = { workspace = true }
 
 async-trait = { workspace = true }
@@ -49,7 +48,6 @@ webpki-roots = { version = "0.26", optional = true }
 ws = ["dep:tokio-tungstenite", "dep:rustls", "dep:webpki-roots"]
 
 [dev-dependencies]
-aimux-core = { workspace = true }
 tokio = { workspace = true, features = ["test-util", "macros", "rt", "time", "net", "io-util"] }
 serial_test = { workspace = true }
 wiremock = "0.6"

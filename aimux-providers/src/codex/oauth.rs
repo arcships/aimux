@@ -57,7 +57,6 @@ pub async fn codex_refresh_at(
             headers: vec![("content-type".to_string(), "application/json".to_string())],
             abort_signal: None,
             call_id: None,
-            recording_context: None,
             ..Default::default()
         },
         body,

@@ -27,7 +27,6 @@ use super::text_stream_part::{
     widen_stream_part,
 };
 use super::tool_call::ToolCall;
-use crate::message::ModelPrompt;
 use crate::operation::OperationSettings;
 use crate::util::{retry, timeout};
 use aimux_provider::error::AiMuxError;
@@ -36,6 +35,8 @@ use aimux_provider::result::StreamResult;
 use aimux_provider::shared::RequestInfo;
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::FinishReasonUnified;
+use aimux_provider_utils::DiagnosticScope;
+use aimux_provider_utils::message::ModelPrompt;
 
 /// Stream text from the model.
 ///
@@ -130,33 +131,19 @@ async fn stream_in_operation(
     let abort_signal = call_options.abort_signal.clone();
     let retries = retry::prepare_retries(settings.max_retries, abort_signal.clone());
 
-    // 2a. RFC-0023: 关闭时零成本(M2 评审)——仅在录制开启时生成 call_id
-    //     并绑定 recorder 快照;传输封闭由层 A 收尾声明(P1 无层 B,barrier
-    //     前提;P2 移交层 B)。
-    let context = crate::recording::recorder().map(|recorder| {
-        let ctx =
-            crate::recording::RecordingContext::new(crate::recording::new_call_id(), recorder);
-        ctx.recorder.record_input(
-            &ctx.call_id,
-            &call_options,
-            model.provider(),
-            model.model_id(),
-        );
-        ctx.recorder.record_provider(
-            &ctx.call_id,
+    // 2a. Establish the operation's DiagnosticScope and attach the transitional
+    //     schema-2 RecorderFetchObserver only when global recording is enabled.
+    let (scope, call_id, recorder) =
+        crate::recording::operation_scope("language-model", model.provider(), model.model_id());
+    if let Some(rec) = &recorder {
+        rec.record_input(&call_id, &call_options, model.provider(), model.model_id());
+        rec.record_provider(
+            &call_id,
             &crate::recording::ProviderRecord::from_model(model.provider(), model.model_id()),
         );
-        // 层 A 早发 closed(defense-in-depth):无 HTTP 的调用(mock/local)也
-        // 能完成 barrier;真实 HTTP 的骨架 finalized=false 仍会挡写,由层 B
-        // 结束再发 closed 完成。双发幂等。
-        ctx.recorder.record_transport_closed(&ctx.call_id);
-        ctx
-    });
-    let call_id = context.as_ref().map(|c| c.call_id.clone());
-    let recorder = context.as_ref().map(|c| c.recorder.clone());
-    let step_call_id = call_id
-        .clone()
-        .unwrap_or_else(crate::recording::new_call_id);
+        rec.record_transport_closed(&call_id);
+    }
+    let step_call_id = call_id.clone();
     let step_model = StepModel {
         provider: model.provider().to_owned(),
         model_id: model.model_id().to_owned(),
@@ -164,19 +151,14 @@ async fn stream_in_operation(
 
     // 2b. Session grouping (RFC-0024): explicit session_id first, opt-in
     //     prompt-prefix inference as fallback. Recorded before the call so
-    //     failures are still part of the session. No-op unless a
-    //     SessionStore is registered (init_session_store); the resolution
-    //     and store lookups are cheap (once-locked env check + two RwLock
-    //     reads) when no store / inferer is registered.
+    //     failures are still part of the session.
     if let (Some((session_id, source)), Some(store)) = (
         crate::session::resolve_session_id(settings.session_id.as_deref(), &call_options.prompt),
         crate::session::session_store(),
     ) {
-        let call = store.append(&session_id, call_id.as_deref(), source);
-        // RFC-0024 P3: 录制带上会话归组信息(仅录制开启时有效;
-        // recorder/call_id 同时存在才可能被写入)。
-        if let (Some(recorder), Some(call_id)) = (&recorder, &call_id) {
-            recorder.record_session(call_id, &session_id, call.step);
+        let call = store.append(&session_id, Some(call_id.as_str()), source);
+        if let Some(rec) = &recorder {
+            rec.record_session(&call_id, &session_id, call.step);
         }
     }
 
@@ -193,11 +175,14 @@ async fn stream_in_operation(
     );
     let step_started = Instant::now();
     let attempt_started = Mutex::new(step_started);
-    let operation = crate::recording::RecordingContext::scope(
-        context.clone(),
+    let winning_scope = Mutex::new(scope.clone());
+    let operation = DiagnosticScope::scope(
+        Some(scope),
         retries.retry(|| {
-            if let Some(context) = &context {
-                let _ = context.start_attempt();
+            if let Some(current) = DiagnosticScope::current() {
+                *winning_scope
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = current;
             }
             *attempt_started
                 .lock()
@@ -213,8 +198,8 @@ async fn stream_in_operation(
         match timeout::run_until(operation, abort_signal.as_ref(), setup_deadline).await {
             Ok(r) => r,
             Err(e) => {
-                if let (Some(rec), Some(call_id)) = (&recorder, &call_id) {
-                    rec.record_outcome(call_id, &crate::recording::OutcomeRecord::from_error(&e));
+                if let Some(rec) = &recorder {
+                    rec.record_outcome(&call_id, &crate::recording::OutcomeRecord::from_error(&e));
                 }
                 return Err(e);
             }
@@ -257,7 +242,10 @@ async fn stream_in_operation(
     // connection open after `Finish` hangs a consumer reading to end-of-stream.
     // The pump runs in its own task, which does not inherit the recording
     // scope; the stream carries it into every poll.
-    let provider_stream = crate::recording::RecordingContext::scope_stream(context.clone(), stream);
+    let stream_scope = winning_scope
+        .into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let provider_stream = DiagnosticScope::scope_stream(Some(stream_scope), stream);
     let (pump, mut rx, overflow_error) = spawn_stream_pump(
         provider_stream,
         abort_signal.clone(),
@@ -467,11 +455,7 @@ async fn stream_in_operation(
         },
     );
 
-    let stream = crate::recording::RecordingOutcomeStream::new(
-        stream,
-        recorder.clone(),
-        call_id.unwrap_or_default(),
-    );
+    let stream = crate::recording::RecordingOutcomeStream::new(stream, recorder, call_id);
 
     // 4. Return wrapped stream to user (request_body/response_headers kept for
     //    debugging / cache probing, RFC-0015).

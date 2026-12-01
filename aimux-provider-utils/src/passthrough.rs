@@ -1760,7 +1760,7 @@ fn is_redacted_header(
     prefixes: &BTreeSet<String>,
 ) -> bool {
     is_protected_header_name(name.as_str(), protected, prefixes)
-        || aimux_core::recording::is_sensitive_key(name.as_str())
+        || crate::redaction::is_sensitive_key(name.as_str())
 }
 
 fn redact_response_headers<'a>(

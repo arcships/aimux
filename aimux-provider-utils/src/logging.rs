@@ -180,7 +180,8 @@ pub fn redact_error_context(value: serde_json::Value) -> serde_json::Value {
 /// cloning the input `serde_json::Value` tree or allocating an intermediate
 /// redacted `Value` tree.
 #[must_use]
-pub(crate) fn redact_error_context_to_string(value: &serde_json::Value) -> Option<String> {
+#[doc(hidden)]
+pub fn redact_error_context_to_string(value: &serde_json::Value) -> Option<String> {
     struct RedactedRef<'a>(&'a serde_json::Value, usize);
     struct TruncatedItems(usize);
 
@@ -210,7 +211,7 @@ pub(crate) fn redact_error_context_to_string(value: &serde_json::Value) -> Optio
                             out.serialize_entry("__truncated__", &true)?;
                             break;
                         }
-                        if aimux_core::recording::is_sensitive_key(key) {
+                        if crate::redaction::is_sensitive_key(key) {
                             out.serialize_entry(key, "[REDACTED]")?;
                         } else {
                             out.serialize_entry(key, &RedactedRef(value, self.1 + 1))?;
@@ -257,7 +258,7 @@ fn redact_value(value: serde_json::Value, depth: usize) -> serde_json::Value {
                     out.insert("__truncated__".into(), Value::Bool(true));
                     break;
                 }
-                if aimux_core::recording::is_sensitive_key(&key) {
+                if crate::redaction::is_sensitive_key(&key) {
                     out.insert(key, Value::String("[REDACTED]".to_owned()));
                 } else {
                     out.insert(key, redact_value(value, depth + 1));

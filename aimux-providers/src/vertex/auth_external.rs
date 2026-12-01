@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use aimux_provider::AiMuxError;
 use aimux_provider::ErrorCause;
-use aimux_provider_utils::{FetchFunction, FetchRequest, default_fetch};
+use aimux_provider_utils::{
+    DiagnosticScope, ExchangePhase, FetchFunction, FetchRequest, observe_leaf,
+};
 use futures::TryStreamExt;
 use serde_json::{Value, json};
 
@@ -41,14 +43,21 @@ pub(super) async fn text(
                 })?,
         );
     }
-    let response = fetch
-        .unwrap_or_else(default_fetch)
-        .fetch(request)
-        .await
-        .map_err(|error| AiMuxError::InvalidResponseData {
-            message: format!("Google credential source request failed: {error}"),
-            cause: Some(ErrorCause::source(&error)),
-        })?;
+    let transport = observe_leaf(fetch);
+    let response = match DiagnosticScope::current() {
+        Some(scope) => {
+            DiagnosticScope::scope(
+                Some(scope.with_phase(ExchangePhase::Auxiliary)),
+                transport.fetch(request),
+            )
+            .await
+        }
+        None => transport.fetch(request).await,
+    }
+    .map_err(|error| AiMuxError::InvalidResponseData {
+        message: format!("Google credential source request failed: {error}"),
+        cause: Some(ErrorCause::source(&error)),
+    })?;
     if !response.status.is_success() {
         return Err(AiMuxError::invalid_response_data(format!(
             "Google credential source returned HTTP {}",

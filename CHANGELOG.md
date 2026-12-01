@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Inverted the `aimux-provider-utils` / `aimux-core` dependency edge: removed
+  `aimux-core` from `aimux-provider-utils` (`[dependencies]` and
+  `[dev-dependencies]`), introduced `DiagnosticScope`, `FetchObserver`, and
+  leaf-level `ObservedFetch` in `aimux-provider-utils`, and moved
+  `message` (`ModelMessage`, `ModelPrompt`, `UserContent`, `AssistantContent`,
+  `ToolContent`), `download_guard`, `redaction` (`is_sensitive_key`,
+  `redact_json`, `sanitize_url`), and `model_catalogue` from `aimux-core` to
+  `aimux-provider-utils` with no compatibility re-exports left in `aimux-core`
+  (RFC-0044 C3, #328).
+  - `aimux_core::recording::RecordingContext` and `ScopedStream` are replaced
+    by `aimux_provider_utils::DiagnosticScope` and `ScopedDiagnosticStream`;
+    `aimux_core::recording::RecorderFetchObserver` bridges leaf `FetchObserver`
+    events into `Recorder`.
 - Extracted the V4 provider specification layer into the new `aimux-provider`
   crate at the bottom of the workspace dependency graph (zero internal
   dependencies, no `reqwest`, no `tokio` network features) with no

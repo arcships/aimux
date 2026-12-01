@@ -6,13 +6,13 @@ use serde_json::Value;
 use super::super::convert_to_language_model_prompt::convert_with_warnings;
 use super::super::download_assets::DownloadedAssets;
 use super::super::file_part_data::base64;
-use crate::message::ModelMessage;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model_message::{
     FilePart, LanguageModelMessage, ToolPart, ToolResultContent, ToolResultOutput, UserPart,
 };
 use aimux_provider::shared::{FileData, SharedProviderReference};
 use aimux_provider::types::Warning;
+use aimux_provider_utils::message::ModelMessage;
 use serde_json::json;
 
 fn tool_output(items: Value) -> Vec<ModelMessage> {

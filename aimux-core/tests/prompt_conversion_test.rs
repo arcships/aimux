@@ -3,7 +3,6 @@
 //! `prompt/convert-to-language-model-prompt.ts`, `@ai-sdk/provider-utils@5.0.53`
 //! `types/*-model-message.ts`).
 
-use aimux_core::message::{ModelMessage, UserContent};
 use aimux_core::prompt::convert_to_language_model_prompt;
 use aimux_provider::AiMuxError;
 use aimux_provider::content::{
@@ -14,6 +13,7 @@ use aimux_provider::language_model_message::{
     AssistantPart, LanguageModelMessage, ToolPart, UserPart,
 };
 use aimux_provider::shared::provider_namespace;
+use aimux_provider_utils::message::{ModelMessage, UserContent};
 use serde_json::{Value, json};
 
 fn messages(value: Value) -> Vec<ModelMessage> {

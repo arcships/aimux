@@ -4,13 +4,13 @@ use super::call::generate_text;
 use super::generate_text_result::GenerateTextResult;
 use super::options::GenerateTextOptions;
 use super::stream_text::stream_text;
-use crate::message::ModelPrompt;
 use crate::openai_output::{
     ChatCompletion, ChatCompletionStream, OpenAiStreamOptions, ResponseIdentity,
     to_chat_completion_stream_with_identity,
 };
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
+use aimux_provider_utils::message::ModelPrompt;
 
 /// Generate text and return the result as an OpenAI Chat Completion.
 ///

@@ -16,19 +16,18 @@
 
 use aimux_provider::language_model_message::LanguageModelPrompt;
 use aimux_provider::options::CallOptions;
-use futures::Stream;
+use aimux_provider_utils::{DiagnosticScope, FetchObserver, redact_json};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::future::Future;
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
-use std::pin::Pin;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex, RwLock};
-use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+pub use crate::recording_observer::RecorderFetchObserver;
 
 // ── 数据模型(三层 + call_id 关联;schema 版本)────────────────────────────
 
@@ -623,129 +622,6 @@ pub trait Recorder: Send + Sync {
 
 static RECORDER: RwLock<Option<Arc<dyn Recorder>>> = RwLock::new(None);
 
-/// 一次调用的录制上下文(RFC R7 快照绑定):层 A 入口构造一次,
-/// 作为 operation 作用域的值([`RecordingContext::scope`])传到底层,
-/// `HttpRequest` 构造时取一次([`RecordingContext::current`]);
-/// 禁止各录制点重读全局 recorder。它和 `OperationSettings` 一样不是模型调用
-/// 选项(docs/aisdk-architecture-alignment.md §3.1, §3.5)。
-#[derive(Clone)]
-pub struct RecordingContext {
-    pub call_id: String,
-    pub recorder: Arc<dyn Recorder>,
-    attempt_allocator: Arc<AtomicU32>,
-    current_attempt: Arc<AtomicU32>,
-    exchange_index: Arc<AtomicU32>,
-    step: Option<Arc<str>>,
-}
-
-impl RecordingContext {
-    #[must_use]
-    pub fn new(call_id: impl Into<String>, recorder: Arc<dyn Recorder>) -> Self {
-        Self {
-            call_id: call_id.into(),
-            recorder,
-            attempt_allocator: Arc::new(AtomicU32::new(0)),
-            current_attempt: Arc::new(AtomicU32::new(0)),
-            exchange_index: Arc::new(AtomicU32::new(0)),
-            step: None,
-        }
-    }
-
-    /// Derive a context for one composite child step (Router child, MoA
-    /// reference, or aggregator). The allocator stays shared with the parent
-    /// so attempt numbers are unique across the whole call, while the current
-    /// attempt and exchange counter are local to the child. An interleaved
-    /// sibling cannot relabel an exchange that belongs to an in-flight attempt.
-    #[must_use]
-    pub fn child(&self, step: impl Into<String>) -> Self {
-        Self {
-            call_id: self.call_id.clone(),
-            recorder: self.recorder.clone(),
-            attempt_allocator: self.attempt_allocator.clone(),
-            current_attempt: Arc::new(AtomicU32::new(0)),
-            exchange_index: Arc::new(AtomicU32::new(0)),
-            step: Some(Arc::from(step.into())),
-        }
-    }
-
-    /// The composite step label for exchanges recorded through this context.
-    #[must_use]
-    pub fn step(&self) -> Option<String> {
-        self.step.as_deref().map(str::to_owned)
-    }
-
-    /// Begin the next Core operation attempt and reset its exchange counter.
-    #[must_use]
-    pub fn start_attempt(&self) -> u32 {
-        let attempt = self.attempt_allocator.fetch_add(1, Ordering::AcqRel) + 1;
-        self.current_attempt.store(attempt, Ordering::Release);
-        self.exchange_index.store(0, Ordering::Release);
-        attempt
-    }
-
-    /// Allocate the next exchange identity for the current attempt.
-    /// Direct provider-SPI calls that bypass Core are recorded as attempt 1.
-    #[must_use]
-    pub fn next_exchange(&self) -> (u32, u32) {
-        let attempt = self.current_attempt.load(Ordering::Acquire).max(1);
-        let exchange_index = self.exchange_index.fetch_add(1, Ordering::AcqRel) + 1;
-        (attempt, exchange_index)
-    }
-}
-
-impl std::fmt::Debug for RecordingContext {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RecordingContext")
-            .field("call_id", &self.call_id)
-            .field("recorder", &"..")
-            .finish()
-    }
-}
-
-tokio::task_local! {
-    static CURRENT_CONTEXT: Option<RecordingContext>;
-}
-
-impl RecordingContext {
-    /// The recording context of the operation (or composite child step) the
-    /// current task runs in. `None` outside a scope, inside a `None` scope, or
-    /// when recording is off.
-    #[must_use]
-    pub fn current() -> Option<Self> {
-        CURRENT_CONTEXT.try_with(Clone::clone).ok().flatten()
-    }
-
-    /// Run `future` with `context` as the current recording context. A `None`
-    /// context hides an outer one. A task spawned inside the future does not
-    /// inherit it.
-    pub async fn scope<F: Future>(context: Option<Self>, future: F) -> F::Output {
-        CURRENT_CONTEXT.scope(context, future).await
-    }
-
-    /// `stream` with `context` current during every poll, so a request made
-    /// while the stream is consumed, from any task, is recorded under it.
-    pub fn scope_stream<S: Stream + Unpin>(context: Option<Self>, stream: S) -> ScopedStream<S> {
-        ScopedStream { context, stream }
-    }
-}
-
-/// A stream polled inside a recording scope ([`RecordingContext::scope_stream`]).
-pub struct ScopedStream<S> {
-    context: Option<RecordingContext>,
-    stream: S,
-}
-
-impl<S: Stream + Unpin> Stream for ScopedStream<S> {
-    type Item = S::Item;
-
-    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<S::Item>> {
-        let this = self.get_mut();
-        CURRENT_CONTEXT.sync_scope(this.context.clone(), || {
-            Pin::new(&mut this.stream).poll_next(cx)
-        })
-    }
-}
-
 /// 注册/替换/关闭全局录制器。传 None 关闭。
 pub fn init_recording(recorder: Option<Arc<dyn Recorder>>) {
     let previous = match RECORDER.write() {
@@ -771,10 +647,72 @@ pub fn detach_recording_if(expected: &Arc<dyn Recorder>) -> Option<Arc<dyn Recor
     }
 }
 
-/// 从当前全局 recorder 生成一次调用的 context(关闭时 None)。
-/// 层 A 入口:先读一次,再用 `context && ctx.start()` 记录 ①+②。
-pub fn context(call_id: impl Into<String>) -> Option<RecordingContext> {
-    recorder().map(|recorder| RecordingContext::new(call_id, recorder))
+/// Builds the operation's [`DiagnosticScope`] for a recordable Core operation
+/// (`generate_text`, `stream_text`, `decide`).
+///
+/// Inherits observers from any enclosing [`DiagnosticScope`]. When an outer
+/// operation is already active, allocates a fresh `call_id` linked via
+/// `parent_call_id`; when an outer observer-only scope has no `operation` set,
+/// reuses its `call_id`. If global recording is enabled, attaches a per-call
+/// [`RecorderFetchObserver`] so nested operations never double-record.
+pub(crate) fn operation_scope(
+    operation: &'static str,
+    provider: &str,
+    model_id: &str,
+) -> (DiagnosticScope, String, Option<Arc<dyn Recorder>>) {
+    let active_recorder = recorder();
+    let (mut scope, call_id) = build_operation_scope(operation, provider, model_id);
+    if let Some(rec) = &active_recorder {
+        let observer: Arc<dyn FetchObserver> = Arc::new(RecorderFetchObserver::for_call(
+            call_id.as_str(),
+            rec.clone(),
+        ));
+        scope = scope.with_additional_observer(observer);
+    }
+    (scope, call_id, active_recorder)
+}
+
+/// Builds the operation's [`DiagnosticScope`] for non-recorded Core operations
+/// (`embed`, `generate_image`, `generate_speech`, `generate_video`, `rerank`,
+/// `search`, `transcribe`), inheriting outer observers without attaching the
+/// schema-2 global recorder.
+pub(crate) fn unrecorded_operation_scope(
+    operation: &'static str,
+    provider: &str,
+    model_id: &str,
+) -> DiagnosticScope {
+    build_operation_scope(operation, provider, model_id).0
+}
+
+fn build_operation_scope(
+    operation: &'static str,
+    provider: &str,
+    model_id: &str,
+) -> (DiagnosticScope, String) {
+    match DiagnosticScope::current() {
+        Some(outer) if outer.operation().is_none() => {
+            let call_id = outer.call_id().to_owned();
+            let scope = outer
+                .with_operation(operation)
+                .with_model(provider, model_id);
+            (scope, call_id)
+        }
+        Some(outer) => {
+            let call_id = new_call_id();
+            let scope = outer
+                .nested(call_id.as_str())
+                .with_operation(operation)
+                .with_model(provider, model_id);
+            (scope, call_id)
+        }
+        None => {
+            let call_id = new_call_id();
+            let scope = DiagnosticScope::without_observers(call_id.as_str())
+                .with_operation(operation)
+                .with_model(provider, model_id);
+            (scope, call_id)
+        }
+    }
 }
 
 /// 热路径检查(关闭时 None,≈1 读锁 + 1 次 Arc clone)。
@@ -796,93 +734,6 @@ pub(crate) fn new_call_id() -> String {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     format!("call-{ns}-{}", CALL_SEQ.fetch_add(1, Ordering::Relaxed))
-}
-
-// ── 脱敏（recording / logging / public error context 共用）─────────────
-
-/// 敏感键判断:受保护头/参数名(值将恒脱敏)。
-///
-/// 这是 recording、logging 和 public error context 的唯一敏感键策略。
-/// 名字先 lowercase,再去掉 `-`/`_` 后匹配:以 `key`/`token`/`auth` 结尾
-/// (`x-api-key`、`X-Prodia-Key`、`Ocp-Apim-Subscription-Key`、
-/// `x-portkey-virtual-key`、`helicone-auth`),含 `apikey`/`secret`
-/// (`x-api-secret`),含 `authorization`,以及 `cookie`/`set-cookie`。
-/// 调用方可经 `ProviderHeaders.user`/`CallOptions.headers` 配置任意名字的
-/// 凭据头,故按后缀宽匹配(#459);代价是 `X-Key`、`monkey` 以及缓存路由键
-/// `prompt_cache_key`/`promptCacheKey` 这类非凭据名字也会被脱敏。
-///
-/// **token 不用 contains**——教训:`contains("token")` 会误伤
-/// `max_output_tokens`/`prompt_tokens`/`completion_tokens` 这类正常用量字段名
-/// (LLM 用量统计,非凭据),导致录制里这些值被无端替换成 `[REDACTED]`。
-#[must_use]
-pub fn is_sensitive_key(name: &str) -> bool {
-    // Fast stack-only ASCII path for normal header / JSON key lengths (<= 128 B).
-    let bytes = name.as_bytes();
-    if bytes.len() <= 128 {
-        let mut n_buf = [0u8; 128];
-        let mut sq_buf = [0u8; 128];
-        let mut sq_len = 0usize;
-        for (i, &b) in bytes.iter().enumerate() {
-            let low = b.to_ascii_lowercase();
-            n_buf[i] = low;
-            if low != b'-' && low != b'_' {
-                sq_buf[sq_len] = low;
-                sq_len += 1;
-            }
-        }
-        let n = &n_buf[..bytes.len()];
-        let squashed = &sq_buf[..sq_len];
-        return n == b"cookie"
-            || n == b"set-cookie"
-            || squashed.ends_with(b"key")
-            || squashed.ends_with(b"token")
-            || squashed.ends_with(b"auth")
-            || contains_subslice(squashed, b"secret")
-            || contains_subslice(n, b"authorization")
-            || contains_subslice(squashed, b"apikey");
-    }
-    let n = name.to_ascii_lowercase();
-    let squashed: String = n.chars().filter(|c| *c != '-' && *c != '_').collect();
-    n == "cookie"
-        || n == "set-cookie"
-        || squashed.ends_with("key")
-        || squashed.ends_with("token")
-        || squashed.ends_with("auth")
-        || squashed.contains("secret")
-        || n.contains("authorization")
-        || squashed.contains("apikey")
-}
-
-#[inline]
-fn contains_subslice(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.len() >= needle.len() && haystack.windows(needle.len()).any(|w| w == needle)
-}
-
-/// 递归脱敏(JSON 中含敏感键的项值替换为 `[REDACTED]`)。
-/// 覆盖 `CallOptions.headers`/`provider_options` 任意层级。
-pub(crate) fn redact_json(mut value: serde_json::Value) -> serde_json::Value {
-    redact_json_in_place(&mut value);
-    value
-}
-
-fn redact_json_in_place(value: &mut serde_json::Value) {
-    match value {
-        serde_json::Value::Object(map) => {
-            for (k, v) in map.iter_mut() {
-                if is_sensitive_key(k) {
-                    *v = serde_json::Value::String("[REDACTED]".into());
-                } else {
-                    redact_json_in_place(v);
-                }
-            }
-        }
-        serde_json::Value::Array(items) => {
-            for item in items.iter_mut() {
-                redact_json_in_place(item);
-            }
-        }
-        _ => {}
-    }
 }
 
 // ── JsonlRecorder(专用 writer thread;completion barrier;oneshot flush)──
@@ -2551,36 +2402,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_recording_context_is_current_only_inside_its_scope_and_stream() {
-        use futures::StreamExt as _;
-
-        let recorder: Arc<dyn Recorder> =
-            Arc::new(CaptureRecorder(std::sync::Mutex::new(Vec::new())));
-        let context = RecordingContext::new("call-1", recorder);
-        let call_id = || RecordingContext::current().map(|context| context.call_id);
-        assert_eq!(call_id(), None);
-
-        let (inside, hidden) = RecordingContext::scope(Some(context.clone()), async {
-            let hidden = RecordingContext::scope(None, async { call_id() }).await;
-            (call_id(), hidden)
-        })
-        .await;
-        assert_eq!(inside.as_deref(), Some("call-1"));
-        assert_eq!(hidden, None);
-
-        let child = context.child("router[0]:p/m");
-        let seen: Vec<_> = RecordingContext::scope_stream(
-            Some(child),
-            futures::stream::iter(0..2)
-                .map(|_| RecordingContext::current().and_then(|context| context.step())),
-        )
-        .collect()
-        .await;
-        assert_eq!(seen, vec![Some("router[0]:p/m".to_owned()); 2]);
-        assert_eq!(call_id(), None);
-    }
-
-    #[tokio::test]
     async fn provider_error_outcome_keeps_usage_from_trailing_finish() {
         use futures::StreamExt as _;
 
@@ -2664,7 +2485,7 @@ mod tests {
         }
         .into_call_options(
             crate::prompt::convert_to_language_model_prompt(
-                &[crate::message::ModelMessage::user("ping")],
+                &[aimux_provider_utils::ModelMessage::user("ping")],
                 None,
                 None,
             )
@@ -2693,77 +2514,6 @@ mod tests {
         let v = &rec.options;
         assert!(v.get("callId").is_none());
         assert!(v.get("abortSignal").is_none());
-    }
-
-    #[test]
-    fn sensitive_key_matching_is_separator_and_case_insensitive() {
-        for key in [
-            "token",
-            "access_token",
-            "accessToken",
-            "access-token",
-            "x-access-token",
-            "refreshToken",
-            "id_token",
-            "x-amz-security-token",
-            "Authorization",
-            "x-api-key",
-            "apiKey",
-            "X-Prodia-Key",
-            "Ocp-Apim-Subscription-Key",
-            "ocp_apim_subscription_key",
-            // #459: configured gateway credential headers.
-            "x-portkey-virtual-key",
-            "helicone-auth",
-            "x-api-secret",
-        ] {
-            assert!(is_sensitive_key(key), "{key} must be redacted");
-        }
-        // Usage counters carry no credentials and must stay loggable.
-        for key in ["maxTokens", "inputTokens", "outputTokens", "model"] {
-            assert!(!is_sensitive_key(key), "{key} must stay visible");
-        }
-    }
-
-    #[test]
-    fn redact_json_hides_sensitive_values_everywhere() {
-        let v = serde_json::json!({
-            "headers": {
-                "Authorization": "Bearer sk-abc",
-                "X-Request-Id": "ok",
-                "x-goog-api-key": "gkey",
-                "x-amz-security-token": "sts-tok"
-            },
-            "providerOptions": {
-                "headers": { "Cookie": "s=1" },
-                "openai": {
-                    "api_key": "sk-secret",
-                    "token": "bearer-secret",
-                    "access_token": "oauth-secret"
-                }
-            },
-            // 用量字段名含 "token" 子串,但非凭据——contains("token") 曾误伤。
-            "usage": {
-                "maxOutputTokens": 4096,
-                "inputTokens": 10,
-                "outputTokens": 20
-            },
-            "temperature": 0.5,
-        });
-        let r = redact_json(v);
-        assert_eq!(r["headers"]["Authorization"], "[REDACTED]");
-        assert_eq!(r["headers"]["x-goog-api-key"], "[REDACTED]");
-        assert_eq!(r["headers"]["x-amz-security-token"], "[REDACTED]");
-        assert_eq!(r["headers"]["X-Request-Id"], "ok");
-        assert_eq!(r["providerOptions"]["headers"]["Cookie"], "[REDACTED]");
-        assert_eq!(r["providerOptions"]["openai"]["api_key"], "[REDACTED]");
-        assert_eq!(r["providerOptions"]["openai"]["token"], "[REDACTED]");
-        assert_eq!(r["providerOptions"]["openai"]["access_token"], "[REDACTED]");
-        // 含 "token" 子串的用量字段不再被误脱敏(回归 contains("token"))。
-        assert_eq!(r["usage"]["maxOutputTokens"], 4096);
-        assert_eq!(r["usage"]["inputTokens"], 10);
-        assert_eq!(r["usage"]["outputTokens"], 20);
-        assert_eq!(r["temperature"], 0.5);
     }
 
     #[test]
@@ -3039,7 +2789,7 @@ mod tests {
             .collect();
         let options = CallOptions::new(
             crate::prompt::convert_to_language_model_prompt(
-                &[crate::message::ModelMessage::user("x".repeat(16_384))],
+                &[aimux_provider_utils::ModelMessage::user("x".repeat(16_384))],
                 None,
                 None,
             )
@@ -3991,37 +3741,58 @@ mod tests {
     }
 
     #[test]
-    fn interleaved_child_attempts_keep_local_attempt_and_exchange_counters() {
-        let recorder: Arc<dyn Recorder> =
-            Arc::new(CaptureRecorder(std::sync::Mutex::new(Vec::new())));
-        let root = RecordingContext::new("call-1", recorder);
-        let _ = root.start_attempt(); // root operation attempt = 1
+    fn recorder_observer_isolates_concurrent_composite_children() {
+        let ring = Arc::new(RingRecorder::new());
+        let observer = RecorderFetchObserver::for_call("call-1", ring.clone());
+        let root = DiagnosticScope::without_observers("call-1");
+        let child_a = root.child("router[0]:mock/a", None).next_attempt();
+        let child_b = root.child("router[1]:mock/b", None).next_attempt();
 
-        let a = root.child("router[0]:mock/a");
-        let b = root.child("router[1]:mock/b");
-        assert_eq!(a.step().as_deref(), Some("router[0]:mock/a"));
-        assert_eq!(root.step(), None);
-
-        // Attempt numbers stay unique across the whole call (shared counter),
-        // so (attempt, exchange_index) still identifies an exchange without
-        // keying on step.
-        let a1 = a.start_attempt();
-        let b1 = b.start_attempt();
-        let mut attempts = vec![a1, b1];
-        attempts.sort_unstable();
-        attempts.dedup();
-        assert_eq!(attempts.len(), 2);
-
-        // Starting b after a must not relabel a's in-flight exchange.
-        assert_eq!(a.next_exchange(), (a1, 1));
-        assert_eq!(b.next_exchange(), (b1, 1));
-        assert_eq!(root.next_exchange(), (1, 1));
-
-        // Each child owns its exchange counter: one child's start_attempt
-        // reset cannot race another child's in-flight attempt.
-        let a2 = a.start_attempt(); // resets only a's local exchange counter
-        assert_eq!(a.next_exchange(), (a2, 1));
-        assert_eq!(b.next_exchange(), (b1, 2));
+        let meta_a = child_a.next_exchange_meta();
+        let meta_b = child_b.next_exchange_meta();
+        let url = reqwest::Url::parse("https://api.example.com/v1/chat").unwrap();
+        let headers = reqwest::header::HeaderMap::new();
+        let body = bytes::Bytes::from_static(b"{}");
+        let req = aimux_provider_utils::ObservedRequest {
+            method: &reqwest::Method::POST,
+            url: &url,
+            headers: &headers,
+            body: &body,
+        };
+        observer.on_request_started(&meta_a, req);
+        observer.on_request_started(&meta_b, req);
+        let head = aimux_provider_utils::ObservedResponseHead {
+            status: reqwest::StatusCode::OK,
+            url: &url,
+            headers: &headers,
+            head_offset: Duration::from_millis(5),
+        };
+        observer.on_response_head(&meta_a, head);
+        observer.on_response_head(&meta_b, head);
+        observer.on_exchange_finished(
+            &meta_a,
+            Duration::from_millis(10),
+            &aimux_provider_utils::FetchExchangeTerminal::Eof,
+        );
+        observer.on_exchange_finished(
+            &meta_b,
+            Duration::from_millis(12),
+            &aimux_provider_utils::FetchExchangeTerminal::Eof,
+        );
+        ring.record_input("call-1", &sample_options(), "router", "router");
+        ring.record_outcome("call-1", &success_outcome());
+        let recorded = ring.get("call-1").expect("call recorded");
+        assert!(recorded.complete);
+        assert_eq!(recorded.exchanges.len(), 2);
+        assert_ne!(recorded.exchanges[0].attempt, recorded.exchanges[1].attempt);
+        assert_eq!(
+            recorded.exchanges[0].step.as_deref(),
+            Some("router[0]:mock/a")
+        );
+        assert_eq!(
+            recorded.exchanges[1].step.as_deref(),
+            Some("router[1]:mock/b")
+        );
     }
 
     #[test]

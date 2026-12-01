@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use aimux_core::generate::{GenerateTextOptions, GenerateTextResult};
 use aimux_core::generate_text::ToolCall;
-use aimux_core::message::ModelPrompt;
 use aimux_core::parse_tool_call;
 use aimux_core::parse_tool_call::ToolCallRepairReply;
 use aimux_provider::AiMuxError;
+use aimux_provider_utils::message::ModelPrompt;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
@@ -262,7 +262,7 @@ struct ToolRepairContextSchema {
     error: aimux_provider::AiMuxError,
     input_schema: Value,
     tools: Vec<aimux_provider::tool::Tool>,
-    messages: Vec<aimux_core::message::ModelMessage>,
+    messages: Vec<aimux_provider_utils::message::ModelMessage>,
     instructions: Option<String>,
 }
 

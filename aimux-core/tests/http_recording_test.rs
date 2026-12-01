@@ -1,14 +1,16 @@
-//! Recording coverage for the single-exchange HTTP throat.
+//! Recording coverage for the single-exchange HTTP transport via
+//! `DiagnosticScope` and `RecorderFetchObserver` (moved from
+//! `aimux-provider-utils/tests/http_recording_test.rs` under RFC-0044 C3).
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use aimux_core::recording::{
-    self, JsonlRecorder, OutcomeRecord, OutcomeStatus, Recorder, Recording,
+    self, JsonlRecorder, OutcomeRecord, OutcomeStatus, Recorder, RecorderFetchObserver, Recording,
 };
 use aimux_provider_utils::{
-    HttpRequest, ProviderErrorParts, create_json_error_response_handler,
-    create_json_response_handler, post_json_to_api,
+    DiagnosticScope, FetchObserver, HttpRequest, ProviderErrorParts,
+    create_json_error_response_handler, create_json_response_handler, post_json_to_api,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -30,15 +32,20 @@ fn failed() -> aimux_provider_utils::ResponseHandler<aimux_provider::AiMuxError>
 }
 
 fn recorder(tag: &str) -> (Arc<dyn Recorder>, std::path::PathBuf) {
-    let directory = std::env::temp_dir().join(format!("aimux-rfc31-{tag}-{}", std::process::id()));
+    let directory =
+        std::env::temp_dir().join(format!("aimux-rfc44-c3-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     (Arc::new(JsonlRecorder::new(&directory)), directory)
+}
+
+fn scope_for(call_id: &str, recorder: Arc<dyn Recorder>) -> DiagnosticScope {
+    let observer: Arc<dyn FetchObserver> = Arc::new(RecorderFetchObserver::new(recorder));
+    DiagnosticScope::new(call_id, vec![observer])
 }
 
 fn request_with_signal(
     url: String,
     call_id: &str,
-    recorder: Arc<dyn Recorder>,
     abort_signal: Option<aimux_provider::AbortSignal>,
 ) -> HttpRequest {
     HttpRequest {
@@ -49,16 +56,12 @@ fn request_with_signal(
         ],
         abort_signal,
         call_id: Some(call_id.into()),
-        recording_context: Some(aimux_core::recording::RecordingContext::new(
-            call_id, recorder,
-        )),
-
         ..Default::default()
     }
 }
 
-fn request(url: String, call_id: &str, recorder: Arc<dyn Recorder>) -> HttpRequest {
-    request_with_signal(url, call_id, recorder, None)
+fn request(url: String, call_id: &str) -> HttpRequest {
+    request_with_signal(url, call_id, None)
 }
 
 fn finish_call(recorder: &dyn Recorder, call_id: &str) {
@@ -127,11 +130,7 @@ async fn records_layered_headers_with_transport_precedence_and_redaction() {
     let (recorder, directory) = recorder("layered");
     let request = HttpRequest {
         headers: Vec::new(),
-        ..request(
-            format!("{}/layered", server.uri()),
-            "call-layered",
-            recorder.clone(),
-        )
+        ..request(format!("{}/layered", server.uri()), "call-layered")
     };
     let provider = [
         ("X-Test".into(), Some("older".into())),
@@ -147,24 +146,48 @@ async fn records_layered_headers_with_transport_precedence_and_redaction() {
     ]
     .into_iter()
     .collect();
-    post_to_api_with_header_layers(
-        request,
-        Some(Arc::from([provider, call])),
-        HttpBody::Json(json!({"prompt":"hi"})),
-        create_json_response_handler::<Reply>(),
-        failed(),
+    DiagnosticScope::scope(
+        Some(scope_for("call-layered", recorder.clone())),
+        post_to_api_with_header_layers(
+            request,
+            Some(Arc::from([provider, call])),
+            HttpBody::Json(json!({"prompt":"hi"})),
+            create_json_response_handler::<Reply>(),
+            failed(),
+        ),
     )
     .await
     .unwrap();
     finish_call(recorder.as_ref(), "call-layered");
 
     let recording = read_recording(&directory);
+    let headers = &recording.exchanges[0].request.headers;
     assert_eq!(
-        recording.exchanges[0].request.headers,
-        [
-            ("authorization".into(), "[REDACTED]".into()),
-            ("x-test".into(), "latest".into()),
-        ]
+        headers
+            .iter()
+            .find(|(k, _)| k == "authorization")
+            .map(|(_, v)| v.as_str()),
+        Some("[REDACTED]")
+    );
+    assert_eq!(
+        headers
+            .iter()
+            .find(|(k, _)| k == "x-test")
+            .map(|(_, v)| v.as_str()),
+        Some("latest")
+    );
+    assert!(headers.iter().all(|(k, _)| k != "x-deleted"));
+    assert_eq!(
+        headers
+            .iter()
+            .find(|(k, _)| k == "content-type")
+            .map(|(_, v)| v.as_str()),
+        Some("application/json")
+    );
+    assert!(
+        headers
+            .iter()
+            .any(|(k, v)| k == "user-agent" && v.contains("ai-sdk-provider-utils/"))
     );
     let _ = std::fs::remove_dir_all(directory);
 }
@@ -186,11 +209,14 @@ async fn one_helper_call_records_one_finalized_exchange() {
     let (recorder, directory) = recorder("success");
     recording::init_recording(Some(recorder.clone()));
 
-    post_json_to_api(
-        request(format!("{}/call", server.uri()), "call-1", recorder.clone()),
-        json!({"api_key": "secret", "prompt": "hi"}),
-        create_json_response_handler::<Reply>(),
-        failed(),
+    DiagnosticScope::scope(
+        Some(scope_for("call-1", recorder.clone())),
+        post_json_to_api(
+            request(format!("{}/call", server.uri()), "call-1"),
+            json!({"api_key": "secret", "prompt": "hi"}),
+            create_json_response_handler::<Reply>(),
+            failed(),
+        ),
     )
     .await
     .unwrap();
@@ -228,8 +254,6 @@ async fn one_helper_call_records_one_finalized_exchange() {
     let _ = std::fs::remove_dir_all(directory);
 }
 
-/// Provider auth headers whose names carry no `token` / `api-key` (Prodia,
-/// Azure Speech) are stored as `[REDACTED]`, like `authorization`.
 #[tokio::test]
 #[serial]
 async fn provider_auth_headers_are_recorded_redacted() {
@@ -243,22 +267,21 @@ async fn provider_auth_headers_are_recorded_redacted() {
     let (recorder, directory) = recorder("provider-auth-headers");
     recording::init_recording(Some(recorder.clone()));
 
-    let mut request = request(
-        format!("{}/call", server.uri()),
-        "call-auth",
-        recorder.clone(),
-    );
+    let mut request = request(format!("{}/call", server.uri()), "call-auth");
     request
         .headers
         .push(("X-Prodia-Key".into(), "prodia-secret".into()));
     request
         .headers
         .push(("Ocp-Apim-Subscription-Key".into(), "azure-secret".into()));
-    post_json_to_api(
-        request,
-        json!({"prompt": "hi"}),
-        create_json_response_handler::<Reply>(),
-        failed(),
+    DiagnosticScope::scope(
+        Some(scope_for("call-auth", recorder.clone())),
+        post_json_to_api(
+            request,
+            json!({"prompt": "hi"}),
+            create_json_response_handler::<Reply>(),
+            failed(),
+        ),
     )
     .await
     .unwrap();
@@ -284,22 +307,36 @@ async fn provider_auth_headers_are_recorded_redacted() {
 #[tokio::test]
 #[serial]
 async fn cancelled_exchange_is_recorded_as_finalized_failure() {
+    let server = MockServer::start().await;
     let signal = aimux_provider::AbortSignal::new();
+    let abort_on_hit = signal.clone();
+    Mock::given(method("POST"))
+        .and(path("/call"))
+        .respond_with(move |_: &wiremock::Request| {
+            abort_on_hit.abort();
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"ok": true}))
+                .set_delay(Duration::from_millis(200))
+        })
+        .mount(&server)
+        .await;
+
     let (recorder, directory) = recorder("cancelled");
     recording::init_recording(Some(recorder.clone()));
 
     let request = request_with_signal(
-        "http://127.0.0.1:9/call".into(),
+        format!("{}/call", server.uri()),
         "call-cancelled",
-        recorder.clone(),
-        Some(signal.clone()),
+        Some(signal),
     );
-    signal.abort();
-    let result = post_json_to_api(
-        request,
-        json!({"prompt": "hi"}),
-        create_json_response_handler::<Reply>(),
-        failed(),
+    let result = DiagnosticScope::scope(
+        Some(scope_for("call-cancelled", recorder.clone())),
+        post_json_to_api(
+            request,
+            json!({"prompt": "hi"}),
+            create_json_response_handler::<Reply>(),
+            failed(),
+        ),
     )
     .await;
     assert!(matches!(
@@ -320,6 +357,7 @@ async fn cancelled_exchange_is_recorded_as_finalized_failure() {
     recording::init_recording(None);
     let _ = std::fs::remove_dir_all(directory);
 }
+
 #[tokio::test]
 #[serial]
 async fn failed_http_response_is_still_one_observed_exchange() {
@@ -334,11 +372,14 @@ async fn failed_http_response_is_still_one_observed_exchange() {
     let (recorder, directory) = recorder("failure");
     recording::init_recording(Some(recorder.clone()));
 
-    let result = post_json_to_api(
-        request(server.uri(), "call-2", recorder.clone()),
-        json!({}),
-        create_json_response_handler::<Reply>(),
-        failed(),
+    let result = DiagnosticScope::scope(
+        Some(scope_for("call-2", recorder.clone())),
+        post_json_to_api(
+            request(server.uri(), "call-2"),
+            json!({}),
+            create_json_response_handler::<Reply>(),
+            failed(),
+        ),
     )
     .await;
     assert!(result.is_err());
@@ -358,9 +399,9 @@ async fn failed_http_response_is_still_one_observed_exchange() {
 
 #[tokio::test]
 #[serial]
-async fn redirect_chain_is_recorded_as_one_logical_exchange() {
-    // RFC-0031 §13-9: hops of an automatic redirect chain are transport
-    // detail; recording sees a single exchange carrying the final response.
+async fn redirect_chain_records_each_hop_with_incrementing_exchange_index() {
+    // RFC-0044 §4.2 & RFC-0048 §4.1: each redirect hop is observed as an
+    // independent leaf exchange with incrementing `exchange_index`.
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/call"))
@@ -377,51 +418,184 @@ async fn redirect_chain_is_recorded_as_one_logical_exchange() {
     let (recorder, directory) = recorder("redirect");
     recording::init_recording(Some(recorder.clone()));
 
-    post_json_to_api(
-        request(format!("{}/call", server.uri()), "call-3", recorder.clone()),
-        json!({"prompt": "hi"}),
-        create_json_response_handler::<Reply>(),
-        failed(),
+    DiagnosticScope::scope(
+        Some(scope_for("call-3", recorder.clone())),
+        post_json_to_api(
+            request(format!("{}/call", server.uri()), "call-3"),
+            json!({"prompt": "hi"}),
+            create_json_response_handler::<Reply>(),
+            failed(),
+        ),
     )
     .await
     .unwrap();
     finish_call(recorder.as_ref(), "call-3");
 
     let recording = read_recording(&directory);
-    assert_eq!(recording.exchanges.len(), 1);
-    let exchange = &recording.exchanges[0];
-    assert!(exchange.finalized);
-    assert_eq!(exchange.attempt, 1);
-    assert_eq!(exchange.exchange_index, 1);
-    assert_eq!(exchange.response.as_ref().unwrap().status, 200);
+    assert_eq!(recording.exchanges.len(), 2);
+    assert!(recording.exchanges[0].finalized);
+    assert_eq!(recording.exchanges[0].attempt, 1);
+    assert_eq!(recording.exchanges[0].exchange_index, 1);
+    assert_eq!(
+        recording.exchanges[0].response.as_ref().unwrap().status,
+        302
+    );
+    assert!(recording.exchanges[1].finalized);
+    assert_eq!(recording.exchanges[1].attempt, 1);
+    assert_eq!(recording.exchanges[1].exchange_index, 2);
+    assert_eq!(
+        recording.exchanges[1].response.as_ref().unwrap().status,
+        200
+    );
 
     recording::init_recording(None);
     let _ = std::fs::remove_dir_all(directory);
 }
 
-/// `LanguageModelV4CallOptions` has no call id (`@ai-sdk/provider@4.0.21`
-/// `src/language-model/v4/language-model-v4-call-options.ts:8-138`), so the
-/// recording correlation id lives only in the recording context, and an
-/// exchange takes it from the recording scope the call runs in.
 #[tokio::test]
-async fn an_exchange_takes_the_call_id_from_the_recording_context() {
-    use aimux_core::recording::{RecordingContext, RingRecorder};
+async fn an_exchange_takes_the_call_id_from_the_diagnostic_scope() {
     use aimux_provider::language_model_message::LanguageModelMessage;
     use aimux_provider::options::CallOptions;
 
     let options = CallOptions::new(vec![LanguageModelMessage::user_text("hi")]);
     let unrecorded = HttpRequest::new("https://example.test", Vec::new(), &options);
     assert_eq!(unrecorded.call_id, None);
-    assert!(unrecorded.recording_context.is_none());
 
-    let context = RecordingContext::new("call-from-context", Arc::new(RingRecorder::new()));
-    let recorded = RecordingContext::scope(Some(context), async {
+    let scope = DiagnosticScope::without_observers("call-from-scope");
+    let recorded = DiagnosticScope::scope(Some(scope), async {
         HttpRequest::new("https://example.test", Vec::new(), &options)
     })
     .await;
-    assert_eq!(recorded.call_id.as_deref(), Some("call-from-context"));
-    assert_eq!(
-        recorded.recording_context.map(|context| context.call_id),
-        Some("call-from-context".to_string())
-    );
+    assert_eq!(recorded.call_id.as_deref(), Some("call-from-scope"));
+}
+
+#[tokio::test]
+#[serial]
+async fn nested_operation_links_parent_call_id_and_avoids_duplicate_recording() {
+    use aimux_core::generate::{GenerateTextOptions, generate_text};
+    use aimux_core::recording::RingRecorder;
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+    use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage};
+    use aimux_provider_utils::{FetchExchangeTerminal, FetchObserver, ObservedRequest};
+    use std::sync::Mutex;
+
+    #[derive(Clone)]
+    struct CapturedCall {
+        call_id: String,
+        parent_call_id: Option<String>,
+    }
+
+    struct MetaCapture(Mutex<Vec<CapturedCall>>);
+
+    impl FetchObserver for MetaCapture {
+        fn on_request_started(
+            &self,
+            meta: &aimux_provider_utils::ExchangeMeta,
+            _: ObservedRequest<'_>,
+        ) {
+            self.0.lock().unwrap().push(CapturedCall {
+                call_id: meta.call_id.to_string(),
+                parent_call_id: meta.parent_call_id.as_deref().map(str::to_owned),
+            });
+        }
+        fn on_exchange_finished(
+            &self,
+            _: &aimux_provider_utils::ExchangeMeta,
+            _: std::time::Duration,
+            _: &FetchExchangeTerminal,
+        ) {
+        }
+    }
+
+    struct HttpModel {
+        url: String,
+        nested: Option<Arc<HttpModel>>,
+    }
+
+    #[async_trait::async_trait]
+    impl LanguageModel for HttpModel {
+        fn provider(&self) -> &str {
+            "mock"
+        }
+        fn model_id(&self) -> &str {
+            "http-model"
+        }
+        async fn do_generate(&self, _: &CallOptions) -> Result<GenerateResult, AiMuxError> {
+            let _ = aimux_provider_utils::post_json_to_api(
+                HttpRequest {
+                    url: self.url.clone(),
+                    ..Default::default()
+                },
+                serde_json::json!({"ok": true}),
+                aimux_provider_utils::create_json_response_handler::<serde_json::Value>(),
+                aimux_provider_utils::create_status_code_error_response_handler(),
+            )
+            .await?;
+            if let Some(child) = &self.nested {
+                let _ =
+                    generate_text(child.as_ref(), "inner", GenerateTextOptions::default()).await?;
+            }
+            Ok(GenerateResult {
+                content: vec![GenerateContent::Text {
+                    text: "done".into(),
+                    provider_metadata: None,
+                }],
+                finish_reason: FinishReason {
+                    unified: FinishReasonUnified::Stop,
+                    raw: None,
+                },
+                usage: Usage::default(),
+                warnings: Vec::new(),
+                provider_metadata: None,
+                response: None,
+                request: None,
+            })
+        }
+        async fn do_stream(&self, _: &CallOptions) -> Result<StreamResult, AiMuxError> {
+            unreachable!()
+        }
+    }
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true})))
+        .mount(&server)
+        .await;
+
+    let ring = Arc::new(RingRecorder::new());
+    recording::init_recording(Some(ring.clone()));
+    let capture = Arc::new(MetaCapture(Mutex::new(Vec::new())));
+    let inner = Arc::new(HttpModel {
+        url: format!("{}/v1/chat", server.uri()),
+        nested: None,
+    });
+    let outer = HttpModel {
+        url: format!("{}/v1/chat", server.uri()),
+        nested: Some(inner),
+    };
+
+    let observer: Arc<dyn FetchObserver> = capture.clone();
+    let res = DiagnosticScope::scope(
+        Some(DiagnosticScope::new("outer-call", vec![observer])),
+        generate_text(&outer, "outer", GenerateTextOptions::default()),
+    )
+    .await;
+    recording::init_recording(None);
+    res.unwrap();
+
+    let seen = capture.0.lock().unwrap().clone();
+    assert_eq!(seen.len(), 2);
+    assert_eq!(seen[0].call_id, "outer-call");
+    assert_eq!(seen[0].parent_call_id, None);
+    assert_ne!(seen[1].call_id, "outer-call");
+    assert_eq!(seen[1].parent_call_id.as_deref(), Some("outer-call"));
+
+    let outer_rec = ring.get("outer-call").expect("outer recorded");
+    assert_eq!(outer_rec.exchanges.len(), 1);
+    let inner_rec = ring.get(&seen[1].call_id).expect("inner recorded");
+    assert_eq!(inner_rec.exchanges.len(), 1);
 }

@@ -1,0 +1,361 @@
+//! Transitional schema-2 [`FetchObserver`] adapter over [`Recorder`] (RFC-0044 C3).
+//!
+//! Bridges leaf transport events from `aimux_provider_utils::ObservedFetch`
+//! back into `aimux-core`'s existing schema-2 `Recorder` methods so schema-2
+//! recording, replay, decide, and trace behavior stays intact until C5/C6
+//! moves recording into `aimux-devtools` and RFC-0048 switches to schema 3.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use bytes::Bytes;
+
+use aimux_provider_utils::extract_response_headers::extract_response_header_pairs;
+use aimux_provider_utils::logging::redact_error_context_to_string;
+use aimux_provider_utils::{
+    ExchangeMeta, FetchExchangeTerminal, FetchObserver, ObservedRequest, ObservedResponseHead,
+    is_sensitive_key, sanitize_url,
+};
+
+use crate::recording::{HttpExchange, HttpRecord, Recorder, ResponseRecord, TimingRecord};
+
+const RECORD_BODY_CAP: usize = 1 << 20;
+
+/// Adapts any [`Recorder`] into a leaf [`FetchObserver`].
+pub struct RecorderFetchObserver {
+    recorder: Arc<dyn Recorder>,
+    filter_call_id: Option<Arc<str>>,
+    state: Mutex<ObserverState>,
+}
+
+impl RecorderFetchObserver {
+    #[must_use]
+    pub fn new(recorder: Arc<dyn Recorder>) -> Self {
+        Self {
+            recorder,
+            filter_call_id: None,
+            state: Mutex::new(ObserverState::default()),
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn for_call(call_id: impl Into<Arc<str>>, recorder: Arc<dyn Recorder>) -> Self {
+        Self {
+            recorder,
+            filter_call_id: Some(call_id.into()),
+            state: Mutex::new(ObserverState::default()),
+        }
+    }
+
+    fn accepts(&self, meta: &ExchangeMeta) -> bool {
+        meta.phase != aimux_provider_utils::ExchangePhase::Auxiliary
+            && self
+                .filter_call_id
+                .as_deref()
+                .is_none_or(|expected| expected == meta.call_id.as_ref())
+    }
+}
+
+#[derive(Default)]
+struct ObserverState {
+    /// Maps `(call_id, seq, attempt)` to a call-unique schema-2 `attempt`
+    /// number so concurrent composite children never collide on schema 2's
+    /// `(attempt, exchange_index)` key.
+    attempt_ids: HashMap<(String, u64, u32), u32>,
+    next_attempt_by_call: HashMap<String, u32>,
+    in_flight: HashMap<(String, u64, u32, u32), ActiveExchange>,
+}
+
+impl ObserverState {
+    fn schema2_attempt(&mut self, call_id: &str, seq: u64, attempt: u32) -> u32 {
+        let key = (call_id.to_owned(), seq, attempt);
+        if let Some(&mapped) = self.attempt_ids.get(&key) {
+            return mapped;
+        }
+        let next = self
+            .next_attempt_by_call
+            .entry(call_id.to_owned())
+            .or_insert(0);
+        *next += 1;
+        let allocated = *next;
+        self.attempt_ids.insert(key, allocated);
+        allocated
+    }
+}
+
+struct ActiveExchange {
+    s2_attempt: u32,
+    step: Option<String>,
+    request: HttpRecord,
+    response_head: Option<ActiveResponseHead>,
+    body: ByteAccumulator,
+    chunks: usize,
+}
+
+struct ActiveResponseHead {
+    status: u16,
+    headers: Vec<(String, String)>,
+    ttfb_ms: u64,
+}
+
+impl FetchObserver for RecorderFetchObserver {
+    fn on_request_started(&self, meta: &ExchangeMeta, request: ObservedRequest<'_>) {
+        if !self.accepts(meta) {
+            return;
+        }
+        let record = build_http_record(request);
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let s2_attempt =
+            state.schema2_attempt(&meta.call_id, meta.model_call.seq, meta.model_call.attempt);
+        let key = (
+            meta.call_id.to_string(),
+            meta.model_call.seq,
+            meta.model_call.attempt,
+            meta.exchange_index,
+        );
+        state.in_flight.insert(
+            key,
+            ActiveExchange {
+                s2_attempt,
+                step: meta.step_label.as_deref().map(str::to_owned),
+                request: record,
+                response_head: None,
+                body: ByteAccumulator::new(RECORD_BODY_CAP),
+                chunks: 0,
+            },
+        );
+    }
+
+    fn on_response_head(&self, meta: &ExchangeMeta, response: ObservedResponseHead<'_>) {
+        if !self.accepts(meta) {
+            return;
+        }
+        let redacted_headers = extract_response_header_pairs(response.headers);
+        let ttfb_ms = response.head_offset.as_millis() as u64;
+        let status = response.status.as_u16();
+        let key = (
+            meta.call_id.to_string(),
+            meta.model_call.seq,
+            meta.model_call.attempt,
+            meta.exchange_index,
+        );
+        let skeleton = {
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            state.in_flight.get_mut(&key).map(|active| {
+                active.response_head = Some(ActiveResponseHead {
+                    status,
+                    headers: redacted_headers.clone(),
+                    ttfb_ms,
+                });
+                HttpExchange {
+                    step: active.step.clone(),
+                    attempt: active.s2_attempt,
+                    exchange_index: meta.exchange_index,
+                    request: active.request.clone(),
+                    response: Some(ResponseRecord {
+                        status,
+                        headers: redacted_headers,
+                        body: None,
+                        stream_chunks: Some(0),
+                        ttfb_ms: Some(ttfb_ms),
+                    }),
+                    timing: TimingRecord {
+                        latency_ms: ttfb_ms,
+                        ttfb_ms: Some(ttfb_ms),
+                    },
+                    error: None,
+                    finalized: false,
+                }
+            })
+        };
+        if let Some(exchange) = skeleton {
+            self.recorder.record_exchange(&meta.call_id, &exchange);
+        }
+    }
+
+    fn on_response_chunk(&self, meta: &ExchangeMeta, _offset: Duration, chunk: &Bytes) {
+        if !self.accepts(meta) {
+            return;
+        }
+        let key = (
+            meta.call_id.to_string(),
+            meta.model_call.seq,
+            meta.model_call.attempt,
+            meta.exchange_index,
+        );
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(active) = state.in_flight.get_mut(&key) {
+            active.body.push(chunk);
+            active.chunks += 1;
+        }
+    }
+
+    fn on_exchange_finished(
+        &self,
+        meta: &ExchangeMeta,
+        offset: Duration,
+        terminal: &FetchExchangeTerminal,
+    ) {
+        if !self.accepts(meta) {
+            return;
+        }
+        let key = (
+            meta.call_id.to_string(),
+            meta.model_call.seq,
+            meta.model_call.attempt,
+            meta.exchange_index,
+        );
+        let active = {
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            state.in_flight.remove(&key)
+        };
+        let Some(active) = active else {
+            return;
+        };
+        if let Some(head) = active.response_head {
+            let error = match terminal {
+                FetchExchangeTerminal::Eof => None,
+                FetchExchangeTerminal::Error { message, .. } => Some(message.clone()),
+                FetchExchangeTerminal::Abandoned => Some("response body abandoned".to_owned()),
+            };
+            self.recorder.record_exchange_update(
+                &meta.call_id,
+                active.s2_attempt,
+                meta.exchange_index,
+                &ResponseRecord {
+                    status: head.status,
+                    headers: head.headers,
+                    body: active.body.decode(),
+                    stream_chunks: Some(active.chunks),
+                    ttfb_ms: Some(head.ttfb_ms),
+                },
+                error,
+            );
+            self.recorder.record_transport_closed(&meta.call_id);
+        } else {
+            let error = match terminal {
+                FetchExchangeTerminal::Error { message, .. } => message.clone(),
+                FetchExchangeTerminal::Abandoned => "exchange future cancelled".to_owned(),
+                FetchExchangeTerminal::Eof => "exchange ended without response".to_owned(),
+            };
+            self.recorder.record_exchange(
+                &meta.call_id,
+                &HttpExchange {
+                    step: active.step,
+                    attempt: active.s2_attempt,
+                    exchange_index: meta.exchange_index,
+                    request: active.request,
+                    response: None,
+                    timing: TimingRecord {
+                        latency_ms: offset.as_millis() as u64,
+                        ttfb_ms: None,
+                    },
+                    error: Some(error),
+                    finalized: true,
+                },
+            );
+            self.recorder.record_transport_closed(&meta.call_id);
+        }
+    }
+}
+
+fn build_http_record(request: ObservedRequest<'_>) -> HttpRecord {
+    let mut headers: Vec<(String, String)> = request
+        .headers
+        .iter()
+        .map(|(name, value)| {
+            let name = name.as_str().to_ascii_lowercase();
+            let value = if is_sensitive_key(&name) {
+                "[REDACTED]".to_owned()
+            } else {
+                value.to_str().unwrap_or_default().to_owned()
+            };
+            (name, value)
+        })
+        .collect();
+    headers.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let body = if request.body.is_empty() {
+        None
+    } else if let Ok(value) = serde_json::from_slice::<serde_json::Value>(request.body) {
+        redact_error_context_to_string(&value)
+    } else {
+        Some(String::from_utf8_lossy(request.body).into_owned())
+    }
+    .map(|mut body| {
+        if body.len() > RECORD_BODY_CAP {
+            let end = truncate_utf8(&body, RECORD_BODY_CAP).len();
+            body.truncate(end);
+        }
+        body
+    });
+
+    HttpRecord {
+        method: request.method.as_str().to_owned(),
+        url: sanitize_url(request.url),
+        headers,
+        body,
+    }
+}
+
+struct ByteAccumulator {
+    bytes: Vec<u8>,
+    truncated: bool,
+}
+
+impl ByteAccumulator {
+    fn new(capacity: usize) -> Self {
+        Self {
+            bytes: Vec::with_capacity(capacity.min(8 * 1024)),
+            truncated: false,
+        }
+    }
+
+    fn push(&mut self, bytes: &[u8]) {
+        let remaining = RECORD_BODY_CAP.saturating_sub(self.bytes.len());
+        if bytes.len() > remaining {
+            self.bytes.extend_from_slice(&bytes[..remaining]);
+            self.truncated = true;
+        } else {
+            self.bytes.extend_from_slice(bytes);
+        }
+    }
+
+    fn decode(&self) -> Option<String> {
+        if self.bytes.is_empty() {
+            return None;
+        }
+        let mut value = String::from_utf8_lossy(&self.bytes).into_owned();
+        if self.truncated {
+            while value.ends_with('\u{FFFD}') {
+                value.pop();
+            }
+            value.push_str("…(truncated)");
+        }
+        Some(value)
+    }
+}
+
+fn truncate_utf8(value: &str, maximum: usize) -> &str {
+    if value.len() <= maximum {
+        return value;
+    }
+    let mut end = maximum;
+    while end > 0 && !value.is_char_boundary(end) {
+        end -= 1;
+    }
+    &value[..end]
+}

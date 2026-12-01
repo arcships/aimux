@@ -20,12 +20,12 @@ use serde_json::Value;
 use crate::generate_text::LanguageModelUsage;
 use crate::generate_text::ToolCall;
 use crate::generate_text::{ContentPart, GeneratedFile, ReasoningPart, TypedToolResult};
-use crate::message::ModelMessage;
 use aimux_provider::content::AssistantContentPart;
 use aimux_provider::result::Source;
 use aimux_provider::shared::{RequestInfo, SharedHeaders};
 use aimux_provider::timestamp::Timestamp;
 use aimux_provider::types::{FinishReasonUnified, ProviderMetadata, Warning};
+use aimux_provider_utils::message::ModelMessage;
 
 /// The model that ran a step (`StepResult.model`, `step-result.ts:155-161`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

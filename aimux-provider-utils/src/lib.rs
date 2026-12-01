@@ -17,9 +17,12 @@ pub mod create_language_model_response_metadata;
 pub mod create_provider_stream_error;
 pub mod create_tool_name_mapping;
 pub mod decision_language_model;
+pub mod diagnostic_scope;
 pub mod download_blob;
+pub mod download_guard;
 pub mod extract_response_headers;
 pub mod fetch;
+pub mod fetch_observer;
 pub mod generate_id;
 pub mod get_from_api;
 pub mod handle_fetch_error;
@@ -30,6 +33,8 @@ pub mod is_valid_hostname_part;
 pub mod logging;
 pub mod map_reasoning_to_provider;
 pub mod media_type;
+pub mod message;
+pub mod model_catalogue;
 pub mod multipart;
 pub mod package_descriptor;
 pub mod parse_provider_options;
@@ -37,6 +42,7 @@ pub mod passthrough;
 pub mod post_to_api;
 pub mod provider_headers;
 pub mod read_response_with_size_limit;
+pub mod redaction;
 pub mod resolvable;
 pub mod resolve_provider_reference;
 pub mod response_handler;
@@ -54,7 +60,6 @@ pub mod user_agent_fetch;
 #[cfg(feature = "ws")]
 pub mod ws;
 
-pub use aimux_core::download_guard::same_origin;
 pub use api_key::{base_url_setting, load_api_key, load_optional_setting, load_setting};
 pub use convert_image_model_file_to_data_uri::convert_image_model_file_to_data_uri;
 pub use convert_inline_file_data_to_uint8_array::convert_inline_file_data_to_uint8_array;
@@ -62,11 +67,20 @@ pub use create_language_model_response_metadata::create_language_model_response_
 pub use create_provider_stream_error::{ProviderStreamError, create_provider_stream_error};
 pub use create_tool_name_mapping::{ToolNameMapping, create_tool_name_mapping};
 pub use decision_language_model::DecisionLanguageModel;
+pub use diagnostic_scope::{
+    DiagnosticModel, DiagnosticScope, ExchangeMeta, ExchangePhase, ModelCallAttempt,
+    ScopedDiagnosticStream,
+};
 pub use download_blob::download_blob;
+pub use download_guard::same_origin;
 pub use fetch::{
     Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, PinnedFetch,
     ProcessDefaultFetch, ProxyConfig, RequestCredentials, ReqwestFetch, default_fetch,
     set_default_transport,
+};
+pub use fetch_observer::{
+    FetchErrorKind, FetchExchangeTerminal, FetchObserver, ObservedFetch, ObservedRequest,
+    ObservedResponseHead, observe_fetch, observe_leaf,
 };
 pub use generate_id::generate_id;
 pub use get_from_api::get_from_api;
@@ -84,6 +98,11 @@ pub use map_reasoning_to_provider::{
 pub use media_type::{
     MAX_ID3_TAG_BYTES, MediaTypeData, detect_media_type, get_top_level_media_type,
     is_full_media_type, resolve_full_media_type,
+};
+pub use message::{AssistantContent, ModelMessage, ModelPrompt, ToolContent, UserContent};
+pub use model_catalogue::{
+    CatalogueSource, Modality, ModelCapabilities, ModelCost, ModelModalities, ModelSpec, ModelType,
+    ReasoningMode, ReasoningSpec, ReasoningVisibility,
 };
 pub use multipart::{MultipartForm, media_type_to_extension};
 pub use package_descriptor::{
@@ -103,6 +122,7 @@ pub use post_to_api::{
     post_form_data_to_api, post_json_to_api, post_to_api, post_to_api_with_header_layers,
 };
 pub use provider_headers::{AuthScheme, Credential, ProviderHeaders};
+pub use redaction::{is_sensitive_key, redact_json, sanitize_url, sanitize_url_str};
 pub use resolvable::Resolvable;
 pub use resolve_provider_reference::resolve_provider_reference;
 pub use response_handler::{
