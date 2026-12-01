@@ -285,7 +285,7 @@ C4 是重构，不改各条下载路径现在可观察的行为。两份实现�
 
 | 步骤 | 内容 | 前置 |
 |---|---|---|
-| C0 | `aimux-stream` 并入 provider-utils（L8）：源码和 850 行测试搬进 provider-utils，删掉 providers 里没用的依赖，删除 crate，README、`release.yml`、`logging.rs:139` 的 target 列表同步。`aimux-stream` 0.5.0 已发布到 crates.io，处理方式和 `aimux-core` 一样（§9）：删除前用它当前的代码发最后一个版本，README 和 crate 文档第一行写明已并入 `aimux-provider-utils`、不再维护，不撤回旧版本；CHANGELOG 记一条 | 无 |
+| C0 | `aimux-stream` 并入 provider-utils（L8）：源码和 850 行测试搬进 provider-utils，删掉 providers 里没用的依赖，删除 crate，README、`release.yml`、`logging.rs:139` 的 target 列表同步。`aimux-stream` 0.7.0 已发布到 crates.io，处理方式和 `aimux-core` 一样（§9）：删除前用它当前的代码发最后一个版本，README 和 crate 文档第一行写明已并入 `aimux-provider-utils`、不再维护，不撤回旧版本；CHANGELOG 记一条 | 无 |
 | C1 | core 内部按层拆开混合文件，操作函数搬进按操作分的目录（§2.2、§3.2），不新建 crate | #268 合入（它改了 core 的 36 个文件） |
 | C2 | 新建 `aimux-provider`，搬入规范模块；core 改为依赖它。先断掉规范层往上的三条边：`RuntimeModel` 下移、下载接口类型下移、`options.rs:14` 的 re-export 删除（§2.2） | C1 |
 | C3 | provider-utils 在 `Fetch` 层留观察点，core 的录制改为观察者；HTTP 层不再读 `RecordingContext`，文本生成和 decide 两条路径（`http.rs:118-128`、`:130-140`）以及写录制（`:861-867`）都改为从 `DiagnosticScope` 取调用关联（§4 第一行、§4.2），retry 设置 attempt，router、MoA、composite 建立子 scope；`ModelMessage`、下载守卫、脱敏、catalogue 类型搬入 provider-utils；provider-utils 不再依赖 core | C2 |

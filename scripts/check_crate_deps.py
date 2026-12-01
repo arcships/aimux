@@ -11,8 +11,7 @@ Checks (C2 + C3 + C4 baseline, extended as later RFC-0044 steps land):
      (`net`, `io-util`, `io-std`, `process`, `signal`, `fs`, `full`,
      `rt-multi-thread`).
   4. `aimux-provider-utils` depends (normal, dev, build, and transitive
-     closure) only on `aimux-provider` (plus `aimux-stream` until C0 merges
-     it into `aimux-provider-utils`) — never `aimux-core` or any higher crate.
+     closure) only on `aimux-provider` — never `aimux-core` or any higher crate.
   5. `aimux-core` does not depend directly (normal, dev, or build) on
      `aimux-providers` or `reqwest`, and its non-dev `tokio` dependency does
      not enable `"net"` (RFC-0044 C4).
@@ -46,8 +45,7 @@ FORBIDDEN_TOKIO_FEATURES = frozenset(
     }
 )
 
-# `aimux-stream` remains allowed until RFC-0044 C0 merges it into `aimux-provider-utils`.
-ALLOWED_PROVIDER_UTILS_INTERNAL_DEPS = frozenset({"aimux-provider", "aimux-stream"})
+ALLOWED_PROVIDER_UTILS_INTERNAL_DEPS = frozenset({"aimux-provider"})
 
 
 def load_cargo_metadata(repo_root: Path) -> dict[str, Any]:
@@ -180,8 +178,8 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
             f"aimux-provider dependency `{requester}` enables forbidden tokio features: {', '.join(feats)}"
         )
 
-    # 4. aimux-provider-utils may only depend on aimux-provider (and aimux-stream
-    #    until C0 merges it), never on aimux-core or higher workspace crates.
+    # 4. aimux-provider-utils may only depend on aimux-provider, never on
+    #    aimux-core or higher workspace crates.
     if "aimux-provider-utils" not in workspace_by_name:
         errors.append("workspace member `aimux-provider-utils` not found in cargo metadata")
     else:

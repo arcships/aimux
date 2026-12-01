@@ -7,6 +7,7 @@ mod create_provider_stream_error;
 mod create_tool_name_mapping;
 mod diagnostic_scope;
 mod download_guard;
+mod extract_lines;
 mod fetch;
 mod fetch_observer;
 mod fetch_untrusted_url;

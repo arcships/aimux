@@ -17,7 +17,6 @@ exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"
 schemars = { workspace = true }
 aimux-provider = { workspace = true }
 aimux-core = { workspace = true }
-aimux-stream = { workspace = true }
 aimux-provider-utils = { workspace = true }
 
 async-trait = { workspace = true }

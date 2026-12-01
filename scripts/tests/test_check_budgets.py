@@ -153,7 +153,7 @@ class CheckBudgetsTest(unittest.TestCase):
             bad_tar = _make_tar_gz(root / "aimux-core-0.6.1.crate", {"../../evil": b"x"})
             with self.assertRaises(cb.BudgetError):
                 cb.evaluate(self.cfg, [bad_tar])
-            sym_tar = _make_tar_gz(root / "aimux-stream-0.6.1.crate", {"a/Cargo.toml": b"x"}, symlink_name="a/link")
+            sym_tar = _make_tar_gz(root / "aimux-provider-utils-0.6.1.crate", {"a/Cargo.toml": b"x"}, symlink_name="a/link")
             with self.assertRaises(cb.BudgetError):
                 cb.evaluate(self.cfg, [sym_tar])
             # Wheel without native extension fails; wheel with .so passes

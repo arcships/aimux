@@ -2,11 +2,11 @@
 //!
 //! Shared utilities for provider implementations.
 //!
-//! Provides the pluggable [`Fetch`] transport, one-exchange HTTP helpers,
-//! response handlers, API key and setting loading, [`Resolvable`] values and
-//! layered header management, URL utilities and the streamed tool-call
-//! tracker for the OpenAI chat-completions wire format — the Rust equivalents
-//! of `@ai-sdk/provider-utils`. Operation retry and timeout live in
+//! Provides SSE decoding, the pluggable [`Fetch`] transport, one-exchange HTTP
+//! helpers, response handlers, API key and setting loading, [`Resolvable`]
+//! values and layered header management, URL utilities and the streamed
+//! tool-call tracker for the OpenAI chat-completions wire format — the Rust
+//! equivalents of `@ai-sdk/provider-utils`. Operation retry and timeout live in
 //! `aimux-core`.
 
 mod aisdk_pins;
@@ -20,6 +20,7 @@ pub mod decision_language_model;
 pub mod diagnostic_scope;
 pub mod download_blob;
 pub mod download_guard;
+pub mod extract_lines;
 pub mod extract_response_headers;
 pub mod fetch;
 pub mod fetch_observer;
@@ -38,6 +39,7 @@ pub mod message;
 pub mod model_catalogue;
 pub mod multipart;
 pub mod package_descriptor;
+pub mod parse_json_event_stream;
 pub mod parse_provider_options;
 pub mod passthrough;
 pub mod post_to_api;
@@ -74,6 +76,7 @@ pub use diagnostic_scope::{
 };
 pub use download_blob::download_blob;
 pub use download_guard::same_origin;
+pub use extract_lines::extract_lines;
 pub use fetch::{
     Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, PinnedFetch,
     ProcessDefaultFetch, ProxyConfig, RequestCredentials, ReqwestFetch, default_fetch,
@@ -115,6 +118,7 @@ pub use package_descriptor::{
     EnvVarRef, LanguageApi, ModalityKind, PackageAuthKind, PackageDescriptor, PackageKind,
     SettingFieldKind, SettingFieldSpec, StringOrEnv, TemplateParamDescriptor,
 };
+pub use parse_json_event_stream::{SseError, SseEvent, SseStream};
 pub use parse_provider_options::{
     nullish_positive, optional_field, parse_option_fields, parse_provider_options,
 };

@@ -1,4 +1,4 @@
-//! Port of the `eventsource-parser` test suite against [`aimux_stream::SseStream`].
+//! Port of the `eventsource-parser` test suite against [`aimux_provider_utils::SseStream`].
 //!
 //! `eventsource-parser` is the parser behind the AI SDK's `parseJsonEventStream`.
 //! This file ports `test/parse.test.ts` and `test/stream.test.ts` from v3.1.1
@@ -27,7 +27,7 @@
 //!
 //! The `aimux` module holds the few tests for behaviour upstream does not have.
 
-use aimux_stream::{SseError, SseEvent, SseStream};
+use aimux_provider_utils::{SseError, SseEvent, SseStream};
 use bytes::Bytes;
 use futures::stream::{self, StreamExt};
 use serde_json::Value;
