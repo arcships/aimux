@@ -6,101 +6,23 @@
 
 use aimux_core::error::{AiMuxError, ToolChoiceViolationError};
 use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
-use aimux_core::language_model::LanguageModel;
 use aimux_core::message::{ModelMessage, ModelPrompt};
-use aimux_core::options::CallOptions;
-use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
-use aimux_core::stream_part::{StreamPart, TextStreamPart};
+use aimux_core::result::{GenerateContent, ReasoningOutput};
+use aimux_core::stream_part::TextStreamPart;
+use aimux_core::test_support::ScriptedModel;
 use aimux_core::tool::{FunctionTool, LanguageModelV4ToolChoice, RawToolCall, Tool, ToolChoice};
-use aimux_core::types::{FinishReason, FinishReasonUnified, Usage};
-use async_trait::async_trait;
+use aimux_core::types::{FinishReason, FinishReasonUnified};
 use futures::StreamExt;
 use serde_json::json;
 
-/// A model that answers with fixed content: `do_generate` returns it as is,
-/// `do_stream` as stream parts.
-struct ScriptedModel {
-    content: Vec<GenerateContent>,
-}
-
-fn finish_reason() -> FinishReason {
-    FinishReason {
-        unified: FinishReasonUnified::Stop,
-        raw: Some("end_turn".into()),
-    }
-}
-
-#[async_trait]
-impl LanguageModel for ScriptedModel {
-    fn provider(&self) -> &str {
-        "scripted.chat"
-    }
-    fn model_id(&self) -> &str {
-        "scripted-1"
-    }
-    async fn do_generate(&self, _options: &CallOptions) -> Result<GenerateResult, AiMuxError> {
-        Ok(GenerateResult {
-            content: self.content.clone(),
-            finish_reason: finish_reason(),
-            usage: Usage::default(),
-            warnings: vec![],
-            provider_metadata: None,
-            response: None,
-            request: None,
-        })
-    }
-    async fn do_stream(&self, _options: &CallOptions) -> Result<StreamResult, AiMuxError> {
-        let mut parts = vec![StreamPart::StreamStart { warnings: vec![] }];
-        for (index, content) in self.content.iter().enumerate() {
-            let id = format!("b{index}");
-            match content {
-                GenerateContent::Text { text, .. } => {
-                    parts.push(StreamPart::TextStart {
-                        id: id.clone(),
-                        provider_metadata: None,
-                    });
-                    for delta in [&text[..1], &text[1..]] {
-                        parts.push(StreamPart::TextDelta {
-                            id: id.clone(),
-                            delta: delta.into(),
-                            provider_metadata: None,
-                        });
-                    }
-                    parts.push(StreamPart::TextEnd {
-                        id,
-                        provider_metadata: None,
-                    });
-                }
-                GenerateContent::Reasoning(reasoning) => {
-                    parts.push(StreamPart::ReasoningStart {
-                        id: id.clone(),
-                        provider_metadata: None,
-                    });
-                    parts.push(StreamPart::ReasoningDelta {
-                        id: id.clone(),
-                        delta: reasoning.text.clone(),
-                        provider_metadata: None,
-                    });
-                    parts.push(StreamPart::ReasoningEnd {
-                        id,
-                        provider_metadata: reasoning.provider_metadata.clone(),
-                    });
-                }
-                GenerateContent::ToolCall(call) => parts.push(StreamPart::ToolCall(call.clone())),
-                other => panic!("not scripted: {other:?}"),
-            }
-        }
-        parts.push(StreamPart::Finish {
-            finish_reason: finish_reason(),
-            usage: Usage::default(),
-            provider_metadata: None,
-        });
-        Ok(StreamResult {
-            stream: Box::pin(futures::stream::iter(parts.into_iter().map(Ok))),
-            request: None,
-            response: None,
-        })
-    }
+fn scripted(content: Vec<GenerateContent>) -> ScriptedModel {
+    ScriptedModel::from_content(
+        content,
+        FinishReason {
+            unified: FinishReasonUnified::Stop,
+            raw: Some("end_turn".into()),
+        },
+    )
 }
 
 fn text(text: &str) -> GenerateContent {
@@ -146,9 +68,7 @@ fn weather() -> ToolChoice {
 // `standardize-prompt.ts:78-83`.
 #[tokio::test]
 async fn empty_messages_are_an_invalid_prompt() {
-    let model = ScriptedModel {
-        content: vec![text("hi")],
-    };
+    let model = scripted(vec![text("hi")]);
     let error = generate_text(
         &model,
         ModelPrompt::Messages(vec![]),
@@ -180,9 +100,7 @@ async fn empty_messages_are_an_invalid_prompt() {
 async fn generate_text_rejects_a_response_that_breaks_the_tool_choice() {
     let prompt = || ModelPrompt::Messages(vec![ModelMessage::user("weather?")]);
 
-    let model = ScriptedModel {
-        content: vec![text("It is sunny.")],
-    };
+    let model = scripted(vec![text("It is sunny.")]);
     let error = generate_text(&model, prompt(), options(ToolChoice::Required))
         .await
         .unwrap_err();
@@ -197,9 +115,7 @@ async fn generate_text_rejects_a_response_that_breaks_the_tool_choice() {
     assert_eq!(details.model_id, "scripted-1");
     assert_eq!(details.content, vec![text("It is sunny.")]);
 
-    let model = ScriptedModel {
-        content: vec![call("search")],
-    };
+    let model = scripted(vec![call("search")]);
     let error = generate_text(&model, prompt(), options(weather()))
         .await
         .unwrap_err();
@@ -210,18 +126,14 @@ async fn generate_text_rejects_a_response_that_breaks_the_tool_choice() {
     assert_eq!(violation(&error).content, vec![call("search")]);
 
     // A call that satisfies the choice, or a choice that enforces nothing.
-    let model = ScriptedModel {
-        content: vec![call("weather")],
-    };
+    let model = scripted(vec![call("weather")]);
     generate_text(&model, prompt(), options(weather()))
         .await
         .unwrap();
     generate_text(&model, prompt(), options(ToolChoice::Required))
         .await
         .unwrap();
-    let model = ScriptedModel {
-        content: vec![text("no tools")],
-    };
+    let model = scripted(vec![text("no tools")]);
     generate_text(&model, prompt(), options(ToolChoice::Auto))
         .await
         .unwrap();
@@ -233,15 +145,13 @@ async fn generate_text_rejects_a_response_that_breaks_the_tool_choice() {
 // content (text blocks joined by id, `:892-953`).
 #[tokio::test]
 async fn stream_text_ends_with_the_violation() {
-    let model = ScriptedModel {
-        content: vec![
-            GenerateContent::Reasoning(ReasoningOutput {
-                text: "think".into(),
-                provider_metadata: None,
-            }),
-            text("It is sunny."),
-        ],
-    };
+    let model = scripted(vec![
+        GenerateContent::Reasoning(ReasoningOutput {
+            text: "think".into(),
+            provider_metadata: None,
+        }),
+        text("It is sunny."),
+    ]);
     let result = stream_text(
         &model,
         ModelPrompt::Messages(vec![ModelMessage::user("weather?")]),
@@ -292,9 +202,7 @@ async fn stream_text_ends_with_the_violation() {
     );
 
     // A satisfied choice finishes normally.
-    let model = ScriptedModel {
-        content: vec![call("weather")],
-    };
+    let model = scripted(vec![call("weather")]);
     let result = stream_text(
         &model,
         ModelPrompt::Messages(vec![ModelMessage::user("weather?")]),

@@ -4,51 +4,16 @@
 //! `to-response-messages.ts`.
 
 use aimux_core::content::{AssistantContentPart, ToolContentPart, ToolResultOutput};
-use aimux_core::error::AiMuxError;
 use aimux_core::generate::{GenerateTextOptions, generate_text};
-use aimux_core::language_model::LanguageModel;
 use aimux_core::message::{ModelMessage, ModelPrompt};
-use aimux_core::options::CallOptions;
 use aimux_core::result::{
-    ContentPart, GenerateContent, GenerateResult, LanguageModelFile, StreamResult, TypedToolError,
-    TypedToolResult,
+    ContentPart, GenerateContent, LanguageModelFile, TypedToolError, TypedToolResult,
 };
 use aimux_core::shared::{FileBytes, GeneratedFileData};
+use aimux_core::test_support::ScriptedModel;
 use aimux_core::tool::{FunctionTool, ProviderTool, RawToolCall, Tool, ToolResult};
-use aimux_core::types::{FinishReason, FinishReasonUnified, NamespacedKind, Usage};
-use async_trait::async_trait;
+use aimux_core::types::{FinishReason, FinishReasonUnified, NamespacedKind};
 use serde_json::{Value, json};
-
-struct ScriptedModel {
-    content: Vec<GenerateContent>,
-}
-
-#[async_trait]
-impl LanguageModel for ScriptedModel {
-    fn provider(&self) -> &str {
-        "scripted.chat"
-    }
-    fn model_id(&self) -> &str {
-        "scripted-1"
-    }
-    async fn do_generate(&self, _options: &CallOptions) -> Result<GenerateResult, AiMuxError> {
-        Ok(GenerateResult {
-            content: self.content.clone(),
-            finish_reason: FinishReason {
-                unified: FinishReasonUnified::ToolCalls,
-                raw: None,
-            },
-            usage: Usage::default(),
-            warnings: vec![],
-            provider_metadata: None,
-            response: None,
-            request: None,
-        })
-    }
-    async fn do_stream(&self, _options: &CallOptions) -> Result<StreamResult, AiMuxError> {
-        unimplemented!("generate only")
-    }
-}
 
 fn call(id: &str, name: &str, input: &str, provider_executed: bool) -> GenerateContent {
     GenerateContent::ToolCall(RawToolCall {
@@ -74,8 +39,15 @@ fn provider_result(id: &str, result: Value, is_error: bool) -> GenerateContent {
 }
 
 async fn generate(content: Vec<GenerateContent>) -> aimux_core::generate::GenerateTextResult {
+    let model = ScriptedModel::from_content(
+        content,
+        FinishReason {
+            unified: FinishReasonUnified::ToolCalls,
+            raw: None,
+        },
+    );
     generate_text(
-        &ScriptedModel { content },
+        &model,
         ModelPrompt::Messages(vec![ModelMessage::user("go")]),
         GenerateTextOptions {
             tools: Some(

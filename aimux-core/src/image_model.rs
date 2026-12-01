@@ -7,11 +7,11 @@ use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::AbortSignal;
 use crate::error::AiMuxError;
 use crate::shared::{
     AspectRatio, SharedHeaders, SharedProviderMetadata, SharedProviderOptions, Size, Warning,
 };
-use crate::{AbortSignal, retry, timeout};
 
 /// An image file used for image editing or variation generation.
 ///
@@ -261,22 +261,4 @@ pub trait ImageModel: Send + Sync {
     async fn do_generate(&self, options: &ImageCallOptions) -> Result<ImageResult, AiMuxError>;
 }
 
-/// User-facing image generation with Core-owned retry and timeout.
-///
-/// # Errors
-///
-/// Returns the provider failure, retry exhaustion, timeout, or caller abort.
-pub async fn generate_image(
-    model: &dyn ImageModel,
-    options: ImageCallOptions,
-) -> Result<ImageResult, AiMuxError> {
-    let timeout = timeout::OperationTimeout::new(options.timeout.unwrap_or_default())?;
-    let abort_signal = options.abort_signal.clone();
-    let retries = retry::prepare_retries(options.max_retries, abort_signal.clone());
-    timeout::run(
-        retries.retry(|| model.do_generate(&options)),
-        abort_signal.as_ref(),
-        timeout,
-    )
-    .await
-}
+pub use crate::generate_image::generate_image;

@@ -363,7 +363,7 @@ violation 'multiple const NAMESPACE declarations in one vendor package' "$rule8c
 # the bounded helpers of `shared::poll`, and never re-submit a job.
 require_paths aimux-providers/src
 rule9_hits="$(
-    grep -rnE 'prepare_retries|aimux_core::retry|use aimux_core::\{[^}]*\bretry\b' \
+    grep -rnE 'prepare_retries|aimux_core::(util::)?retry|use aimux_core::(util::)?\{[^}]*\bretry\b' \
         aimux-providers/src --include='*.rs' || true
 )"
 violation 'prepare_retries / aimux_core::retry used in aimux-providers/src (exceptions: none)' "$rule9_hits"

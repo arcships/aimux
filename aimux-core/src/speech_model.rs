@@ -7,11 +7,11 @@ use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::AbortSignal;
 use crate::error::AiMuxError;
 use crate::shared::{
     JsonObject, SharedHeaders, SharedProviderMetadata, SharedProviderOptions, Warning,
 };
-use crate::{AbortSignal, retry, timeout};
 
 /// Generated audio: a base64-encoded string or raw binary bytes.
 ///
@@ -192,22 +192,4 @@ pub trait SpeechModel: Send + Sync {
     async fn do_generate(&self, options: &SpeechCallOptions) -> Result<SpeechResult, AiMuxError>;
 }
 
-/// User-facing speech generation with Core-owned retry and timeout.
-///
-/// # Errors
-///
-/// Returns the provider failure, retry exhaustion, timeout, or caller abort.
-pub async fn generate_speech(
-    model: &dyn SpeechModel,
-    options: SpeechCallOptions,
-) -> Result<SpeechResult, AiMuxError> {
-    let timeout = timeout::OperationTimeout::new(options.timeout.unwrap_or_default())?;
-    let abort_signal = options.abort_signal.clone();
-    let retries = retry::prepare_retries(options.max_retries, abort_signal.clone());
-    timeout::run(
-        retries.retry(|| model.do_generate(&options)),
-        abort_signal.as_ref(),
-        timeout,
-    )
-    .await
-}
+pub use crate::generate_speech::generate_speech;

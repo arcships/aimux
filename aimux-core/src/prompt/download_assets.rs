@@ -1,0 +1,142 @@
+use std::collections::HashMap;
+
+use crate::content::{self as user, AssistantContentPart, ToolContentPart, UserContentPart};
+use crate::download::{DownloadFunction, DownloadedFile, PlannedDownload};
+use crate::error::AiMuxError;
+use crate::language_model::SupportedUrls;
+use crate::message::{AssistantContent, ModelMessage, UserContent};
+use crate::shared::FileData;
+
+use super::file_part_data::convert_file_part_data;
+
+/// The files downloaded for a prompt's URLs, by URL.
+pub(crate) type DownloadedAssets = HashMap<String, DownloadedFile>;
+
+/// Whether [`download_assets`] could plan a download for these messages: a
+/// user file part, or a file URL in a tool result. A prompt without one has
+/// nothing to download, whatever URLs the model supports. Every user file
+/// part counts, so this never answers `false` where `download_assets` would
+/// plan a download.
+pub(crate) fn may_need_downloads(messages: &[ModelMessage]) -> bool {
+    fn output_has_file_url(output: &user::ToolResultOutput) -> bool {
+        matches!(output, user::ToolResultOutput::Content { value } if value.iter().any(|item| {
+            matches!(
+                item,
+                user::ToolResultContentPart::File {
+                    data: FileData::Url { .. },
+                    ..
+                }
+            )
+        }))
+    }
+    messages.iter().any(|message| match message {
+        ModelMessage::User {
+            content: UserContent::Parts(parts),
+            ..
+        } => parts
+            .iter()
+            .any(|part| matches!(part, UserContentPart::File { .. })),
+        ModelMessage::Tool { content, .. } => content.iter().any(|part| {
+            matches!(part, ToolContentPart::ToolResult(result) if output_has_file_url(&result.output))
+        }),
+        ModelMessage::Assistant {
+            content: AssistantContent::Parts(parts),
+            ..
+        } => parts.iter().any(|part| {
+            matches!(part, AssistantContentPart::ToolResult(result) if output_has_file_url(&result.output))
+        }),
+        _ => false,
+    })
+}
+
+/// Download the prompt's file URLs, the AI SDK's `downloadAssets`
+/// (`ai` `prompt/convert-to-language-model-prompt.ts:444-540`).
+///
+/// It plans the URL of every user `file` part and of every `file` item of
+/// a `content` tool output (in tool and assistant messages), in prompt
+/// order, marks the URLs the model fetches itself (`supported_urls`), and
+/// calls `download` once with all of them. As upstream, assistant file parts
+/// and the deprecated `file-url` / `image-url` tool output items are not
+/// downloaded. Neither is a `data:` URL, which upstream turns into inline
+/// data before planning and aimux sends as it is.
+///
+/// # Errors
+///
+/// The download function's error.
+pub(crate) async fn download_assets(
+    messages: &[ModelMessage],
+    download: &DownloadFunction,
+    supported_urls: &SupportedUrls,
+) -> Result<DownloadedAssets, AiMuxError> {
+    fn plan_output(output: &user::ToolResultOutput, plan: &mut impl FnMut(&str, &str)) {
+        if let user::ToolResultOutput::Content { value } = output {
+            for item in value {
+                if let user::ToolResultContentPart::File {
+                    data: FileData::Url { url, .. },
+                    media_type,
+                    ..
+                } = item
+                {
+                    plan(url, media_type);
+                }
+            }
+        }
+    }
+
+    let mut planned = Vec::new();
+    let mut plan = |url: &str, media_type: &str| {
+        if url
+            .get(..5)
+            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
+        {
+            return;
+        }
+        planned.push(PlannedDownload {
+            url: url.to_owned(),
+            is_url_supported_by_model: supported_urls.is_supported(url, media_type),
+        });
+    };
+    for message in messages {
+        match message {
+            ModelMessage::User {
+                content: UserContent::Parts(parts),
+                ..
+            } => {
+                for part in parts {
+                    if let UserContentPart::File {
+                        data, media_type, ..
+                    } = part
+                        && let Ok((FileData::Url { url, .. }, data_url_media_type)) =
+                            convert_file_part_data(data)
+                    {
+                        plan(&url, data_url_media_type.as_deref().unwrap_or(media_type));
+                    }
+                }
+            }
+            ModelMessage::Tool { content, .. } => {
+                for part in content {
+                    if let ToolContentPart::ToolResult(result) = part {
+                        plan_output(&result.output, &mut plan);
+                    }
+                }
+            }
+            ModelMessage::Assistant {
+                content: AssistantContent::Parts(parts),
+                ..
+            } => {
+                for part in parts {
+                    if let AssistantContentPart::ToolResult(result) = part {
+                        plan_output(&result.output, &mut plan);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let files = download.download(planned.clone()).await?;
+    Ok(planned
+        .into_iter()
+        .zip(files)
+        .filter_map(|(planned, file)| file.map(|file| (planned.url, file)))
+        .collect())
+}

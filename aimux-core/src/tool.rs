@@ -4,7 +4,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::error::AiMuxError;
 use crate::shared::SharedProviderOptions;
 use crate::types::{NamespacedKind, ProviderMetadata};
 
@@ -137,61 +136,11 @@ pub struct RawToolCall {
     pub provider_metadata: Option<ProviderMetadata>,
 }
 
-/// A tool call requested by the model.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ToolCall {
-    /// Provider-assigned call id.
-    pub tool_call_id: String,
-    /// Tool name.
-    pub tool_name: String,
-    /// Parsed arguments, or the original string when `invalid` is true and the
-    /// provider input was not valid JSON.
-    pub input: Value,
-    /// Whether the tool call will be executed by the provider.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider_executed: Option<bool>,
-    /// Whether the tool is dynamic (defined at runtime, e.g. MCP tools).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dynamic: Option<bool>,
-    /// Additional provider-specific metadata associated with this call.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider_metadata: Option<ProviderMetadata>,
-    /// Set when lookup, JSON parsing, or schema validation still failed after
-    /// the optional repair attempt.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub invalid: Option<bool>,
-    /// Typed failure associated with an invalid tool call.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<AiMuxError>,
-}
-
-/// A standalone tool call is the AI SDK's `TypedToolCall`, tagged
-/// `{type: 'tool-call', ...}` (`ai` `generate-text/tool-call.ts:8-14`).
-impl crate::wire::TypeTag for ToolCall {
-    const TYPE: &'static str = "tool-call";
-}
-
 /// The repair argument's tool call is a `LanguageModelV4ToolCall`, tagged
 /// `{type: 'tool-call', ...}` (`provider`
 /// `language-model/v4/language-model-v4-tool-call.ts:7`).
 impl crate::wire::TypeTag for RawToolCall {
     const TYPE: &'static str = "tool-call";
-}
-
-/// A tool call outside `content` (a text result's `toolCalls`, an approval
-/// request's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's
-/// `TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).
-///
-/// Schema view of the tag written by [`crate::wire::typed`].
-#[derive(JsonSchema)]
-#[allow(dead_code)]
-#[schemars(schema_with = "crate::wire::tagged_schema::<ToolCall>")]
-pub struct TypedToolCall {
-    #[schemars(rename = "type", with = "String", extend("const" = "tool-call"))]
-    tag: (),
-    #[schemars(flatten)]
-    call: ToolCall,
 }
 
 /// A tool result produced by a provider-executed tool (e.g. xAI `file_search`,
@@ -236,57 +185,6 @@ where
     }
 }
 
-/// How the model should choose tools, as the caller gives it
-/// (`GenerateTextOptions.tool_choice`).
-///
-/// The AI SDK's user-level `ToolChoice`
-/// (`ai@7.0.127 src/types/language-model.ts:102-106`):
-/// `"auto" | "none" | "required" | { "type": "tool", "toolName": "..." }`.
-/// This is a mixed tagged/untagged shape (unit variants as bare strings,
-/// `Tool` variant as a tagged object), so serde is implemented by hand.
-/// [`prepare_tool_choice`] turns it into the [`LanguageModelV4ToolChoice`]
-/// a model call carries.
-#[derive(Debug, Clone, Default, PartialEq, JsonSchema)]
-#[schemars(schema_with = "tool_choice_schema")]
-pub enum ToolChoice {
-    /// Model decides whether to call a tool (default).
-    #[default]
-    Auto,
-    /// Model must not call any tools.
-    None,
-    /// Model must call at least one tool.
-    Required,
-    /// Model must call the specified tool.
-    Tool { tool_name: String },
-}
-
-/// The string form of a user's tool choice.
-#[derive(JsonSchema)]
-#[schemars(rename_all = "lowercase")]
-#[allow(dead_code)]
-pub enum ToolChoiceMode {
-    Auto,
-    None,
-    Required,
-}
-
-/// The named-tool form of a user's tool choice.
-#[derive(JsonSchema)]
-#[schemars(schema_with = "tool_choice_tool_schema")]
-pub struct ToolChoiceTool;
-
-fn tool_choice_tool_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-    schemars::json_schema!({ "type": "object", "properties": {
-        "type": { "const": "tool" }, "toolName": { "type": "string" }
-    }, "required": ["type", "toolName"] })
-}
-
-fn tool_choice_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-    let mode = generator.subschema_for::<ToolChoiceMode>();
-    let tool = generator.subschema_for::<ToolChoiceTool>();
-    schemars::json_schema!({ "x-aimux-codec": "ordered-untagged", "anyOf": [mode, tool] })
-}
-
 /// A raw provider call with its required wire tag.
 #[derive(JsonSchema)]
 #[schemars(schema_with = "crate::wire::tagged_schema::<RawToolCall>")]
@@ -301,70 +199,6 @@ fn non_null_json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "not": { "type": "null" }
     })
-}
-
-impl Serialize for ToolChoice {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-    {
-        use serde::ser::SerializeStruct;
-
-        match self {
-            ToolChoice::Auto => serializer.serialize_str("auto"),
-            ToolChoice::None => serializer.serialize_str("none"),
-            ToolChoice::Required => serializer.serialize_str("required"),
-            ToolChoice::Tool { tool_name } => {
-                let mut s = serializer.serialize_struct("ToolChoice", 2)?;
-                s.serialize_field("type", "tool")?;
-                s.serialize_field("toolName", tool_name)?;
-                s.end()
-            }
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for ToolChoice {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        use serde::de::Error;
-
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum Repr {
-            Str(String),
-            Tool {
-                #[serde(rename = "type")]
-                typ: String,
-                #[serde(rename = "toolName")]
-                tool_name: Option<String>,
-            },
-        }
-
-        match Repr::deserialize(deserializer)? {
-            Repr::Str(s) => match s.as_str() {
-                "auto" => Ok(ToolChoice::Auto),
-                "none" => Ok(ToolChoice::None),
-                "required" => Ok(ToolChoice::Required),
-                other => Err(D::Error::custom(format!(
-                    "unknown toolChoice '{other}' (expected auto/none/required or {{type:\"tool\",toolName}})"
-                ))),
-            },
-            Repr::Tool { typ, tool_name } => {
-                if typ != "tool" {
-                    return Err(D::Error::custom(format!(
-                        "unknown toolChoice type '{typ}' (expected \"tool\")"
-                    )));
-                }
-                let tool_name = tool_name.ok_or_else(|| {
-                    D::Error::custom("toolChoice {type:\"tool\"} requires a toolName field")
-                })?;
-                Ok(ToolChoice::Tool { tool_name })
-            }
-        }
-    }
 }
 
 /// How a model call should choose tools: the V4 `LanguageModelV4ToolChoice`
@@ -389,16 +223,5 @@ pub enum LanguageModelV4ToolChoice {
     },
 }
 
-/// The AI SDK's `prepareToolChoice`
-/// (`ai@7.0.127 src/prompt/prepare-tool-choice.ts:4-15`): no choice is
-/// `{type:"auto"}`, a string becomes `{type:<string>}`, and a tool choice
-/// keeps its `toolName`.
-#[must_use]
-pub fn prepare_tool_choice(tool_choice: Option<ToolChoice>) -> LanguageModelV4ToolChoice {
-    match tool_choice {
-        None | Some(ToolChoice::Auto) => LanguageModelV4ToolChoice::Auto,
-        Some(ToolChoice::None) => LanguageModelV4ToolChoice::None,
-        Some(ToolChoice::Required) => LanguageModelV4ToolChoice::Required,
-        Some(ToolChoice::Tool { tool_name }) => LanguageModelV4ToolChoice::Tool { tool_name },
-    }
-}
+pub use crate::generate_text::{ToolCall, TypedToolCall};
+pub use crate::prompt::{ToolChoice, ToolChoiceMode, ToolChoiceTool, prepare_tool_choice};

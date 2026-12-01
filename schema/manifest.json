@@ -1,6 +1,6 @@
 {
   "abiVersion": 65536,
-  "digest": "6914772fdc03df08cba497def41cb354fe52e40eba49844a66938b4cd38c5d83",
+  "digest": "b33b23e28de58dfa60de3bae30756e0fc0df97b32d23532148cf40ae3fb2d2ee",
   "errorCodes": [
     {
       "aliases": [],
@@ -271,7 +271,7 @@
     "SessionStore",
     "ReplaySession"
   ],
-  "inputHash": "6914772fdc03df08cba497def41cb354fe52e40eba49844a66938b4cd38c5d83",
+  "inputHash": "b33b23e28de58dfa60de3bae30756e0fc0df97b32d23532148cf40ae3fb2d2ee",
   "manifestRevision": "1",
   "ops": [
     {
@@ -479,7 +479,7 @@
         "doDecide"
       ],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::decision_model::DecideResult",
+      "resultType": "aimux_core::decide::DecideResult",
       "retryOwner": "core",
       "runtimeHandleFields": [
         [
@@ -1842,7 +1842,7 @@
       "requestType": "aimux_ops::ops::text::TextRequest",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::generate::GenerateTextResult",
+      "resultType": "aimux_core::generate_text::generate_text_result::GenerateTextResult",
       "retryOwner": "core",
       "runtimeHandleFields": [
         [
@@ -1871,7 +1871,7 @@
       "requestType": "aimux_ops::ops::text::TextRequest",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::generate::GenerateTextResult",
+      "resultType": "aimux_core::generate_text::generate_text_result::GenerateTextResult",
       "retryOwner": "core",
       "runtimeHandleFields": [
         [
@@ -1900,7 +1900,7 @@
       "requestType": "aimux_ops::ops::text::TextRequest",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::generate::GenerateObjectResult",
+      "resultType": "aimux_core::generate_object::GenerateObjectResult",
       "retryOwner": "core",
       "runtimeHandleFields": [
         [
@@ -1952,7 +1952,7 @@
         "Language"
       ],
       "cancellation": "abort",
-      "eventType": "aimux_core::stream_part::TextStreamPart",
+      "eventType": "aimux_core::generate_text::text_stream_part::TextStreamPart",
       "mode": "stream",
       "name": "text.stream",
       "requestBytePolicy": "json",
@@ -2018,7 +2018,7 @@
       "requestType": "aimux_ops::ops::misc::ToolRepairApplyRequest",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::tool::ToolCall",
+      "resultType": "aimux_core::generate_text::tool_call::ToolCall",
       "retryOwner": "none",
       "runtimeHandleFields": [],
       "scope": "current",
@@ -2038,7 +2038,7 @@
       "requestType": "aimux_ops::ops::misc::ToolRepairApplyResultRequest",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::generate::GenerateTextResult",
+      "resultType": "aimux_core::generate_text::generate_text_result::GenerateTextResult",
       "retryOwner": "none",
       "runtimeHandleFields": [],
       "scope": "current",
@@ -19934,11 +19934,11 @@
       "schemaHash": "7c82b8345d5b5e8e5c561ac91d6d94e05d221e5c52f729fdde3a6e3e3b6af77d"
     },
     {
-      "id": "aimux_core::decision_model::DecideResult",
+      "id": "aimux_core::decide::DecideResult",
       "output": "DecideResult",
       "revision": "1",
-      "rustPath": "aimux_core::decision_model::DecideResult",
-      "schemaHash": "3d50c7ec8e3cce59ea94e9555c93965d03d50d5581e5c3cf214dfe1fdaac0053"
+      "rustPath": "aimux_core::decide::DecideResult",
+      "schemaHash": "3b8844d07881f01915a4821f7fd43afa5b3872fcb419e6d8ec573a07bc84bf84"
     },
     {
       "id": "aimux_core::embedding_model::EmbeddingCallOptions",
@@ -19962,18 +19962,53 @@
       "schemaHash": "0d17fd3dbfa601e45c9fabf62f9bb1e5028591443eafccd4eecacef0dcda0368"
     },
     {
-      "id": "aimux_core::generate::GenerateObjectResult",
+      "id": "aimux_core::generate_object::GenerateObjectResult",
       "output": "GenerateObjectResult",
       "revision": "1",
-      "rustPath": "aimux_core::generate::GenerateObjectResult",
-      "schemaHash": "21cca82de06d366b0f47d781bd49141bb63215accdd1133bb360113a60b7cc00"
+      "rustPath": "aimux_core::generate_object::GenerateObjectResult",
+      "schemaHash": "bbf8712e323801a120f0424032d3659e94877ff2ab690409dcbc31c829fc4250"
     },
     {
-      "id": "aimux_core::generate::GenerateTextResult",
+      "id": "aimux_core::generate_text::content_part::ReasoningPart",
+      "output": "ReasoningPart",
+      "revision": "1",
+      "rustPath": "aimux_core::generate_text::content_part::ReasoningPart",
+      "schemaHash": "e64dafc86f4a4f365e26c70f9055b0605951424a75668fd2026d443bb7a6bdab"
+    },
+    {
+      "id": "aimux_core::generate_text::content_part::TaggedToolResult",
+      "output": "TaggedToolResult",
+      "revision": "1",
+      "rustPath": "aimux_core::generate_text::content_part::TaggedToolResult",
+      "schemaHash": "99b1183218a9bfbbc42adeb61842b98b0f7f6152f3006b41e28610b703869466"
+    },
+    {
+      "id": "aimux_core::generate_text::content_part::TypedSource",
+      "output": "TypedSource",
+      "revision": "1",
+      "rustPath": "aimux_core::generate_text::content_part::TypedSource",
+      "schemaHash": "48ae8f6c85622f90924633b357f86fe87d05836e3729bcf4a27e53a1a785ea91"
+    },
+    {
+      "id": "aimux_core::generate_text::generate_text_result::GenerateTextResult",
       "output": "GenerateTextResult",
       "revision": "1",
-      "rustPath": "aimux_core::generate::GenerateTextResult",
-      "schemaHash": "c75d0e0c2d207f9dfeffe7eb42efb9040d93a8062cdc678054f9bbcb8049e041"
+      "rustPath": "aimux_core::generate_text::generate_text_result::GenerateTextResult",
+      "schemaHash": "ad4f44b1db4667d493096f7e875bf50f2ff8606059d1cf6b7e7e0a2fc38563c7"
+    },
+    {
+      "id": "aimux_core::generate_text::text_stream_part::TextStreamPart",
+      "output": "TextStreamPart",
+      "revision": "1",
+      "rustPath": "aimux_core::generate_text::text_stream_part::TextStreamPart",
+      "schemaHash": "9cf4dcc8daef78c87776f11d6f4b7f876a5859ee1f9d5914028c153a45f6f4e3"
+    },
+    {
+      "id": "aimux_core::generate_text::tool_call::ToolCall",
+      "output": "ToolCall",
+      "revision": "1",
+      "rustPath": "aimux_core::generate_text::tool_call::ToolCall",
+      "schemaHash": "c066320f8e22a68eb439d2ad880d270051e8220dbdc0e54f6fd73fb3d1b59871"
     },
     {
       "id": "aimux_core::image_model::ImageCallOptions",
@@ -20025,27 +20060,6 @@
       "schemaHash": "d757826963b3ce836e4d76fca8f42455a3a3146c20f3fb74f58cabe465348d01"
     },
     {
-      "id": "aimux_core::result::ReasoningPart",
-      "output": "ReasoningPart",
-      "revision": "1",
-      "rustPath": "aimux_core::result::ReasoningPart",
-      "schemaHash": "6210a367b8c084e55a60e0ead74a7ff233b7f357020a028c6879b54ffa8b9b87"
-    },
-    {
-      "id": "aimux_core::result::TaggedToolResult",
-      "output": "TaggedToolResult",
-      "revision": "1",
-      "rustPath": "aimux_core::result::TaggedToolResult",
-      "schemaHash": "a8f688a021397c1159b88546156d5a418e50d6482d39f88c46476297d208e069"
-    },
-    {
-      "id": "aimux_core::result::TypedSource",
-      "output": "TypedSource",
-      "revision": "1",
-      "rustPath": "aimux_core::result::TypedSource",
-      "schemaHash": "0a36b617c3f1bbcd82e4d09c329ad41aba62330b4d0e950125fd62b2053a9368"
-    },
-    {
       "id": "aimux_core::search_model::SearchCallOptions",
       "input": "SearchCallOptions",
       "revision": "1",
@@ -20072,20 +20086,6 @@
       "revision": "1",
       "rustPath": "aimux_core::speech_model::SpeechResult",
       "schemaHash": "8d32e22e24d7ee19a7c2f6cedaf909b6952aa76d635aa4e568e333ed5b45ce07"
-    },
-    {
-      "id": "aimux_core::stream_part::TextStreamPart",
-      "output": "TextStreamPart",
-      "revision": "1",
-      "rustPath": "aimux_core::stream_part::TextStreamPart",
-      "schemaHash": "c3e035afcbb44740877b943b8ce19e5ac855fd3eaa9ee3d17a936cf7521d7ffc"
-    },
-    {
-      "id": "aimux_core::tool::ToolCall",
-      "output": "ToolCall",
-      "revision": "1",
-      "rustPath": "aimux_core::tool::ToolCall",
-      "schemaHash": "ea7bd676d207cc40ac1d64442d114b041b7ac60db5420e1f200cc6a8af88d48c"
     },
     {
       "id": "aimux_core::trace::record::TraceRecord",

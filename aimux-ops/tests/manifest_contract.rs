@@ -807,7 +807,9 @@ fn unrelated_type_def_mutation_keeps_schema_hash_stable() {
     let types = manifest["types"].as_array().expect("manifest.types");
     let generate_entry = types
         .iter()
-        .find(|entry| entry["id"] == "aimux_core::generate::GenerateTextResult")
+        .find(|entry| {
+            entry["id"] == "aimux_core::generate_text::generate_text_result::GenerateTextResult"
+        })
         .expect("GenerateTextResult type entry");
     let mut mutated = manifest.clone();
     mutated["typeDefs"]["output"]["UnrelatedSyntheticType"] = serde_json::json!({"type": "string"});
@@ -823,7 +825,9 @@ fn transitive_type_def_mutation_changes_schema_hash() {
     let types = manifest["types"].as_array().expect("manifest.types");
     let generate_entry = types
         .iter()
-        .find(|entry| entry["id"] == "aimux_core::generate::GenerateTextResult")
+        .find(|entry| {
+            entry["id"] == "aimux_core::generate_text::generate_text_result::GenerateTextResult"
+        })
         .expect("GenerateTextResult type entry");
     let mut transitive_mutated = manifest["typeDefs"].clone();
     transitive_mutated["output"]["LanguageModelUsage"] = serde_json::json!({"type": "null"});

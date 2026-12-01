@@ -9,6 +9,9 @@ categories = ["api-bindings", "asynchronous"]
 documentation = "https://docs.rs/aimux-core"
 exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"]
 
+[features]
+test-support = []
+
 [dependencies]
 schemars = { workspace = true }
 serde = { workspace = true }
@@ -33,6 +36,7 @@ jsonschema = { workspace = true }
 regex = "1"
 
 [dev-dependencies]
+aimux-core = { path = ".", features = ["test-support"] }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 
 [lints]

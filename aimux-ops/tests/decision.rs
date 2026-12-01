@@ -506,7 +506,7 @@ fn descriptors_publish_decision_controls_and_canonical_types() {
     assert_eq!(descriptor.retry_owner, "core");
     assert_eq!(
         (descriptor.result_type.id)().into_owned(),
-        "aimux_core::decision_model::DecideResult"
+        "aimux_core::decide::DecideResult"
     );
     let manifest = manifest();
     let ty = manifest["types"]
