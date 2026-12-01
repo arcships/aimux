@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `aimux_core::stream_part::StreamPart::into_text_stream_part` is now a free
+  function `aimux_core::generate_text::into_text_stream_part` (RFC-0044 §2.2,
+  #328).
+- Removed the `ToolChoice` and `prepare_tool_choice` re-exports from
+  `aimux_core::options`; import them from `aimux_core::tool` /
+  `aimux_core::prompt` or `aimux_core::prelude` (RFC-0044 §2.2, #328).
 - `aimux_ops::op::TypeRef`: removed the public `schema` field from default
   builds by gating it behind the opt-in `aimux-ops/runtime-manifest` feature so
   shipped native binaries drop `schemars`'s `JsonSchema` machinery (#537).
@@ -60,6 +66,14 @@ recording capture have access to the full request body.
 
 ### Changed
 
+- Split `aimux-core` internally into provider-specification modules and
+  per-operation directories (`generate_text`, `generate_object`, `embed`,
+  `generate_image`, `generate_speech`, `transcribe`, `rerank`,
+  `generate_video`, `search`, `decide`, `prompt`, `middleware`, `registry`,
+  `composite`, `util`) with backwards-compatible re-exports, updated
+  `schema/manifest.json` type IDs and digest for the moved result/part types,
+  and deduplicated `ScriptedModel` into `aimux_core::test_support` behind the
+  opt-in `test-support` feature (RFC-0044 C1, #328).
 - xAI's speech, transcription and video models parse `providerOptions.xai`
   with `parse_provider_options` against the upstream schemas
   (`xaiSpeechModelOptionsSchema`, `xaiTranscriptionModelOptionsSchema`,

@@ -9,10 +9,10 @@ use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::AbortSignal;
 use crate::error::AiMuxError;
 use crate::shared::{SharedHeaders, SharedProviderMetadata, SharedProviderOptions};
 use crate::types::Warning;
-use crate::{AbortSignal, retry, timeout};
 
 /// Options passed to [`SearchModel::do_search`].
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -181,22 +181,4 @@ pub trait SearchModel: Send + Sync {
     async fn do_search(&self, options: &SearchCallOptions) -> Result<SearchResult, AiMuxError>;
 }
 
-/// User-facing search with Core-owned retry and timeout.
-///
-/// # Errors
-///
-/// Returns the provider failure, retry exhaustion, timeout, or caller abort.
-pub async fn search(
-    model: &dyn SearchModel,
-    options: SearchCallOptions,
-) -> Result<SearchResult, AiMuxError> {
-    let timeout = timeout::OperationTimeout::new(options.timeout.unwrap_or_default())?;
-    let abort_signal = options.abort_signal.clone();
-    let retries = retry::prepare_retries(options.max_retries, abort_signal.clone());
-    timeout::run(
-        retries.retry(|| model.do_search(&options)),
-        abort_signal.as_ref(),
-        timeout,
-    )
-    .await
-}
+pub use crate::search::search;

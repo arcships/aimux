@@ -20,16 +20,22 @@
 mod abort_signal;
 pub mod composite;
 pub mod content;
-pub mod custom_provider;
+pub mod decide;
 pub mod decision_model;
 mod decision_replay;
 pub mod download;
 #[doc(hidden)]
 pub mod download_guard;
+pub mod embed;
 pub mod embedding_model;
 pub mod error;
 pub mod files_model;
 pub mod generate;
+pub mod generate_image;
+pub mod generate_object;
+pub mod generate_speech;
+pub mod generate_text;
+pub mod generate_video;
 pub mod image_model;
 pub mod image_model_middleware;
 pub mod json_repair;
@@ -38,40 +44,44 @@ pub mod language_model_message;
 pub mod language_model_middleware;
 pub mod math;
 pub mod message;
-pub mod moa;
+pub mod middleware;
 pub mod model_catalogue;
 pub mod openai_output;
 pub mod operation;
 pub mod options;
-pub mod output;
-pub mod parse_tool_call;
+pub mod prompt;
 pub mod provider;
-pub mod provider_registry;
 pub mod recording;
+pub mod registry;
 pub mod replay;
+pub mod rerank;
 pub mod reranking_model;
-pub(crate) mod response_messages;
 pub mod result;
-pub mod retry;
-pub mod router;
 mod schema_validator;
+pub mod search;
 pub mod search_model;
 pub mod session;
 pub mod shared;
 pub mod skills_model;
 pub mod speech_model;
-pub mod step_result;
 pub mod stream_part;
-mod timeout;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 pub mod timestamp;
 pub mod tool;
 pub mod trace;
+pub mod transcribe;
 pub mod transcription_model;
 pub mod types;
 pub mod util;
 pub mod video_model;
 pub mod wire;
-pub mod wrap_provider;
+
+pub use composite::{moa, router};
+pub(crate) use generate_text::to_response_messages as response_messages;
+pub use generate_text::{output, parse_tool_call, step_result};
+pub use registry::{custom_provider, provider_registry, wrap_provider};
+pub use util::retry;
 
 /// Convenience re-exports.
 pub mod prelude {
@@ -118,15 +128,14 @@ pub mod prelude {
         ResponseIdentity, encode_chunk_sse, to_chat_completion, to_chat_completion_stream,
         to_chat_completion_stream_with_identity,
     };
-    pub use crate::options::{
-        CallOptions, LanguageModelV4ToolChoice, ResponseFormat, ToolChoice, prepare_tool_choice,
-    };
+    pub use crate::options::{CallOptions, LanguageModelV4ToolChoice, ResponseFormat};
     pub use crate::output::Output;
     pub use crate::parse_tool_call::{
         RepairToolCall, ToolCallRepair, ToolCallRepairContext, ToolCallRepairReply,
         apply_tool_call_repair, apply_tool_call_repair_to_result, tool_call_repair_context,
         tool_call_repair_inputs,
     };
+    pub use crate::prompt::{ToolChoice, prepare_tool_choice};
     pub use crate::provider::{LanguageApi, Provider};
     pub use crate::reranking_model::{
         RerankingCallOptions, RerankingModel, RerankingResult, rerank,

@@ -11,6 +11,7 @@ use aimux_core::content::{
 };
 use aimux_core::error::ApiCallError;
 use aimux_core::generate::GenerateTextResult;
+use aimux_core::generate_text::into_text_stream_part;
 use aimux_core::image_model::ImageOutputs;
 use aimux_core::language_model_message::{
     convert_file_part_data, convert_to_language_model_prompt,
@@ -484,23 +485,17 @@ fn text_stream_deltas_are_text() {
      -> StreamPart<ToolCall, ToolApprovalRequestOutput, GeneratedFileOutput> {
         serde_json::from_value(json!({ "type": tag, "id": "t1", "delta": delta })).unwrap()
     };
-    let text = provider("text-delta", "Hello")
-        .into_text_stream_part()
-        .unwrap();
+    let text = into_text_stream_part(provider("text-delta", "Hello")).unwrap();
     assert_json(
         &text,
         json!({ "type": "text-delta", "id": "t1", "text": "Hello" }),
     );
-    let reasoning = provider("reasoning-delta", "Hmm")
-        .into_text_stream_part()
-        .unwrap();
+    let reasoning = into_text_stream_part(provider("reasoning-delta", "Hmm")).unwrap();
     assert_json(
         &reasoning,
         json!({ "type": "reasoning-delta", "id": "t1", "text": "Hmm" }),
     );
-    let tool_input = provider("tool-input-delta", "{\"a\"")
-        .into_text_stream_part()
-        .unwrap();
+    let tool_input = into_text_stream_part(provider("tool-input-delta", "{\"a\"")).unwrap();
     assert_json(
         &tool_input,
         json!({ "type": "tool-input-delta", "id": "t1", "delta": "{\"a\"" }),

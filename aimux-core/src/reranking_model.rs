@@ -7,9 +7,9 @@ use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::AbortSignal;
 use crate::error::AiMuxError;
 use crate::shared::{SharedHeaders, SharedProviderMetadata, SharedProviderOptions, Warning};
-use crate::{AbortSignal, retry, timeout};
 
 /// Documents to rerank: either a list of texts or a list of JSON objects.
 ///
@@ -166,22 +166,4 @@ pub trait RerankingModel: Send + Sync {
     ) -> Result<RerankingResult, AiMuxError>;
 }
 
-/// User-facing reranking with Core-owned retry and timeout.
-///
-/// # Errors
-///
-/// Returns the provider failure, retry exhaustion, timeout, or caller abort.
-pub async fn rerank(
-    model: &dyn RerankingModel,
-    options: RerankingCallOptions,
-) -> Result<RerankingResult, AiMuxError> {
-    let timeout = timeout::OperationTimeout::new(options.timeout.unwrap_or_default())?;
-    let abort_signal = options.abort_signal.clone();
-    let retries = retry::prepare_retries(options.max_retries, abort_signal.clone());
-    timeout::run(
-        retries.retry(|| model.do_rerank(&options)),
-        abort_signal.as_ref(),
-        timeout,
-    )
-    .await
-}
+pub use crate::rerank::rerank;

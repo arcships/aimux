@@ -14,7 +14,6 @@ use crate::language_model_message::LanguageModelPrompt;
 use crate::shared::SharedProviderOptions;
 pub use crate::tool::{
     FunctionTool, FunctionToolInputExample, LanguageModelV4ToolChoice, ProviderTool, Tool,
-    ToolChoice, prepare_tool_choice,
 };
 use crate::types::ReasoningEffort;
 
@@ -137,7 +136,7 @@ pub struct CallOptions {
     pub tools: Option<Arc<[Tool]>>,
 
     /// How the model should choose tools. `generate_text` / `stream_text`
-    /// always set it through [`prepare_tool_choice`], as the AI SDK does.
+    /// always set it through `prepare_tool_choice`, as the AI SDK does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_choice: Option<LanguageModelV4ToolChoice>,
 
