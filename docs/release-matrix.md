@@ -9,7 +9,7 @@ workflows, or not installed from the published artifact are explicitly marked
 
 | Binding / Artifact | OS / Arch (Target) | Build | Test | Package | Install |
 | --- | --- | --- | --- | --- | --- |
-| Rust workspace crates (`aimux-stream`, `aimux-core`, `aimux-provider-utils`, `aimux-providers`, `aimux-ops`, `aimux-ffi`) | Linux `x86_64` (`ubuntu-latest`) | CI `rust-test` (`cargo clippy`, `cargo doc`, `cargo test --workspace`) | CI `rust-test` (`cargo test --workspace`) | Release `rust-publish` (`cargo publish -p ...`) | `not run` |
+| Rust workspace crates (`aimux-core`, `aimux-provider-utils`, `aimux-providers`, `aimux-ops`, `aimux-ffi`) | Linux `x86_64` (`ubuntu-latest`) | CI `rust-test` (`cargo clippy`, `cargo doc`, `cargo test --workspace`) | CI `rust-test` (`cargo test --workspace`) | Release `rust-publish` (`cargo publish -p ...`) | `not run` |
 | `aimux-ffi` (`cdylib` + static archive) | Linux `x86_64` (`x86_64-unknown-linux-gnu`) | CI `ffi-build`, `c-abi-bindings`; Release `ffi-build` (`libaimux_ffi.so`) | CI `ffi-build` (C11/C++17), `c-abi-bindings` (ASan + LSan) | Release `ffi-build` (GitHub Release upload `libaimux_ffi.so`) | `not run` |
 | `aimux-ffi` (`cdylib`) | Linux `aarch64` (`aarch64-unknown-linux-gnu`) | CI `ffi-linux-arm` (`cargo build --release`) | `not run` | `not run` (not in `release.yml` `ffi-build` matrix) | `not run` |
 | `aimux-ffi` (`cdylib` + static archive) | macOS `aarch64` (`aarch64-apple-darwin`) | CI `ffi-build`; Release `ffi-build` (`libaimux_ffi.dylib`) | CI `ffi-build` (C11/C++17 ABI tests) | Release `ffi-build` (GitHub Release upload `libaimux_ffi.dylib`) | `not run` |

@@ -182,6 +182,25 @@ class CheckCrateDepsTests(unittest.TestCase):
             errors = check_crate_deps.check_no_core_reexports(Path(tmp))
             self.assertEqual(len(errors), 3)
 
+    def test_rejects_provider_utils_depending_on_aimux_stream(self) -> None:
+        meta = _make_metadata(
+            utils_deps=[
+                {"name": "aimux-provider", "kind": None, "features": []},
+                {"name": "aimux-stream", "kind": None, "features": []},
+            ],
+            utils_resolve_deps=[
+                {"pkg": "aimux-provider 0.7.0", "dep_kinds": [{"kind": None}]},
+                {"pkg": "aimux-stream 0.7.0", "dep_kinds": [{"kind": None}]},
+            ],
+            extra_packages=[{"id": "aimux-stream 0.7.0", "name": "aimux-stream", "dependencies": []}],
+            extra_nodes=[{"id": "aimux-stream 0.7.0", "deps": []}],
+        )
+        errors = check_crate_deps.check_metadata(meta)
+        self.assertTrue(
+            any("aimux-provider-utils" in e and "aimux-stream" in e for e in errors),
+            errors,
+        )
+
     def test_rejects_provider_utils_depending_on_core(self) -> None:
         meta = _make_metadata(
             utils_deps=[

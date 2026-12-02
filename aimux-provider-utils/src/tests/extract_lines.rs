@@ -1,12 +1,12 @@
-﻿//! Rust translation of
+//! Rust translation of
 //! `packages/provider-utils/src/extract-lines.test.ts`.
 //!
 //! The TS `extractLines({ text, startLine, endLine })` extracts a 1-based
 //! inclusive line range, auto-detecting the line ending (`\r\n`, `\n`, `\r`).
-//! The Rust equivalent is [`aimux_stream::extract_lines`], taking
+//! The Rust equivalent is [`crate::extract_lines`], taking
 //! `(text, start_line, end_line)` with both bounds optional.
 
-use aimux_stream::extract_lines;
+use crate::extract_lines;
 
 #[test]
 fn returns_input_unchanged_when_neither_bound_set() {

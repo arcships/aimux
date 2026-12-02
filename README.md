@@ -152,8 +152,7 @@ aimux/
 ├── aimux-core            # Call-layer APIs (generate_text / stream_text / embed / ...), registry, middleware, tracing
 ├── aimux-providers       # Provider implementations — registry-backed + typed (docs/api/providers.md)
 ├── aimux-ops             # Shared operation dispatcher, manifest and generated DTOs
-├── aimux-stream          # SSE parsing
-├── aimux-provider-utils  # One-exchange HTTP helpers, response handlers, API-key loading, streamed tool-call tracking
+├── aimux-provider-utils  # SSE decoding, one-exchange HTTP helpers, response handlers, API-key loading, streamed tool-call tracking
 ├── aimux-ffi             # C ABI (opaque handles + JSON results + owned aimux_error_t *) for non-native bindings
 └── tools/                # aimux-cli (cache probe) · aimux-replay · aimux-web (console)
 ```
@@ -178,8 +177,7 @@ cargo add aimux-provider aimux-core aimux-providers
 | `aimux-core` | Call-layer APIs (`generate_text`, `stream_text`, `ModelMessage`, registry, middleware) | [crates.io](https://crates.io/crates/aimux-core) |
 | `aimux-providers` | Provider implementations — [registry-backed + typed](docs/api/providers.md) | [crates.io](https://crates.io/crates/aimux-providers) |
 | `aimux-ops` | Shared operation dispatcher, manifest and generated DTOs | [crates.io](https://crates.io/crates/aimux-ops) |
-| `aimux-stream` | SSE parsing | [crates.io](https://crates.io/crates/aimux-stream) |
-| `aimux-provider-utils` | One-exchange HTTP helpers, typed response handlers, streamed tool-call tracking | [crates.io](https://crates.io/crates/aimux-provider-utils) |
+| `aimux-provider-utils` | SSE decoding, one-exchange HTTP helpers, typed response handlers, streamed tool-call tracking | [crates.io](https://crates.io/crates/aimux-provider-utils) |
 | `aimux-ffi` | C ABI for non-native bindings | [crates.io](https://crates.io/crates/aimux-ffi) |
 
 **Node.js**:

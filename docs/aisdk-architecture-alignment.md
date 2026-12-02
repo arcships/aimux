@@ -47,8 +47,8 @@ AI SDK 的做法:provider 把 settings 编译成闭包(`url()`、`headers()`(可
 ```text
 aimux-provider         V4 规范:Provider / 各模态 Model trait、V4 prompt / content / stream part、错误、middleware 规范
   ↑                    (对应 @ai-sdk/provider;无运行时依赖,即第二部分所说的"协议叶子 crate")
-aimux-provider-utils   Fetch / WS / Resolvable / load_* / headers / 单次 HTTP helper / 下载守卫 / 传输诊断 / ModelMessage 用户层类型
-  ↑  ← aimux-stream    (对应 @ai-sdk/provider-utils;aimux-stream 保持独立的 SSE 解析库)
+aimux-provider-utils   SSE 解码 / Fetch / WS / Resolvable / load_* / headers / 单次 HTTP helper / 下载守卫 / 传输诊断 / ModelMessage 用户层类型
+  ↑                    (对应 @ai-sdk/provider-utils;内置 SSE 适配,第三方 sse-stream 对应上游 eventsource-parser)
 aimux-providers        create_xxx 工厂、私有 model config、协议转换、鉴权组合、preset(运行时注册表)、catalogue 摄取
 aimux                  用户操作、resolve / registry / custom / wrap、prompt 标准化与下载、retry / timeout、telemetry、operation scope、组合模型
 aimux-devtools         recording(订阅事件 + 传输诊断)、replay_fetch / replay_web_socket、trace middleware、缓存审计、session store
@@ -161,7 +161,7 @@ FFI / Node / Python / 5 个 C-ABI 绑定 / CLI / Web   由 descriptor + manifest
 | D14 | 删除所有 model/provider 默认 retry 配置 | retry 属于操作；router/MoA 为每个 child 配置预算，最终组合失败不得触发整组重跑 |
 | D15 | 删除通用 `body_overrides` | compat 保留 SDK 的 providerOptions 透传与 `transformRequestBody`；原生包不增加统一请求体改写契约 |
 | D16 | `aimux` 不依赖厂商包、不内建 Gateway | `aimux_providers::default_providers()` 返回注册条目集合；上层调用 `create_provider_registry()` 组装 |
-| D17 | 用 crate 依赖强制分层 | 规范、工具、厂商、调用运行时、devtools 分开；`aimux-stream` 保持独立 |
+| D17 | 用 crate 依赖强制分层 | 规范、工具、厂商、调用运行时、devtools 分开；原 `aimux-stream` 已并入 `aimux-provider-utils`（RFC-0044 L8 / C0） |
 | D18 | C ABI 保持同步；本文不加入宿主控制流回调 | 所有绑定只注入 Rust 内建能力句柄；Node/Python 的 TSFN / GIL 宿主回调桥接与 C 宿主回调一并后置（§0.4 Q4） |
 | D19 | 保留单调递增 `u64` ID 与有类型枚举的句柄表 | 当前实现不是代际 slab；扩展种类、错误校验与耗尽处理，不重新发明句柄系统 |
 | D20 | descriptor 与 codegen 是唯一生成链 | manifest、绑定与文档提交入库；preset 不生成 Rust 源码（见 D12）；不使用 `build.rs` 隐式生成另一套产物 |
@@ -252,8 +252,8 @@ AI SDK 确实具有模型序列化机制。`AI:@ai-sdk/provider-utils/src/serial
 ```text
 aimux-provider                         V4 规范、模型类型、错误、AbortSignal
        ↑
-aimux-provider-utils ← aimux-stream    helper、传输、设置解析、诊断、注册条目
-       ↑                  独立解析库
+aimux-provider-utils                   SSE 解码、helper、传输、设置解析、诊断、注册条目
+       ↑
 aimux-providers                        厂商工厂、模型实现、preset、catalogue 摄取
 
 aimux → aimux-provider / aimux-provider-utils
@@ -269,7 +269,7 @@ FFI / Node / Python / tools
 约束：
 
 1. `aimux-provider` 不依赖其他 aimux crate，不包含 provider 配置、registry、录制或 retry。
-2. `aimux-stream` 不依赖 `aimux-provider`，保留自己的解析错误；provider-utils 在边界转换错误。
+2. SSE 解码位于 `aimux-provider-utils` 内部（`parse_json_event_stream.rs` 包住第三方 `sse-stream`），保留独立的 `SseError`，在 `response_handler.rs` 边界转换为共享错误（RFC-0044 L8）。
 3. `aimux-providers` 不依赖 `aimux` 或 devtools。
 4. `aimux` 不依赖具体厂商包。
 5. devtools 不依赖厂商包；descriptor 和 metadata resolver 由宿主注入。
@@ -280,7 +280,7 @@ FFI / Node / Python / tools
 | 层 | 负责 |
 |---|---|
 | `aimux-provider` | V4 model/provider/middleware 契约，模态参数、结果、stream parts、共享错误 |
-| `aimux-provider-utils` | Fetch/WS、headers、Resolvable、load helpers、单次 HTTP helper、下载守卫、传输诊断、无运行时依赖的注册条目与 descriptor 类型 |
+| `aimux-provider-utils` | SSE 解码、Fetch/WS、headers、Resolvable、load helpers、单次 HTTP helper、下载守卫、传输诊断、无运行时依赖的注册条目与 descriptor 类型 |
 | `aimux-providers` | 工厂设置编译、私有 model config、协议转换、鉴权组合、厂商扩展、preset、外部 catalogue 摄取 |
 | `aimux` | 用户操作、model resolution、prompt 标准化与下载、retry/timeout、registry/custom/wrap、telemetry、operation scope、组合模型 |
 | `aimux-devtools` | 订阅事件形成录制、协议回放、trace middleware、缓存审计、会话聚合 |
@@ -1120,6 +1120,7 @@ RFC-0014 的 `tracing` span 保留为统一事件的内建日志适配器。HTTP
 | 上游对齐 | 操作级下载传输 | `generate_text` / `stream_text` 的 `download`（`DownloadFunction`，上游 `experimental_download`）以及 `transcribe`、`generate_video` 的 `download`（`Download`）可注入，缺省为受控下载 `create_download(None)`（D26）。prompt 只下载模型 `supported_urls()` 不覆盖的 URL；`transcribe` 下载 `AudioInput::Url`；`generate_video` 下载 URL 结果并返回 `VideoData::Binary`（ai 7.0.127 `prompt/convert-to-language-model-prompt.ts:36-55`、`transcribe/transcribe.ts:56`、`:192-199`、`generate-video/generate-video.ts:136`、`:383-410`） |
 | 产品选择 | 下载后的媒体类型 | Core 不做字节嗅探，省略上游的 `detectMediaType`：URL 音频取下载报告的媒体类型，否则沿用调用方的 `media_type`；视频依次取自身、下载报告的类型、`video/mp4`；prompt 文件只在原类型不完整时取下载报告的类型。`data:` URL 不进入下载计划，原样发送（上游先把它转成内联数据） |
 | 产品选择 | 录制重建原生协议 provider | `rebuild_provider` 只走 registry 与 overlay；原生协议包返回 `NoSuchProvider`，回放时改用 `replay_with_model` 传入模型 |
+| 结构差异 | `aimux-stream` 并入 `aimux-provider-utils` | `aimux-stream` 不再作为独立 crate 发布（RFC-0044 L8 / C0）；SSE 适配位于 `aimux-provider-utils/src/parse_json_event_stream.rs`（第三方 `sse-stream` 对应上游 `eventsource-parser`），`SseError` 仍在 `response_handler.rs` 边界转换为共享错误，`extract_lines` 位于 `aimux-provider-utils/src/extract_lines.rs` |
 
 本地没有安装源码的厂商包，不能仅凭命名推测宣称“已对齐 AI SDK”。descriptor 记录 `verified_sdk_source` 或 `aimux_extension`；发布前按实际支持承诺完成协议 fixture 验证。
 

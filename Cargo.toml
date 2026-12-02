@@ -6,7 +6,6 @@ members = [
     "aimux-ffi",
     "aimux-provider-utils",
     "aimux-providers",
-    "aimux-stream",
     "tools/aimux-codegen",
     "tools/aimux-cli",
     "tools/aimux-replay",
@@ -97,7 +96,6 @@ jsonschema = { version = "0.50.1", default-features = false }
 aimux-provider = { path = "aimux-provider", version = "0.7.0" }
 aimux-core = { path = "aimux-core", version = "0.7.0" }
 aimux-providers = { path = "aimux-providers", version = "0.7.0" }
-aimux-stream = { path = "aimux-stream", version = "0.7.0" }
 aimux-provider-utils = { path = "aimux-provider-utils", version = "0.7.0" }
 
 # HTTP date parsing (Retry-After header)

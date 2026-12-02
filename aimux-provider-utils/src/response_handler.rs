@@ -12,6 +12,7 @@ use aimux_provider::{AiMuxError, ApiCallError, ErrorCause};
 use crate::extract_response_headers::extract_response_headers;
 use crate::fetch::FetchResponse;
 use crate::http::HttpBody;
+use crate::parse_json_event_stream::{SseError, SseStream};
 use crate::read_response_with_size_limit::{
     DEFAULT_MAX_DOWNLOAD_SIZE, DEFAULT_MAX_JSON_RESPONSE_SIZE, read_response_with_size_limit_lazy,
 };
@@ -558,7 +559,7 @@ fn raw_event_source_stream(
     let stream_url = url;
     let stream_request_values = redacted_body;
     let stream = async_stream::stream! {
-        let events = aimux_stream::SseStream::new(body);
+        let events = SseStream::new(body);
         futures::pin_mut!(events);
         loop {
             let item = match signal.as_ref() {
@@ -585,7 +586,7 @@ fn raw_event_source_stream(
                 // frame and waits for EOF (`parse-json-event-stream.ts`).
                 Ok(event) if event.data == "[DONE]" => break,
                 Ok(event) => yield Ok(event.data),
-                Err(aimux_stream::SseError::Stream(error)) => {
+                Err(SseError::Stream(error)) => {
                     // Preserve response transport failures as ApiCallError
                     // items, eligible for retry before output is emitted.
                     yield Err(AiMuxError::ApiCall(Box::new(ApiCallError {

@@ -22,6 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Merged the `aimux-stream` crate into `aimux-provider-utils` and removed
+  `aimux-stream` from the workspace (RFC-0044 L8 / C0, #328). `SseStream`,
+  `SseEvent`, and `SseError` now live in
+  `aimux_provider_utils::parse_json_event_stream` (re-exported at the crate
+  root), and `extract_lines` lives in `aimux_provider_utils::extract_lines`
+  (also re-exported at the crate root). Consumers importing `aimux-stream`
+  should switch to `aimux-provider-utils`.
 - Inverted the `aimux-provider-utils` / `aimux-core` dependency edge: removed
   `aimux-core` from `aimux-provider-utils` (`[dependencies]` and
   `[dev-dependencies]`), introduced `DiagnosticScope`, `FetchObserver`, and
