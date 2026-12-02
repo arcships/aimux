@@ -1,9 +1,13 @@
 //! Default guarded download implementations for user operations
 //! (`ai/src/util/download/`).
-
-use std::net::SocketAddr;
-
-use futures::StreamExt;
+//!
+//! Delegates URL validation, DNS pinning, hop-by-hop redirects, leaf
+//! observation, and bounded body reads to `aimux-provider-utils`, binding only
+//! the three operation-layer policies required by RFC-0044 §4.3:
+//! 1. Direct connection (`DownloadConnectionPolicy::Direct`, `no_proxy()`).
+//! 2. Fixed `aimux/<version>` User-Agent (`DownloadUserAgentPolicy::Fixed`).
+//! 3. Operation error mapping (`Other` / `InvalidArgument` / `Aborted` with
+//!    `cause` and no URL leakage).
 
 use aimux_provider::abort_signal::AbortSignal;
 use aimux_provider::download::{
@@ -11,10 +15,12 @@ use aimux_provider::download::{
 };
 use aimux_provider::error::{AiMuxError, ErrorCause};
 use aimux_provider::shared::{FileBytes, GeneratedFileData};
-use aimux_provider_utils::download_guard::{validate_download_target, validate_download_url};
+use aimux_provider_utils::{
+    DownloadConnectionPolicy, DownloadUserAgentPolicy, FetchError, UntrustedDownloadError,
+    UntrustedDownloadRequest, download_untrusted_url,
+};
 
-const DEFAULT_MAX_DOWNLOAD_SIZE: usize = 2 * 1024 * 1024 * 1024;
-const MAX_DOWNLOAD_REDIRECTS: usize = 10;
+const OPERATION_USER_AGENT: &str = concat!("aimux/", env!("CARGO_PKG_VERSION"));
 
 /// The guarded download, the AI SDK's `createDownload({ maxBytes })`
 /// (`util/download/create-download.ts`): it fails for a file larger than
@@ -76,99 +82,44 @@ async fn download(
     max_bytes: Option<usize>,
     abort_signal: Option<&AbortSignal>,
 ) -> Result<(Vec<u8>, Option<String>), AiMuxError> {
-    let operation = download_inner(url, max_bytes.unwrap_or(DEFAULT_MAX_DOWNLOAD_SIZE));
-    if let Some(signal) = abort_signal {
-        tokio::select! {
-            biased;
-            () = signal.cancelled() => Err(AiMuxError::from_abort_signal(signal)),
-            result = operation => result,
-        }
-    } else {
-        operation.await
-    }
+    let response = download_untrusted_url(UntrustedDownloadRequest {
+        url: url.to_owned(),
+        abort_signal: abort_signal.cloned(),
+        max_bytes,
+        connection: DownloadConnectionPolicy::Direct,
+        user_agent: DownloadUserAgentPolicy::Fixed(OPERATION_USER_AGENT.to_owned()),
+    })
+    .await
+    .map_err(map_operation_download_error)?;
+    Ok((response.data, response.media_type))
 }
 
-async fn download_inner(
-    url: &str,
-    max_bytes: usize,
-) -> Result<(Vec<u8>, Option<String>), AiMuxError> {
-    let mut current = url.to_owned();
-    for redirects in 0..=MAX_DOWNLOAD_REDIRECTS {
-        let parsed = validate_download_url(&current)?;
-        let addresses = validate_download_target(&current, None).await?;
-        let host = parsed
-            .host_str()
-            .ok_or_else(|| AiMuxError::invalid_argument("download URL has no host"))?;
-        let port = parsed
-            .port_or_known_default()
-            .ok_or_else(|| AiMuxError::invalid_argument("download URL has no known port"))?;
-        let addresses: Vec<_> = addresses
-            .into_iter()
-            .map(|address| SocketAddr::new(address, port))
-            .collect();
-        // Direct connections use only the addresses validated above. An
-        // automatic proxy or redirect must not bypass the address policy.
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .resolve_to_addrs(host, &addresses)
-            .build()
-            .map_err(transport_error)?;
-        let response = client
-            .get(parsed.clone())
-            .header(
-                reqwest::header::USER_AGENT,
-                concat!("aimux/", env!("CARGO_PKG_VERSION")),
-            )
-            .send()
-            .await
-            .map_err(transport_error)?;
-        let status = response.status();
-        if matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308)
-            && let Some(location) = response.headers().get(reqwest::header::LOCATION)
-        {
-            if redirects == MAX_DOWNLOAD_REDIRECTS {
-                return Err(AiMuxError::other("download exceeded 10 redirects"));
-            }
-            let location = location.to_str().map_err(download_error)?;
-            current = parsed.join(location).map_err(download_error)?.to_string();
-            drop(response);
-            continue;
+pub(super) fn map_operation_download_error(error: UntrustedDownloadError) -> AiMuxError {
+    match error {
+        UntrustedDownloadError::InvalidTarget(error) | UntrustedDownloadError::Aborted(error) => {
+            error
         }
-        if !status.is_success() {
-            return Err(AiMuxError::other(format!(
-                "download failed with HTTP status {status}"
-            )));
+        UntrustedDownloadError::Transport(FetchError::Aborted) => {
+            AiMuxError::Aborted("request aborted".into())
         }
-        if response
-            .content_length()
-            .is_some_and(|length| length > max_bytes as u64)
-        {
-            return Err(size_error(max_bytes));
+        UntrustedDownloadError::Transport(error) => download_error(error),
+        UntrustedDownloadError::InvalidRedirectLocation { source, .. } => download_error(source),
+        UntrustedDownloadError::InvalidRedirectUrl { source, .. } => download_error(source),
+        UntrustedDownloadError::NonHttpRedirectScheme {
+            sanitized_target, ..
+        } => AiMuxError::invalid_argument(format!(
+            "download URL must use HTTP or HTTPS: {sanitized_target}"
+        )),
+        UntrustedDownloadError::TooManyRedirects { max_redirects, .. } => {
+            AiMuxError::other(format!("download exceeded {max_redirects} redirects"))
         }
-        let media_type = response
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned);
-        let mut stream = response.bytes_stream();
-        let mut data = Vec::new();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(transport_error)?;
-            if chunk.len() > max_bytes.saturating_sub(data.len()) {
-                return Err(size_error(max_bytes));
-            }
-            data.extend_from_slice(&chunk);
+        UntrustedDownloadError::HttpStatus { status } => {
+            AiMuxError::other(format!("download failed with HTTP status {status}"))
         }
-        return Ok((data, media_type));
+        UntrustedDownloadError::SizeLimitExceeded { max_bytes } => AiMuxError::other(format!(
+            "download exceeded maximum size of {max_bytes} bytes"
+        )),
     }
-    unreachable!("download loop returns a response or redirect error")
-}
-
-/// A reqwest failure without its URL: a signed download URL carries its
-/// credentials in the query.
-pub(super) fn transport_error(error: reqwest::Error) -> AiMuxError {
-    download_error(error.without_url())
 }
 
 fn download_error(error: impl std::error::Error + 'static) -> AiMuxError {
@@ -176,10 +127,4 @@ fn download_error(error: impl std::error::Error + 'static) -> AiMuxError {
         message: format!("download failed: {error}"),
         cause: Some(ErrorCause::source(&error)),
     }
-}
-
-fn size_error(max_bytes: usize) -> AiMuxError {
-    AiMuxError::other(format!(
-        "download exceeded maximum size of {max_bytes} bytes"
-    ))
 }

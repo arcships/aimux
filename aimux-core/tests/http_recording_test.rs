@@ -631,7 +631,7 @@ async fn dropped_stream_after_head_is_recorded_error_free_and_mock_replayable() 
     let response = DiagnosticScope::scope(
         Some(scope),
         default_fetch().fetch(FetchRequest::new(
-            reqwest::Method::POST,
+            http::Method::POST,
             format!("{}/v1/stream", server.uri()).parse().unwrap(),
         )),
     )
@@ -797,7 +797,7 @@ async fn prepare_prompt_download_runs_under_prepare_phase_of_operation_scope() {
         for item in planned {
             let resp = default_fetch()
                 .fetch(FetchRequest::new(
-                    reqwest::Method::GET,
+                    http::Method::GET,
                     item.url.parse().unwrap(),
                 ))
                 .await
@@ -872,10 +872,10 @@ async fn completed_sse_stream_dropped_after_done_marker_is_mock_replayable() {
     #[async_trait::async_trait]
     impl Fetch for OpenAiDoneThenKeepOpenFetch {
         async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
-            let mut headers = reqwest::header::HeaderMap::new();
+            let mut headers = http::HeaderMap::new();
             headers.insert(
-                reqwest::header::CONTENT_TYPE,
-                reqwest::header::HeaderValue::from_static("text/event-stream"),
+                http::header::CONTENT_TYPE,
+                http::HeaderValue::from_static("text/event-stream"),
             );
             let chunks = vec![
                 Ok(Bytes::from_static(
@@ -890,7 +890,7 @@ async fn completed_sse_stream_dropped_after_done_marker_is_mock_replayable() {
                 .chain(futures::stream::pending())
                 .boxed();
             Ok(FetchResponse {
-                status: reqwest::StatusCode::OK,
+                status: http::StatusCode::OK,
                 headers,
                 url: request.url,
                 body,
@@ -1076,17 +1076,17 @@ async fn stalled_sse_stream_dropped_on_core_chunk_timeout_is_not_mock_replayable
     #[async_trait::async_trait]
     impl Fetch for OneDeltaThenStallFetch {
         async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
-            let mut headers = reqwest::header::HeaderMap::new();
+            let mut headers = http::HeaderMap::new();
             headers.insert(
-                reqwest::header::CONTENT_TYPE,
-                reqwest::header::HeaderValue::from_static("text/event-stream"),
+                http::header::CONTENT_TYPE,
+                http::HeaderValue::from_static("text/event-stream"),
             );
             let first = futures::stream::iter(vec![Ok(Bytes::from_static(
                 b"data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n",
             ))]);
             let body = first.chain(futures::stream::pending()).boxed();
             Ok(FetchResponse {
-                status: reqwest::StatusCode::OK,
+                status: http::StatusCode::OK,
                 headers,
                 url: request.url,
                 body,
@@ -1267,16 +1267,16 @@ async fn sse_completion_detection_handles_protocol_markers_and_rejects_incomplet
     #[async_trait::async_trait]
     impl Fetch for ChunkedSseFetch {
         async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
-            let mut headers = reqwest::header::HeaderMap::new();
+            let mut headers = http::HeaderMap::new();
             headers.insert(
-                reqwest::header::CONTENT_TYPE,
-                reqwest::header::HeaderValue::from_static("text/event-stream; charset=utf-8"),
+                http::header::CONTENT_TYPE,
+                http::HeaderValue::from_static("text/event-stream; charset=utf-8"),
             );
             let body = futures::stream::iter(self.chunks.clone().into_iter().map(Ok))
                 .chain(futures::stream::pending())
                 .boxed();
             Ok(FetchResponse {
-                status: reqwest::StatusCode::OK,
+                status: http::StatusCode::OK,
                 headers,
                 url: request.url,
                 body,
@@ -1292,7 +1292,7 @@ async fn sse_completion_detection_handles_protocol_markers_and_rejects_incomplet
         let response = DiagnosticScope::scope(
             Some(scope_for(call_id, ring.clone())),
             fetch.fetch(FetchRequest::new(
-                reqwest::Method::POST,
+                http::Method::POST,
                 "https://api.example.test/v1/stream".parse().unwrap(),
             )),
         )
@@ -1453,4 +1453,115 @@ async fn sse_completion_detection_handles_protocol_markers_and_rejects_incomplet
         .is_some(),
         "Google non-primary candidate finishReason and BLOCKED_REASON_UNSPECIFIED must not mark turn complete"
     );
+}
+
+#[tokio::test]
+async fn signed_redirect_location_is_sanitized_in_recorded_and_exported_jsonl() {
+    use aimux_core::recording::RingRecorder;
+    use aimux_provider_utils::{
+        create_binary_response_handler, create_status_code_error_response_handler, get_from_api,
+    };
+    use wiremock::matchers::query_param;
+
+    let server = MockServer::start().await;
+    let abs_signed = format!(
+        "{}/hop2.bin?X-Amz-Signature=TOPSECRET_ABS&token=TOK1#frag=FRAG1",
+        server.uri()
+    );
+    Mock::given(method("GET"))
+        .and(path("/start"))
+        .respond_with(ResponseTemplate::new(302).insert_header("location", abs_signed.as_str()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/hop2.bin"))
+        .and(query_param("X-Amz-Signature", "TOPSECRET_ABS"))
+        .and(query_param("token", "TOK1"))
+        .respond_with(ResponseTemplate::new(302).insert_header(
+            "location",
+            "/final.bin?X-Amz-Signature=TOPSECRET_REL#frag=FRAG2",
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/final.bin"))
+        .and(query_param("X-Amz-Signature", "TOPSECRET_REL"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"DOWNLOADED_BYTES".to_vec()))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let ring = Arc::new(RingRecorder::new());
+    let (jsonl_rec, dir) = recorder("signed-redirect-location");
+    let observer_ring: Arc<dyn FetchObserver> = Arc::new(RecorderFetchObserver::new(ring.clone()));
+    let observer_jsonl: Arc<dyn FetchObserver> =
+        Arc::new(RecorderFetchObserver::new(jsonl_rec.clone()));
+    let scope = DiagnosticScope::new("call-signed-redirect", vec![observer_ring, observer_jsonl]);
+
+    let output = DiagnosticScope::scope(
+        Some(scope),
+        get_from_api(
+            HttpRequest {
+                url: format!("{}/start?initial=INIT_SECRET", server.uri()),
+                validate_url: true,
+                trusted_origin: Some(server.uri()),
+                ..Default::default()
+            },
+            create_binary_response_handler(),
+            create_status_code_error_response_handler(),
+        ),
+    )
+    .await
+    .expect("signed redirect download must succeed with intact wire Location");
+    assert_eq!(output.value.as_ref(), b"DOWNLOADED_BYTES");
+
+    finish_call(ring.as_ref(), "call-signed-redirect");
+    finish_call(jsonl_rec.as_ref(), "call-signed-redirect");
+
+    let recorded = ring.get("call-signed-redirect").expect("recorded call");
+    assert_eq!(recorded.exchanges.len(), 3);
+
+    let mut exported = Vec::new();
+    ring.export_jsonl(&mut exported).unwrap();
+    let exported_text = String::from_utf8(exported).unwrap();
+
+    let mut disk_text = String::new();
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let entry = entry.unwrap();
+        if entry.path().extension().is_some_and(|ext| ext == "jsonl") {
+            disk_text.push_str(&std::fs::read_to_string(entry.path()).unwrap());
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+
+    for (label, serialized) in [
+        ("RingRecorder::export_jsonl", exported_text),
+        ("JsonlRecorder", disk_text),
+    ] {
+        assert!(!serialized.is_empty(), "{label} must not be empty");
+        for secret in [
+            "INIT_SECRET",
+            "TOPSECRET_ABS",
+            "TOK1",
+            "FRAG1",
+            "TOPSECRET_REL",
+            "FRAG2",
+            "X-Amz-Signature",
+        ] {
+            assert!(
+                !serialized.contains(secret),
+                "{label} leaked `{secret}`: {serialized}"
+            );
+        }
+        assert!(
+            serialized.contains(&format!("{}/hop2.bin", server.uri())),
+            "{label} should retain sanitized absolute Location path"
+        );
+        assert!(
+            serialized.contains("\"/final.bin\""),
+            "{label} should retain sanitized relative Location path"
+        );
+    }
 }

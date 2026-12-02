@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Unified untrusted URL downloading and hop-by-hop redirect validation into
+  `aimux_provider_utils::fetch_untrusted_url` (`download_untrusted_url`,
+  `DownloadConnectionPolicy`, `DownloadUserAgentPolicy`,
+  `UntrustedDownloadError`, `MAX_DOWNLOAD_REDIRECTS = 10`) and the shared
+  bounded body reader in `read_response_with_size_limit`, keeping operation
+  downloads (`Direct` `no_proxy()`, fixed `aimux/<version>` User-Agent,
+  `Other`/`InvalidArgument` errors without URLs) and provider downloads
+  (`DefaultTransportProxy`, request User-Agent with cross-origin stripping,
+  `ApiCall` errors) behaviorally identical while removing `reqwest` and
+  `tokio/net` from `aimux-core` (RFC-0044 C4, #328).
+
 ### Breaking
 
 - Inverted the `aimux-provider-utils` / `aimux-core` dependency edge: removed

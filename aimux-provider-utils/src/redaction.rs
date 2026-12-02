@@ -83,22 +83,29 @@ fn redact_json_in_place(value: &mut serde_json::Value) {
     }
 }
 
-/// Returns `parsed` with its query string and userinfo (`user:password@`)
-/// stripped so URLs shown in logs, errors, and recordings omit credentials.
+/// Returns `parsed` with its query string, fragment, and userinfo
+/// (`user:password@`) stripped so URLs shown in logs, errors, and recordings
+/// omit credentials.
 #[must_use]
 pub fn sanitize_url(parsed: &url::Url) -> String {
-    if parsed.query().is_none() && parsed.username().is_empty() && parsed.password().is_none() {
+    if parsed.query().is_none()
+        && parsed.fragment().is_none()
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+    {
         return parsed.as_str().to_owned();
     }
     let mut clean = parsed.clone();
     clean.set_query(None);
+    clean.set_fragment(None);
     let _ = clean.set_username("");
     let _ = clean.set_password(None);
     clean.into()
 }
 
 /// Sanitizes an arbitrary URL string, falling back to string-level stripping of
-/// query and authority userinfo when `url::Url::parse` rejects the input.
+/// query, fragment, and authority userinfo when `url::Url::parse` rejects the
+/// input.
 #[must_use]
 pub fn sanitize_url_str(url: &str) -> String {
     match url::Url::parse(url) {
@@ -108,12 +115,69 @@ pub fn sanitize_url_str(url: &str) -> String {
 }
 
 pub(crate) fn sanitize_unparseable_url(url: &str) -> String {
-    let without_query = url.split('?').next().unwrap_or(url);
-    if let Some((scheme, rest)) = without_query.split_once("://") {
+    let without_query_or_fragment = url.split(['?', '#']).next().unwrap_or(url);
+    if let Some((scheme, rest)) = without_query_or_fragment.split_once("://") {
         let authority = &rest[..rest.find('/').unwrap_or(rest.len())];
         if let Some(at) = authority.rfind('@') {
             return format!("{scheme}://{}", &rest[at + 1..]);
         }
     }
-    without_query.to_owned()
+    without_query_or_fragment.to_owned()
+}
+
+/// Sanitizes an HTTP `Location` header value before persisting it in
+/// recordings or public error context.
+///
+/// Strips userinfo (`user:password@`), query strings (`?...`), and fragments
+/// (`#...`) from absolute, scheme-relative (`//host/...`), and path-relative
+/// URLs. Fails closed to `"[REDACTED]"` for opaque schemes (such as `data:`),
+/// query/fragment-only values, or inputs that cannot be parsed safely.
+#[must_use]
+pub fn sanitize_location_header(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if let Ok(mut parsed) = url::Url::parse(trimmed) {
+        if parsed.cannot_be_a_base() {
+            return "[REDACTED]".to_owned();
+        }
+        parsed.set_query(None);
+        parsed.set_fragment(None);
+        let _ = parsed.set_username("");
+        let _ = parsed.set_password(None);
+        return parsed.into();
+    }
+    const PLACEHOLDER_HOST: &str = "location-sanitize.invalid";
+    let base = url::Url::parse("https://location-sanitize.invalid")
+        .expect("static placeholder base URL is valid");
+    let Ok(mut joined) = base.join(trimmed) else {
+        return "[REDACTED]".to_owned();
+    };
+    if joined.cannot_be_a_base() {
+        return "[REDACTED]".to_owned();
+    }
+    let has_authority = matches!(
+        trimmed.as_bytes().get(..2),
+        Some([b'/' | b'\\', b'/' | b'\\'])
+    ) || joined.host_str() != Some(PLACEHOLDER_HOST)
+        || joined.port().is_some()
+        || !joined.username().is_empty()
+        || joined.password().is_some();
+    if has_authority {
+        joined.set_query(None);
+        joined.set_fragment(None);
+        let _ = joined.set_username("");
+        let _ = joined.set_password(None);
+        let serialized: String = joined.into();
+        return serialized
+            .strip_prefix("https:")
+            .map_or_else(|| "[REDACTED]".to_owned(), str::to_owned);
+    }
+    let stripped = trimmed.split(['?', '#']).next().unwrap_or_default();
+    if stripped.is_empty() {
+        "[REDACTED]".to_owned()
+    } else {
+        stripped.to_owned()
+    }
 }

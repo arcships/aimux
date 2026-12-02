@@ -3760,11 +3760,11 @@ mod tests {
 
         let meta_a = child_a.next_exchange_meta();
         let meta_b = child_b.next_exchange_meta();
-        let url = reqwest::Url::parse("https://api.example.com/v1/chat").unwrap();
-        let headers = reqwest::header::HeaderMap::new();
+        let url = url::Url::parse("https://api.example.com/v1/chat").unwrap();
+        let headers = http::HeaderMap::new();
         let body = bytes::Bytes::from_static(b"{}");
         let req = aimux_provider_utils::ObservedRequest {
-            method: &reqwest::Method::POST,
+            method: &http::Method::POST,
             url: &url,
             headers: &headers,
             body: &body,
@@ -3772,7 +3772,7 @@ mod tests {
         observer.on_request_started(&meta_a, req);
         observer.on_request_started(&meta_b, req);
         let head = aimux_provider_utils::ObservedResponseHead {
-            status: reqwest::StatusCode::OK,
+            status: http::StatusCode::OK,
             url: &url,
             headers: &headers,
             head_offset: Duration::from_millis(5),

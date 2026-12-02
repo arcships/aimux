@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify crate layering and dependency-edge invariants (RFC-0044 §8).
 
-Checks (C2 + C3 baseline, extended as later RFC-0044 steps land):
+Checks (C2 + C3 + C4 baseline, extended as later RFC-0044 steps land):
   1. `aimux-provider` has zero dependencies (normal, dev, or build) on any
      workspace / `aimux-*` crate.
   2. `aimux-provider`'s transitive dependency closure does not include
@@ -13,8 +13,9 @@ Checks (C2 + C3 baseline, extended as later RFC-0044 steps land):
   4. `aimux-provider-utils` depends (normal, dev, build, and transitive
      closure) only on `aimux-provider` (plus `aimux-stream` until C0 merges
      it into `aimux-provider-utils`) — never `aimux-core` or any higher crate.
-  5. `aimux-core` does not depend (normal, dev, or build) on
-     `aimux-providers`.
+  5. `aimux-core` does not depend directly (normal, dev, or build) on
+     `aimux-providers` or `reqwest`, and its non-dev `tokio` dependency does
+     not enable `"net"` (RFC-0044 C4).
   6. L1 no-reexport invariant: `aimux-core/src` does not re-export
      `aimux_provider` or `aimux_provider_utils` items.
 """
@@ -205,15 +206,29 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
                     f"aimux-provider-utils transitive dependency graph includes forbidden internal crate `{name}`"
                 )
 
-    # 5. aimux-core must not depend (normal, dev, or build) on aimux-providers
+    # 5. aimux-core must not depend directly (normal, dev, or build) on
+    #    aimux-providers or reqwest, and must not enable tokio's `net` feature
+    #    in non-dev dependencies (RFC-0044 C4: HTTP transport lives in aimux-provider-utils).
     if "aimux-core" in workspace_by_name:
         core_pkg = pkg_by_id[workspace_by_name["aimux-core"]]
         for dep in core_pkg.get("dependencies", []):
-            if dep["name"] == "aimux-providers":
+            dep_name = dep["name"]
+            if dep_name == "aimux-providers":
                 kind = dep.get("kind") or "normal"
                 errors.append(
                     f"aimux-core must not depend on `aimux-providers` ({kind} dependency)"
                 )
+            if dep_name == "reqwest":
+                kind = dep.get("kind") or "normal"
+                errors.append(
+                    f"aimux-core must not depend directly on `reqwest` ({kind} dependency)"
+                )
+            if dep_name == "tokio" and dep.get("kind") != "dev":
+                feats = set(dep.get("features") or [])
+                if "net" in feats:
+                    errors.append(
+                        "aimux-core non-dev `tokio` dependency must not enable feature `net`"
+                    )
 
     return errors
 
