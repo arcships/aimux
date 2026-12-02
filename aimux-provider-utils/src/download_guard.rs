@@ -10,8 +10,9 @@
 
 use std::net::IpAddr;
 
-use aimux_provider::error::AiMuxError;
-use aimux_provider::error::ErrorCause;
+use aimux_provider::error::{AiMuxError, ErrorCause};
+
+use crate::redaction::sanitize_url;
 
 /// Compare scheme, host, and effective port. Unparseable inputs are never
 /// same-origin. Public so providers can build credential allowlists on top
@@ -37,16 +38,6 @@ pub fn hop_trusted_origin<'a>(
     trusted_origin.filter(|origin| same_origin(current_url, origin))
 }
 
-/// The URL as an error message may show it: no query, no userinfo.
-fn redacted(parsed: &url::Url) -> String {
-    let mut redacted = parsed.clone();
-    redacted.set_query(None);
-    // Both fail only for URLs that cannot carry userinfo at all.
-    let _ = redacted.set_username("");
-    let _ = redacted.set_password(None);
-    redacted.to_string()
-}
-
 /// Parse a host as `url::Url::host_str` yields it into an IP literal. The url
 /// crate keeps IPv6 hosts bracketed (and may render mapped addresses in hex
 /// form, e.g. "[::ffff:7f00:1]"), so brackets are stripped before parsing.
@@ -61,6 +52,12 @@ fn host_ip_literal(host: &str) -> Option<IpAddr> {
 ///
 /// Callers that resolve DNS afterwards rely on this having rejected every
 /// non-public literal, so keep this the single literal-check site.
+///
+/// # Errors
+///
+/// Returns `AiMuxError::InvalidArgument` if the URL cannot be parsed, uses a
+/// non-HTTP(S) scheme, lacks a host, targets a disallowed local hostname, or
+/// resolves syntactically to a non-public IP literal.
 pub fn validate_download_url(url: &str) -> Result<url::Url, AiMuxError> {
     let parsed = url::Url::parse(url).map_err(|error| AiMuxError::InvalidArgument {
         message: format!("invalid download URL: {error}"),
@@ -69,7 +66,7 @@ pub fn validate_download_url(url: &str) -> Result<url::Url, AiMuxError> {
     if !matches!(parsed.scheme(), "http" | "https") {
         return Err(AiMuxError::invalid_argument(format!(
             "download URL must use HTTP or HTTPS: {}",
-            redacted(&parsed)
+            sanitize_url(&parsed)
         )));
     }
     let host = parsed
@@ -101,6 +98,12 @@ pub fn validate_download_url(url: &str) -> Result<url::Url, AiMuxError> {
 /// A URL same-origin with `trusted_origin` (normally the configured
 /// `base_url`) is exempt and returns no addresses; self-hosted deployments
 /// legitimately serve assets from private space on their own origin.
+///
+/// # Errors
+///
+/// Returns `AiMuxError::InvalidArgument` if [`validate_download_url`] fails or
+/// any resolved IP address is non-public, or `AiMuxError::Other` if DNS lookup
+/// fails or returns no addresses.
 pub async fn validate_download_target(
     url: &str,
     trusted_origin: Option<&str>,
@@ -113,7 +116,6 @@ pub async fn validate_download_target(
         .host_str()
         .ok_or_else(|| AiMuxError::invalid_argument("download URL has no host"))?;
     if let Some(address) = host_ip_literal(host) {
-        // validate_download_url above already rejected non-public literals.
         return Ok(vec![address]);
     }
     let port = parsed
@@ -130,7 +132,7 @@ pub async fn validate_download_target(
     validate_resolved_download_addresses(host, addresses)
 }
 
-fn validate_resolved_download_addresses(
+pub(crate) fn validate_resolved_download_addresses(
     host: &str,
     addresses: Vec<IpAddr>,
 ) -> Result<Vec<IpAddr>, AiMuxError> {
@@ -153,7 +155,7 @@ fn validate_resolved_download_addresses(
     Ok(validated)
 }
 
-fn is_public_download_address(address: IpAddr) -> bool {
+pub(crate) fn is_public_download_address(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(address) => {
             let [a, b, c, _] = address.octets();
@@ -184,11 +186,9 @@ fn is_public_download_address(address: IpAddr) -> bool {
                 return false;
             }
 
-            // Transition prefixes that embed an IPv4 address are judged by
-            // the embedded IPv4 bits: IPv4-compatible (::a.b.c.d), mapped
-            // (::ffff:a.b.c.d), SIIT (::ffff:0:a.b.c.d), and NAT64
-            // (64:ff9b::/96, 64:ff9b:1::/48). 6to4/Teredo are deliberately
-            // omitted for parity with AI SDK's isPrivateIPv6.
+            // Transition prefixes embedding an IPv4 address are judged by their
+            // embedded IPv4 bits: IPv4-compatible, mapped, SIIT, and NAT64.
+            // 6to4/Teredo are omitted for parity with AI SDK's isPrivateIPv6.
             let embeds_ipv4 = top_zero(6)
                 || (top_zero(5) && groups[5] == 0xffff)
                 || (top_zero(4) && groups[4] == 0xffff && groups[5] == 0)
@@ -259,152 +259,5 @@ pub fn retain_user_agent(headers: &mut Vec<(String, String)>) {
     headers.clear();
     if let Some(header) = user_agent {
         headers.push(header);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rejected_url_error_omits_userinfo_and_query() {
-        let error = validate_download_url("ftp://user:secret@example.com/file?token=t0k")
-            .expect_err("ftp must be blocked");
-        let message = error.to_string();
-        assert!(message.contains("ftp://example.com/file"), "{message}");
-        assert!(!message.contains("secret"), "{message}");
-        assert!(!message.contains("t0k"), "{message}");
-    }
-
-    fn public(address: &str) -> bool {
-        is_public_download_address(address.parse().unwrap())
-    }
-
-    #[test]
-    fn address_policy_matches_ai_sdk_ranges() {
-        for address in [
-            "0.1.2.3",
-            "10.0.0.1",
-            "100.64.0.1",
-            "100.127.255.255",
-            "127.255.0.1",
-            "169.254.169.254",
-            "172.16.0.1",
-            "172.31.255.255",
-            "192.0.0.1",
-            "192.0.2.1",
-            "192.168.1.1",
-            "198.18.0.1",
-            "198.19.255.255",
-            "198.51.100.1",
-            "203.0.113.1",
-            "224.0.0.1",
-            "255.255.255.255",
-            "::",
-            "::1",
-            "fc00::1",
-            "fd12::1",
-            "fe80::1",
-            "fec0::1",
-            "ff02::1",
-            "2001:db8::1",
-            "3fff::1",
-            "3fff:fff::1",
-            "::7f00:1",
-            "::ffff:7f00:1",
-            "::ffff:0:7f00:1",
-            "64:ff9b::7f00:1",
-            "64:ff9b::a9fe:a9fe",
-            "64:ff9b:1::a9fe:a9fe",
-        ] {
-            assert!(!public(address), "{address} must be blocked");
-        }
-
-        for address in [
-            "8.8.8.8",
-            "100.63.0.1",
-            "100.128.0.1",
-            "172.15.0.1",
-            "172.32.0.1",
-            "192.0.3.1",
-            "198.51.101.1",
-            "203.0.114.1",
-            "2606:4700::1",
-            "3fff:1000::1",
-            "::ffff:808:808",
-            "64:ff9b::808:808",
-        ] {
-            assert!(public(address), "{address} must be allowed");
-        }
-    }
-
-    #[test]
-    fn url_policy_matches_ai_sdk_hostname_and_scheme_rules() {
-        for url in [
-            "http://localhost/file",
-            "http://localhost./file",
-            "http://myhost.local/file",
-            "http://myhost.local./file",
-            "http://app.localhost/file",
-            "http://app.localhost./file",
-            "http://2130706433/file",
-            "http://0x7f000001/file",
-            "http://0177.0.0.1/file",
-            "http://[::127.0.0.1]/file",
-            "http://[::ffff:0:127.0.0.1]/file",
-            "http://[64:ff9b::169.254.169.254]/file",
-            "http://[64:ff9b:1::169.254.169.254]/file",
-            "file:///etc/passwd",
-            "ftp://example.com/file",
-            "data:text/plain;base64,aGVsbG8=",
-            "javascript:alert(1)",
-        ] {
-            assert!(validate_download_url(url).is_err(), "{url} must be blocked");
-        }
-
-        for url in [
-            "https://example.com/file",
-            "https://example.com./file",
-            "http://8.8.8.8/file",
-        ] {
-            validate_download_url(url).unwrap_or_else(|error| {
-                panic!("{url} must be allowed: {error:?}");
-            });
-        }
-    }
-
-    #[test]
-    fn resolved_address_validation_fails_closed_and_preserves_all_answers() {
-        let empty = validate_resolved_download_addresses("empty.example", Vec::new())
-            .expect_err("an empty DNS answer must fail closed");
-        assert!(
-            matches!(empty, AiMuxError::InvalidArgument { ref message, .. } if message.contains("did not resolve"))
-        );
-
-        let mixed = validate_resolved_download_addresses(
-            "mixed.example",
-            vec!["8.8.8.8".parse().unwrap(), "127.0.0.1".parse().unwrap()],
-        )
-        .expect_err("one private answer must reject the entire DNS result");
-        assert!(
-            matches!(mixed, AiMuxError::InvalidArgument { ref message, .. } if message.contains("non-public"))
-        );
-
-        let all = validate_resolved_download_addresses(
-            "public.example",
-            vec![
-                "8.8.8.8".parse().unwrap(),
-                "1.1.1.1".parse().unwrap(),
-                "8.8.8.8".parse().unwrap(),
-            ],
-        )
-        .unwrap();
-        assert_eq!(
-            all,
-            vec![
-                "8.8.8.8".parse::<IpAddr>().unwrap(),
-                "1.1.1.1".parse::<IpAddr>().unwrap()
-            ]
-        );
     }
 }

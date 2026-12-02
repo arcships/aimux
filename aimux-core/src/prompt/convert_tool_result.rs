@@ -2,7 +2,6 @@ use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexSet;
 
-use crate::message::{AssistantContent, ModelMessage};
 use aimux_provider::content as user;
 use aimux_provider::content::{AssistantContentPart, ToolContentPart};
 use aimux_provider::error::AiMuxError;
@@ -12,6 +11,7 @@ use aimux_provider::language_model_message::{
 };
 use aimux_provider::shared::FileData;
 use aimux_provider::types::Warning;
+use aimux_provider_utils::message::{AssistantContent, ModelMessage};
 
 use super::convert_to_language_model_prompt::Context;
 use super::download_assets::DownloadedAssets;

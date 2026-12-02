@@ -135,21 +135,15 @@ pub async fn decide(
     let timeout = timeout::OperationTimeout::new(options.timeout.unwrap_or_default())?;
     let abort_signal = options.abort_signal.clone();
     let retries = retry::prepare_retries(options.max_retries, abort_signal.clone());
-    let context = crate::recording::recorder().map(|recorder| {
-        let ctx =
-            crate::recording::RecordingContext::new(crate::recording::new_call_id(), recorder);
-        ctx.recorder.record_decision_input(
-            &ctx.call_id,
-            &options,
-            model.provider(),
-            model.model_id(),
-        );
-        ctx.recorder.record_provider(
-            &ctx.call_id,
+    let (scope, call_id, recorder) =
+        crate::recording::operation_scope("decision", model.provider(), model.model_id());
+    if let Some(rec) = &recorder {
+        rec.record_decision_input(&call_id, &options, model.provider(), model.model_id());
+        rec.record_provider(
+            &call_id,
             &crate::recording::ProviderRecord::from_model(model.provider(), model.model_id()),
         );
-        ctx
-    });
+    }
     let call = DecisionCallOptions {
         state: options.state,
         questions: options.questions,
@@ -159,13 +153,10 @@ pub async fn decide(
     };
     let result = settings
         .scope(timeout::run(
-            crate::recording::RecordingContext::scope(
-                context.clone(),
+            aimux_provider_utils::DiagnosticScope::scope(
+                Some(scope),
                 retries.retry(|| async {
                     check_abort(abort_signal.as_ref())?;
-                    if let Some(ctx) = &context {
-                        let _ = ctx.start_attempt();
-                    }
                     model.do_decide(&call).await
                 }),
             ),
@@ -200,20 +191,20 @@ pub async fn decide(
                 response,
             })
         });
-    if let Some(ctx) = context {
+    if let Some(rec) = recorder {
         let outcome = match &result {
             Ok(result) => crate::recording::OutcomeRecord {
                 status: crate::recording::OutcomeStatus::Success,
                 usage: serde_json::to_value(result.usage).ok(),
                 decision_result: serde_json::to_value(result)
                     .ok()
-                    .map(crate::recording::redact_json),
+                    .map(aimux_provider_utils::redact_json),
                 ..Default::default()
             },
             Err(error) => crate::recording::OutcomeRecord::from_error(error),
         };
-        ctx.recorder.record_transport_closed(&ctx.call_id);
-        ctx.recorder.record_outcome(&ctx.call_id, &outcome);
+        rec.record_transport_closed(&call_id);
+        rec.record_outcome(&call_id, &outcome);
     }
     result
 }

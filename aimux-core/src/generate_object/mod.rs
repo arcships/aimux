@@ -5,11 +5,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::generate_text::{GenerateTextOptions, LanguageModelUsage, Output, generate_text};
-use crate::message::ModelPrompt;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
 use aimux_provider::shared::{RequestInfo, SharedHeaders};
 use aimux_provider::types::{FinishReasonUnified, ProviderMetadata, Warning};
+use aimux_provider_utils::message::ModelPrompt;
 
 /// Result of the deprecated [`generate_object`]: the AI SDK's
 /// `GenerateObjectResult` (`generate-object/generate-object-result.ts`).

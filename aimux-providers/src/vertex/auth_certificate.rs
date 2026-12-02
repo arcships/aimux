@@ -119,7 +119,9 @@ pub(super) fn certificate(
     .map_err(invalid_from)?;
     Ok((
         subject_token,
-        Some(fetch.unwrap_or_else(|| Arc::new(CertificateFetch(client)))),
+        Some(aimux_provider_utils::observe_fetch(
+            fetch.unwrap_or_else(|| Arc::new(CertificateFetch(client))),
+        )),
     ))
 }
 
@@ -150,8 +152,8 @@ pub(super) fn ca_fetch(path: &str) -> Result<FetchFunction, AiMuxError> {
     for certificate in certificates {
         builder = builder.add_root_certificate(certificate);
     }
-    Ok(Arc::new(CertificateFetch(
-        builder.build().map_err(invalid_from)?,
+    Ok(aimux_provider_utils::observe_fetch(Arc::new(
+        CertificateFetch(builder.build().map_err(invalid_from)?),
     )))
 }
 

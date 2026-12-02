@@ -10,9 +10,9 @@ use axum::response::{IntoResponse, Response};
 use futures::StreamExt;
 
 use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
-use aimux_core::message::ModelPrompt;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
+use aimux_provider_utils::message::ModelPrompt;
 
 use crate::api::err_response;
 use crate::model_builder;

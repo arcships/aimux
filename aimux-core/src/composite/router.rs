@@ -7,16 +7,18 @@
 //! execution + fallback live here. Built-in strategies: [`RuleRouter`],
 //! [`WeightedRouter`].
 
+use std::sync::Mutex;
+
 use async_trait::async_trait;
 
-use crate::composite::{ChildModel, child_max_retries, step_context};
-use crate::recording::RecordingContext;
+use crate::composite::{ChildModel, child_max_retries, step_scope};
 use crate::retry;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
 use aimux_provider::language_model_message::LanguageModelPrompt;
 use aimux_provider::options::CallOptions;
 use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider_utils::DiagnosticScope;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Router trait
@@ -179,18 +181,8 @@ impl RouterModel {
                 continue;
             }
             let retries = retry::prepare_retries(child_max_retries(), options.abort_signal.clone());
-            let context = step_context(self.step_label(i));
-            match RecordingContext::scope(
-                context.clone(),
-                retries.retry(|| {
-                    if let Some(context) = &context {
-                        let _ = context.start_attempt();
-                    }
-                    m.do_generate(options)
-                }),
-            )
-            .await
-            {
+            let scope = step_scope(self.step_label(i), m.as_ref());
+            match DiagnosticScope::scope(scope, retries.retry(|| m.do_generate(options))).await {
                 Ok(r) => return Ok(r),
                 Err(e) => last_err = Some(e),
             }
@@ -233,18 +225,8 @@ impl LanguageModel for RouterModel {
         let idx = self.check_index(raw, "router")?;
         let model = &self.models[idx];
         let retries = retry::prepare_retries(child_max_retries(), options.abort_signal.clone());
-        let context = step_context(self.step_label(idx));
-        match RecordingContext::scope(
-            context.clone(),
-            retries.retry(|| {
-                if let Some(context) = &context {
-                    let _ = context.start_attempt();
-                }
-                model.do_generate(options)
-            }),
-        )
-        .await
-        {
+        let scope = step_scope(self.step_label(idx), model.as_ref());
+        match DiagnosticScope::scope(scope, retries.retry(|| model.do_generate(options))).await {
             Ok(r) => Ok(r),
             Err(e) => {
                 if self.fallback == FallbackPolicy::OnError {
@@ -261,20 +243,26 @@ impl LanguageModel for RouterModel {
         let idx = self.check_index(raw, "router")?;
         let model = &self.models[idx];
         let retries = retry::prepare_retries(child_max_retries(), options.abort_signal.clone());
-        let context = step_context(self.step_label(idx));
+        let scope = step_scope(self.step_label(idx), model.as_ref());
+        let winning_scope = Mutex::new(scope.clone());
         // Only setup can be retried. The returned stream is passed through, so
         // failures after setup never invoke another child or duplicate output.
-        let mut result = RecordingContext::scope(
-            context.clone(),
+        let mut result = DiagnosticScope::scope(
+            scope,
             retries.retry(|| {
-                if let Some(context) = &context {
-                    let _ = context.start_attempt();
+                if let Some(current) = DiagnosticScope::current() {
+                    *winning_scope
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(current);
                 }
                 model.do_stream(options)
             }),
         )
         .await?;
-        result.stream = Box::pin(RecordingContext::scope_stream(context, result.stream));
+        let stream_scope = winning_scope
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        result.stream = Box::pin(DiagnosticScope::scope_stream(stream_scope, result.stream));
         Ok(result)
     }
 }

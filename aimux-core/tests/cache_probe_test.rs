@@ -17,7 +17,6 @@ use futures::executor::block_on;
 use serde_json::{Value, json};
 
 use aimux_core::operation::OperationSettings;
-use aimux_core::recording::{RecordingContext, RingRecorder};
 use aimux_core::trace::{
     JudgmentInput, LcpInput, ProviderAuditSpec, RingTraceStore, SessionStats, TraceFilter,
     TraceLayer, TraceRecord, VerdictConfidence, VerdictKind, judge, matrix as verdict_matrix,
@@ -31,6 +30,7 @@ use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::{
     FinishReason, FinishReasonUnified, InputTokenUsage, OutputTokenUsage, Usage,
 };
+use aimux_provider_utils::DiagnosticScope;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Layer 1: judge unit scenarios (prototype §9)
@@ -638,9 +638,9 @@ fn opts() -> CallOptions {
     CallOptions::new(Vec::new())
 }
 
-/// A recording context with `call_id`.
-fn recorded(call_id: &str, recorder: &Arc<RingRecorder>) -> Option<RecordingContext> {
-    Some(RecordingContext::new(call_id, recorder.clone()))
+/// A diagnostic scope with `call_id`.
+fn scoped(call_id: &str) -> Option<DiagnosticScope> {
+    Some(DiagnosticScope::without_observers(call_id))
 }
 
 /// One non-streaming call through `layer`, in `session`. Only this function
@@ -1023,25 +1023,24 @@ fn trace_layer_stream_dropped_early_still_records() {
 // Call id, response fields and usage on the record
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// The call id comes from the call's recording context, on the success,
-/// failure and stream paths alike. A call without a context gets
+/// The call id comes from the call's diagnostic scope, on the success,
+/// failure and stream paths alike. A call without a scope gets
 /// a fresh `trace-` id.
 #[test]
-fn trace_layer_takes_the_call_id_from_the_recording_context() {
+fn trace_layer_takes_the_call_id_from_the_diagnostic_scope() {
     let store = Arc::new(RingTraceStore::new());
-    let recorder = Arc::new(RingRecorder::new());
     let ok = traced(MockModel::new(token_body(16, 16, 0), 0, 32), &store);
     let failing = traced(Failing, &store);
 
-    let generate = |layer: &TraceLayer, context| {
-        block_on(RecordingContext::scope(context, layer.do_generate(&opts())))
+    let generate = |layer: &TraceLayer, scope| {
+        block_on(DiagnosticScope::scope(scope, layer.do_generate(&opts())))
     };
-    let stream = |layer: &TraceLayer, context| {
-        block_on(RecordingContext::scope(context, layer.do_stream(&opts())))
+    let stream = |layer: &TraceLayer, scope| {
+        block_on(DiagnosticScope::scope(scope, layer.do_stream(&opts())))
     };
-    generate(&ok, recorded("call-generate", &recorder)).unwrap();
-    drain(stream(&ok, recorded("call-stream", &recorder)).unwrap());
-    assert!(generate(&failing, recorded("call-failed", &recorder)).is_err());
+    generate(&ok, scoped("call-generate")).unwrap();
+    drain(stream(&ok, scoped("call-stream")).unwrap());
+    assert!(generate(&failing, scoped("call-failed")).is_err());
     generate(&ok, None).unwrap();
     drain(stream(&ok, None).unwrap());
 

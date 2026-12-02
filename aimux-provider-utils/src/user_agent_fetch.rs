@@ -28,8 +28,15 @@ impl crate::Fetch for UserAgentFetch {
             self.provider_utils,
             self.suffix.as_deref(),
         );
-        let inner = self.inner.clone().unwrap_or_else(crate::default_fetch);
-        inner.fetch(request).await
+        match &self.inner {
+            Some(inner) if inner.is_observed() => inner.fetch(request).await,
+            Some(inner) => crate::fetch_observer::observe_exchange(inner.as_ref(), request).await,
+            None => crate::default_fetch().fetch(request).await,
+        }
+    }
+
+    fn is_observed(&self) -> bool {
+        true
     }
 
     fn protects_sigv4_headers(&self) -> bool {

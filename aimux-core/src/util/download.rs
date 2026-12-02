@@ -5,13 +5,13 @@ use std::net::SocketAddr;
 
 use futures::StreamExt;
 
-use crate::download_guard::{validate_download_target, validate_download_url};
 use aimux_provider::abort_signal::AbortSignal;
 use aimux_provider::download::{
     Download, DownloadFunction, DownloadRequest, DownloadedFile, PlannedDownload,
 };
 use aimux_provider::error::{AiMuxError, ErrorCause};
 use aimux_provider::shared::{FileBytes, GeneratedFileData};
+use aimux_provider_utils::download_guard::{validate_download_target, validate_download_url};
 
 const DEFAULT_MAX_DOWNLOAD_SIZE: usize = 2 * 1024 * 1024 * 1024;
 const MAX_DOWNLOAD_REDIRECTS: usize = 10;

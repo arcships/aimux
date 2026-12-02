@@ -1,7 +1,7 @@
 //! `mapReasoningToProviderEffort` and `mapReasoningToProviderBudget` from
 //! `@ai-sdk/provider-utils` (`map-reasoning-to-provider.ts`).
 //!
-//! `isCustomReasoning` is `ReasoningEffort::is_custom` in `aimux-core`.
+//! `isCustomReasoning` is `ReasoningEffort::is_custom` in `aimux-provider`.
 
 use aimux_provider::types::{ReasoningEffort, Warning};
 

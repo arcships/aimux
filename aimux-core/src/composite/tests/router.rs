@@ -1,8 +1,5 @@
 use super::super::router::*;
 use crate::composite::ChildModel;
-use crate::recording::{
-    HttpExchange, OutcomeRecord, ProviderRecord, Recorder, RecordingContext, ResponseRecord,
-};
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
 use aimux_provider::language_model_message::LanguageModelPrompt;
@@ -11,6 +8,7 @@ use aimux_provider::result::GenerateResult;
 use aimux_provider::result::StreamResult;
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage};
+use aimux_provider_utils::{DiagnosticModel, DiagnosticScope, ModelCallAttempt};
 use async_trait::async_trait;
 use futures::stream;
 use std::sync::Arc;
@@ -394,12 +392,20 @@ async fn retries_each_child_before_falling_back_without_rerouting() {
     assert_eq!(backup_calls.load(Ordering::SeqCst), 2);
 }
 
-/// Children must receive a step-labeled child recording context so their
-/// exchanges and retry attempts are recorded as nested steps.
+/// Children must receive a step-labeled child diagnostic scope with a new
+/// `seq`, parent `(seq, attempt)`, and child model identity.
 #[tokio::test]
-async fn children_receive_step_labeled_recording_contexts() {
+async fn children_receive_step_labeled_diagnostic_scopes() {
+    struct ScopeSnapshot {
+        step_label: Option<String>,
+        seq: u64,
+        attempt: u32,
+        parent: Option<ModelCallAttempt>,
+        model: Option<DiagnosticModel>,
+    }
+
     struct StepProbe {
-        seen: std::sync::Mutex<Vec<Option<String>>>,
+        seen: std::sync::Mutex<Vec<Option<ScopeSnapshot>>>,
     }
 
     #[async_trait]
@@ -414,30 +420,18 @@ async fn children_receive_step_labeled_recording_contexts() {
             self.seen
                 .lock()
                 .unwrap()
-                .push(RecordingContext::current().and_then(|context| context.step()));
+                .push(DiagnosticScope::current().map(|scope| ScopeSnapshot {
+                    step_label: scope.step_label().map(str::to_owned),
+                    seq: scope.seq(),
+                    attempt: scope.attempt(),
+                    parent: scope.parent(),
+                    model: scope.model().cloned(),
+                }));
             Err(AiMuxError::other("probe fails"))
         }
         async fn do_stream(&self, _: &CallOptions) -> Result<StreamResult, AiMuxError> {
             unreachable!()
         }
-    }
-
-    struct NoopRecorder;
-    impl Recorder for NoopRecorder {
-        fn record_input(&self, _: &str, _: &CallOptions, _: &str, _: &str) {}
-        fn record_provider(&self, _: &str, _: &ProviderRecord) {}
-        fn record_exchange(&self, _: &str, _: &HttpExchange) {}
-        fn record_exchange_update(
-            &self,
-            _: &str,
-            _: u32,
-            _: u32,
-            _: &ResponseRecord,
-            _: Option<String>,
-        ) {
-        }
-        fn record_outcome(&self, _: &str, _: &OutcomeRecord) {}
-        fn flush(&self) {}
     }
 
     let probe = Arc::new(StepProbe {
@@ -450,13 +444,17 @@ async fn children_receive_step_labeled_recording_contexts() {
         RouterConfig::default(),
     );
 
-    let context = RecordingContext::new("call-1", Arc::new(NoopRecorder));
-    let _ =
-        RecordingContext::scope(Some(context), router.do_generate(&CallOptions::default())).await;
+    let root = DiagnosticScope::without_observers("call-1");
+    let _ = DiagnosticScope::scope(Some(root), router.do_generate(&CallOptions::default())).await;
 
     let seen = probe.seen.lock().unwrap();
     assert!(!seen.is_empty());
-    assert_eq!(seen[0].as_deref(), Some("router[0]:mock/probe"));
+    let first = seen[0].as_ref().expect("child received diagnostic scope");
+    assert_eq!(first.step_label.as_deref(), Some("router[0]:mock/probe"));
+    assert_eq!(first.seq, 1);
+    assert_eq!(first.attempt, 1);
+    assert_eq!(first.parent, Some(ModelCallAttempt { seq: 0, attempt: 1 }));
+    assert_eq!(first.model, Some(DiagnosticModel::new("mock", "probe")));
 }
 
 /// Even when every child fails and the caller asked for per-call retries,

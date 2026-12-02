@@ -11,11 +11,11 @@ use super::output::Output;
 use super::step_result::{StepResponse, StepResult};
 use super::tool_call::ToolCall;
 use super::usage::{LanguageModelUsage, add_language_model_usage};
-use crate::message::ModelMessage;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::result::Source;
 use aimux_provider::shared::RequestInfo;
 use aimux_provider::types::{FinishReasonUnified, ProviderMetadata, Warning};
+use aimux_provider_utils::message::ModelMessage;
 
 /// Result of `generate_text` and of a consumed `stream_text`: the AI SDK's
 /// `GenerateTextResult` (ai@7.0.127 `generate-text/generate-text-result.ts`).

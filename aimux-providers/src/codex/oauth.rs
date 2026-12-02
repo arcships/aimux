@@ -51,20 +51,28 @@ pub async fn codex_refresh_at(
         "client_id": client_id,
     });
 
-    let resp = aimux_provider_utils::post_json_to_api(
+    let call = aimux_provider_utils::post_json_to_api(
         HttpRequest {
             url: token_url.to_string(),
             headers: vec![("content-type".to_string(), "application/json".to_string())],
             abort_signal: None,
             call_id: None,
-            recording_context: None,
             ..Default::default()
         },
         body,
         aimux_provider_utils::create_json_response_handler(),
         openai_failed_response_handler(),
-    )
-    .await?;
+    );
+    let resp = match aimux_provider_utils::DiagnosticScope::current() {
+        Some(scope) => {
+            aimux_provider_utils::DiagnosticScope::scope(
+                Some(scope.with_phase(aimux_provider_utils::ExchangePhase::Auxiliary)),
+                call,
+            )
+            .await?
+        }
+        None => call.await?,
+    };
 
     let data: Value = resp.value;
     let access_token = data

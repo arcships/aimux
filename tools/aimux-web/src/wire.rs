@@ -6,7 +6,6 @@
 //! them to `web/src/types/generated/`. Never edit those files by hand.
 
 use aimux_core::generate::GenerateTextOptions;
-use aimux_core::message::{ModelMessage, ModelPrompt};
 use aimux_core::output::Output;
 use aimux_provider::ErrorCause;
 use aimux_provider::content::{
@@ -15,6 +14,7 @@ use aimux_provider::content::{
 use aimux_provider::error::AiMuxError;
 use aimux_provider::options::ResponseFormat;
 use aimux_provider::tool::{FunctionTool, Tool};
+use aimux_provider_utils::message::{ModelMessage, ModelPrompt};
 
 pub use aimux_web::{
     WireCallRequest, WireCallResponse, WireContentPart, WireMessage, WireMeta, WireOptions,

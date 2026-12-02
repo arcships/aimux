@@ -5,13 +5,13 @@
 
 use aimux_core::generate::{GenerateTextOptions, generate_text};
 use aimux_core::generate_text::{ContentPart, TypedToolError, TypedToolResult};
-use aimux_core::message::{ModelMessage, ModelPrompt};
 use aimux_core::test_support::ScriptedModel;
 use aimux_provider::content::{AssistantContentPart, ToolContentPart, ToolResultOutput};
 use aimux_provider::result::{GenerateContent, LanguageModelFile};
 use aimux_provider::shared::{FileBytes, GeneratedFileData};
 use aimux_provider::tool::{FunctionTool, ProviderTool, RawToolCall, Tool, ToolResult};
 use aimux_provider::types::{FinishReason, FinishReasonUnified, NamespacedKind};
+use aimux_provider_utils::message::{ModelMessage, ModelPrompt};
 use serde_json::{Value, json};
 
 fn call(id: &str, name: &str, input: &str, provider_executed: bool) -> GenerateContent {
@@ -217,7 +217,7 @@ async fn tool_errors_replay_where_upstream_puts_them() {
     else {
         panic!("{:#?}", result.final_step().response.messages)
     };
-    let aimux_core::message::AssistantContent::Parts(parts) = content else {
+    let aimux_provider_utils::message::AssistantContent::Parts(parts) = content else {
         panic!()
     };
     let AssistantContentPart::ToolResult(provider) = &parts[2] else {

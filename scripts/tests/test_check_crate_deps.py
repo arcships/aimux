@@ -16,6 +16,8 @@ def _make_metadata(
     *,
     provider_deps: list[dict] | None = None,
     provider_resolve_deps: list[dict] | None = None,
+    utils_deps: list[dict] | None = None,
+    utils_resolve_deps: list[dict] | None = None,
     extra_packages: list[dict] | None = None,
     extra_nodes: list[dict] | None = None,
     core_deps: list[dict] | None = None,
@@ -27,9 +29,22 @@ def _make_metadata(
             "dependencies": provider_deps or [],
         },
         {
+            "id": "aimux-provider-utils 0.7.0",
+            "name": "aimux-provider-utils",
+            "dependencies": (
+                utils_deps
+                if utils_deps is not None
+                else [{"name": "aimux-provider", "kind": None, "features": []}]
+            ),
+        },
+        {
             "id": "aimux-core 0.7.0",
             "name": "aimux-core",
-            "dependencies": core_deps or [{"name": "aimux-provider", "kind": None, "features": []}],
+            "dependencies": core_deps
+            or [
+                {"name": "aimux-provider", "kind": None, "features": []},
+                {"name": "aimux-provider-utils", "kind": None, "features": []},
+            ],
         },
         {
             "id": "aimux-providers 0.7.0",
@@ -43,8 +58,19 @@ def _make_metadata(
             "deps": provider_resolve_deps or [],
         },
         {
+            "id": "aimux-provider-utils 0.7.0",
+            "deps": (
+                utils_resolve_deps
+                if utils_resolve_deps is not None
+                else [{"pkg": "aimux-provider 0.7.0", "dep_kinds": [{"kind": None}]}]
+            ),
+        },
+        {
             "id": "aimux-core 0.7.0",
-            "deps": [{"pkg": "aimux-provider 0.7.0", "dep_kinds": [{"kind": None}]}],
+            "deps": [
+                {"pkg": "aimux-provider 0.7.0", "dep_kinds": [{"kind": None}]},
+                {"pkg": "aimux-provider-utils 0.7.0", "dep_kinds": [{"kind": None}]},
+            ],
         },
         {
             "id": "aimux-providers 0.7.0",
@@ -54,6 +80,7 @@ def _make_metadata(
     return {
         "workspace_members": [
             "aimux-provider 0.7.0",
+            "aimux-provider-utils 0.7.0",
             "aimux-core 0.7.0",
             "aimux-providers 0.7.0",
         ],
@@ -133,15 +160,63 @@ class CheckCrateDepsTests(unittest.TestCase):
             lib = Path(tmp) / "aimux-core" / "src" / "lib.rs"
             lib.parent.mkdir(parents=True)
             lib.write_text(
-                "pub use aimux_provider::error;\npub use ::aimux_provider::types;\n",
+                "pub use aimux_provider::error;\n"
+                "pub use ::aimux_provider::types;\n"
+                "pub use aimux_provider_utils::message;\n",
                 encoding="utf-8",
             )
             errors = check_crate_deps.check_no_core_reexports(Path(tmp))
-            self.assertEqual(len(errors), 2)
+            self.assertEqual(len(errors), 3)
+
+    def test_rejects_provider_utils_depending_on_core(self) -> None:
+        meta = _make_metadata(
+            utils_deps=[
+                {"name": "aimux-provider", "kind": None, "features": []},
+                {"name": "aimux-core", "kind": "dev", "features": []},
+            ],
+            utils_resolve_deps=[
+                {"pkg": "aimux-provider 0.7.0", "dep_kinds": [{"kind": None}]},
+                {"pkg": "aimux-core 0.7.0", "dep_kinds": [{"kind": "dev"}]},
+            ],
+        )
+        errors = check_crate_deps.check_metadata(meta)
+        self.assertTrue(any("aimux-provider-utils" in e and "aimux-core" in e for e in errors), errors)
+
+    def test_rejects_provider_utils_transitive_core(self) -> None:
+        meta = _make_metadata(
+            utils_deps=[{"name": "helper", "kind": None, "features": []}],
+            utils_resolve_deps=[{"pkg": "helper 1.0.0", "dep_kinds": [{"kind": None}]}],
+            extra_packages=[{"id": "helper 1.0.0", "name": "helper", "dependencies": []}],
+            extra_nodes=[
+                {
+                    "id": "helper 1.0.0",
+                    "deps": [{"pkg": "aimux-core 0.7.0", "dep_kinds": [{"kind": None}]}],
+                }
+            ],
+        )
+        errors = check_crate_deps.check_metadata(meta)
+        self.assertTrue(
+            any("aimux-provider-utils transitive" in e and "aimux-core" in e for e in errors),
+            errors,
+        )
+
+    def test_rejects_missing_aimux_provider_utils_member(self) -> None:
+        meta = _make_metadata()
+        meta["workspace_members"] = [
+            "aimux-provider 0.7.0",
+            "aimux-core 0.7.0",
+            "aimux-providers 0.7.0",
+        ]
+        errors = check_crate_deps.check_metadata(meta)
+        self.assertTrue(any("aimux-provider-utils" in e for e in errors), errors)
 
     def test_rejects_missing_aimux_provider_member(self) -> None:
         meta = _make_metadata()
-        meta["workspace_members"] = ["aimux-core 0.7.0", "aimux-providers 0.7.0"]
+        meta["workspace_members"] = [
+            "aimux-provider-utils 0.7.0",
+            "aimux-core 0.7.0",
+            "aimux-providers 0.7.0",
+        ]
         errors = check_crate_deps.check_metadata(meta)
         self.assertTrue(any("aimux-provider" in e for e in errors), errors)
 

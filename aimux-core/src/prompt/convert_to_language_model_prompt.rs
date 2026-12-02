@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use crate::message::{AssistantContent, ModelMessage, UserContent};
 use aimux_provider::content::{
     AssistantContentPart, FilePartData, ReasoningFilePartData, ToolContentPart, UserContentPart,
 };
@@ -11,6 +10,7 @@ use aimux_provider::language_model_message::{
 };
 use aimux_provider::shared::{FileData, GeneratedFileData};
 use aimux_provider::types::Warning;
+use aimux_provider_utils::message::{AssistantContent, ModelMessage, UserContent};
 
 use super::convert_tool_result::{
     approved_tool_call_ids, check_tool_results, push_combining_tool_messages, tool_result_part,

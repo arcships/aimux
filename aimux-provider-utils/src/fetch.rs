@@ -12,9 +12,9 @@
 //! This module owns the real network leaf: [`ReqwestFetch`] (its own
 //! connection pool per tokio runtime, its own proxy routing) and
 //! [`PinnedFetch`] (a single non-redirecting hop connected only to
-//! pre-validated addresses, used by the SSRF download guard). Recording,
-//! response handlers and retry stay above this layer, in `http.rs` and
-//! `aimux-core`.
+//! pre-validated addresses, used by the SSRF download guard). Leaf observation
+//! wraps this boundary via [`crate::ObservedFetch`] and [`crate::DiagnosticScope`];
+//! response handlers, recording persistence, and retry stay above this layer.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -207,6 +207,12 @@ pub trait Fetch: Send + Sync + 'static {
     /// Returns a [`FetchError`] when no response could be produced.
     async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError>;
 
+    /// Whether this transport (or an inner transport it delegates to) already
+    /// carries a leaf observation point ([`crate::ObservedFetch`]).
+    fn is_observed(&self) -> bool {
+        false
+    }
+
     /// Whether this transport signs requests with AWS SigV4 (so `authorization`,
     /// `host`, and `x-amz-*` headers must be protected against caller overrides).
     fn protects_sigv4_headers(&self) -> bool {
@@ -232,27 +238,45 @@ pub type FetchFunction = Arc<dyn Fetch>;
 
 struct DefaultTransport {
     transport: Arc<ReqwestFetch>,
+    observed: FetchFunction,
     frozen: AtomicBool,
     configured: bool,
+}
+
+impl DefaultTransport {
+    fn new(transport: ReqwestFetch) -> Self {
+        let transport = Arc::new(transport);
+        let observed: FetchFunction = Arc::new(crate::ObservedFetch::new(transport.clone()));
+        Self {
+            transport,
+            observed,
+            frozen: AtomicBool::new(false),
+            configured: false,
+        }
+    }
+
+    fn replace(&mut self, transport: ReqwestFetch) {
+        let transport = Arc::new(transport);
+        self.observed = Arc::new(crate::ObservedFetch::new(transport.clone()));
+        self.transport = transport;
+    }
 }
 
 static DEFAULT_TRANSPORT: OnceLock<RwLock<DefaultTransport>> = OnceLock::new();
 
 fn default_transport_slot() -> &'static RwLock<DefaultTransport> {
-    DEFAULT_TRANSPORT.get_or_init(|| {
-        RwLock::new(DefaultTransport {
-            transport: Arc::new(ReqwestFetch::default()),
-            frozen: AtomicBool::new(false),
-            configured: false,
-        })
-    })
+    DEFAULT_TRANSPORT.get_or_init(|| RwLock::new(DefaultTransport::new(ReqwestFetch::default())))
 }
 
 /// The process default transport, acquired at request time. Acquisition freezes
 /// startup proxy configuration for HTTP, WebSocket and guarded downloads alike.
 #[must_use]
 pub fn default_fetch() -> FetchFunction {
-    default_transport()
+    let slot = default_transport_slot()
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    slot.frozen.store(true, Ordering::Relaxed);
+    slot.observed.clone()
 }
 
 /// The process default transport as a [`Fetch`], looked up on every request,
@@ -266,6 +290,10 @@ pub struct ProcessDefaultFetch;
 impl Fetch for ProcessDefaultFetch {
     async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
         default_fetch().fetch(request).await
+    }
+
+    fn is_observed(&self) -> bool {
+        true
     }
 }
 
@@ -285,7 +313,7 @@ pub fn set_default_transport(transport: ReqwestFetch) {
     let mut slot = default_transport_slot()
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    slot.transport = Arc::new(transport);
+    slot.replace(transport);
     slot.configured = true;
 }
 
@@ -300,7 +328,7 @@ pub fn configure_startup_proxy(config: ProxyConfig) -> Result<(), StartupProxyFr
         if slot.frozen.load(Ordering::Relaxed) {
             return Err(StartupProxyFrozen);
         }
-        slot.transport = Arc::new(ReqwestFetch::new(config));
+        slot.replace(ReqwestFetch::new(config));
     }
     slot.configured = true;
     Ok(())

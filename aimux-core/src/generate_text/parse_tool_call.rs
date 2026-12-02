@@ -22,7 +22,7 @@ pub struct ToolCallRepairContext {
     pub instructions: Option<String>,
     /// Deprecated AI SDK-compatible alias for `instructions`.
     pub system: Option<String>,
-    pub messages: Vec<crate::message::ModelMessage>,
+    pub messages: Vec<aimux_provider_utils::message::ModelMessage>,
     pub tool_call: RawToolCall,
     pub tools: Vec<Tool>,
     pub error: AiMuxError,
@@ -159,7 +159,7 @@ pub async fn parse_tool_call(
     tool_call: RawToolCall,
     tools: Option<&[Tool]>,
     repair_tool_call: Option<&ToolCallRepair>,
-    messages: &[crate::message::ModelMessage],
+    messages: &[aimux_provider_utils::message::ModelMessage],
     instructions: Option<&str>,
 ) -> ToolCall {
     let Some(tools) = tools else {

@@ -389,7 +389,7 @@ async fn get_model_specs_http_error() {
 
 #[test]
 fn model_spec_serde_roundtrip() {
-    use aimux_core::model_catalogue::*;
+    use aimux_provider_utils::model_catalogue::*;
     let spec = ModelSpec {
         display_name: Some("GPT-4o".into()),
         r#type: ModelType::Chat,
@@ -435,15 +435,17 @@ fn model_spec_serde_roundtrip() {
 #[test]
 fn modality_other_fallback() {
     assert_eq!(
-        serde_json::from_str::<aimux_core::model_catalogue::Modality>(r#""quantum""#).unwrap(),
-        aimux_core::model_catalogue::Modality::Other
+        serde_json::from_str::<aimux_provider_utils::model_catalogue::Modality>(r#""quantum""#)
+            .unwrap(),
+        aimux_provider_utils::model_catalogue::Modality::Other
     );
 }
 
 #[test]
 fn model_type_image_edit_alias() {
     assert_eq!(
-        serde_json::from_str::<aimux_core::model_catalogue::ModelType>(r#""image-edit""#).unwrap(),
-        aimux_core::model_catalogue::ModelType::ImageEdit
+        serde_json::from_str::<aimux_provider_utils::model_catalogue::ModelType>(r#""image-edit""#)
+            .unwrap(),
+        aimux_provider_utils::model_catalogue::ModelType::ImageEdit
     );
 }

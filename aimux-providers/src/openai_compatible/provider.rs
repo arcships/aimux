@@ -650,11 +650,13 @@ impl Fetch for FetchUserAgent {
                 ))
             })?;
         request.headers.insert(reqwest::header::USER_AGENT, value);
-        self.inner
-            .clone()
-            .unwrap_or_else(aimux_provider_utils::default_fetch)
+        aimux_provider_utils::observe_leaf(self.inner.clone())
             .fetch(request)
             .await
+    }
+
+    fn is_observed(&self) -> bool {
+        true
     }
 }
 

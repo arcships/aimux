@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
-use crate::message::{AssistantContent, ModelMessage, UserContent};
 use aimux_provider::content as user;
 use aimux_provider::content::{AssistantContentPart, ToolContentPart, UserContentPart};
 use aimux_provider::download::{DownloadFunction, DownloadedFile, PlannedDownload};
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::SupportedUrls;
 use aimux_provider::shared::FileData;
+use aimux_provider_utils::message::{AssistantContent, ModelMessage, UserContent};
 
 use super::file_part_data::convert_file_part_data;
 

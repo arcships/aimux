@@ -14,7 +14,6 @@ use aimux_core::generate_text::into_text_stream_part;
 use aimux_core::generate_text::{
     ContentPart, GeneratedFile, GeneratedFileOutput, ToolApprovalRequestOutput,
 };
-use aimux_core::message::{AssistantContent, ModelMessage, ModelPrompt, UserContent};
 use aimux_core::prompt::{convert_file_part_data, convert_to_language_model_prompt};
 use aimux_core::step_result::{StepModel, StepResponse, StepResult, StepResultPerformance};
 use aimux_provider::content::{
@@ -29,6 +28,7 @@ use aimux_provider::stream_part::StreamPart;
 use aimux_provider::timestamp::Timestamp;
 use aimux_provider::types::{FinishReasonUnified, ProviderMetadata, ResponseMetadata};
 use aimux_provider::video_model::VideoData;
+use aimux_provider_utils::message::{AssistantContent, ModelMessage, ModelPrompt, UserContent};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};

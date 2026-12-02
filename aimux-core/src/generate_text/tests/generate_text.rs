@@ -19,7 +19,6 @@ use crate::generate_object::generate_object;
 use crate::generate_text::ContentPart;
 use crate::generate_text::LanguageModelUsage;
 use crate::generate_text::TextStreamPart;
-use crate::message::ModelMessage;
 use crate::output::Output;
 use crate::parse_tool_call::ToolCallRepair;
 use crate::test_support::ScriptedModel;
@@ -36,6 +35,7 @@ use aimux_provider::tool::RawToolCall;
 use aimux_provider::tool::{Tool, ToolResult};
 use aimux_provider::types::{FinishReason, InputTokenUsage, OutputTokenUsage, Usage};
 use aimux_provider::types::{FinishReasonUnified, Warning};
+use aimux_provider_utils::message::ModelMessage;
 
 pub(super) fn usage(input: u32, cache_read: u32, output: u32, reasoning: u32) -> Usage {
     Usage {

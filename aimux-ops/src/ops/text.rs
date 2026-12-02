@@ -9,12 +9,12 @@ use aimux_core::generate::{
     GenerateTextOptions, generate_text, generate_text_as_openai, stream_text,
 };
 use aimux_core::generate_text::TextStreamPart;
-use aimux_core::message::ModelPrompt;
 use aimux_core::openai_output::{
     ChatCompletionChunk, OpenAiStreamOptions, ResponseIdentity,
     to_chat_completion_stream_with_identity,
 };
 use aimux_provider::{AbortSignal, AiMuxError, LanguageModel};
+use aimux_provider_utils::message::ModelPrompt;
 use futures::{Stream, StreamExt};
 use serde::Deserialize;
 use tokio::sync::oneshot;

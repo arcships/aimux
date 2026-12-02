@@ -156,7 +156,7 @@ struct RecordCtx {
     scope_salt: u64,
     session_tracker: Arc<Mutex<BoundedSessionTracker>>,
     ctx: RequestCtx,
-    /// RFC-0023 关联 ID:取自当前的录制作用域(`RecordingContext::current`;缺失时由构造处生成)。
+    /// RFC-0023 关联 ID:取自当前的诊断作用域(`DiagnosticScope::current`;缺失时由构造处生成)。
     call_id: Option<String>,
     precomputed_fp: Option<(Fingerprint, Chain)>,
     response_headers: Option<HashMap<String, String>>,
@@ -264,7 +264,8 @@ impl TraceLayer {
             strict: self.strict,
             scope_salt: self.scope_salt,
             session_tracker: self.session_tracker.clone(),
-            call_id: crate::recording::RecordingContext::current().map(|context| context.call_id),
+            call_id: aimux_provider_utils::DiagnosticScope::current()
+                .map(|scope| scope.call_id().to_owned()),
             ctx: RequestCtx {
                 session_id,
                 scope_key,

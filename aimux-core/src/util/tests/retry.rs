@@ -385,3 +385,46 @@ fn retry_error_messages_match_the_ai_sdk() {
         "Failed after 1 attempts. Last error: retry"
     );
 }
+
+#[tokio::test]
+async fn retry_advances_diagnostic_scope_attempt_and_resets_exchange_counter() {
+    use aimux_provider_utils::{DiagnosticModel, DiagnosticScope};
+
+    let observed = std::sync::Mutex::new(Vec::new());
+    let root = DiagnosticScope::without_observers("call-retry")
+        .child("router[0]:p/m", DiagnosticModel::new("p", "m"));
+    let result = DiagnosticScope::scope(
+        Some(root),
+        retry_with_exponential_backoff(
+            || async {
+                let scope = DiagnosticScope::current().expect("scope active during attempt");
+                let first = scope.next_exchange_meta();
+                let second = scope.next_exchange_meta();
+                observed.lock().unwrap().push((
+                    first.model_call.seq,
+                    first.model_call.attempt,
+                    first.exchange_index,
+                    second.exchange_index,
+                ));
+                if first.model_call.attempt < 3 {
+                    Err(api_error(true))
+                } else {
+                    Ok("ok")
+                }
+            },
+            3,
+            0,
+            1,
+            None,
+            should_retry,
+            unchanged_delay,
+        ),
+    )
+    .await;
+
+    assert_eq!(result.unwrap(), "ok");
+    assert_eq!(
+        *observed.lock().unwrap(),
+        vec![(1, 1, 1, 2), (1, 2, 1, 2), (1, 3, 1, 2)]
+    );
+}

@@ -25,8 +25,6 @@ fn request(url: String) -> HttpRequest {
         headers: vec![("authorization".into(), "Bearer test".into())],
         abort_signal: None,
         call_id: None,
-        recording_context: None,
-
         ..Default::default()
     }
 }

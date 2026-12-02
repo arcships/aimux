@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use aimux_provider::ErrorCause;
 use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{
-    FetchFunction, HttpBody, HttpRequest, Resolvable, create_binary_response_handler,
-    create_json_response_handler, get_from_api, post_to_api,
+    DiagnosticScope, ExchangePhase, FetchFunction, HttpBody, HttpRequest, Resolvable,
+    create_binary_response_handler, create_json_response_handler, get_from_api, post_to_api,
 };
 use base64::Engine;
 use ring::{
@@ -172,6 +172,19 @@ impl GoogleAuth {
     }
 
     pub(super) async fn access_token(&self) -> Result<String, AiMuxError> {
+        match DiagnosticScope::current() {
+            Some(scope) => {
+                DiagnosticScope::scope(
+                    Some(scope.with_phase(ExchangePhase::Auxiliary)),
+                    self.access_token_inner(),
+                )
+                .await
+            }
+            None => self.access_token_inner().await,
+        }
+    }
+
+    async fn access_token_inner(&self) -> Result<String, AiMuxError> {
         if let Some(client) = &self.options.auth_client {
             return Ok(client.resolve().await?.unwrap_or_else(|| "null".into()));
         }

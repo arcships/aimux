@@ -57,7 +57,7 @@ fn dto_vectors_round_trip_through_rust() {
             "ToolCallInput" => round_trip::<aimux_core::generate_text::ToolCall>(value.clone()),
             "AiMuxError" => round_trip::<aimux_provider::error::AiMuxError>(value.clone()),
             "AssistantContent" => {
-                round_trip::<aimux_core::message::AssistantContent>(value.clone())
+                round_trip::<aimux_provider_utils::message::AssistantContent>(value.clone())
             }
             "AssistantContentPart" => {
                 round_trip::<aimux_provider::content::AssistantContentPart>(value.clone())
@@ -145,13 +145,19 @@ fn dto_vectors_round_trip_through_rust() {
             "LanguageModelV4ToolChoice" => {
                 round_trip::<aimux_provider::tool::LanguageModelV4ToolChoice>(value.clone())
             }
-            "ModelCost" => round_trip::<aimux_core::model_catalogue::ModelCost>(value.clone()),
-            "ModelLimits" => round_trip::<aimux_provider::provider::ModelLimits>(value.clone()),
-            "ModelMessage" => round_trip::<aimux_core::message::ModelMessage>(value.clone()),
-            "ModelModalities" => {
-                round_trip::<aimux_core::model_catalogue::ModelModalities>(value.clone())
+            "ModelCost" => {
+                round_trip::<aimux_provider_utils::model_catalogue::ModelCost>(value.clone())
             }
-            "ModelPrompt" => round_trip::<aimux_core::message::ModelPrompt>(value.clone()),
+            "ModelLimits" => round_trip::<aimux_provider::provider::ModelLimits>(value.clone()),
+            "ModelMessage" => {
+                round_trip::<aimux_provider_utils::message::ModelMessage>(value.clone())
+            }
+            "ModelModalities" => {
+                round_trip::<aimux_provider_utils::model_catalogue::ModelModalities>(value.clone())
+            }
+            "ModelPrompt" => {
+                round_trip::<aimux_provider_utils::message::ModelPrompt>(value.clone())
+            }
             "NamespacedKind" => round_trip::<aimux_provider::types::NamespacedKind>(value.clone()),
             "OperationNextParams" => {
                 round_trip::<crate::ops::operation::OperationNextParams>(value.clone())
@@ -252,7 +258,9 @@ fn dto_vectors_round_trip_through_rust() {
             "UploadFileResult" => {
                 round_trip::<aimux_provider::files_model::UploadFileResult>(value.clone())
             }
-            "UserContent" => round_trip::<aimux_core::message::UserContent>(value.clone()),
+            "UserContent" => {
+                round_trip::<aimux_provider_utils::message::UserContent>(value.clone())
+            }
             "UserContentPart" => {
                 round_trip::<aimux_provider::content::UserContentPart>(value.clone())
             }

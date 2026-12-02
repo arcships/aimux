@@ -1375,7 +1375,7 @@ mod tests {
         // 非 A8 范围);此处仅脱敏 headers 以隔离测试 headers 的脱敏匹配语义。
         let mut opts_val = serde_json::to_value(&call).unwrap();
         if let Some(h) = opts_val.get_mut("headers") {
-            *h = crate::recording::redact_json(h.clone());
+            *h = aimux_provider_utils::redact_json(h.clone());
         }
         rec.input.options = opts_val;
         // 录制侧 authorization 已脱敏,content-type 保留。

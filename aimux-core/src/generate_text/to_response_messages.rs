@@ -12,7 +12,6 @@ use crate::generate_text::{
     ContentPart, GeneratedFileOutput, ToolApprovalRequestOutput, ToolApprovalResponseOutput,
     TypedToolError, TypedToolResult,
 };
-use crate::message::ModelMessage;
 use aimux_provider::content::{
     AssistantContentPart, FilePartData, ReasoningFilePartData, ToolContentPart, ToolResultOutput,
     ToolResultPart,
@@ -20,6 +19,7 @@ use aimux_provider::content::{
 use aimux_provider::result::{ReasoningOutput, Source};
 use aimux_provider::shared::SharedProviderMetadata;
 use aimux_provider::types::NamespacedKind;
+use aimux_provider_utils::message::ModelMessage;
 
 /// Match the AI SDK's response-message safety rule for invalid tool calls:
 /// malformed primitive input must not be replayed as a prompt tool-call input.

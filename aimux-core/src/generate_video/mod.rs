@@ -84,8 +84,13 @@ pub async fn generate_video(
 ) -> Result<VideoResult, AiMuxError> {
     let timeout = timeout::OperationTimeout::new(options.timeout.unwrap_or_default())?;
     let abort_signal = options.abort_signal.clone();
+    let scope = crate::recording::unrecorded_operation_scope(
+        "video-model",
+        model.provider(),
+        model.model_id(),
+    );
     timeout::run(
-        start_and_poll(model, options),
+        aimux_provider_utils::DiagnosticScope::scope(Some(scope), start_and_poll(model, options)),
         abort_signal.as_ref(),
         timeout,
     )

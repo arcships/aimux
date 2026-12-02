@@ -10,7 +10,6 @@ use super::convert_content::{
 use super::generate_text_result::{GenerateTextResult, generate_output};
 use super::options::GenerateTextOptions;
 use super::parse_tool_call::parse_tool_call;
-use crate::message::{ModelMessage, ModelPrompt};
 use crate::operation::OperationSettings;
 use crate::prompt::{
     convert_with_downloaded_assets, download_assets, may_need_downloads, standardize_prompt,
@@ -24,6 +23,8 @@ use aimux_provider::language_model::LanguageModel;
 use aimux_provider::language_model_message::LanguageModelPrompt;
 use aimux_provider::options::CallOptions;
 use aimux_provider::result::{GenerateContent, GenerateResult};
+use aimux_provider_utils::message::{ModelMessage, ModelPrompt};
+use aimux_provider_utils::{DiagnosticScope, ExchangePhase};
 
 /// The provider id the prompt conversion gets: `'openai'` for `'openai.chat'`
 /// (upstream passes `model.provider.split('.')[0]`, `ai`
@@ -185,17 +186,27 @@ async fn generate_in_operation(
     let operation_timeout = timeout::OperationTimeout::new(settings.timeout.unwrap_or_default())?;
     let abort_signal = options.abort_signal.clone();
 
+    // Establish the operation's DiagnosticScope before prompt preparation so
+    // any prompt asset download runs under `ExchangePhase::Prepare` with this
+    // operation's `call_id` (and never leaks into an enclosing scope as
+    // `ExchangePhase::Model`).
+    let (scope, call_id, recorder) =
+        crate::recording::operation_scope("language-model", model.provider(), model.model_id());
+
     // 1. Convert the user prompt to the provider-facing prompt.
     let (lm_prompt, messages) = match prompt {
         OperationPrompt::User(prompt) => {
-            prepare_prompt(
-                model,
-                prompt,
-                operation_instructions.as_deref(),
-                options.download.clone(),
-                abort_signal.as_ref(),
-                operation_timeout,
-                repair_tool_call.is_some(),
+            DiagnosticScope::scope(
+                Some(scope.clone().with_phase(ExchangePhase::Prepare)),
+                prepare_prompt(
+                    model,
+                    prompt,
+                    operation_instructions.as_deref(),
+                    options.download.clone(),
+                    abort_signal.as_ref(),
+                    operation_timeout,
+                    repair_tool_call.is_some(),
+                ),
             )
             .await?
         }
@@ -206,46 +217,26 @@ async fn generate_in_operation(
     let call_options = options.into_call_options(lm_prompt);
     let retries = retry::prepare_retries(settings.max_retries, abort_signal.clone());
 
-    // 2a. RFC-0023: 关闭时零成本(M2 评审)——仅在录制开启时生成 call_id
-    //     并绑定 recorder 快照;传输封闭由层 A 收尾声明(P1 无层 B,barrier
-    //     前提;P2 移交层 B)。
-    let context = crate::recording::recorder().map(|recorder| {
-        let ctx =
-            crate::recording::RecordingContext::new(crate::recording::new_call_id(), recorder);
-        ctx.recorder.record_input(
-            &ctx.call_id,
-            &call_options,
-            model.provider(),
-            model.model_id(),
-        );
-        ctx.recorder.record_provider(
-            &ctx.call_id,
+    // 2a. Record schema-2 input/provider once the prompt is ready.
+    if let Some(rec) = &recorder {
+        rec.record_input(&call_id, &call_options, model.provider(), model.model_id());
+        rec.record_provider(
+            &call_id,
             &crate::recording::ProviderRecord::from_model(model.provider(), model.model_id()),
         );
-        // 层 A 早发 closed(defense-in-depth):无 HTTP 的调用(mock/local)也
-        // 能完成 barrier;真实 HTTP 的骨架 finalized=false 仍会挡写,由层 B
-        // 结束再发 closed 完成。双发幂等。
-        ctx.recorder.record_transport_closed(&ctx.call_id);
-        ctx
-    });
-    let call_id = context.as_ref().map(|c| c.call_id.clone());
-    let recorder = context.as_ref().map(|c| c.recorder.clone());
+        rec.record_transport_closed(&call_id);
+    }
 
     // 2b. Session grouping (RFC-0024): explicit session_id first, opt-in
     //     prompt-prefix inference as fallback. Recorded before the call so
-    //     failures are still part of the session. No-op unless a
-    //     SessionStore is registered (init_session_store); the resolution
-    //     and store lookups are cheap (once-locked env check + two RwLock
-    //     reads) when no store / inferer is registered.
+    //     failures are still part of the session.
     if let (Some((session_id, source)), Some(store)) = (
         crate::session::resolve_session_id(settings.session_id.as_deref(), &call_options.prompt),
         crate::session::session_store(),
     ) {
-        let call = store.append(&session_id, call_id.as_deref(), source);
-        // RFC-0024 P3: 录制带上会话归组信息(仅录制开启时有效;
-        // recorder/call_id 同时存在才可能被写入)。
-        if let (Some(recorder), Some(call_id)) = (&recorder, &call_id) {
-            recorder.record_session(call_id, &session_id, call.step);
+        let call = store.append(&session_id, Some(call_id.as_str()), source);
+        if let Some(rec) = &recorder {
+            rec.record_session(&call_id, &session_id, call.step);
         }
     }
 
@@ -261,12 +252,9 @@ async fn generate_in_operation(
         model = %model.model_id(),
         modality = "text",
     );
-    let operation = crate::recording::RecordingContext::scope(
-        context.clone(),
+    let operation = DiagnosticScope::scope(
+        Some(scope),
         retries.retry(|| {
-            if let Some(context) = &context {
-                let _ = context.start_attempt();
-            }
             do_generate_with_logging(
                 model,
                 &call_options,
@@ -279,8 +267,8 @@ async fn generate_in_operation(
     let result = match timeout::run(operation, abort_signal.as_ref(), operation_timeout).await {
         Ok(r) => r,
         Err(e) => {
-            if let (Some(rec), Some(call_id)) = (&recorder, &call_id) {
-                rec.record_outcome(call_id, &crate::recording::OutcomeRecord::from_error(&e));
+            if let Some(rec) = &recorder {
+                rec.record_outcome(&call_id, &crate::recording::OutcomeRecord::from_error(&e));
             }
             return Err(e);
         }
@@ -335,7 +323,7 @@ async fn generate_in_operation(
         .await?;
         Ok::<_, AiMuxError>(build_generated_step(
             model,
-            call_id.clone(),
+            Some(call_id.clone()),
             result,
             content,
             response_time_ms,
@@ -348,9 +336,9 @@ async fn generate_in_operation(
         let output = generate_output(&step, output.as_ref())?;
         Ok(GenerateTextResult::from_steps(vec![step], output))
     });
-    if let (Some(rec), Some(call_id)) = (&recorder, &call_id) {
+    if let Some(rec) = &recorder {
         rec.record_outcome(
-            call_id,
+            &call_id,
             &match &outcome {
                 Ok(result) => crate::recording::OutcomeRecord::success(
                     result.finish_reason(),

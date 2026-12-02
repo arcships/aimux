@@ -6,13 +6,13 @@
 
 use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
 use aimux_core::generate_text::TextStreamPart;
-use aimux_core::message::{ModelMessage, ModelPrompt};
 use aimux_core::prompt::ToolChoice;
 use aimux_core::test_support::ScriptedModel;
 use aimux_provider::error::{AiMuxError, ToolChoiceViolationError};
 use aimux_provider::result::{GenerateContent, ReasoningOutput};
 use aimux_provider::tool::{FunctionTool, LanguageModelV4ToolChoice, RawToolCall, Tool};
 use aimux_provider::types::{FinishReason, FinishReasonUnified};
+use aimux_provider_utils::message::{ModelMessage, ModelPrompt};
 use futures::StreamExt;
 use serde_json::json;
 

@@ -5,11 +5,11 @@ use std::collections::HashMap;
 /// Extract response headers as ordered pairs while redacting sensitive values.
 /// Recording and public error context share this one policy.
 #[must_use]
-pub(crate) fn extract_response_header_pairs(headers: &http::HeaderMap) -> Vec<(String, String)> {
+pub fn extract_response_header_pairs(headers: &http::HeaderMap) -> Vec<(String, String)> {
     headers
         .iter()
         .map(|(name, value)| {
-            let value = if aimux_core::recording::is_sensitive_key(name.as_str()) {
+            let value = if crate::redaction::is_sensitive_key(name.as_str()) {
                 "[REDACTED]".to_string()
             } else {
                 value.to_str().unwrap_or_default().to_string()

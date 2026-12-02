@@ -39,6 +39,7 @@ embed-frontend = ["console", "dep:rust-embed"]
 
 [dependencies]
 aimux-provider = { workspace = true }
+aimux-provider-utils = { workspace = true }
 aimux-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

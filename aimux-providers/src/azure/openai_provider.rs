@@ -17,8 +17,8 @@ use aimux_provider::transcription_model::{
     TranscriptionStreamResult,
 };
 use aimux_provider_utils::{
-    Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, HeaderMapOpt, HttpRequest,
-    RequestCredentials, Resolvable, default_fetch, validate_base_url,
+    DiagnosticScope, ExchangePhase, Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse,
+    HeaderMapOpt, HttpRequest, RequestCredentials, Resolvable, observe_leaf, validate_base_url,
 };
 use futures::future::BoxFuture;
 
@@ -240,11 +240,18 @@ impl Fetch for BearerTokenFetch {
         if request.credentials == RequestCredentials::Include
             && !request.headers.contains_key("authorization")
         {
-            let token = self
-                .token
-                .resolve()
-                .await
-                .map_err(|error| FetchError::Other(SourceError::new(&error)))?;
+            let token_future = self.token.resolve();
+            let token = match DiagnosticScope::current() {
+                Some(scope) => {
+                    DiagnosticScope::scope(
+                        Some(scope.with_phase(ExchangePhase::Auxiliary)),
+                        token_future,
+                    )
+                    .await
+                }
+                None => token_future.await,
+            }
+            .map_err(|error| FetchError::Other(SourceError::new(&error)))?;
             request.headers.insert(
                 reqwest::header::AUTHORIZATION,
                 format!("Bearer {token}").parse().map_err(
@@ -254,11 +261,11 @@ impl Fetch for BearerTokenFetch {
                 )?,
             );
         }
-        self.fetch
-            .clone()
-            .unwrap_or_else(default_fetch)
-            .fetch(request)
-            .await
+        observe_leaf(self.fetch.clone()).fetch(request).await
+    }
+
+    fn is_observed(&self) -> bool {
+        true
     }
 }
 

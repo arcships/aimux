@@ -7,9 +7,9 @@
 //! `LanguageModelPrompt` (provider-facing) before calling
 //! `LanguageModel::do_generate` / `do_stream`.
 
-use schemars::JsonSchema;
 use std::fmt;
 
+use schemars::JsonSchema;
 use serde::de::{self, Deserializer, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
 

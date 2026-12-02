@@ -7,13 +7,13 @@ use std::collections::HashMap;
 use super::super::convert_to_language_model_prompt::convert_with_downloaded_assets;
 use super::super::download_assets::{download_assets, may_need_downloads};
 use super::super::file_part_data::{base64, bytes};
-use crate::message::ModelMessage;
 use aimux_provider::download::{DownloadFunction, DownloadedFile, PlannedDownload};
 use aimux_provider::language_model::SupportedUrls;
 use aimux_provider::language_model_message::{
     AssistantPart, LanguageModelMessage, ToolPart, ToolResultContent, ToolResultOutput, UserPart,
 };
 use aimux_provider::shared::FileData;
+use aimux_provider_utils::message::ModelMessage;
 use std::sync::{Arc, Mutex};
 
 use regex::Regex;

@@ -15,10 +15,6 @@ use aimux_provider::provider::ModelLimits;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Static portrait (community knowledge, e.g. anya2a)
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Where a [`ModelSpec`] came from.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 pub enum CatalogueSource {
@@ -199,54 +195,4 @@ pub struct ModelSpec {
     /// Verbatim source entry, preserved for forward compatibility / debugging.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw: Option<serde_json::Value>,
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Merged result
-// ─────────────────────────────────────────────────────────────────────────────
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn model_spec_with_limits_and_caps() {
-        let spec = ModelSpec {
-            limits: ModelLimits {
-                context: Some(128000),
-                output: Some(16384),
-                ..Default::default()
-            },
-            capabilities: ModelCapabilities {
-                tool_call: true,
-                structured_output: true,
-                ..Default::default()
-            },
-            source: CatalogueSource::Anya2a,
-            ..Default::default()
-        };
-        assert_eq!(spec.limits.context, Some(128000));
-        assert!(spec.capabilities.tool_call);
-    }
-
-    #[test]
-    fn model_type_aliases_loose_deserialize() {
-        // anya2a uses "image-generation"; should map to ImageGen.
-        let json = r#"{"type":"image-generation"}"#;
-        let m: ModelSpec = serde_json::from_str(json).unwrap();
-        assert_eq!(m.r#type, ModelType::ImageGen);
-
-        // unknown type → Other
-        let json = r#"{"type":"weird"}"#;
-        let m: ModelSpec = serde_json::from_str(json).unwrap();
-        assert_eq!(m.r#type, ModelType::Other);
-    }
-
-    #[test]
-    fn empty_json_yields_defaults() {
-        let m: ModelSpec = serde_json::from_str("{}").unwrap();
-        assert_eq!(m.r#type, ModelType::Chat);
-        assert!(!m.capabilities.tool_call);
-        assert!(m.reasoning.is_none());
-    }
 }
