@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
-use aimux_core::generate_image::generate_image;
-use aimux_core::generate_video::generate_video;
+use aimux::generate_image::generate_image;
+use aimux::generate_video::generate_video;
 use aimux_provider::AiMuxError;
 use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
 use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};

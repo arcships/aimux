@@ -1,5 +1,5 @@
 //! Trace decorators reached through model and provider wrapping.
-use aimux_core::trace::RingTraceStore;
+use aimux::trace::RingTraceStore;
 use aimux_ops::{Ctx, Entry, HandleId, HandleKind, HandleRegistry, Owner, dispatch};
 use aimux_provider::options::CallOptions;
 use aimux_provider::result::{GenerateResult, StreamResult};
@@ -91,7 +91,7 @@ fn store(owner: Owner, id: HandleId) -> Arc<RingTraceStore> {
     store
 }
 
-fn records(sink: &RingTraceStore) -> Vec<aimux_core::trace::TraceRecord> {
+fn records(sink: &RingTraceStore) -> Vec<aimux::trace::TraceRecord> {
     let mut bytes = Vec::new();
     sink.export_jsonl(&mut bytes).unwrap();
     String::from_utf8(bytes)
@@ -135,8 +135,8 @@ async fn model_and_provider_wrap_trace_generation_streams_and_retain_dependencie
         )
         .await;
         let wrapped_id = serde_json::from_value(wrapped["handle"].clone()).unwrap();
-        let provider = aimux_core::custom_provider::custom_provider(
-            aimux_core::custom_provider::CustomProviderOptions {
+        let provider = aimux::custom_provider::custom_provider(
+            aimux::custom_provider::CustomProviderOptions {
                 language_models: [(
                     "trace-test".into(),
                     Arc::new(Model) as Arc<dyn LanguageModel>,

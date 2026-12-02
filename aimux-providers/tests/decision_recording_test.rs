@@ -5,11 +5,11 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use aimux_core::decide::{DecideOptions, decide};
-use aimux_core::recording::{
+use aimux::decide::{DecideOptions, decide};
+use aimux::recording::{
     self, JsonlRecorder, OutcomeStatus, Recording, RecordingOperation, RingRecorder,
 };
-use aimux_core::replay::{MockDecisionReplayModel, replay_decision_with_model};
+use aimux::replay::{MockDecisionReplayModel, replay_decision_with_model};
 use aimux_provider::Provider;
 use aimux_provider::decision_model::*;
 use aimux_providers::{JevConfig, JevProvider};
@@ -264,7 +264,7 @@ async fn recorded_native_calls_replay_offline_and_rebuild_uses_registered_endpoi
         let mut config =
             JevConfig::new("test-key").with_endpoint(format!("{}/v1/systemone", server.uri()));
         config.headers.insert("X-Routing".into(), "billing".into());
-        let registry = aimux_core::create_provider_registry(
+        let registry = aimux::create_provider_registry(
             std::collections::BTreeMap::from([(
                 "jev".into(),
                 Arc::new(JevProvider::new(config)) as Arc<dyn Provider>,

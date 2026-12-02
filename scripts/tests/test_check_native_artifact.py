@@ -9,7 +9,7 @@ case wants it, a `.llvmbc` section. No compiler, linker or binutils is
 needed, so the test runs the same on every CI runner.
 
 The negative case is the one that matters (eric's review of #377): a
-workspace member (`aimux_core-*.o`) that carries bitcode is a fat-LTO
+workspace member (`aimux-*.o`) that carries bitcode is a fat-LTO
 archive, and `--strip-bitcode` must fail it *before* any strip, never strip
 the bitcode away and then pass the archive.
 """
@@ -247,12 +247,12 @@ class CheckNativeArtifact(unittest.TestCase):
         self.assertEqual(check.member_report(obj), (64, 64))
         archive = gnu_archive([("a.o", obj), ("b.o", TEXT)])
         self.assertEqual([n for n, _ in check.archive_members(archive)], ["a.o", "b.o"])
-        self.assertIn("aimux_core", check.workspace_crates(ROOT))
+        self.assertIn("aimux", check.workspace_crates(ROOT))
 
     def test_fat_lto_workspace_member_fails_without_strip(self):
         path = self.write(
             "fat.a",
-            [("aimux_core-1.o", elf_object([(".text", TEXT), (".llvmbc", BITCODE)])), ("std-2.o", elf_object([(".text", TEXT)]))],
+            [("aimux-1.o", elf_object([(".text", TEXT), (".llvmbc", BITCODE)])), ("std-2.o", elf_object([(".text", TEXT)]))],
         )
         code, out, err = run_main([str(path)])
         self.assertEqual(code, 1)
@@ -264,7 +264,7 @@ class CheckNativeArtifact(unittest.TestCase):
         # objcopy must not even be looked up (AIMUX_OBJCOPY points nowhere).
         path = self.write(
             "fat.a",
-            [("aimux_core-1.o", elf_object([(".text", TEXT), (".llvmbc", BITCODE)])), ("std-2.o", elf_object([(".text", TEXT), (".llvmbc", BITCODE)]))],
+            [("aimux-1.o", elf_object([(".text", TEXT), (".llvmbc", BITCODE)])), ("std-2.o", elf_object([(".text", TEXT), (".llvmbc", BITCODE)]))],
         )
         before = path.read_bytes()
         os.environ["AIMUX_OBJCOPY"] = str(Path(self.tmp.name) / "no-such-objcopy")
@@ -329,7 +329,7 @@ class CheckNativeArtifact(unittest.TestCase):
             bsd_archive(
                 [
                     ("__.SYMDEF SORTED", b"\x00" * 16),
-                    ("aimux_core-1.o", macho64_object([("__TEXT", "__text", TEXT), ("__LLVM", "__bitcode", BITCODE)])),
+                    ("aimux-1.o", macho64_object([("__TEXT", "__text", TEXT), ("__LLVM", "__bitcode", BITCODE)])),
                     ("std-2.o", macho64_object([("__TEXT", "__text", TEXT)])),
                 ]
             )

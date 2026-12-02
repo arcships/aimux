@@ -19,9 +19,9 @@ Kotlin ──> same-version Java
 aimux-ffi ────────────────┐
 bindings/node (napi-rs) ──┼──> aimux-ops ──> aimux-providers
 bindings/python (PyO3) ──┘         ├──────> aimux-provider-utils
-                                 └──────> aimux-core
-aimux-providers ──> aimux-core, aimux-provider-utils
-aimux-provider-utils ──> aimux-core
+                                 └──────> aimux
+aimux-providers ──> aimux-provider, aimux, aimux-provider-utils
+aimux-provider-utils ──> aimux-provider
 tools/aimux-codegen ──> aimux-ops (feature: runtime-manifest)
 ```
 
@@ -415,7 +415,7 @@ inventory; the canonical business error union remains owned by RFC-0042.
 - **D6 — Operation polling (§3.2), resolved:** `operation.next` is registered as `poll`, matching the RFC. JSON dispatch and the native polling primitive still use the same Operation service and part/ended/timeout results.
 - **D7 — Binary input (§3.2):** `operation.push` is BinaryPush-only and the synchronous native admission path returns ResourceLimit when full, because it must reserve input capacity before copying without waiting on an async queue; Rust `Operation::push` retains asynchronous backpressure.
 - **D8 — Foreign handles (§3.3):** Foreign-owner lookup returns InvalidHandle with no `actual` kind and the same message as an unknown ID, while foreign `handle.drop` succeeds without effect, because the owner boundary must not disclose resources.
-- **D9 — Retry-hint parser (§6.2):** The single parser lives in `aimux_core::error::retry_after_ms_from_headers` and is used by core retry and provider polling; ops neither re-exports it nor derives a hint, because the envelope carries none (#334). A parsed invalid preferred number blocks fallback, while malformed text permits it.
+- **D9 — Retry-hint parser (§6.2):** The single parser lives in `aimux_provider::error::retry_after_ms_from_headers` and is used by core retry and provider polling; ops neither re-exports it nor derives a hint, because the envelope carries none (#334). A parsed invalid preferred number blocks fallback, while malformed text permits it.
 - **D10 — Current capability scope (§11.4):** Stdio, host fetch/token/model/telemetry callbacks, raw one-shot binary upload, native passthrough and skills/Batch/Evaluation operations are not exposed because they require separate capabilities beyond the existing engine.
 
 - **D11 — D8 delivery order (§0.1.7), delivered:** The maintainer accepted business Schema/DTO generation after the ops/ABI switch, with ts-rs and `scripts/gen_ts_types.py` retained as the transitional business generation chain. This was a delivery-order exception. #268 delivered D8: `aimux-codegen` generates the business schemas and every binding's DTOs, and ts-rs, `scripts/gen_ts_types.py` and their drift gate are removed. Generated types are checked by `cargo run -p aimux-codegen -- --check` (CI step "Ops manifest and generated artifact drift") and by `python3 scripts/check_dto_vectors.py <languages>`.
@@ -433,7 +433,7 @@ inventory; the canonical business error union remains owned by RFC-0042.
 ## Registered gaps
 
 - **G-a — Process-wide capture:** Recorder, session-store attachment and inference state remain process-wide because owner-local capture requires a core runtime-context change.
-- **G-b — Recording compatibility:** Writers use schema 2 and readers accept schemas 1 and 2, as implemented in `aimux-core/src/recording.rs`, because migration to schema 3 and removal of old-schema reading are scheduled for a separate follow-up PR after #268 under RFC-0041, to land before the release.
+- **G-b — Recording compatibility:** Writers use schema 2 and readers accept schemas 1 and 2, as implemented in `aimux/src/recording.rs`, because migration to schema 3 and removal of old-schema reading are scheduled for a separate follow-up PR after #268 under RFC-0041, to land before the release.
 - **G-c — Future capabilities:** `credential.create` and `replay.capabilities` have Future scope and return UnsupportedFunctionality as amended in RFC-0039 §0.2 on the basis of RFC-0041, because no credential-construction or Fetch/WebSocket/Download replay engine is implemented; replay retains existing Language/Decision model replay.
 - **G-d — Business schemas and DTO generation (closed by #268):** `aimux-codegen` generates the business schemas and every binding's DTOs from the Rust types (RFC-0042 D8); ts-rs and `scripts/gen_ts_types.py` are removed.
 - **G-e — Release installation evidence:** Release publishing orders ops before FFI and packages the header, but installation and execution of every platform asset are not established here because build and packaging definitions alone do not establish release closure.

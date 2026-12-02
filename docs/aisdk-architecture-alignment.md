@@ -209,7 +209,7 @@ AI SDK 确实具有模型序列化机制。`AI:@ai-sdk/provider-utils/src/serial
 
 | 意见 | 裁定 | 源码确认与修订 |
 |---|---|---|
-| C1：Score/Prefix 丢失 | 成立 | `AX:aimux-core/src/replay.rs:203–374` 有 Score、Prefix，且默认 Score。§4.3 保留两种能力并明确适用范围 |
+| C1：Score/Prefix 丢失 | 成立 | `AX:aimux/src/replay.rs:203–374` 有 Score、Prefix，且默认 Score。§4.3 保留两种能力并明确适用范围 |
 | C2：mock 在 fetch 前鉴权失败 | 成立 | OpenAI/Groq 在 headers 加载 key；Bedrock 在 fetch 装饰器取得凭证；Vertex ADC 可独立取 token。§4.3 定义离线构造规则 |
 | C3：multipart 精确匹配不稳定 | 成立 | `AX:aimux-provider-utils/src/multipart.rs:21` 使用当前纳秒时间构造 boundary。§4.3 按 MIME parts 规范化 |
 | C4：配置缺少 env 引用 | 成立 | `AX:aimux-providers/src/provider.rs:437` 支持 env 引用；SDK compat 工厂固定 key。§3.3 新配置支持结构化 secret 引用 |
@@ -223,7 +223,7 @@ AI SDK 确实具有模型序列化机制。`AI:@ai-sdk/provider-utils/src/serial
 | F4：body_overrides 覆盖面描述错误 | 成立 | 两条共享实现路径覆盖整个 OpenAI 家族和 Anthropic 家族，不是两个 provider。§4.1 如实登记删除影响 |
 | I1：分期与 workspace 全绿冲突 | **blocker 成立** | workspace 包含 FFI 与三个工具；这些消费方仍引用被提前删除的符号。§9 改为完整依赖闭包切换 |
 | I2：default_registry 依赖方向冲突 | **blocker 成立** | 草稿同时把 registry 定义在 `aimux`、把创建函数放在禁止依赖 `aimux` 的 providers。改为 `default_providers()` |
-| I3：`Arc<Any + Sync>` 无法承载 stream | 成立 | `AX:aimux-core/src/result.rs:234` 的 stream 只要求 `Send`。§3.5 使用可按值取出的 `Box<dyn Any + Send>` |
+| I3：`Arc<Any + Sync>` 无法承载 stream | 成立 | `AX:aimux-provider/src/result.rs:234` 的 stream 只要求 `Send`。§3.5 使用可按值取出的 `Box<dyn Any + Send>` |
 | I4：audit 表无注入路径 | 成立 | 当前审计实现使用子串分支；新分层没有隐式访问厂商 descriptor 的通路。§3.6 增加显式 resolver |
 | I5：会话 registry 无法产生 model_ref | 成立 | 草稿只有全局默认 provider 解析字符串。§3.4 的会话调用用显式 registry 解析字符串模型 ID，命名方法经注册条目的扩展取得（2026-10-13 修订：模型引用与上游一致，不另设结构化引用类型） |
 | I6：telemetry 开关影响功能性上下文 | 成立 | 与 C7 同一根因，统一修复 |
@@ -273,7 +273,7 @@ FFI / Node / Python / tools
 3. `aimux-providers` 不依赖 `aimux` 或 devtools。
 4. `aimux` 不依赖具体厂商包。
 5. devtools 不依赖厂商包；descriptor 和 metadata resolver 由宿主注入。
-6. `aimux-core` 的代码按职责拆入上述目标 crate，不留下兼容 re-export。
+6. 原单核心 crate 的代码按职责拆入上述目标 crate（并更名为 `aimux`），不留下兼容 re-export。
 
 ### 2.2 各层职责
 
@@ -560,7 +560,7 @@ preset 输入新增 `auth`、能力设置和显式模板参数声明。模板统
 - `StringOrEnv`（`Literal(String)` 或 `Env(EnvVarRef)`，`EnvVarRef` 带脱敏 `Debug` 并在序列化形状上使用 `ordered-untagged`）；
 - `PackageDescriptor`（包含 `PackageKind`、`PackageAuthKind`、`ModalityKind`、`LanguageApi`（`#[non_exhaustive]`）、`SettingFieldSpec` 与 `TemplateParamDescriptor`，通过 `default_method`、`capabilities`、`language_apis` 与配置字段描述各包元数据）。
 
-与上游 AI SDK 一致的 `chat` / `responses` / `completion` / `messages` 子协议分发收敛在 `aimux_core::provider::Provider::language_model_with_api(&self, api: LanguageApi, id: &str)`（默认返回 `None`；不在核心 crate 外再包一层 `ProviderRegistration` 包装类型），由包含多语言端点的原生厂商与 `WrappedProvider` 透传/包装实现；`CustomProvider` 保留 `CustomProviderOptions` 原有字段不引入破坏性字段，并通过 `CustomProvider::with_language_api_models` / `CustomProvider::with_language_api_model` 显式登记（不回退到 fallback）。
+与上游 AI SDK 一致的 `chat` / `responses` / `completion` / `messages` 子协议分发收敛在 `aimux_provider::provider::Provider::language_model_with_api(&self, api: LanguageApi, id: &str)`（默认返回 `None`；不在核心 crate 外再包一层 `ProviderRegistration` 包装类型），由包含多语言端点的原生厂商与 `WrappedProvider` 透传/包装实现；`CustomProvider` 保留 `CustomProviderOptions` 原有字段不引入破坏性字段，并通过 `CustomProvider::with_language_api_models` / `CustomProvider::with_language_api_model` 显式登记（不回退到 fallback）。
 
 `aimux-providers` 提供纯配置组装与静态元数据查询（不依赖 `aimux`）：
 
@@ -579,7 +579,7 @@ pub fn providers_from_config_with_policy(
 ) -> Result<BTreeMap<String, Arc<dyn Provider>>, AiMuxError>;
 ```
 
-`aimux_core::provider_registry::ProviderRegistry` 内部以 `std::sync::RwLock<BTreeMap<String, Arc<dyn Provider>>>` 保存注册条目，同时支持：
+`aimux::provider_registry::ProviderRegistry` 内部以 `std::sync::RwLock<BTreeMap<String, Arc<dyn Provider>>>` 保存注册条目，同时支持：
 
 - 只读查询与解析：`provider`、`provider_ids`、`contains_provider`、`len`、`is_empty`、`separator`、`language_model_with_api`，以及标准模态模型解析；
 - 原地更新：`register`、`unregister`、`extend_providers`、`replace_providers`、`update_providers`；
@@ -1406,7 +1406,7 @@ providerOptions 的 namespace 不跟随 registry alias。将 `openai` 注册为 
 - `CallOptions::for_step()`；
 - 独立 signature/thought_signature 冗余字段；
 - core 中按厂商 namespace 提取 signature/logprobs 的硬编码；
-- `aimux-core` 兼容 re-export；
+- 旧核心 crate 兼容 re-export；
 - deprecated method 和字段别名。
 
 ### 8.2 provider-utils 与厂商
@@ -1482,7 +1482,7 @@ providerOptions 的 namespace 不跟随 registry alias。将 `openai` 注册为 
 
 **已知差距**（2026-10-13 登记）：以下各项是本文已定的设计，迁移各层不实现，迁移完成后再做（另有注明的除外）；对应章节描述的是目标设计，迁移完成时代码尚不具备。§9.2、§9.3 中与之对应的检查随对应项一起补齐。
 
-- 拆 crate：`aimux-provider-utils` 不再依赖 `aimux-core`（§2.1、D17）。
+- 拆 crate：`aimux-provider-utils` 不再依赖 `aimux`（§2.1、D17，RFC-0044 C2–C4/C7 已落地；C5/C6 拆出 `aimux-devtools` 待 RFC-0051 实施）。
 - OperationRuntime、DiagnosticScope、task-local scope 与 seq 分配器（§3.5、D3、D30）。
 - Telemetry 与 tracing 分开，`ModelCallOutput`，op / attempt 事件（§3.5、D27）。
 - 注册表具名语言模型方法、动态/派生 `ProviderRegistry` 与静态 `PackageDescriptor`（已交付，§3.4、D13、D29）：`Provider::language_model_with_api`（`LanguageApi::{Chat, Responses, Completion, Messages}`）、`RwLock` 支持的 `ProviderRegistry` 原地/派生更新以及 `aimux-ops` 的 `provider.descriptors` / `provider.model` / `model.resolve` / `registry.list` / `registry.update` 已落地；非语言类厂商扩展操作（如通用 tools 构造或 `provider.invoke` 除 `listModels` 外的任意方法）仍未暴露。
@@ -1510,7 +1510,7 @@ providerOptions 的 namespace 不跟随 registry alias。将 `openai` 注册为 
 - RFC-0039 D6（已解决）：`operation.next` 已按 RFC §3.2 登记为 `poll`，JSON 与原生轮询仍共用 Operation 服务及 part/ended/timeout 结果（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 D7：`operation.push` 只接受 BinaryPush，同步原生入口在队列满时返回 ResourceLimit，Rust 的 `Operation::push` 仍异步等待容量，因为同步入口必须在复制前预留容量，不能等待异步队列（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 D8：跨所有者查询返回与未知 ID 相同且不含 `actual` 类型的 InvalidHandle，跨所有者的 `handle.drop` 则成功但无效果，因为所有权边界不能泄露资源信息（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
-- RFC-0039 D9：唯一的重试提示解析器位于 `aimux_core::error::retry_after_ms_from_headers`，供 core 重试和 provider 轮询使用，ops 不再重新导出也不再派生提示；已解析但无效的优先数值阻止回退、格式错误的文本允许回退，因为信封不带重试提示（#334）（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
+- RFC-0039 D9：唯一的重试提示解析器位于 `aimux_provider::error::retry_after_ms_from_headers`，供 core 重试和 provider 轮询使用，ops 不再重新导出也不再派生提示；已解析但无效的优先数值阻止回退、格式错误的文本允许回退，因为信封不带重试提示（#334）（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 D10：未暴露 stdio、宿主 fetch/token/model/telemetry 回调、单次原始二进制上传、原生透传及 skills/Batch/Evaluation 操作，因为这些能力需要超出现有引擎范围的独立实现（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 D11（已交付）：维护者接受 D8 在 ops/ABI 切换后按 RFC-0042 交付，ts-rs 与 `scripts/gen_ts_types.py` 在此之前保留为业务类型过渡链；#268 已交付 D8，`aimux-codegen` 生成业务 schema 与各绑定的 DTO，过渡链及其漂移门禁已删除，类型漂移由 `cargo run -p aimux-codegen -- --check` 与 `python3 scripts/check_dto_vectors.py <语言>` 把关，G-d 随之关闭（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 D12：维护者接受 schema-2 读写保留至 #268 之后单独的后续 PR；该 PR 按 RFC-0041 迁移到 schema 3 并删除 schema-2 及更早格式的读取，须在发版前合入，不能提前删除，也不能作为长期兼容路径保留（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
@@ -1522,7 +1522,7 @@ providerOptions 的 namespace 不跟随 registry alias。将 `openai` 注册为 
 - RFC-0039 D18：Java 绑定中 14 个 C ABI 原语的 JNA 声明（`AimuxFFI.java`）手写，`AbiContractTest` 固定 14 个原语的名单和可移植的 `size_t` 宽度，并对 C 夹具库实际调用；原语集合很小且随 ABI 版本冻结，生成一份不会减少漂移来源（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 D19：`docs/api/` 下的参考文档是手写说明并链接到生成的类型文件，只有 `docs/api/providers.md` 由 `scripts/gen_providers_doc.py` 生成并由 CI 检查；`aimux-codegen --check` 覆盖全部生成的代码、schema 和常量文件，不覆盖文档表格（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 G-a：录制器、会话存储挂接及推断状态仍为进程全局，因为按所有者隔离采集需要修改 core 的运行时上下文（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
-- RFC-0039 G-b：`aimux-core/src/recording.rs` 的写入格式是 schema 2，读取接受 schema 1 和 2，因为迁至 schema 3 并移除旧 schema 读取计划作为 #268 之后单独的后续 PR 按 RFC-0041 完成，并在发版前合入（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
+- RFC-0039 G-b：`aimux/src/recording.rs` 的写入格式是 schema 2，读取接受 schema 1 和 2，因为迁至 schema 3 并移除旧 schema 读取计划作为 #268 之后单独的后续 PR 按 RFC-0041 完成，并在发版前合入（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
 - RFC-0039 G-c：`credential.create` 和 `replay.capabilities` 仍属 Future 并返回 UnsupportedFunctionality，回放只保留既有 Language/Decision 模型路径，因为尚未实现凭据构造及 Fetch/WebSocket/Download 回放引擎（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
 - RFC-0039 G-d（已由 #268 关闭）：`aimux-codegen` 从 Rust 类型生成业务 schema 与各绑定的 DTO（RFC-0042 D8），ts-rs 与 `scripts/gen_ts_types.py` 已删除（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
 - RFC-0039 G-e：发布配置已将 ops 排在 FFI 前并打包头文件，但本文尚未提供所有平台产物的安装和运行验证，因为构建与打包定义不能证明发布验收完成（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
@@ -1649,7 +1649,7 @@ providerOptions 的 namespace 不跟随 registry alias。将 `openai` 注册为 
 
 | 简写 | 仓库相对路径 |
 |---|---|
-| `C/` | `aimux-core/src/` |
+| `C/` | `aimux/src/`（规范层已迁入 `aimux-provider/src/`） |
 | `P/` | `aimux-providers/src/` |
 | `B/` | `bindings/` |
 | `U/` | `reference/aisdk-review/node_modules/@ai-sdk/provider-utils/src/types/` |
@@ -1709,7 +1709,7 @@ providerOptions 的 namespace 不跟随 registry alias。将 `openai` 注册为 
 | `SharedProviderMetadata` | `HashMap<String, Value>` | 与 `ProviderMetadata` 同名概念、不同约束 |
 | provider 工厂的 `ProviderOptions` | 配置 struct | 实际是 `base_url/headers/organization/project/max_retries/body_overrides`，与消息 options 完全不同 |
 
-证据：[shared.rs:27](../aimux-core/src/shared.rs:27)、[types.rs:161](../aimux-core/src/types.rs:161)、[provider.rs:122](../aimux-providers/src/provider.rs:122)。
+证据：[shared.rs:27](../aimux-provider/src/shared.rs:27)、[types.rs:161](../aimux-provider/src/types.rs:161)、[provider.rs:122](../aimux-providers/src/provider.rs:122)。
 
 AI SDK 两者均为 `Record<string, JSONObject>`，不是任意 JSON，也不是 `Record<string, JSONValue>`：
 
@@ -1863,7 +1863,7 @@ pub type JsonValue = serde_json::Value;
 pub type JsonObject = serde_json::Map<String, JsonValue>;
 // 保持插入顺序的 map：上游是 JS 对象，键按插入顺序保留
 // （`S4/shared-v4-provider-options.ts:24`、`S4/shared-v4-provider-reference.ts:20`）。
-// 落地为 `IndexMap`（`aimux-core/src/shared.rs`）。
+// 落地为 `IndexMap`（`aimux-provider/src/shared.rs`）。
 pub type NamespaceMap = IndexMap<String, JsonObject>;
 pub type ProviderReference = IndexMap<String, String>;
 
@@ -2326,7 +2326,7 @@ core ToolCall 的 input 是解析后的值；provider raw input String 在解析
 
 core 自己可以用 `ParseOutcome::Invalid { error, ... }` 保证解析失败一定携带错误，但不能把这个内部不变量误称为 SDK DynamicToolCall 的静态类型要求。
 
-provider deferred tool result 可能没有本轮可关联的调用输入，SDK 会设置 `input: undefined`，见 `A/generate-text/convert-language-model-content.ts:87`。只有对应工具是 provider 工具且声明了 `supportsDeferredResults` 时才允许这种结果，否则报 “Tool call … not found”（同文件 `:96-103`）。aimux 的 `ProviderTool` 带同名可选字段 `supportsDeferredResults`（`aimux-core/src/tool.rs`），规则与上游相同；上游由工具工厂设置它，带它的是 Anthropic 的 web_search、web_fetch、code_execution（20250825、20260120）、tool_search、advisor 和 `openai.programmatic_tool_calling`。wire 必须能表示这种缺失，不能凭空填 `{}` 或 null。
+provider deferred tool result 可能没有本轮可关联的调用输入，SDK 会设置 `input: undefined`，见 `A/generate-text/convert-language-model-content.ts:87`。只有对应工具是 provider 工具且声明了 `supportsDeferredResults` 时才允许这种结果，否则报 “Tool call … not found”（同文件 `:96-103`）。aimux 的 `ProviderTool` 带同名可选字段 `supportsDeferredResults`（`aimux-provider/src/tool.rs`），规则与上游相同；上游由工具工厂设置它，带它的是 Anthropic 的 web_search、web_fetch、code_execution（20250825、20260120）、tool_search、advisor 和 `openai.programmatic_tool_calling`。wire 必须能表示这种缺失，不能凭空填 `{}` 或 null。
 
 GeneratedFile 使用一个数据来源：
 

@@ -6,9 +6,9 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use aimux_core::decide::{DecideOptions, DecideResult, decide};
-use aimux_core::recording::{self, RingRecorder};
-use aimux_core::replay::{MockDecisionReplayModel, replay_decision_with_model};
+use aimux::decide::{DecideOptions, DecideResult, decide};
+use aimux::recording::{self, RingRecorder};
+use aimux::replay::{MockDecisionReplayModel, replay_decision_with_model};
 use aimux_provider::decision_model::*;
 use aimux_provider::{AbortSignal, AiMuxError, Provider};
 use aimux_providers::{
@@ -69,10 +69,10 @@ fn model(provider: &str, server: &MockServer) -> Arc<dyn DecisionModel> {
 }
 /// Rebuild from the caller's registry, which names the provider as recorded.
 fn rebuild(
-    record: &aimux_core::recording::ProviderRecord,
+    record: &aimux::recording::ProviderRecord,
     provider: Arc<dyn Provider>,
 ) -> Result<Arc<dyn DecisionModel>, AiMuxError> {
-    let registry = aimux_core::create_provider_registry(
+    let registry = aimux::create_provider_registry(
         std::collections::BTreeMap::from([(record.provider_id.clone(), provider)]),
         Default::default(),
     );
@@ -636,7 +636,7 @@ fn local_presets_record_identity_and_rebuild_from_the_registry() {
         let model = handle.decision_model("served-alias").unwrap().unwrap();
         assert_eq!(model.provider(), provider);
         let record =
-            aimux_core::recording::ProviderRecord::from_model(model.provider(), model.model_id());
+            aimux::recording::ProviderRecord::from_model(model.provider(), model.model_id());
         assert_eq!(record.provider_id, provider);
         let rebuilt = rebuild(&record, handle.clone()).unwrap();
         assert_eq!(rebuilt.provider(), provider);

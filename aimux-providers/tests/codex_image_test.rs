@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::generate_image::generate_image;
+use aimux::generate_image::generate_image;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::image_model::{ImageCallOptions, ImageFile, ImageFileData, ImageOutputs};
 use aimux_provider::provider::Provider;

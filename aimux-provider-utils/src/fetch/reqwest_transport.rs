@@ -20,7 +20,7 @@ use super::{Fetch, FetchError, FetchRequest, FetchResponse, ProxyConfig};
 ///
 /// The pool has a connect timeout but no client-wide response timeout: it
 /// also serves streaming exchanges, so the non-streaming response bound lives
-/// per exchange in the helper layer and `aimux-core` owns the operation
+/// per exchange in the helper layer and `aimux` owns the operation
 /// deadline.
 #[derive(Debug, Clone)]
 pub struct ReqwestFetch {

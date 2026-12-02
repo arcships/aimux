@@ -52,7 +52,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<aimux_provider::embedding_model::EmbeddingCallOptions>(),
         TypeRef::of::<aimux_provider::embedding_model::EmbeddingResult>(),
         RequestBytePolicy::Json,
-        &["aimux_embed", "aimux_core::embed::embed"],
+        &["aimux_embed", "aimux::embed::embed"],
     ),
     operation(
         "embedding.embedMany",
@@ -60,7 +60,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<aimux_provider::embedding_model::EmbeddingCallOptions>(),
         TypeRef::of::<aimux_provider::embedding_model::EmbeddingResult>(),
         RequestBytePolicy::Json,
-        &["aimux_embed", "aimux_core::embed::embed"],
+        &["aimux_embed", "aimux::embed::embed"],
     ),
     operation(
         "image.generate",
@@ -70,7 +70,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         RequestBytePolicy::JsonWithBase64,
         &[
             "aimux_image_generate",
-            "aimux_core::generate_image::generate_image",
+            "aimux::generate_image::generate_image",
         ],
     ),
     operation(
@@ -81,7 +81,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         RequestBytePolicy::Json,
         &[
             "aimux_speech_generate",
-            "aimux_core::generate_speech::generate_speech",
+            "aimux::generate_speech::generate_speech",
         ],
     ),
     operation(
@@ -92,7 +92,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         RequestBytePolicy::JsonWithBase64,
         &[
             "aimux_transcription_generate",
-            "aimux_core::transcribe::transcribe",
+            "aimux::transcribe::transcribe",
         ],
     ),
     operation(
@@ -101,7 +101,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<aimux_provider::reranking_model::RerankingCallOptions>(),
         TypeRef::of::<aimux_provider::reranking_model::RerankingResult>(),
         RequestBytePolicy::Json,
-        &["aimux_rerank", "aimux_core::rerank::rerank"],
+        &["aimux_rerank", "aimux::rerank::rerank"],
     ),
     operation(
         "video.generate",
@@ -111,7 +111,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         RequestBytePolicy::JsonWithBase64,
         &[
             "aimux_video_generate",
-            "aimux_core::generate_video::generate_video",
+            "aimux::generate_video::generate_video",
         ],
     ),
     operation(
@@ -120,7 +120,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<aimux_provider::search_model::SearchCallOptions>(),
         TypeRef::of::<aimux_provider::search_model::SearchResult>(),
         RequestBytePolicy::Json,
-        &["aimux_search", "aimux_core::search::search"],
+        &["aimux_search", "aimux::search::search"],
     ),
 ];
 
@@ -308,7 +308,7 @@ macro_rules! model_call {
                     $($field,)* "maxRetries", "timeout", "providerOptions", "headers",
                 ])?;
                 options.abort_signal = ctx.abort;
-                let output = aimux_core::$call::$call(model.as_ref(), options).await.map_err(OpsError::AiMux)?;
+                let output = aimux::$call::$call(model.as_ref(), options).await.map_err(OpsError::AiMux)?;
                 result(output)
             })
         }

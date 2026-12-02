@@ -24,7 +24,7 @@
 #      spelled once, in each package's `options.rs` or `NAMESPACE` constant.
 #
 #   9. No provider code calls the operation-level retry: `prepare_retries` and
-#      `aimux_core::retry` are not used anywhere in aimux-providers/src (the
+#      `aimux::retry` are not used anywhere in aimux-providers/src (the
 #      exception list is empty). A provider's own stages (poll, download) are
 #      bounded by package constants through `shared::poll`; the call-level
 #      retry belongs to Core.
@@ -40,7 +40,7 @@
 #
 #  12. Workspace crate dependency edges (RFC-0044 §8): `aimux-provider` has
 #      zero `aimux-*` dependencies, no `reqwest`, and no `tokio` network
-#      features; `aimux-core` does not depend on `aimux-providers` and keeps
+#      features; `aimux` does not depend on `aimux-providers` and keeps
 #      no `pub use aimux_provider` compatibility re-export facade (L1).
 #
 # Usage: bash scripts/check_provider_boundaries.sh   (exit 1 on any violation)
@@ -368,10 +368,10 @@ violation 'multiple const NAMESPACE declarations in one vendor package' "$rule8c
 # the bounded helpers of `shared::poll`, and never re-submit a job.
 require_paths aimux-providers/src
 rule9_hits="$(
-    grep -rnE 'prepare_retries|aimux_core::(util::)?retry|use aimux_core::(util::)?\{[^}]*\bretry\b' \
+    grep -rnE 'prepare_retries|aimux::(util::)?retry|use aimux::(util::)?\{[^}]*\bretry\b' \
         aimux-providers/src --include='*.rs' || true
 )"
-violation 'prepare_retries / aimux_core::retry used in aimux-providers/src (exceptions: none)' "$rule9_hits"
+violation 'prepare_retries / aimux::retry used in aimux-providers/src (exceptions: none)' "$rule9_hits"
 
 # ── Rule 10: the single-modality vendor packages read their settings through the model config ─
 #

@@ -31,7 +31,7 @@ Node has Client and typed resource facades. Go and Swift primarily expose the
 shared handle/operation interface. Check the actual API below before renaming.
 
 Recording writers use schema 2 and readers accept schemas 1 and 2, as defined
-in `aimux-core/src/recording.rs`. Schema 3 and removal of the old-schema
+in `aimux/src/recording.rs`. Schema 3 and removal of the old-schema
 reading paths are deferred to a follow-up release, not 0.6.0. Preserve
 original files. A future recording change can make rollback unable to read new
 data; no automatic converter or compatibility release is promised. Pin the

@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use aimux_core::moa::{MoaConfig, MoaModel};
-use aimux_core::router::{
+use aimux::moa::{MoaConfig, MoaModel};
+use aimux::router::{
     FallbackPolicy, Router, RouterConfig, RouterModel, RuleRouter, WeightedRouter,
 };
 use aimux_provider::LanguageModel;

@@ -499,7 +499,7 @@ fn abort_argument_uses_the_secondary_owner_resolver() {
         .insert(
             Owner::CProcess,
             Entry::Registry(Arc::new(
-                aimux_core::provider_registry::create_provider_registry(
+                aimux::provider_registry::create_provider_registry(
                     Default::default(),
                     Default::default(),
                 ),

@@ -24,7 +24,7 @@ options (a question map with criteria), and the result is `decide`'s
 probability source and per-answer confidence, and the response with the
 recording time as its timestamp). The HTTP exchanges, including the request
 and response bodies, are unchanged. The file as master recorded it is kept as
-`aimux-core/tests/fixtures/master_decision_recordings.jsonl`.
+`aimux/tests/fixtures/master_decision_recordings.jsonl`.
 
 The public JSON layer writes the recording envelope, the shared timeout type
 and the decision options and results camelCase (`maxRetries`, usage

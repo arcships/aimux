@@ -7,8 +7,8 @@ use aimux_providers::test_support::replay;
 use futures::StreamExt;
 use wiremock::MockServer;
 
-use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
-use aimux_core::generate_text::TextStreamPart;
+use aimux::generate::{GenerateTextOptions, generate_text, stream_text};
+use aimux::generate_text::TextStreamPart;
 use aimux_providers::deepseek::{DeepSeekProvider, DeepSeekProviderSettings, create_deepseek};
 
 fn deepseek_at(server: &MockServer) -> DeepSeekProvider {

@@ -6,7 +6,8 @@ Credentials use Bearer authentication and default to `ARK_API_KEY`. The default 
 
 ```rust,ignore
 use aimux_providers::{create_provider, preset::PresetSettings};
-use aimux_core::image_model::{ImageCallOptions, generate_image};
+use aimux::generate_image::generate_image;
+use aimux_provider::image_model::ImageCallOptions;
 
 let provider = create_provider("bytedance", PresetSettings::default())?;
 let model = provider.image_model("doubao-seedream-4-0-250828")?;

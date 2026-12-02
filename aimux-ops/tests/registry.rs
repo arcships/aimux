@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
+use aimux::custom_provider::{CustomProviderOptions, custom_provider};
 use aimux_ops::dispatch::{Ctx, call};
 use aimux_ops::envelope::OpsError;
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Middleware, Owner};
@@ -327,9 +327,10 @@ async fn secondary_handles_are_owner_checked_without_disclosure() {
         let target = if name == "registry.create" {
             HandleId(0)
         } else if name == "registry.update" {
-            env.insert(Entry::Registry(Arc::new(
-                aimux_core::create_provider_registry(Default::default(), Default::default()),
-            )))
+            env.insert(Entry::Registry(Arc::new(aimux::create_provider_registry(
+                Default::default(),
+                Default::default(),
+            ))))
         } else {
             primary
         };

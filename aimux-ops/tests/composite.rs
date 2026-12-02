@@ -1,4 +1,4 @@
-use aimux_core::operation::OperationSettings;
+use aimux::operation::OperationSettings;
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::OpsError;
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};

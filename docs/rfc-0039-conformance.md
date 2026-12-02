@@ -45,7 +45,7 @@ unless explicitly labelled as a file-level reference.
 | dart | `bindings/flutter/test/native_runtime_test.dart#provider/model handles retain children after provider close` |
 | dartcredit | `bindings/flutter/test/stream_bridge_test.dart#pause exhausts credits, resume preserves every event` |
 | dartfinalizer | `bindings/flutter/test/aimux_test.dart#typed token trampoline queues cleanup off the finalizer thread` |
-| date | `aimux-core/src/error.rs#retry_after_ms_golden_vectors` |
+| date | `aimux-provider/src/error.rs#retry_after_ms_golden_vectors` |
 | digest | `aimux-ops/tests/manifest_contract.rs#digest_is_stable_and_hashes_the_complete_canonical_manifest` |
 | dispatch | `aimux-ops/tests/dispatch_contract.rs#global_target_and_mode_preflight_are_explicit_and_projected` |
 | error | `aimux-ops/tests/error_envelope_golden.rs#codes_preserve_existing_groups_and_have_disjoint_ranges` |
@@ -71,7 +71,7 @@ unless explicitly labelled as a file-level reference.
 | matrix | `aimux-ops/tests/ops_matrix.rs#every_manifest_op_crosses_every_kind_and_invalid_handle_state` |
 | metadata | `aimux-ops/tests/manifest_contract.rs#metadata_and_owned_control_schemas_are_complete` |
 | names | `aimux-ops/tests/manifest_contract.rs#names_are_case_sensitive_and_have_no_implicit_aliases` |
-| nested | `aimux-core/src/error.rs#hint_is_checked_and_belongs_to_the_api_call` |
+| nested | `aimux-provider/src/error.rs#hint_is_checked_and_belongs_to_the_api_call` |
 | node | `bindings/node/__test__/event_loop.spec.ts#event loop: timers advance with bounded drift during a native call` |
 | noderealm | `bindings/node/__test__/contract.native.ts` (file-level reference: foreign-Env rejection and environment teardown test) |
 | null | `aimux-ops/tests/error_envelope_golden.rs#optional_payload_fields_distinguish_absent_and_explicit_null` |
@@ -111,10 +111,10 @@ unless explicitly labelled as a file-level reference.
 | pythonstream | `bindings/python/tests/test_ops_native.py#test_full_queue_close_does_not_deadlock` |
 | pythonwire | `bindings/python/tests/test_ops_native.py#test_python_serialization_errors_use_binding_domain` |
 | queue | `aimux-ops/tests/limits.rs#item_budget_backpressures_and_preserves_fifo` |
-| recordingschema | `aimux-core/src/recording.rs#schema_two_is_written_and_released_schemas_are_read` |
+| recordingschema | `aimux/src/recording.rs#schema_two_is_written_and_released_schemas_are_read` |
 | reserve | `aimux-ops/tests/limits.rs#oversize_is_rejected_before_payload_allocation_even_when_full` |
 | retired | `aimux-ffi/tests/exports_smoke_test.rs#retired_headers_and_session_are_absent` |
-| retry | `aimux-core/src/error.rs#retry_after_ms_golden_vectors` |
+| retry | `aimux-provider/src/error.rs#retry_after_ms_golden_vectors` |
 | schema | `tools/aimux-codegen/tests/generation.rs#schemas_resolve_locally_and_validate_as_draft_2020_12` |
 | secondary | `aimux-ops/tests/dispatch_contract.rs#secondary_handles_use_the_same_owner_resolver_before_handler_entry` |
 | stream | `aimux-ops/tests/stream_terminal.rs#run_native_shared_vectors` |

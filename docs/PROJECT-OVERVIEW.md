@@ -162,7 +162,8 @@ See [aisdk-architecture-alignment.md](aisdk-architecture-alignment.md) for the f
 
 ```
 aimux/
-├── aimux-core              # core abstractions: 8 traits + type definitions
+├── aimux-provider          # V4 provider specification traits + wire types
+├── aimux                   # call-layer operations, registry, middleware, retry
 │   ├── LanguageModel        #   object-safe, supports Box<dyn> for cross-provider swapping
 │   ├── EmbeddingModel
 │   ├── ImageModel / VideoModel
@@ -188,7 +189,7 @@ aimux/
 #### 1. Object-safe LanguageModel trait
 
 ```rust
-// aimux-core: the trait is object-safe, supports Box<dyn LanguageModel>
+// aimux-provider: the trait is object-safe, supports Box<dyn LanguageModel>
 pub trait LanguageModel: Send + Sync {
     fn model_id(&self) -> &str;
     fn do_generate(&self, prompt: ModelPrompt, options: CallOptions) 
@@ -244,7 +245,7 @@ Covers scenarios such as tool calling, multi-turn dialogue, reasoning/thinking, 
 
 - `shared_client()` connection pool sharing (providers no longer each establish their own connections)
 - TLS session reuse
-- Full Jitter backoff lives in `aimux-core::retry` as the `get_delay_ms` default (server retry hints are honored exactly, not jittered; RFC-0031)
+- Full Jitter backoff lives in `aimux::retry` as the `get_delay_ms` default (server retry hints are honored exactly, not jittered; RFC-0031)
 - Fixed timeout
 
 #### 6. Request-layer decoupling (RFC-0009 supplement)
@@ -379,7 +380,7 @@ with client.adopt(client.call("provider.create", {
 ### Rust
 
 ```rust
-use aimux_core::prelude::*;
+use aimux::prelude::*;
 use aimux_providers::{OpenAIProviderSettings, create_openai};
 
 #[tokio::main]

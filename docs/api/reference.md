@@ -10,7 +10,7 @@
 | Surface | Source |
 |---|---|
 | Operation names and DTO schemas | [`aimux-ops/src/manifest.rs`](../../aimux-ops/src/manifest.rs), [`docs/api/ops.md`](ops.md), `runtime.describe` |
-| Rust types | [`aimux-core/src/`](../../aimux-core/src/), [`aimux-providers/src/`](../../aimux-providers/src/) |
+| Rust types | [`aimux-provider/src/`](../../aimux-provider/src/), [`aimux/src/`](../../aimux/src/), [`aimux-providers/src/`](../../aimux-providers/src/) |
 | C header | [`aimux-ffi/include/aimux.h`](../../aimux-ffi/include/aimux.h) (generated) |
 | Node DTOs | [`bindings/node/src/generated/types.ts`](../../bindings/node/src/generated/types.ts) |
 | Python DTOs | [`bindings/python/python/aimux/_types.py`](../../bindings/python/python/aimux/_types.py) (generated; `arcships-aimux[typed]` also provides Pydantic models) |
@@ -25,16 +25,16 @@
 
 | Type | Source | Notes |
 |---|---|---|
-| `LanguageModel` | [`aimux-core/src/language_model.rs`](../../aimux-core/src/language_model.rs) | object-safe provider trait; `generate_text` / `stream_text` call it |
-| `Provider` | [`aimux-core/src/provider.rs`](../../aimux-core/src/provider.rs) | AI SDK-shaped provider trait: language, embedding, image, speech, transcription, reranking, video, search, files, decision |
-| `CallOptions` | [`aimux-core/src/options.rs`](../../aimux-core/src/options.rs) | base options for every modality |
-| `GenerateTextOptions` | [`aimux-core/src/generate.rs`](../../aimux-core/src/generate.rs) | text options: output, tools, reasoning, retry/timeout, provider options |
-| `GenerateTextResult` | [`aimux-core/src/generate.rs`](../../aimux-core/src/generate.rs) | `steps`, `text`, `content`, `usage`, `finish_reason`, `output`, request/response |
-| `TextStreamPart` | [`aimux-core/src/stream_part.rs`](../../aimux-core/src/stream_part.rs) | call-level stream parts, AI SDK tags |
-| `ContentPart` | [`aimux-core/src/content.rs`](../../aimux-core/src/content.rs) | text / reasoning / tool / file / source / custom parts |
-| `AiMuxError` | [`aimux-core/src/error.rs`](../../aimux-core/src/error.rs) | typed core error; `source()` is the cause chain |
-| `Tool` / `ToolChoice` | [`aimux-core/src/tool.rs`](../../aimux-core/src/tool.rs) | function and provider tools |
-| `Output` | [`aimux-core/src/output.rs`](../../aimux-core/src/output.rs) | structured output option |
+| `LanguageModel` | [`aimux-provider/src/language_model.rs`](../../aimux-provider/src/language_model.rs) | object-safe provider trait; `generate_text` / `stream_text` call it |
+| `Provider` | [`aimux-provider/src/provider.rs`](../../aimux-provider/src/provider.rs) | AI SDK-shaped provider trait: language, embedding, image, speech, transcription, reranking, video, search, files, decision |
+| `CallOptions` | [`aimux-provider/src/options.rs`](../../aimux-provider/src/options.rs) | base options for every modality |
+| `GenerateTextOptions` | [`aimux/src/generate.rs`](../../aimux/src/generate.rs) | text options: output, tools, reasoning, retry/timeout, provider options |
+| `GenerateTextResult` | [`aimux/src/generate.rs`](../../aimux/src/generate.rs) | `steps`, `text`, `content`, `usage`, `finish_reason`, `output`, request/response |
+| `TextStreamPart` | [`aimux/src/generate_text/text_stream_part.rs`](../../aimux/src/generate_text/text_stream_part.rs) | call-level stream parts, AI SDK tags |
+| `ContentPart` | [`aimux/src/generate_text/content_part.rs`](../../aimux/src/generate_text/content_part.rs) | text / reasoning / tool / file / source / custom parts |
+| `AiMuxError` | [`aimux-provider/src/error.rs`](../../aimux-provider/src/error.rs) | typed core error; `source()` is the cause chain |
+| `Tool` / `ToolChoice` | [`aimux-provider/src/tool.rs`](../../aimux-provider/src/tool.rs) / [`aimux/src/prompt/`](../../aimux/src/prompt/) | function and provider tools |
+| `Output` | [`aimux/src/generate_text/output.rs`](../../aimux/src/generate_text/output.rs) | structured output option |
 
 ## Operations
 

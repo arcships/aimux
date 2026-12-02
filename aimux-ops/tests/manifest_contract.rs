@@ -560,7 +560,7 @@ fn all_owned_types_publish_schemas_and_family_controls_are_strict() {
             serde_json::json!({"result":{"steps":[{
                 "callId":"call", "stepNumber":0, "model":{"provider":"test","modelId":"fallback"},
                 "content":[{"type":"text","text":"hello"}], "finishReason":"stop", "usage":{},
-                "performance":aimux_core::step_result::StepResultPerformance::default(),
+                "performance":aimux::step_result::StepResultPerformance::default(),
                 "response":{"id":"response","timestamp":"2026-01-01T00:00:00.000Z","modelId":"","messages":[]}
             }], "totalUsage":{}},"metadataNamespace":"openai"}),
         ),
@@ -808,7 +808,7 @@ fn unrelated_type_def_mutation_keeps_schema_hash_stable() {
     let generate_entry = types
         .iter()
         .find(|entry| {
-            entry["id"] == "aimux_core::generate_text::generate_text_result::GenerateTextResult"
+            entry["id"] == "aimux::generate_text::generate_text_result::GenerateTextResult"
         })
         .expect("GenerateTextResult type entry");
     let mut mutated = manifest.clone();
@@ -826,7 +826,7 @@ fn transitive_type_def_mutation_changes_schema_hash() {
     let generate_entry = types
         .iter()
         .find(|entry| {
-            entry["id"] == "aimux_core::generate_text::generate_text_result::GenerateTextResult"
+            entry["id"] == "aimux::generate_text::generate_text_result::GenerateTextResult"
         })
         .expect("GenerateTextResult type entry");
     let mut transitive_mutated = manifest["typeDefs"].clone();
@@ -904,7 +904,7 @@ fn encoded_positive_dto_vectors_decode_through_rust() {
                 positive_checked += 1;
             }
             "ToolCall" | "ToolCallInput" => {
-                round_trip_json::<aimux_core::generate_text::ToolCall>(&raw_json, &expected, file);
+                round_trip_json::<aimux::generate_text::ToolCall>(&raw_json, &expected, file);
                 tool_inputs_checked += 1;
                 positive_checked += 1;
             }
@@ -929,9 +929,7 @@ fn encoded_positive_dto_vectors_decode_through_rust() {
                 positive_checked += 1;
             }
             "GenerateTextResult" => {
-                round_trip_json::<aimux_core::generate::GenerateTextResult>(
-                    &raw_json, &expected, file,
-                );
+                round_trip_json::<aimux::generate::GenerateTextResult>(&raw_json, &expected, file);
                 positive_checked += 1;
             }
             "HandleId" | "HandleIdInput" => {
@@ -945,23 +943,19 @@ fn encoded_positive_dto_vectors_decode_through_rust() {
                 positive_checked += 1;
             }
             "Recording" => {
-                round_trip_json::<aimux_core::recording::Recording>(&raw_json, &expected, file);
+                round_trip_json::<aimux::recording::Recording>(&raw_json, &expected, file);
                 positive_checked += 1;
             }
             "ContentPart" | "ContentPartInput" => {
-                round_trip_json::<aimux_core::generate_text::ContentPart>(
-                    &raw_json, &expected, file,
-                );
+                round_trip_json::<aimux::generate_text::ContentPart>(&raw_json, &expected, file);
                 positive_checked += 1;
             }
             "TextStreamPart" => {
-                round_trip_json::<aimux_core::generate_text::TextStreamPart>(
-                    &raw_json, &expected, file,
-                );
+                round_trip_json::<aimux::generate_text::TextStreamPart>(&raw_json, &expected, file);
                 positive_checked += 1;
             }
             "TraceRecord" => {
-                round_trip_json::<aimux_core::trace::TraceRecord>(&raw_json, &expected, file);
+                round_trip_json::<aimux::trace::TraceRecord>(&raw_json, &expected, file);
                 positive_checked += 1;
             }
             _ => {}
@@ -983,7 +977,7 @@ fn scientific_notation_tool_inputs_decode_through_rust() {
         serde_json::from_str(r#"{"toolCallId":"call-sci","toolName":"calc","input":" 1e2 "}"#)
             .unwrap();
     assert_eq!(raw_sci.input, " 1e2 ");
-    let parsed_sci: aimux_core::generate_text::ToolCall =
+    let parsed_sci: aimux::generate_text::ToolCall =
         serde_json::from_str(r#"{"toolCallId":"call-sci","toolName":"calc","input":1e2}"#).unwrap();
     assert_eq!(parsed_sci.input.as_f64(), Some(100.0));
 }

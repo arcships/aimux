@@ -5,11 +5,9 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
-use aimux_core::generate::{
-    GenerateTextOptions, generate_text, generate_text_as_openai, stream_text,
-};
-use aimux_core::generate_text::TextStreamPart;
-use aimux_core::openai_output::{
+use aimux::generate::{GenerateTextOptions, generate_text, generate_text_as_openai, stream_text};
+use aimux::generate_text::TextStreamPart;
+use aimux::openai_output::{
     ChatCompletionChunk, OpenAiStreamOptions, ResponseIdentity,
     to_chat_completion_stream_with_identity,
 };
@@ -67,7 +65,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         "text.generate",
         OpMode::Call,
         TypeRef::of::<TextRequest>(),
-        TypeRef::of::<aimux_core::generate::GenerateTextResult>(),
+        TypeRef::of::<aimux::generate::GenerateTextResult>(),
         None,
         &["aimux_generate_text"],
     ),
@@ -75,7 +73,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         "text.generateObject",
         OpMode::Call,
         TypeRef::of::<TextRequest>(),
-        TypeRef::of::<aimux_core::generate::GenerateObjectResult>(),
+        TypeRef::of::<aimux::generate::GenerateObjectResult>(),
         None,
         &["aimux_generate_object"],
     ),
@@ -83,7 +81,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         "text.consume",
         OpMode::Call,
         TypeRef::of::<TextRequest>(),
-        TypeRef::of::<aimux_core::generate::GenerateTextResult>(),
+        TypeRef::of::<aimux::generate::GenerateTextResult>(),
         None,
         &["aimux_consume_stream_text"],
     ),
@@ -91,7 +89,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         "text.generateOpenAI",
         OpMode::Call,
         TypeRef::of::<TextRequest>(),
-        TypeRef::of::<aimux_core::openai_output::ChatCompletion>(),
+        TypeRef::of::<aimux::openai_output::ChatCompletion>(),
         None,
         &["aimux_generate_text_as_openai"],
     ),
@@ -100,7 +98,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         OpMode::Stream,
         TypeRef::of::<TextRequest>(),
         TypeRef::of::<crate::frame::StreamFrame>(),
-        Some(TypeRef::of::<aimux_core::generate_text::TextStreamPart>()),
+        Some(TypeRef::of::<aimux::generate_text::TextStreamPart>()),
         &["aimux_stream_text", "aimux_stream_text_with_abort"],
     ),
     descriptor(
@@ -108,7 +106,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         OpMode::Stream,
         TypeRef::of::<OpenAiTextRequest>(),
         TypeRef::of::<crate::frame::StreamFrame>(),
-        Some(TypeRef::of::<aimux_core::openai_output::ChatCompletionChunk>()),
+        Some(TypeRef::of::<aimux::openai_output::ChatCompletionChunk>()),
         &[
             "aimux_stream_text_as_openai",
             "aimux_stream_text_as_openai_with_abort",
@@ -230,7 +228,7 @@ fn generate_object(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_
         serialize_result(
             &cancellable(
                 request.options.core.abort_signal.clone(),
-                aimux_core::generate::generate_object(
+                aimux::generate::generate_object(
                     model.as_ref(),
                     request.prompt,
                     request.options.core,

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use aimux_core::util::download::{create_default_download_function, create_download};
+use aimux::util::download::{create_default_download_function, create_download};
 use aimux_provider::{AbortSignal, AiMuxError};
 use aimux_provider_utils::fetch::{ProxyConfig, ReqwestFetch};
 use aimux_provider_utils::ws::TungsteniteConnector;
@@ -196,9 +196,9 @@ fn middleware_create(ctx: Ctx, _target: Target, value: Params<'_>) -> CallFuture
         let mode = request
             .audit_mode
             .map(|mode| match mode {
-                AuditMode::Disabled => aimux_core::trace::store::TraceAuditMode::Off,
-                AuditMode::Shared => aimux_core::trace::store::TraceAuditMode::Shared,
-                AuditMode::Strict => aimux_core::trace::store::TraceAuditMode::Strict,
+                AuditMode::Disabled => aimux::trace::store::TraceAuditMode::Off,
+                AuditMode::Shared => aimux::trace::store::TraceAuditMode::Shared,
+                AuditMode::Strict => aimux::trace::store::TraceAuditMode::Strict,
             })
             .unwrap_or_else(|| store.audit_mode());
         insert(
@@ -215,9 +215,9 @@ fn middleware_create(ctx: Ctx, _target: Target, value: Params<'_>) -> CallFuture
 }
 
 struct TraceMiddleware {
-    store: Arc<aimux_core::trace::RingTraceStore>,
+    store: Arc<aimux::trace::RingTraceStore>,
     scope_name: Option<String>,
-    audit_mode: aimux_core::trace::store::TraceAuditMode,
+    audit_mode: aimux::trace::store::TraceAuditMode,
 }
 
 impl aimux_provider::language_model_middleware::LanguageModelMiddleware for TraceMiddleware {
@@ -225,8 +225,8 @@ impl aimux_provider::language_model_middleware::LanguageModelMiddleware for Trac
         &self,
         model: Arc<dyn aimux_provider::LanguageModel>,
     ) -> Option<Arc<dyn aimux_provider::LanguageModel>> {
-        use aimux_core::trace::store::TraceAuditMode;
-        let mut layer = aimux_core::trace::TraceLayer::new(model, self.store.clone());
+        use aimux::trace::store::TraceAuditMode;
+        let mut layer = aimux::trace::TraceLayer::new(model, self.store.clone());
         if let Some(name) = &self.scope_name {
             layer = layer.with_scope_name(name);
         }
@@ -307,8 +307,8 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         source_symbols: &[
             "aimux_provider_utils::fetch::ReqwestFetch::new",
             "aimux_provider_utils::ws::TungsteniteConnector::new",
-            "aimux_core::util::download::create_download",
-            "aimux_core::util::download::create_default_download_function",
+            "aimux::util::download::create_download",
+            "aimux::util::download::create_default_download_function",
         ],
     },
     OpDescriptor {
@@ -347,7 +347,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         result_ownership: "owned",
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "none",
-        source_symbols: &["aimux_core::trace::TraceLayer::new"],
+        source_symbols: &["aimux::trace::TraceLayer::new"],
     },
     OpDescriptor {
         name: crate::dispatch::HANDLE_DROP,

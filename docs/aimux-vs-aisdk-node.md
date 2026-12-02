@@ -407,7 +407,7 @@ interface Tool {
 Add a `generate` function that does not flatten structured content + a tool round-trip loop in the Rust core:
 
 ```rust
-// aimux-core/src/generate.rs
+// aimux/src/generate.rs
 pub async fn generate(
     model: &dyn LanguageModel,
     prompt: impl Into<ModelPrompt>,

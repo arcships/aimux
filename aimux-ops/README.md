@@ -6,7 +6,7 @@ resource ownership, error projection and stream framing. Generation, retries,
 provider protocols, trace recording and replay algorithms remain in the existing
 Rust engine crates.
 
-Dependencies flow from adapters into `aimux-ops`, then into `aimux-core`,
+Dependencies flow from adapters into `aimux-ops`, then into `aimux`,
 `aimux-providers` and `aimux-provider-utils`. Canonical business DTOs contain no
 binding handle IDs or adapter types. See the [operation table](../docs/api/ops.md)
 for registered names and the runtime manifest for authoritative modes, handle

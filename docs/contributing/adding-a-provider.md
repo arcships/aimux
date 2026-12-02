@@ -127,7 +127,7 @@ and `deepseek/`. The registry has no `family` field.
      `cohere/`).
    - Never read `options.max_retries`, `timeout`, `session_id`, or `call_id`
      outside `HttpRequest::new(` (and the two documented WebSocket realtime
-     sites), and never call `prepare_retries` / `aimux_core::retry` inside
+     sites), and never call `prepare_retries` / `aimux::retry` inside
      `aimux-providers/src/`.
    - Cross-vendor reuse is strictly one-way through `crate::<vendor>::internal`
      (`azure`/`codex`/`huggingface` → `openai::internal`,

@@ -9,8 +9,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use aimux_core::decide::DecideOptions;
-use aimux_core::recording::{
+use aimux::decide::DecideOptions;
+use aimux::recording::{
     self, HttpExchange, JsonlRecorder, OutcomeRecord, ProviderRecord, Recorder, RecordingError,
     ResponseRecord, RingRecorder,
 };
@@ -446,7 +446,7 @@ mod tests {
     }
 
     use super::*;
-    use aimux_core::recording::{OutcomeStatus, Recording};
+    use aimux::recording::{OutcomeStatus, Recording};
     use serde_json::json;
     use std::sync::atomic::{AtomicU64, Ordering};
 

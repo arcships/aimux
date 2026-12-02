@@ -7,7 +7,7 @@
 //! values and layered header management, URL utilities and the streamed
 //! tool-call tracker for the OpenAI chat-completions wire format — the Rust
 //! equivalents of `@ai-sdk/provider-utils`. Operation retry and timeout live in
-//! `aimux-core`.
+//! `aimux`.
 
 mod aisdk_pins;
 pub mod api_key;

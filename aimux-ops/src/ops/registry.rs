@@ -5,7 +5,7 @@ use crate::dispatch::serialize_result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
-use aimux_core::provider_registry::{
+use aimux::provider_registry::{
     ProviderRegistry, ProviderRegistryOptions, create_provider_registry,
 };
 use aimux_provider::error::AiMuxError;
@@ -73,7 +73,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         &[],
         TypeRef::of::<RegistryCreateParams>(),
         TypeRef::of::<HandleResult>(),
-        &["aimux_core::provider_registry::create_provider_registry"],
+        &["aimux::provider_registry::create_provider_registry"],
     ),
     descriptor(
         "registry.fromConfig",
@@ -82,7 +82,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<HandleResult>(),
         &[
             "aimux_providers::providers_from_config_with_policy",
-            "aimux_core::provider_registry::create_provider_registry",
+            "aimux::provider_registry::create_provider_registry",
         ],
     ),
     descriptor(
@@ -90,14 +90,14 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         &[HandleKind::Registry],
         TypeRef::of::<RegistryListParams>(),
         TypeRef::of::<RegistryListResult>(),
-        &["aimux_core::provider_registry::ProviderRegistry::provider_ids"],
+        &["aimux::provider_registry::ProviderRegistry::provider_ids"],
     ),
     descriptor(
         "registry.provider",
         &[HandleKind::Registry],
         TypeRef::of::<RegistryProviderParams>(),
         TypeRef::of::<HandleResult>(),
-        &["aimux_core::provider_registry::ProviderRegistry::provider"],
+        &["aimux::provider_registry::ProviderRegistry::provider"],
     ),
     descriptor(
         "registry.update",
@@ -105,8 +105,8 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<RegistryUpdateParams>(),
         TypeRef::of::<RegistryUpdateResult>(),
         &[
-            "aimux_core::provider_registry::ProviderRegistry::update_providers",
-            "aimux_core::provider_registry::ProviderRegistry::with_updated_providers",
+            "aimux::provider_registry::ProviderRegistry::update_providers",
+            "aimux::provider_registry::ProviderRegistry::with_updated_providers",
         ],
     ),
     descriptor(
@@ -114,7 +114,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         &[HandleKind::Registry],
         TypeRef::of::<ModelResolveParams>(),
         TypeRef::of::<HandleResult>(),
-        &["aimux_core::provider_registry::ProviderRegistry"],
+        &["aimux::provider_registry::ProviderRegistry"],
     ),
     descriptor(
         "model.info",
@@ -129,8 +129,8 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<ModelWrapParams>(),
         TypeRef::of::<HandleResult>(),
         &[
-            "aimux_core::middleware::wrap_language_model",
-            "aimux_core::middleware::wrap_image_model",
+            "aimux::middleware::wrap_language_model",
+            "aimux::middleware::wrap_image_model",
         ],
     ),
 ];
@@ -853,7 +853,7 @@ fn wrap(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
                             }
                         })
                         .collect::<Result<Vec<_>, _>>()?;
-                    Entry::Language(aimux_core::middleware::wrap_language_model(
+                    Entry::Language(aimux::middleware::wrap_language_model(
                         model, &chain, None, None,
                     ))
                 }
@@ -867,7 +867,7 @@ fn wrap(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
                             }
                         })
                         .collect::<Result<Vec<_>, _>>()?;
-                    Entry::Image(aimux_core::middleware::wrap_image_model(
+                    Entry::Image(aimux::middleware::wrap_image_model(
                         model, &chain, None, None,
                     ))
                 }
@@ -893,7 +893,7 @@ mod tests {
     }
 
     use super::*;
-    use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
+    use aimux::custom_provider::{CustomProviderOptions, custom_provider};
     use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel, EmbeddingResult};
     use serde_json::json;
 

@@ -9,7 +9,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use futures::StreamExt;
 
-use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
+use aimux::generate::{GenerateTextOptions, generate_text, stream_text};
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
 use aimux_provider_utils::message::ModelPrompt;

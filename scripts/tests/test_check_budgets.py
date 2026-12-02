@@ -150,7 +150,7 @@ class CheckBudgetsTest(unittest.TestCase):
             with self.assertRaises(cb.BudgetError):
                 cb.evaluate(self.cfg, [sym_zip])
             # Tar traversal & symlink
-            bad_tar = _make_tar_gz(root / "aimux-core-0.6.1.crate", {"../../evil": b"x"})
+            bad_tar = _make_tar_gz(root / "aimux-0.6.1.crate", {"../../evil": b"x"})
             with self.assertRaises(cb.BudgetError):
                 cb.evaluate(self.cfg, [bad_tar])
             sym_tar = _make_tar_gz(root / "aimux-provider-utils-0.6.1.crate", {"a/Cargo.toml": b"x"}, symlink_name="a/link")
@@ -194,7 +194,7 @@ class CheckBudgetsTest(unittest.TestCase):
                 cb.inspect_zip(nested_coll_zip)
 
             # TAR nested file/dir collision (x vs x/y/) -> rejected
-            nested_coll_tar = root / "aimux-core-0.6.1-nested-coll.crate"
+            nested_coll_tar = root / "aimux-0.6.1-nested-coll.crate"
             with tarfile.open(nested_coll_tar, "w:gz") as tf:
                 finfo = tarfile.TarInfo("x"); finfo.size = 4
                 tf.addfile(finfo, io.BytesIO(b"1234"))
@@ -212,13 +212,13 @@ class CheckBudgetsTest(unittest.TestCase):
                     tf.addfile(ti, io.BytesIO(b"1234"))
             tb = bytearray(raw_t.getvalue())
             tb[1024 + 10] ^= 0xFF
-            corrupt_tar = root / "aimux-core-0.6.1-corrupt.crate"
+            corrupt_tar = root / "aimux-0.6.1-corrupt.crate"
             corrupt_tar.write_bytes(gzip.compress(bytes(tb)))
             with self.assertRaises(cb.BudgetError):
                 cb.inspect_tar(corrupt_tar)
 
             # Truncated tar (missing end-of-archive zero blocks) -> rejected
-            trunc_tar = root / "aimux-core-0.6.1-trunc.crate"
+            trunc_tar = root / "aimux-0.6.1-trunc.crate"
             trunc_tar.write_bytes(gzip.compress(raw_t.getvalue()[:2048]))
             with self.assertRaises(cb.BudgetError):
                 cb.inspect_tar(trunc_tar)

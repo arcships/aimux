@@ -12,9 +12,9 @@ use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
-use aimux_core::provider_registry::{ProviderRegistryOptions, create_provider_registry};
-use aimux_core::router::{FallbackPolicy, RouterConfig, RouterModel, RuleRouter};
+use aimux::custom_provider::{CustomProviderOptions, custom_provider};
+use aimux::provider_registry::{ProviderRegistryOptions, create_provider_registry};
+use aimux::router::{FallbackPolicy, RouterConfig, RouterModel, RuleRouter};
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::{BindingError, OpsError};
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};

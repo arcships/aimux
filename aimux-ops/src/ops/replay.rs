@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use aimux_core::recording::{Recording, RecordingOperation};
-use aimux_core::replay::{MockReplayModel, replay_decision_with_model, replay_with_model};
+use aimux::recording::{Recording, RecordingOperation};
+use aimux::replay::{MockReplayModel, replay_decision_with_model, replay_with_model};
 use serde::{Deserialize, Serialize};
 
 use crate::dispatch::{CallFuture, Ctx, Handler, Params, Target, decode};
@@ -69,7 +69,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         result_ownership: "owned",
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "none",
-        source_symbols: &["aimux_core::replay::MockReplayModel::recordings"],
+        source_symbols: &["aimux::replay::MockReplayModel::recordings"],
     },
     OpDescriptor {
         name: "replay.dryRun",
@@ -88,7 +88,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         result_ownership: "owned",
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "none",
-        source_symbols: &["aimux_core::recording::Recording"],
+        source_symbols: &["aimux::recording::Recording"],
     },
     OpDescriptor {
         name: "replay.live",
@@ -117,7 +117,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         result_ownership: "owned",
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "core",
-        source_symbols: &["aimux_core::replay::replay_with_model"],
+        source_symbols: &["aimux::replay::replay_with_model"],
     },
 ];
 pub(crate) fn register(r: &mut Vec<(&'static OpDescriptor, Handler)>) {
@@ -166,7 +166,7 @@ pub struct ReplayInspection {
 #[serde(rename_all = "camelCase")]
 struct ReplayRecordingInfo {
     call_id: String,
-    provider: aimux_core::recording::ProviderRecord,
+    provider: aimux::recording::ProviderRecord,
     operation: RecordingOperation,
     complete: bool,
     transport_closed: bool,
@@ -182,7 +182,7 @@ pub struct ReplayPlan {
 #[serde(rename_all = "camelCase")]
 struct ReplayPlannedCall {
     call_id: String,
-    provider: aimux_core::recording::ProviderRecord,
+    provider: aimux::recording::ProviderRecord,
     operation: RecordingOperation,
     live_supported: bool,
     requires_target: bool,
@@ -192,8 +192,8 @@ struct ReplayPlannedCall {
 #[serde(untagged)]
 #[schemars(extend("x-aimux-codec" = "ordered-untagged"))]
 pub enum ReplayLiveResult {
-    Language(aimux_core::generate::GenerateTextResult),
-    Decision(aimux_core::decide::DecideResult),
+    Language(aimux::generate::GenerateTextResult),
+    Decision(aimux::decide::DecideResult),
 }
 
 fn invalid(message: impl Into<String>) -> OpsError {

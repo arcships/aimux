@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use aimux_core::session::{SessionSource, SessionStore};
+use aimux::session::{SessionSource, SessionStore};
 use aimux_ops::dispatch::{Ctx, call, descriptor};
 use aimux_ops::envelope::OpsError;
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
@@ -303,12 +303,11 @@ async fn create_and_attach_preserve_process_global_infer_and_capture_behavior() 
         else {
             unreachable!()
         };
-        let inferer = aimux_core::session::session_inferer().unwrap();
+        let inferer = aimux::session::session_inferer().unwrap();
         let resolved = inferer.lock().unwrap().resolve(None, &Vec::new());
         assert_eq!(resolved.is_some(), infer);
         assert!(
-            !aimux_core::session::session_store()
-                .is_some_and(|attached| Arc::ptr_eq(&store, &attached))
+            !aimux::session::session_store().is_some_and(|attached| Arc::ptr_eq(&store, &attached))
         );
         store.append("capture", Some("call"), SessionSource::Explicit);
         assert!(
@@ -319,7 +318,7 @@ async fn create_and_attach_preserve_process_global_infer_and_capture_behavior() 
         );
         assert!(Arc::ptr_eq(
             &store,
-            &aimux_core::session::session_store().unwrap()
+            &aimux::session::session_store().unwrap()
         ));
         assert_eq!(
             call(
@@ -330,20 +329,20 @@ async fn create_and_attach_preserve_process_global_infer_and_capture_behavior() 
             )
             .await
             .unwrap(),
-            serde_json::to_value(aimux_core::session::session_calls("capture")).unwrap()
+            serde_json::to_value(aimux::session::session_calls("capture")).unwrap()
         );
         assert_eq!(
             call(owner.ctx(), handle, "sessionStore.list", json!({}))
                 .await
                 .unwrap(),
-            serde_json::to_value(aimux_core::session::list_sessions()).unwrap()
+            serde_json::to_value(aimux::session::list_sessions()).unwrap()
         );
         call(owner.ctx(), handle, "handle.drop", json!({}))
             .await
             .unwrap();
         assert!(Arc::ptr_eq(
             &store,
-            &aimux_core::session::session_store().unwrap()
+            &aimux::session::session_store().unwrap()
         ));
     }
 }
@@ -367,13 +366,13 @@ fn descriptors_publish_concrete_types_and_complete_metadata() {
         (
             "sessionStore.list",
             "aimux_ops::ops::operation::EmptyParams",
-            "[aimux_core::session::SessionView]",
+            "[aimux::session::SessionView]",
             false,
         ),
         (
             "sessionStore.calls",
             "aimux_ops::ops::session::SessionStoreCallsParams",
-            "[aimux_core::session::SessionCall]",
+            "[aimux::session::SessionCall]",
             false,
         ),
     ] {

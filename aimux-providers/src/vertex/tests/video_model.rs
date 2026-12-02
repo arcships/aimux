@@ -3,7 +3,7 @@ use crate::test_support::mock_fetch::{Canned, RouteFetch, Seen};
 use crate::vertex::{
     VertexProvider, VertexProviderSettings, VertexVideoModel, create_google_vertex,
 };
-use aimux_core::generate_video::generate_video;
+use aimux::generate_video::generate_video;
 use aimux_provider::Provider;
 use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
 use aimux_provider::error::AiMuxError;

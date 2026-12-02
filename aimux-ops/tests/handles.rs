@@ -2,7 +2,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use aimux_core::trace::RingTraceStore;
+use aimux::trace::RingTraceStore;
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::{BindingError, OpsError, ProtocolError};
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};

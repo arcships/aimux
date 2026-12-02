@@ -16,7 +16,7 @@
 [![Rust](https://img.shields.io/badge/rust-stable-orange.svg)](https://www.rust-lang.org/)
 [![Providers](https://img.shields.io/badge/providers-329-green.svg)](docs/api/providers.md)
 [![Bindings](https://img.shields.io/badge/bindings-8-9cf.svg)](bindings/)
-[![crates.io](https://img.shields.io/crates/v/aimux-core)](https://crates.io/crates/aimux-core)
+[![crates.io](https://img.shields.io/crates/v/aimux)](https://crates.io/crates/aimux)
 [![npm](https://img.shields.io/npm/v/@arcships/aimux)](https://www.npmjs.com/package/@arcships/aimux)
 [![PyPI](https://img.shields.io/pypi/v/arcships-aimux)](https://pypi.org/project/arcships-aimux/)
 [![Go Reference](https://pkg.go.dev/badge/github.com/arcships/aimux/bindings/go.svg)](https://pkg.go.dev/github.com/arcships/aimux/bindings/go)
@@ -149,7 +149,7 @@ middleware, and telemetry per request).
 ```
 aimux/
 ├── aimux-provider        # V4 provider specification traits, call options, prompt/result/stream types, errors
-├── aimux-core            # Call-layer APIs (generate_text / stream_text / embed / ...), registry, middleware, tracing
+├── aimux                 # Call-layer APIs (generate_text / stream_text / embed / ...), registry, middleware, tracing
 ├── aimux-providers       # Provider implementations — registry-backed + typed (docs/api/providers.md)
 ├── aimux-ops             # Shared operation dispatcher, manifest and generated DTOs
 ├── aimux-provider-utils  # SSE decoding, one-exchange HTTP helpers, response handlers, API-key loading, streamed tool-call tracking
@@ -158,7 +158,7 @@ aimux/
 ```
 
 ```
-           ┌─ native path ──→ aimux-provider + aimux-core + aimux-providers (direct Rust types + async)
+           ┌─ native path ──→ aimux-provider + aimux + aimux-providers (direct Rust types + async)
 bindings ──┤
            └─ C ABI path  ──→ aimux-ffi (handles + JSON results + owned errors)
 ```
@@ -168,13 +168,13 @@ bindings ──┤
 **Rust** (the core library):
 
 ```bash
-cargo add aimux-provider aimux-core aimux-providers
+cargo add aimux-provider aimux aimux-providers
 ```
 
 | Crate | Description | crates.io |
 |-------|-------------|-----------|
 | `aimux-provider` | V4 provider specification traits (`LanguageModel`, `Provider`, `StreamPart`, `AiMuxError`) | [crates.io](https://crates.io/crates/aimux-provider) |
-| `aimux-core` | Call-layer APIs (`generate_text`, `stream_text`, `ModelMessage`, registry, middleware) | [crates.io](https://crates.io/crates/aimux-core) |
+| `aimux` | Call-layer APIs (`generate_text`, `stream_text`, registry, middleware) | [crates.io](https://crates.io/crates/aimux) |
 | `aimux-providers` | Provider implementations — [registry-backed + typed](docs/api/providers.md) | [crates.io](https://crates.io/crates/aimux-providers) |
 | `aimux-ops` | Shared operation dispatcher, manifest and generated DTOs | [crates.io](https://crates.io/crates/aimux-ops) |
 | `aimux-provider-utils` | SSE decoding, one-exchange HTTP helpers, typed response handlers, streamed tool-call tracking | [crates.io](https://crates.io/crates/aimux-provider-utils) |
@@ -212,7 +212,7 @@ try {
 ## Quick start
 
 ```rust
-use aimux_core::prelude::*;
+use aimux::prelude::*;
 use aimux_providers::openai::openai;
 
 #[tokio::main]
@@ -259,7 +259,7 @@ regression tests, incident forensics, and CI without network or keys
 ([RFC-0023](rfc/0023-runtime-request-recording.md)):
 
 ```rust
-use aimux_core::recording::{init_recording, JsonlRecorder};
+use aimux::recording::{init_recording, JsonlRecorder};
 use std::sync::Arc;
 
 // One line turns on recording for the process (every binding has the same
@@ -278,9 +278,9 @@ and cache-hit tracing detects prompt-cache reuse from provider headers
 ## Composite models: router & MoA (new in 0.3.0)
 
 ```rust
-use aimux_core::composite::ChildModel;
-use aimux_core::moa::{MoaConfig, MoaModel};
-use aimux_core::router::{FallbackPolicy, RouterConfig, RouterModel, RuleRouter};
+use aimux::composite::ChildModel;
+use aimux::moa::{MoaConfig, MoaModel};
+use aimux::router::{FallbackPolicy, RouterConfig, RouterModel, RuleRouter};
 
 // Router: pick one model per call, fall back on failure (RFC-0021).
 let provider = aimux_providers::openai::openai();
@@ -336,7 +336,7 @@ Flutter and C. See each language guide for the binding-specific wrapper.
 ## Switch providers
 
 ```rust
-use aimux_core::provider_registry::create_provider_registry;
+use aimux::provider_registry::create_provider_registry;
 use aimux_providers::{create_provider, default_providers, provider_names, PresetSettings};
 
 // Keys are loaded when a request is made.

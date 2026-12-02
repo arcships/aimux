@@ -2,7 +2,7 @@
 //! (RFC-0044 §4.3; upstream `fetch-untrusted-url.ts` and
 //! `fetch-with-validated-redirects.ts`).
 //!
-//! Both operation-level downloads (`aimux-core`, via [`download_untrusted_url`])
+//! Both operation-level downloads (`aimux`, via [`download_untrusted_url`])
 //! and provider exchanges (`http.rs`, via `send_following_redirects` +
 //! `read_response_with_size_limit`) execute the single `0..=10` redirect loop,
 //! cross-origin header stripping, leaf `ObservedFetch`, and shared bounded body

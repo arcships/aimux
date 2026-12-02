@@ -38,7 +38,7 @@ mod anthropic_provider_custom_provider_name {
 mod older_factory {
 
     use crate::anthropic::{AnthropicProviderSettings, create_anthropic};
-    use aimux_core::generate_text::{
+    use aimux::generate_text::{
         LanguageModelUsage, add_language_model_usage, as_language_model_usage,
     };
     use aimux_provider::language_model::LanguageModel;

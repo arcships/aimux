@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Renamed the `aimux-core` crate and workspace directory to `aimux` with no
+  compatibility re-export facade (RFC-0044 L1 / C7, #328). Consumers importing
+  `aimux-core` / `aimux_core::*` should switch to `aimux` / `aimux::*`.
+  `tools/aimux-cli`'s `[[bin]] name = "aimux"` target now sets `doc = false` to
+  avoid rustdoc output collisions with the `aimux` library crate, and
+  `schema/manifest.json` plus generated binding `TYPE_SCHEMA_HASHES` update
+  their `aimux_core::*` type IDs to `aimux::*` with no wire/DTO structure
+  changes.
 - Merged the `aimux-stream` crate into `aimux-provider-utils` and removed
   `aimux-stream` from the workspace (RFC-0044 L8 / C0, #328). `SseStream`,
   `SseEvent`, and `SseError` now live in

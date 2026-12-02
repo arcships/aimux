@@ -615,7 +615,7 @@ issue = 275
 test('diffCases compares per-file effective versions across lock catchup and override bumps', () => {
   const baseVersions = { ai: { version: '7.0.127' } };
   const baseTables = readLayouts([{
-    rel: 'aimux-core/layout.toml',
+    rel: 'aimux/layout.toml',
     src: `
 [ai]
 package = "ai"
@@ -634,7 +634,7 @@ status = "mapped"
   // Lock catches up to 7.0.128 and removes decide's version override: decide has 0 new cases, text has 1 new case.
   const headVersions = { ai: { version: '7.0.128' } };
   const headTables = readLayouts([{
-    rel: 'aimux-core/layout.toml',
+    rel: 'aimux/layout.toml',
     src: `
 [ai]
 package = "ai"
@@ -664,11 +664,11 @@ status = "mapped"
 
   // Selected orphan at override 7.0.128 in base and 7.0.129 in head diffs 7.0.128 -> 7.0.129:
   const oBaseTables = readLayouts([{
-    rel: 'aimux-core/layout.toml',
+    rel: 'aimux/layout.toml',
     src: '[ai]\npackage = "ai"\n[[ai.files]]\nupstream = "src/decide/decide.ts"\nstatus = "mapped"\nversion = "7.0.128"\n[ai.files.tests]\nts-only = [{ case = "o1", reason = "r" }]\n',
   }], baseVersions, []);
   const oHeadTables = readLayouts([{
-    rel: 'aimux-core/layout.toml',
+    rel: 'aimux/layout.toml',
     src: '[ai]\npackage = "ai"\n[[ai.files]]\nupstream = "src/decide/decide.ts"\nstatus = "mapped"\nversion = "7.0.129"\n[ai.files.tests]\nts-only = [{ case = "o1", reason = "r" }]\n',
   }], baseVersions, []);
   const oInv = [
@@ -684,11 +684,11 @@ status = "mapped"
 
   // Multi-version orphan selected at 7.0.128 and 7.0.129 in base, with 7.0.129 bumped to 7.0.130 in head:
   const mBase = readLayouts([{
-    rel: 'aimux-core/layout.toml',
+    rel: 'aimux/layout.toml',
     src: '[ai]\npackage = "ai"\n[[ai.files]]\nupstream = "src/a.ts"\nstatus = "mapped"\nversion = "7.0.128"\n[ai.files.tests]\nts-only = [{ case = "o1", reason = "r" }]\n[[ai.files]]\nupstream = "src/b.ts"\nstatus = "mapped"\nversion = "7.0.129"\n[ai.files.tests]\nts-only = [{ case = "o2", reason = "r" }]\n',
   }], baseVersions, []);
   const mHead = readLayouts([{
-    rel: 'aimux-core/layout.toml',
+    rel: 'aimux/layout.toml',
     src: '[ai]\npackage = "ai"\n[[ai.files]]\nupstream = "src/a.ts"\nstatus = "mapped"\nversion = "7.0.128"\n[ai.files.tests]\nts-only = [{ case = "o1", reason = "r" }]\n[[ai.files]]\nupstream = "src/b.ts"\nstatus = "mapped"\nversion = "7.0.130"\n[ai.files.tests]\nts-only = [{ case = "o2", reason = "r" }]\n',
   }], baseVersions, []);
   const mInv = [

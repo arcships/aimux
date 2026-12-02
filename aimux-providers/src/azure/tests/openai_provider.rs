@@ -2701,7 +2701,7 @@ async fn responses_logprobs_reach_the_openai_output_under_the_azure_key() {
     assert!(!metadata.contains_key("openai"));
     assert_eq!(metadata["azure"]["logprobs"], json!([logprobs]));
 
-    let completion = aimux_core::openai_output::to_chat_completion(&result, "test-deployment");
+    let completion = aimux::openai_output::to_chat_completion(&result, "test-deployment");
     assert_eq!(
         completion.choices[0].logprobs,
         Some(json!({

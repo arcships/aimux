@@ -21,7 +21,7 @@ use futures::StreamExt;
 use serde_json::Value;
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
-use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
+use aimux::generate::{GenerateTextOptions, generate_text, stream_text};
 use aimux_providers::openai_compatible::{
     OpenAICompatibleProviderSettings, create_openai_compatible,
 };

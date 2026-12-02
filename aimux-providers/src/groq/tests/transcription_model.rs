@@ -304,7 +304,7 @@ mod do_generate {
 /// therefore unsupported before any request is sent.
 #[tokio::test]
 async fn the_model_has_no_streaming_method() {
-    use aimux_core::transcribe::stream_transcribe;
+    use aimux::transcribe::stream_transcribe;
     use aimux_provider::error::AiMuxError;
     use aimux_provider::transcription_model::{InputAudioFormat, TranscriptionStreamOptions};
 

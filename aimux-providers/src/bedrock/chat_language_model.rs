@@ -108,7 +108,7 @@ impl LanguageModel for BedrockModel {
             exchange.request(url, options),
             HttpBody::Bytes(body_str.into_bytes(), "application/json".to_string()),
             aimux_provider_utils::create_json_response_handler_with_body(
-                aimux_core::generate::provider_response_body_preference() == Some(true),
+                aimux::generate::provider_response_body_preference() == Some(true),
             ),
             super::error::bedrock_failed_response_handler(),
         )

@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
-use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
-use aimux_core::wrap_provider::wrap_provider;
+use aimux::custom_provider::{CustomProviderOptions, custom_provider};
+use aimux::wrap_provider::wrap_provider;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::image_model_middleware::ImageModelMiddleware;
 use aimux_provider::language_model_middleware::LanguageModelMiddleware;
@@ -144,7 +144,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<HandleResult>(),
         true,
         false,
-        &["aimux_core::wrap_provider::wrap_provider"],
+        &["aimux::wrap_provider::wrap_provider"],
         WRAP_HANDLES,
     ),
     descriptor(
@@ -154,7 +154,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<HandleResult>(),
         true,
         false,
-        &["aimux_core::custom_provider::custom_provider"],
+        &["aimux::custom_provider::custom_provider"],
         CUSTOM_HANDLES,
     ),
     descriptor(

@@ -275,7 +275,7 @@ fn default_providers_serve_packages_and_registry_rows_through_one_registry() {
         "packages and rows: {}",
         providers.len()
     );
-    let registry = aimux_core::create_provider_registry(providers, Default::default());
+    let registry = aimux::create_provider_registry(providers, Default::default());
 
     let model = registry.language_model("anthropic:claude-x").unwrap();
     assert_eq!(model.provider(), "anthropic.messages");

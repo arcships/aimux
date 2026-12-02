@@ -605,7 +605,7 @@ mod anthropic_aws_provider_model_identity {
 
     /// upstream: @ai-sdk/anthropic-aws src/anthropic-aws-provider.test.ts › anthropicAws provider - model identity › throws NoSuchModelError when embeddingModel is invoked
     ///
-    /// Upstream matches the message `No such embeddingModel: …`; aimux-core formats
+    /// Upstream matches the message `No such embeddingModel: …`; aimux-provider formats
     /// `NoSuchModel` as `no such model: …`, a core difference ported with the
     /// core tests, so the variant and its `model_type` are asserted instead.
     #[serial]
@@ -623,7 +623,7 @@ mod anthropic_aws_provider_model_identity {
 
     /// upstream: @ai-sdk/anthropic-aws src/anthropic-aws-provider.test.ts › anthropicAws provider - model identity › throws NoSuchModelError when imageModel is invoked
     ///
-    /// Upstream matches the message `No such imageModel: …`; aimux-core formats
+    /// Upstream matches the message `No such imageModel: …`; aimux-provider formats
     /// `NoSuchModel` as `no such model: …`, a core difference ported with the
     /// core tests, so the variant and its `model_type` are asserted instead.
     #[serial]

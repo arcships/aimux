@@ -180,7 +180,7 @@ impl LanguageModel for GoogleModel {
             exchange.request(url, options),
             body.clone(),
             aimux_provider_utils::create_json_response_handler_with_body(
-                aimux_core::generate::provider_response_body_preference().unwrap_or(true),
+                aimux::generate::provider_response_body_preference().unwrap_or(true),
             ),
             super::google_failed_response_handler(),
         )

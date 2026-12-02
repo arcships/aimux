@@ -10,7 +10,7 @@ pub(super) use serde_json::{Value, json};
 pub(super) use wiremock::matchers::{method, path};
 pub(super) use wiremock::{Mock, MockServer, ResponseTemplate};
 
-pub(super) use aimux_core::generate::{GenerateTextOptions, generate_text};
+pub(super) use aimux::generate::{GenerateTextOptions, generate_text};
 pub(super) use aimux_provider::error::AiMuxError;
 pub(super) use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelPrompt, ReasoningPart, TextPart, ToolCallPart, UserPart,

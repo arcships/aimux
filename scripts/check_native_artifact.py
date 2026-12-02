@@ -118,7 +118,7 @@ def normalize_version(ver):
 
 def workspace_crates(root):
     """Crate names of the workspace members in the root Cargo.toml, as they
-    appear in object names (`aimux-core` -> `aimux_core`)."""
+    appear in object names (`aimux-provider` -> `aimux_provider`)."""
     text = (root / "Cargo.toml").read_text(encoding="utf-8")
     block = re.search(r"^\[workspace\]\s*\nmembers\s*=\s*\[(.*?)\]", text, re.S | re.M)
     if not block:

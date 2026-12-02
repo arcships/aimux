@@ -3249,9 +3249,9 @@ mod older_stream {
 
 #[tokio::test]
 async fn generate_retains_raw_usage_and_request_when_response_body_is_omitted() {
-    use aimux_core::generate::{GenerateTextOptions, IncludeOptions, generate_text};
+    use aimux::generate::{GenerateTextOptions, IncludeOptions, generate_text};
 
-    use aimux_core::middleware::wrap_language_model;
+    use aimux::middleware::wrap_language_model;
     use aimux_provider::language_model_middleware::LanguageModelMiddleware;
     use aimux_provider::result::{GenerateResult, StreamResult};
     use futures::future::BoxFuture;

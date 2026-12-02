@@ -8,7 +8,7 @@ use std::{
     },
 };
 
-use aimux_core::decide::{DecideOptions, decide};
+use aimux::decide::{DecideOptions, decide};
 use aimux_ops::{
     Ctx, Entry, HandleId, HandleKind, HandleRegistry, OpsError, Owner, dispatch, manifest::manifest,
 };
@@ -505,7 +505,7 @@ fn descriptors_publish_decision_controls_and_canonical_types() {
     assert_eq!(descriptor.retry_owner, "core");
     assert_eq!(
         (descriptor.result_type.id)().into_owned(),
-        "aimux_core::decide::DecideResult"
+        "aimux::decide::DecideResult"
     );
     let manifest = manifest();
     let ty = manifest["types"]

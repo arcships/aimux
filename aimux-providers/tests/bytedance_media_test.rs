@@ -1,5 +1,5 @@
 //! Offline Ark wire-contract tests based on the official API schemas.
-use aimux_core::generate_image::generate_image;
+use aimux::generate_image::generate_image;
 use aimux_provider::image_model::{ImageCallOptions, ImageFile, ImageFileData, ImageOutputs};
 use aimux_provider::video_model::{
     VideoCallOptions, VideoFile, VideoFileData, VideoFrameImage, VideoFrameType,

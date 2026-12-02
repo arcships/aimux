@@ -24,11 +24,11 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::generate::{
+use aimux::generate::{
     GenerateTextOptions, generate_text, generate_text_as_openai,
     generate_text_result_to_chat_completion, stream_text, stream_text_as_openai,
 };
-use aimux_core::openai_output::{
+use aimux::openai_output::{
     ChatCompletionChunk, OpenAiStreamOptions, encode_chunk_sse, to_chat_completion_stream,
 };
 use aimux_providers::deepseek::{DeepSeekProviderSettings, create_deepseek};

@@ -287,9 +287,9 @@ mod older_decision {
 
     use crate::PresetSettings;
     use crate::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
-    use aimux_core::decide::{DecideOptions, DecideUsage, decide};
-    use aimux_core::recording::{self, RingRecorder};
-    use aimux_core::replay::{MockDecisionReplayModel, replay_decision_with_model};
+    use aimux::decide::{DecideOptions, DecideUsage, decide};
+    use aimux::recording::{self, RingRecorder};
+    use aimux::replay::{MockDecisionReplayModel, replay_decision_with_model};
     use aimux_provider::decision_model::*;
     use aimux_provider::shared::SharedProviderOptions;
     use aimux_provider::{AiMuxError, Provider};
@@ -339,10 +339,10 @@ mod older_decision {
     /// The caller's registry at replay time: the same OpenAI settings at the
     /// replay server, with another key.
     fn rebuild(
-        record: &aimux_core::recording::ProviderRecord,
+        record: &aimux::recording::ProviderRecord,
         server: &MockServer,
     ) -> Arc<dyn DecisionModel> {
-        let registry = aimux_core::create_provider_registry(
+        let registry = aimux::create_provider_registry(
             std::collections::BTreeMap::from([(
                 "openai".into(),
                 Arc::new(provider(server, "replacement-key")) as Arc<dyn Provider>,
@@ -675,7 +675,7 @@ mod older_decision {
             provider.decision_model(" "),
             Some(Err(AiMuxError::InvalidArgument { .. }))
         ));
-        let registry = aimux_core::create_provider_registry(
+        let registry = aimux::create_provider_registry(
             std::collections::BTreeMap::from([("openai".to_string(), provider)]),
             Default::default(),
         );

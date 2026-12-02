@@ -1,12 +1,12 @@
 //! Replay through the real dispatcher, registry, manifest and core replay paths.
 use std::sync::Arc;
 
-use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
-use aimux_core::recording::{
+use aimux::custom_provider::{CustomProviderOptions, custom_provider};
+use aimux::recording::{
     HttpExchange, HttpRecord, InputRecord, OutcomeStatus, ProviderRecord, Recording,
     RecordingOperation, ResponseRecord, TimingRecord,
 };
-use aimux_core::replay::{MockDecisionReplayModel, MockReplayModel};
+use aimux::replay::{MockDecisionReplayModel, MockReplayModel};
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::OpsError;
 use aimux_ops::handle::{Entry, HandleId, HandleRegistry, Owner};
@@ -322,7 +322,7 @@ async fn language_live_matches_the_existing_core_result_twice() {
     let model_id = h.insert(Entry::Language(model.clone()));
     let expected = stable(
         serde_json::to_value(
-            aimux_core::replay::replay_with_model(&rec, model.as_ref(), None)
+            aimux::replay::replay_with_model(&rec, model.as_ref(), None)
                 .await
                 .unwrap(),
         )
@@ -334,8 +334,7 @@ async fn language_live_matches_the_existing_core_result_twice() {
             .await
             .unwrap();
         assert_eq!(stable(actual.clone()), expected);
-        let decoded: aimux_core::generate::GenerateTextResult =
-            serde_json::from_value(actual).unwrap();
+        let decoded: aimux::generate::GenerateTextResult = serde_json::from_value(actual).unwrap();
         assert_eq!(decoded.text(), "Hello! How can I assist you today?");
     }
 }
@@ -359,9 +358,10 @@ async fn language_registry_live_reuses_the_explicit_registered_provider() {
             Arc::new(provider) as Arc<dyn aimux_provider::provider::Provider>,
         )]
         .into();
-    let registry = h.insert(Entry::Registry(Arc::new(
-        aimux_core::create_provider_registry(providers, Default::default()),
-    )));
+    let registry = h.insert(Entry::Registry(Arc::new(aimux::create_provider_registry(
+        providers,
+        Default::default(),
+    ))));
     let actual = h
         .call(
             id,
@@ -370,7 +370,7 @@ async fn language_registry_live_reuses_the_explicit_registered_provider() {
         )
         .await
         .unwrap();
-    let decoded: aimux_core::generate::GenerateTextResult = serde_json::from_value(actual).unwrap();
+    let decoded: aimux::generate::GenerateTextResult = serde_json::from_value(actual).unwrap();
     assert_eq!(decoded.text(), "Hello! How can I assist you today?");
 }
 
@@ -382,7 +382,7 @@ async fn decision_live_matches_existing_core_for_model_and_registry_targets() {
     let model =
         Arc::new(MockDecisionReplayModel::new("jev", "jev-model", vec![rec.clone()]).unwrap());
     let expected = serde_json::to_value(
-        aimux_core::replay::replay_decision_with_model(&rec, model.as_ref())
+        aimux::replay::replay_decision_with_model(&rec, model.as_ref())
             .await
             .unwrap(),
     )
@@ -402,9 +402,10 @@ async fn decision_live_matches_existing_core_for_model_and_registry_targets() {
             Arc::new(provider) as Arc<dyn aimux_provider::provider::Provider>,
         )]
         .into();
-    let registry = h.insert(Entry::Registry(Arc::new(
-        aimux_core::create_provider_registry(providers, Default::default()),
-    )));
+    let registry = h.insert(Entry::Registry(Arc::new(aimux::create_provider_registry(
+        providers,
+        Default::default(),
+    ))));
     for (kind, handle) in [("model", model_id), ("registry", registry)] {
         assert_eq!(
             h.call(id, "replay.live", target(kind, handle, "decision-test"))

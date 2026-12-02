@@ -488,7 +488,7 @@ mod older_evaluation {
             "anthropic".to_string(),
             Arc::new(provider(&mock, None)) as Arc<dyn Provider>,
         )]);
-        let registry = aimux_core::create_provider_registry(providers, Default::default());
+        let registry = aimux::create_provider_registry(providers, Default::default());
         let model = registry
             .decision_model("anthropic:claude-sonnet-4-5")
             .unwrap();

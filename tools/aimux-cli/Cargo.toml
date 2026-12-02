@@ -11,11 +11,12 @@ documentation = "https://docs.rs/aimux-cli"
 [[bin]]
 name = "aimux"
 path = "src/main.rs"
+doc = false
 
 [dependencies]
 aimux-provider = { workspace = true }
 aimux-provider-utils = { workspace = true }
-aimux-core = { workspace = true }
+aimux = { workspace = true }
 aimux-providers = { workspace = true }
 clap = { workspace = true }
 serde_json = { workspace = true }

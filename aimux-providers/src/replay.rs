@@ -10,12 +10,12 @@
 //! `provider` 不是同一个
 //! (例如录制用的是 `openai.responses`,默认语言模型是 `openai.chat`),拒绝
 //! 重建:调用方需传 model 实例给
-//! [`replay_with_model`](aimux_core::replay::replay_with_model)。
+//! [`replay_with_model`](aimux::replay::replay_with_model)。
 
 use std::sync::Arc;
 
-use aimux_core::provider_registry::ProviderRegistry;
-use aimux_core::recording::ProviderRecord;
+use aimux::provider_registry::ProviderRegistry;
+use aimux::recording::ProviderRecord;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
 
@@ -87,7 +87,7 @@ mod tests {
     #[test]
     fn empty_model_id_errors() {
         let registry =
-            aimux_core::create_provider_registry(crate::default_providers(), Default::default());
+            aimux::create_provider_registry(crate::default_providers(), Default::default());
         let err = rebuild_provider(&ProviderRecord::new("groq", "groq.chat", ""), &registry)
             .err()
             .unwrap();
@@ -98,13 +98,13 @@ mod tests {
     /// `provider_id`: both rebuilds refuse it at replay time, naming why.
     #[test]
     fn a_recording_written_by_aimux_0_5_is_refused_at_rebuild() {
-        let line = include_str!("../../aimux-core/tests/fixtures/master_language_recordings.jsonl")
+        let line = include_str!("../../aimux/tests/fixtures/master_language_recordings.jsonl")
             .lines()
             .next()
             .unwrap();
-        let recording: aimux_core::recording::Recording = serde_json::from_str(line).unwrap();
+        let recording: aimux::recording::Recording = serde_json::from_str(line).unwrap();
         let registry =
-            aimux_core::create_provider_registry(crate::default_providers(), Default::default());
+            aimux::create_provider_registry(crate::default_providers(), Default::default());
 
         let err = rebuild_provider(&recording.provider, &registry)
             .err()

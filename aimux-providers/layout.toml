@@ -1184,7 +1184,7 @@ status = "mapped"
 
 [google.files.tests]
 sub-feature = [
-  { case = "GoogleImageModel › doGenerate › should preserve prompt feedback when a prompt block returns no candidates", issue = 275, reason = "aimux-core ImageResult has no isRetryable field" },
+  { case = "GoogleImageModel › doGenerate › should preserve prompt feedback when a prompt block returns no candidates", issue = 275, reason = "aimux-provider ImageResult has no isRetryable field" },
 ]
 
 [[google.files]]
@@ -1540,8 +1540,8 @@ status = "mapped"
 
 [google.files.tests]
 sub-feature = [
-  { case = "doGenerate › transcribes audio via the Interactions API with transcription_config", issue = 275, reason = "aimux-core TranscriptionResult has no usage field" },
-  { case = "doStream › streams transcription over the Gemini Live API WebSocket", issue = 275, reason = "the aimux-core transcription stream Finish part has no usage field" },
+  { case = "doGenerate › transcribes audio via the Interactions API with transcription_config", issue = 275, reason = "aimux-provider TranscriptionResult has no usage field" },
+  { case = "doStream › streams transcription over the Gemini Live API WebSocket", issue = 275, reason = "the aimux-provider transcription stream Finish part has no usage field" },
 ]
 
 [[google.files]]
@@ -2515,8 +2515,8 @@ status = "mapped"
 
 [huggingface.files.tests]
 sub-feature = [
-  { case = "HuggingFaceProvider › unsupported functionality › should throw for text embedding models", issue = 276, reason = "aimux-core NoSuchModel carries only model_id and model_type and formats as \"no such model: …\", without the provider's own message" },
-  { case = "HuggingFaceProvider › unsupported functionality › should throw for image models", issue = 276, reason = "aimux-core NoSuchModel carries only model_id and model_type and formats as \"no such model: …\", without the provider's own message" },
+  { case = "HuggingFaceProvider › unsupported functionality › should throw for text embedding models", issue = 276, reason = "aimux-provider NoSuchModel carries only model_id and model_type and formats as \"no such model: …\", without the provider's own message" },
+  { case = "HuggingFaceProvider › unsupported functionality › should throw for image models", issue = 276, reason = "aimux-provider NoSuchModel carries only model_id and model_type and formats as \"no such model: …\", without the provider's own message" },
 ]
 
 [[huggingface.files]]
@@ -2557,7 +2557,7 @@ registered = [
   { case = "HuggingFaceResponsesLanguageModel › doStream › preserves $expectedType stream errors", ref = "SSE 预读", reason = "an error as the first SSE event is returned by do_stream as Err, not as an error part of the stream" },
 ]
 sub-feature = [
-  { case = "HuggingFaceResponsesLanguageModel › message conversion › should throw for file parts with provider references", issue = 276, reason = "aimux-core formats UnsupportedFunctionalityError as \"unsupported functionality: …\", not upstream's \"'…' functionality not supported.\"" },
+  { case = "HuggingFaceResponsesLanguageModel › message conversion › should throw for file parts with provider references", issue = 276, reason = "aimux-provider formats UnsupportedFunctionalityError as \"unsupported functionality: …\", not upstream's \"'…' functionality not supported.\"" },
 ]
 
 [[huggingface.files]]
@@ -2835,7 +2835,7 @@ status = "mapped"
 
 [xai.files.tests]
 sub-feature = [
-  { case = "XaiVideoModel › doStatus › should return error status on expired", issue = 276, reason = "aimux-core VideoOperationStatus has only Pending and Completed; an error status is Err(AiMuxError), which carries no response metadata" },
+  { case = "XaiVideoModel › doStatus › should return error status on expired", issue = 276, reason = "aimux-provider VideoOperationStatus has only Pending and Completed; an error status is Err(AiMuxError), which carries no response metadata" },
 ]
 
 [[xai.files]]
@@ -3090,7 +3090,7 @@ status = "mapped"
 
 [anthropic.files.tests]
 sub-feature = [
-  { case = "AnthropicLanguageModel › doGenerate › agent skills › should throw when a custom skill provider reference does not include anthropic", issue = 275, reason = "aimux-core has no NoSuchProviderReference error kind; the missing skill reference is reported as UnsupportedFunctionality" },
+  { case = "AnthropicLanguageModel › doGenerate › agent skills › should throw when a custom skill provider reference does not include anthropic", issue = 275, reason = "aimux-provider has no NoSuchProviderReference error kind; the missing skill reference is reported as UnsupportedFunctionality" },
 ]
 
 [[anthropic.files]]

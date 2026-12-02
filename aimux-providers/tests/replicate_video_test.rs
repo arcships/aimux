@@ -1,7 +1,7 @@
 //! Rust translation of the Replicate video model tests.
 //! Source: `reference/ai/packages/replicate/src/replicate-video-model.test.ts`
 
-use aimux_core::generate_video::generate_video;
+use aimux::generate_video::generate_video;
 use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
 use aimux_provider::video_model::VideoCallOptions;
 use aimux_provider_utils::Resolvable;

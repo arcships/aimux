@@ -14,7 +14,7 @@ the [API overview](../API.md).
 ## Quick Start
 
 ```rust
-use aimux_core::prelude::*;
+use aimux::prelude::*;
 use aimux_provider::prelude::*;
 use aimux_providers::{OpenAIProviderSettings, create_openai};
 
@@ -82,7 +82,7 @@ By-name creation covers both vendor packages and preset rows:
 
 ```rust
 use aimux_providers::{create_provider, default_providers, provider_names, PresetSettings};
-use aimux_core::provider_registry::create_provider_registry;
+use aimux::provider_registry::create_provider_registry;
 
 // The vendor's environment key is read when a request is made.
 let provider = create_provider("groq", PresetSettings::default())?;
@@ -247,7 +247,7 @@ let result = generate_text(&model, messages, opts).await?;
 Converts text into a vector representation.
 
 ```rust
-use aimux_core::embed::embed;
+use aimux::embed::embed;
 use aimux_provider::embedding_model::EmbeddingCallOptions;
 
 let model = provider.embedding("text-embedding-3-small");
@@ -261,7 +261,7 @@ let result = embed(&model, opts).await?;
 Converts text into speech audio.
 
 ```rust
-use aimux_core::generate_speech::generate_speech;
+use aimux::generate_speech::generate_speech;
 use aimux_provider::speech_model::SpeechCallOptions;
 
 let model = provider.speech("tts-1");
@@ -275,7 +275,7 @@ let result = generate_speech(&model, opts).await?;
 Converts audio into text (non-streaming).
 
 ```rust
-use aimux_core::transcribe::transcribe;
+use aimux::transcribe::transcribe;
 use aimux_provider::transcription_model::{AudioInput, TranscriptionCallOptions};
 
 let model = provider.transcription("whisper-1");
@@ -296,7 +296,7 @@ as the AI SDK's `transcribe` does. `opts.download` replaces the transport
 ## Image Generation
 
 ```rust
-use aimux_core::generate_image::generate_image;
+use aimux::generate_image::generate_image;
 use aimux_provider::image_model::ImageCallOptions;
 
 let model = provider.image("dall-e-3");
@@ -312,7 +312,7 @@ SDK's `generateVideo` does, with `opts.download` (default: the guarded
 download), so the result holds the video's bytes.
 
 ```rust
-use aimux_core::generate_video::generate_video;
+use aimux::generate_video::generate_video;
 use aimux_provider::video_model::VideoCallOptions;
 
 let model = provider.video("veo-3.0");
@@ -326,7 +326,7 @@ let result = generate_video(&model, opts).await?;
 Reorders a document list by relevance.
 
 ```rust
-use aimux_core::rerank::rerank;
+use aimux::rerank::rerank;
 use aimux_provider::reranking_model::{RerankingCallOptions, RerankingDocuments};
 
 let model = provider.reranking("rerank-v3.0");
@@ -340,7 +340,7 @@ let result = rerank(&model, opts).await?;
 Calls a search provider to obtain results.
 
 ```rust
-use aimux_core::search::search;
+use aimux::search::search;
 use aimux_provider::search_model::SearchCallOptions;
 
 let model = aimux_providers::tavily().search_model();
@@ -414,13 +414,13 @@ optional model methods return `Option<Result<…>>`, and `files()` returns
 Rust types are split across three lower crates: V4 provider specification types
 live in `aimux-provider/src/` (`aimux_provider::prelude`), transport/message/
 catalogue utilities live in `aimux-provider-utils/src/`, and call-layer
-operations live in `aimux-core/src/` (`aimux_core::prelude`):
+operations live in `aimux/src/` (`aimux::prelude`):
 
 | Crate / Module | Key types |
 |------|------|
-| `aimux_core::generate_text` | `generate_text` / `stream_text`, `GenerateTextOptions`, `GenerateTextResult`, `StreamTextResult`, `ContentPart`, `TextStreamPart`, `StepResult`, `Output` |
-| `aimux_core::prompt` | `ToolChoice`, `prepare_tool_choice` |
-| `aimux_core::util::download` | `create_download`, `create_default_download_function` |
+| `aimux::generate_text` | `generate_text` / `stream_text`, `GenerateTextOptions`, `GenerateTextResult`, `StreamTextResult`, `ContentPart`, `TextStreamPart`, `StepResult`, `Output` |
+| `aimux::prompt` | `ToolChoice`, `prepare_tool_choice` |
+| `aimux::util::download` | `create_download`, `create_default_download_function` |
 | `aimux_provider_utils::message` | `ModelMessage` (by role: `System` / `User` / `Assistant` / `Tool`), `UserContent`, `AssistantContent`, `ToolContent`, `ModelPrompt` |
 | `aimux_provider_utils::model_catalogue` | `ModelSpec`, `ModelCapabilities`, `ModelCost`, `ModelModalities`, `Modality`, `ModelType`, `ReasoningSpec` |
 | `aimux_provider_utils::diagnostic_scope` / `fetch_observer` | `DiagnosticScope`, `ExchangeMeta`, `ExchangePhase`, `FetchObserver`, `observe_fetch`, `observe_leaf` |

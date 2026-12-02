@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use aimux_core::recording::RecordingError;
+use aimux::recording::RecordingError;
 use aimux_provider::error::AiMuxError;
 pub use aimux_provider::error::SourceError;
 use serde::{Deserialize, Serialize};

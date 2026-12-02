@@ -239,7 +239,7 @@ vLLM 将 namespace 改为 vllm、protocol 改为 generative_scoring；temperatur
 ## Rust
 
 ```rust,no_run
-use aimux_core::prelude::*;
+use aimux::prelude::*;
 use aimux_providers::{JevConfig, JevProvider};
 
 # async fn example() -> Result<(), AiMuxError> {
@@ -435,7 +435,7 @@ aimux-replay ./recordings/recordings.jsonl --mock
 aimux-replay ./recordings/recordings.jsonl --dry-run
 ```
 
-Rust 可用 `aimux_core::replay::MockDecisionReplayModel::from_jsonl` 加载录制，
+Rust 可用 `aimux::replay::MockDecisionReplayModel::from_jsonl` 加载录制，
 再通过 `decide` 或 `replay_decision_with_model` 离线回放。匹配 provider/model、
 state/questions、headers 和 providerOptions；timeout/retry 控制不参与匹配。
 mock 接受任意题型，返回录制的结果。

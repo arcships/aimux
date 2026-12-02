@@ -1,0 +1,109 @@
+//! # aimux
+//!
+//! Call-layer APIs for the aimux toolkit.
+//!
+//! Architecture (aligned with Vercel AI SDK V4):
+//!
+//! ```text
+//!   User-facing API          Provider-facing trait
+//!   ──────────────           ─────────────────────
+//!   generate_text()  ──►     LanguageModel::do_generate()
+//!   stream_text()    ──►     LanguageModel::do_stream()
+//!   embed()          ──►     EmbeddingModel::do_embed()
+//!   generate_image() ──►     ImageModel::do_generate()
+//!   ...              ──►     ...
+//! ```
+//!
+//! Users call the free operation functions; providers implement the `do_*`
+//! methods that perform one provider attempt.
+
+pub mod composite;
+pub mod decide;
+mod decision_replay;
+pub mod embed;
+pub mod generate;
+pub mod generate_image;
+pub mod generate_object;
+pub mod generate_speech;
+pub mod generate_text;
+pub mod generate_video;
+pub mod json_repair;
+pub mod math;
+pub mod middleware;
+pub mod openai_output;
+pub mod operation;
+pub mod prompt;
+pub mod recording;
+mod recording_observer;
+pub mod registry;
+pub mod replay;
+pub mod rerank;
+mod schema_validator;
+pub mod search;
+pub mod session;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
+pub mod trace;
+pub mod transcribe;
+pub mod util;
+
+pub use composite::{moa, router};
+pub(crate) use generate_text::to_response_messages as response_messages;
+pub use generate_text::{output, parse_tool_call, step_result};
+pub use registry::{custom_provider, provider_registry, wrap_provider};
+pub use util::retry;
+
+/// Convenience re-exports for `aimux` operations and call-layer types.
+pub mod prelude {
+    pub use crate::composite::ChildModel;
+    pub use crate::decide::{DecideOptions, DecideResult, DecideUsage, decide};
+    pub use crate::embed::embed;
+    #[allow(deprecated)]
+    pub use crate::generate::generate_object;
+    pub use crate::generate::{
+        GenerateObjectResponse, GenerateObjectResult, GenerateTextOptions, GenerateTextResult,
+        IncludeOptions, StreamTextResult, generate_text, generate_text_as_openai,
+        generate_text_result_to_chat_completion, stream_text, stream_text_as_openai,
+    };
+    pub use crate::generate_image::generate_image;
+    pub use crate::generate_speech::generate_speech;
+    pub use crate::generate_text::{
+        ContentPart, GeneratedFile, GeneratedFileOutput, InputTokenDetails, LanguageModelUsage,
+        OutputTokenDetails, ReasoningPart, TextStreamPart, ToolApprovalRequestOutput,
+        ToolApprovalResponseOutput, ToolCall, ToolOutputDenied, TypedToolError, TypedToolResult,
+    };
+    pub use crate::generate_video::generate_video;
+    pub use crate::middleware::{wrap_image_model, wrap_language_model};
+    pub use crate::moa::{MoaConfig, MoaFailMode, MoaModel};
+    pub use crate::openai_output::{
+        ChatCompletion, ChatCompletionChunk, ChatCompletionStream, DONE_FRAME, OpenAiStreamOptions,
+        ResponseIdentity, encode_chunk_sse, to_chat_completion, to_chat_completion_stream,
+        to_chat_completion_stream_with_identity,
+    };
+    pub use crate::output::Output;
+    pub use crate::parse_tool_call::{
+        RepairToolCall, ToolCallRepair, ToolCallRepairContext, ToolCallRepairReply,
+        apply_tool_call_repair, apply_tool_call_repair_to_result, tool_call_repair_context,
+        tool_call_repair_inputs,
+    };
+    pub use crate::prompt::{ToolChoice, prepare_tool_choice};
+    pub use crate::rerank::rerank;
+    pub use crate::router::{
+        FallbackPolicy, Router, RouterConfig, RouterModel, RuleRouter, WeightedRouter,
+    };
+    pub use crate::search::search;
+    pub use crate::session::{
+        SessionCall, SessionInferer, SessionSource, SessionStore, SessionView, init_session_infer,
+        init_session_store, list_sessions, session_calls,
+    };
+    pub use crate::step_result::{
+        OutputChunkTimingStats, StepModel, StepResponse, StepResponseMetadata, StepResult,
+        StepResultPerformance,
+    };
+    pub use crate::transcribe::{stream_transcribe, transcribe};
+    pub use crate::wrap_provider::wrap_provider;
+}
+
+// Root-level re-exports for convenience.
+pub use custom_provider::{CustomProvider, CustomProviderOptions, custom_provider};
+pub use provider_registry::{ProviderRegistry, ProviderRegistryOptions, create_provider_registry};

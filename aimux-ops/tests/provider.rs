@@ -4,7 +4,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
+use aimux::custom_provider::{CustomProviderOptions, custom_provider};
 use aimux_ops::dispatch::{Ctx, call, descriptor};
 use aimux_ops::envelope::OpsError;
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};

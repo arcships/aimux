@@ -9,8 +9,8 @@
 
 | 上游 | aimux |
 |---|---|
-| `ai` | `aimux-core/src`（如 `json_repair.rs` ← `util/fix-json.ts` + `parse-partial-json.ts`） |
-| `@ai-sdk/provider` | `aimux-core/src` 的 V4 类型 |
+| `ai` | `aimux/src`（如 `json_repair.rs` ← `util/fix-json.ts` + `parse-partial-json.ts`） |
+| `@ai-sdk/provider` | `aimux-provider/src` 的 V4 类型 |
 | `@ai-sdk/provider-utils` | `aimux-provider-utils/src`，kebab → snake |
 | `@ai-sdk/<vendor>` | `aimux-providers/src/<vendor>/`；`google-vertex` → `vertex/`，`amazon-bedrock` → `bedrock/`；按模块头注释的 `packages/<pkg>/src/<file>.ts` 找 |
 | 无上游 | `aimux-ffi`、`bindings/`、`recording.rs`/`replay.rs`、`decision_*`：只能新旧差分 |
@@ -36,10 +36,10 @@ OpenAI-compatible preset 来自 `provider_registry.json` 的运行时 descriptor
 ## 预言机
 
 1. 上游录制：`fixtures/aisdk/<pkg>/*.json`，`aimux-providers/tests/*_factory_test.rs` 回放（URL、headers、body、结果、流事件、错误分类）。
-2. 搬来的上游单元测试，例如 `aimux-core/tests/util_test.rs` 的 fix-json 用例。
+2. 搬来的上游单元测试，例如 `aimux/tests/util_test.rs` 的 fix-json 用例。
 3. node 跑锁定版本上游（Node 22 `--experimental-strip-types`），读写 JSONL。
 4. cassette 回放：`aimux-providers/tests/cassettes/`，不联网。
-5. 新旧差分只在改动期间存在；入库的是它记下的结果（例：`aimux-core/tests/fixtures/json_repair_cases.jsonl`），不是旧实现。跨构建差分的探针不入库，PR 描述写位置和命令。进程级计数器（`source-{n}` 之类）比较前归一化。
+5. 新旧差分只在改动期间存在；入库的是它记下的结果（例：`aimux/tests/fixtures/json_repair_cases.jsonl`），不是旧实现。跨构建差分的探针不入库，PR 描述写位置和命令。进程级计数器（`source-{n}` 之类）比较前归一化。
 
 ## 检查（CI 对每个 PR 跑）
 

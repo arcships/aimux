@@ -1,7 +1,7 @@
 //! 人可读报告渲染(text)与 JSON 直出。CLI 只消费 core 的数据类型,
 //! 渲染逻辑是本 crate 的全部"业务"。
 
-use aimux_core::trace::{SessionChainView, TraceStats, VerdictKind};
+use aimux::trace::{SessionChainView, TraceStats, VerdictKind};
 
 /// 渲染聚合统计(offline 子命令)。
 pub fn render_stats_text(stats: &[TraceStats]) -> String {

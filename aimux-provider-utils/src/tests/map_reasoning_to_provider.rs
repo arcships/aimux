@@ -3,7 +3,7 @@
 //!
 //! aimux's `ReasoningEffort` has no `max` level yet, so the upstream `max`
 //! entries and the `max` budget case are not ported. `isCustomReasoning` is
-//! `ReasoningEffort::is_custom` in `aimux-core`, over an optional level.
+//! `ReasoningEffort::is_custom` in `aimux-provider`, over an optional level.
 
 use aimux_provider::types::{ReasoningEffort, Warning};
 

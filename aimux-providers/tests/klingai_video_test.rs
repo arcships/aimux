@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::generate_video::generate_video;
+use aimux::generate_video::generate_video;
 use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
 use aimux_provider::video_model::{VideoCallOptions, VideoModel};
 use aimux_provider_utils::Resolvable;

@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use aimux_core::trace::{RingTraceStore, TraceFilter, TraceLayer, VerdictKind};
+use aimux::trace::{RingTraceStore, TraceFilter, TraceLayer, VerdictKind};
 
 use crate::report;
 use crate::{Format, ProviderArgs};
@@ -107,7 +107,7 @@ fn resolve_api_key(spec: &str) -> anyhow::Result<String> {
     }
 }
 
-fn verdict_summary(stats: &[aimux_core::trace::TraceStats]) -> (u64, u64) {
+fn verdict_summary(stats: &[aimux::trace::TraceStats]) -> (u64, u64) {
     let mut trusted = 0;
     let mut overclaim = 0;
     for s in stats {
@@ -169,13 +169,13 @@ pub async fn run(args: &ProviderArgs) -> anyhow::Result<Option<serde_json::Value
 
     let mut per_round = Vec::new();
     for (i, msgs) in rounds.iter().enumerate() {
-        let options = aimux_core::generate::GenerateTextOptions {
+        let options = aimux::generate::GenerateTextOptions {
             session_id: Some("aimux-cli-probe".to_string()),
             max_output_tokens: Some(32),
             ..Default::default()
         };
         let started = std::time::Instant::now();
-        let result = aimux_core::generate::generate_text(
+        let result = aimux::generate::generate_text(
             &*traced,
             aimux_provider_utils::message::ModelPrompt::Messages(msgs.clone()),
             options,

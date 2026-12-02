@@ -80,7 +80,7 @@ Core user operation
 
 | 差异 | 决策 |
 |---|---|
-| crate 依赖方向 | retry primitive 和 Core wrapper 都放进 `aimux-core::retry`，避免 `aimux-core` 反向依赖 `aimux-provider-utils`；函数边界和算法不变 |
+| crate 依赖方向 | retry primitive 和 Core wrapper 都放进 `aimux::retry`，避免 `aimux` 反向依赖 `aimux-provider-utils`；函数边界和算法不变 |
 | Rust 错误类型 | AI SDK `RetryError.errors: unknown[]` 对应 `Vec<AiMuxError>`；这是同一错误历史的强类型表达 |
 | enum 尺寸 | `AiMuxError::ApiCall(Box<ApiCallError>)`；`Box` 只解决 Rust enum 尺寸，不改变序列化或 binding 语义 |
 | `cause` | 与 AI SDK 一致：凡 AI SDK 构造时接受 `cause` 的错误都带可选 `cause`（`APICallError` 是传输错误连同它的 source 链、2xx/非 2xx handler 自己失败的错误；`InvalidToolInput`、`ToolCallRepair` 必有），不接受的保持没有；Rust 里它就是 `Error::source()`，`Retry` 的 source 是最后一次尝试（`lastError`）。差异：非 aimux 的底层错误（OS、TLS、解析器）存成可克隆、可序列化的 `{message, cause?}` 链；message 仍保留原来拼接的底层错误文字，因为 C ABI 的 message getter 只看 message；传输错误先去掉 URL（query 可能带 key） |
@@ -108,7 +108,7 @@ Core user operation
 
 ## 4. 分层
 
-### 4.1 `aimux-core`
+### 4.1 `aimux`
 
 负责：
 
@@ -121,9 +121,9 @@ Core user operation
 固定模块：
 
 ```text
-aimux-core/src/abort_signal.rs   AbortSignal（实现从 shared.rs 迁出；旧 `shared::AbortSignal` 路径 re-export 保留）
-aimux-core/src/retry.rs
-aimux-core/src/timeout.rs
+aimux-provider/src/abort_signal.rs   AbortSignal（规范层类型，位于 aimux-provider）
+aimux/src/util/retry.rs
+aimux/src/util/timeout.rs
 ```
 
 ### 4.2 `aimux-provider-utils`
@@ -317,7 +317,7 @@ redaction helper。不得依赖每个 Provider 自己记得脱敏。
 - transport error → `handle_fetch_error`；
 - **recording / tracing**：`tracing::info!` 的 exchange 行保留在 `http.rs`；录制已按
   RFC-0044 §4 解耦到传输叶子层的 `ObservedFetch` / `FetchObserver`（通过任务局部
-  `aimux_provider_utils::DiagnosticScope` 注入），由 `aimux-core` 的
+  `aimux_provider_utils::DiagnosticScope` 注入），由 `aimux` 的
   `RecorderFetchObserver` 桥接到 `Recorder`。`redirect chain` 的每一跳都会作为独立
   leaf exchange 被观测并递增 `exchange_index`，retry 仍只在 Core 层发生；`attempt`
   与 `exchange_index` 由 §10.2 的 `DiagnosticScope` 提供。
@@ -592,7 +592,7 @@ pub enum AiMuxError {
 `Box<ApiCallError>` 是必要的 Rust 布局适配：新增 context 后不得删除现有
 `AiMuxError <= 128 bytes` guard；serde、TS 和 binding 的外部结构保持不变。
 `Retry(RetryError)` 同理：`Vec` 本身 24 字节可以不 box，但若 guard 失败则 box 它而不是放宽
-guard。`aimux-core/tests/error_value_golden_test.rs` 的 `error_size_is_pinned` 和
+guard。`aimux-provider/tests/error_value_golden_test.rs` 的 `error_size_is_pinned` 和
 `variant_set_is_exactly_thirteen`（改名为 fourteen 并加入 `Retry` 的 golden 行）必须在
 第一个提交里就通过——它们就是本节的验收测试，不是迁移尾声再修的东西。
 
@@ -631,7 +631,7 @@ failed handler **不得再从 headers 派生它们**：`response_headers` 是 re
 - `data` 中的敏感字段。
 
 复用并整理统一的 `aimux_provider_utils::is_sensitive_key`（RFC-0044 C3 由
-`aimux_core::recording::is_sensitive_key` 迁入 `aimux-provider-utils::redaction`）规则；
+`is_sensitive_key` 已迁入 `aimux_provider_utils::redaction`）规则；
 logging、recording 和 error 不得维护三套敏感键表。具体：`aimux-provider-utils/src/logging.rs`
 里私有的 `is_sensitive_key`（5 个子串）删除，`redact_value` / `redact_request_values` /
 `extract_response_headers` 以及 `RecorderFetchObserver` 全部调用
@@ -663,7 +663,7 @@ AiMuxError::Aborted(String)
 
 既有 `AbortSignal` 就是 `tokio_util::sync::CancellationToken` 的薄包装，这已经是 Web
 `AbortSignal` 在 Rust 里的惯用对应。它只表达**调用方主动取消**；timeout 是 Core 的 deadline，
-不是写回 signal 的另一种 reason。完整定义（`aimux-core/src/abort_signal.rs`）：
+不是写回 signal 的另一种 reason。完整定义（`aimux-provider/src/abort_signal.rs`）：
 
 ```rust
 #[derive(Debug, Clone, Default)]
@@ -679,7 +679,7 @@ impl AbortSignal {
 }
 ```
 
-`aimux-core/src/timeout.rs` 在 operation 开始时记录 total/step deadlines，不 spawn timer task（流式阶段的 deadline 由 §8.1 的 pump task 观察，它是唯一 spawn 的 task，随返回的 stream drop 而 abort）：
+`aimux/src/util/timeout.rs` 在 operation 开始时记录 total/step deadlines，不 spawn timer task（流式阶段的 deadline 由 §8.1 的 pump task 观察，它是唯一 spawn 的 task，随返回的 stream drop 而 abort）：
 
 ```rust
 struct OperationTimeout {
@@ -899,7 +899,7 @@ parent, step_label, model)`、每个 `(seq, attempt)` 独立的原子 `exchange_
 不可变 `observers` 切片。Core 的 retry 包装在每次尝试推进 `next_attempt()`，composite
 模型（`RouterModel`、`MoaModel`）通过 `child(step, model)` 派生带新 `seq` 的子 scope；
 `ObservedFetch` 在叶子传输处递增当前 scope 的 `exchange_index` 并回调 `FetchObserver`，
-`aimux_core::recording::RecorderFetchObserver` 将 `(call_id, seq, attempt)` 映射为
+`aimux::recording::RecorderFetchObserver` 将 `(call_id, seq, attempt)` 映射为
 call 唯一的 schema-2 `attempt` 编号，确保 MoA 并发或 Router 交错执行时 sibling 之间互不碰撞。
 provider 不碰这些计数器。流式响应在响应头到达后被提前 drop（`FetchExchangeTerminal::Abandoned`）
 时，仅当属于 3xx redirect 跳或已在 2xx SSE 流中观测到确认的协议终结标记（如 `[DONE]`、
@@ -947,11 +947,11 @@ Node/Python/Go/Java/Kotlin/Swift/Flutter。
 | `ErrorStructure` / `DEFAULT_ERROR_STRUCTURE` | 删除 |
 | `parse_provider_error` | 删除；由 failed response handler 替代 |
 | `TimeoutBodyStream` | 删除；由 Core semantic stream timeout 替代 |
-| `get_retry_delay_ms_with_jitter` | 删除；Full Jitter 改为 `aimux-core::retry` 里 `get_delay_ms` hook 的默认实现，且不再抖动 server hint（§6.5） |
+| `get_retry_delay_ms_with_jitter` | 删除；Full Jitter 改为 `aimux::retry` 里 `get_delay_ms` hook 的默认实现，且不再抖动 server hint（§6.5） |
 | Provider 内的 retry 解析函数 | 删除；effective max retries 由 Core 解析（`prepare_retries`） |
 | Provider-owned retry execution | 删除；provider 没有 retry 设置，Core 以调用级常量默认执行 |
-| `aimux-provider-utils/src/retry.rs` | 删除；retry 实现只在 `aimux-core::retry` |
-| `logging.rs::is_sensitive_key` | 删除；统一用 `aimux_provider_utils::is_sensitive_key`（RFC-0044 C3 由 `aimux-core` 迁入 `aimux-provider-utils`） |
+| `aimux-provider-utils/src/retry.rs` | 删除；retry 实现只在 `aimux::retry` |
+| `logging.rs::is_sensitive_key` | 删除；统一用 `aimux_provider_utils::is_sensitive_key`（RFC-0044 C3 迁入 `aimux-provider-utils`） |
 | `shared.rs::AbortSignal` | 实现迁到 `abort_signal.rs`，旧路径 re-export；timeout 不塞进 signal |
 
 旧 helper 不得保留为并行执行路径。若保留一版 deprecated forwarding wrapper，它只能转发，
@@ -981,7 +981,7 @@ handler 负责分帧和解析，peek 与"错误就 `Err` 返回"仍是 provider 
 
 | 区域 | 必要改动 |
 |---|---|
-| `aimux-core` | boxed `ApiCallError`、`RetryError`、Core retry/timeout wrappers、各 modality user operation |
+| `aimux` | boxed `ApiCallError`、`RetryError`、Core retry/timeout wrappers、各 modality user operation |
 | `aimux-provider-utils` | 新 API helpers/handlers；删除旧 send/retry/error-structure 路径 |
 | `aimux-providers` | 每个 HTTP operation 迁移 helper 与两个 handlers |
 | recording/tracing | operation attempt 与 exchange index 分离 |

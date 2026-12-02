@@ -609,7 +609,7 @@ mod older_video {
     use std::sync::{Arc, Mutex};
 
     use crate::google::{GoogleProviderSettings, create_google};
-    use aimux_core::generate_video::generate_video;
+    use aimux::generate_video::generate_video;
     use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
     use aimux_provider::provider::Provider;
     use aimux_provider::video_model::VideoCallOptions;

@@ -90,9 +90,9 @@ use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 /// Replay the ordered HTTP exchanges of a unified runtime Recording. Request
 /// paths, methods and JSON bodies must match; redacted credentials are ignored.
 #[allow(dead_code)]
-pub async fn mount_recording(server: &MockServer, recording: &aimux_core::recording::Recording) {
+pub async fn mount_recording(server: &MockServer, recording: &aimux::recording::Recording) {
     struct RecordedExchanges {
-        exchanges: Vec<aimux_core::recording::HttpExchange>,
+        exchanges: Vec<aimux::recording::HttpExchange>,
         next: std::sync::atomic::AtomicUsize,
     }
     impl Respond for RecordedExchanges {

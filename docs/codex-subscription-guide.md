@@ -90,7 +90,7 @@ async fn device_login(client_id: &str) -> Tokens {
 
 ```rust
 use aimux_provider::error::AiMuxError;
-use aimux_core::generate::{generate_text, GenerateTextOptions};
+use aimux::generate::{generate_text, GenerateTextOptions};
 use aimux_providers::{CodexMode, CodexProviderSettings, create_codex};
 
 let provider = create_codex(CodexProviderSettings {

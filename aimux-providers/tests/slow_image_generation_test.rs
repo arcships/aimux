@@ -15,7 +15,7 @@ use reqwest::StatusCode;
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderValue};
 use serde_json::json;
 
-use aimux_core::generate_image::generate_image;
+use aimux::generate_image::generate_image;
 use aimux_provider::AiMuxError;
 use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
 use aimux_provider::options::TimeoutConfiguration;

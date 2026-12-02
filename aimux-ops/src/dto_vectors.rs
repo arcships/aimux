@@ -45,16 +45,12 @@ fn dto_vectors_round_trip_through_rust() {
         let result = match entry["type"].as_str().unwrap() {
             "HandleIdInput" => round_trip::<crate::HandleId>(value.clone()),
             "AiMuxErrorInput" => round_trip::<aimux_provider::error::AiMuxError>(value.clone()),
-            "ContentPartInput" => {
-                round_trip::<aimux_core::generate_text::ContentPart>(value.clone())
-            }
+            "ContentPartInput" => round_trip::<aimux::generate_text::ContentPart>(value.clone()),
             "LanguageModelUsageInput" => {
-                round_trip::<aimux_core::generate_text::LanguageModelUsage>(value.clone())
+                round_trip::<aimux::generate_text::LanguageModelUsage>(value.clone())
             }
-            "StepResponseInput" => {
-                round_trip::<aimux_core::step_result::StepResponse>(value.clone())
-            }
-            "ToolCallInput" => round_trip::<aimux_core::generate_text::ToolCall>(value.clone()),
+            "StepResponseInput" => round_trip::<aimux::step_result::StepResponse>(value.clone()),
+            "ToolCallInput" => round_trip::<aimux::generate_text::ToolCall>(value.clone()),
             "AiMuxError" => round_trip::<aimux_provider::error::AiMuxError>(value.clone()),
             "AssistantContent" => {
                 round_trip::<aimux_provider_utils::message::AssistantContent>(value.clone())
@@ -66,9 +62,9 @@ fn dto_vectors_round_trip_through_rust() {
             "AudioInput" => {
                 round_trip::<aimux_provider::transcription_model::AudioInput>(value.clone())
             }
-            "ContentPart" => round_trip::<aimux_core::generate_text::ContentPart>(value.clone()),
-            "DecideOptions" => round_trip::<aimux_core::decide::DecideOptions>(value.clone()),
-            "DecideUsage" => round_trip::<aimux_core::decide::DecideUsage>(value.clone()),
+            "ContentPart" => round_trip::<aimux::generate_text::ContentPart>(value.clone()),
+            "DecideOptions" => round_trip::<aimux::decide::DecideOptions>(value.clone()),
+            "DecideUsage" => round_trip::<aimux::decide::DecideUsage>(value.clone()),
             "DecisionBooleanCriteria" => {
                 round_trip::<aimux_provider::decision_model::DecisionBooleanCriteria>(value.clone())
             }
@@ -101,22 +97,20 @@ fn dto_vectors_round_trip_through_rust() {
                 round_trip::<aimux_provider::result::GenerateContent>(value.clone())
             }
             "GenerateObjectResponse" => {
-                round_trip::<aimux_core::generate::GenerateObjectResponse>(value.clone())
+                round_trip::<aimux::generate::GenerateObjectResponse>(value.clone())
             }
             "GenerateObjectResult" => {
-                round_trip::<aimux_core::generate::GenerateObjectResult>(value.clone())
+                round_trip::<aimux::generate::GenerateObjectResult>(value.clone())
             }
             "GenerateTextOptions" => {
-                round_trip::<aimux_core::generate::GenerateTextOptions>(value.clone())
+                round_trip::<aimux::generate::GenerateTextOptions>(value.clone())
             }
             "GenerateTextResult" => {
-                round_trip::<aimux_core::generate::GenerateTextResult>(value.clone())
+                round_trip::<aimux::generate::GenerateTextResult>(value.clone())
             }
-            "Recording" => round_trip::<aimux_core::recording::Recording>(value.clone()),
-            "TraceRecord" => round_trip::<aimux_core::trace::TraceRecord>(value.clone()),
-            "GeneratedFile" => {
-                round_trip::<aimux_core::generate_text::GeneratedFile>(value.clone())
-            }
+            "Recording" => round_trip::<aimux::recording::Recording>(value.clone()),
+            "TraceRecord" => round_trip::<aimux::trace::TraceRecord>(value.clone()),
+            "GeneratedFile" => round_trip::<aimux::generate_text::GeneratedFile>(value.clone()),
             "GeneratedFileData" => {
                 round_trip::<aimux_provider::shared::GeneratedFileData>(value.clone())
             }
@@ -134,13 +128,13 @@ fn dto_vectors_round_trip_through_rust() {
             "ImageResult" => round_trip::<aimux_provider::image_model::ImageResult>(value.clone()),
             "ImageUsage" => round_trip::<aimux_provider::image_model::ImageUsage>(value.clone()),
             "InputTokenDetails" => {
-                round_trip::<aimux_core::generate_text::InputTokenDetails>(value.clone())
+                round_trip::<aimux::generate_text::InputTokenDetails>(value.clone())
             }
             "LanguageModelFile" => {
                 round_trip::<aimux_provider::result::LanguageModelFile>(value.clone())
             }
             "LanguageModelUsage" => {
-                round_trip::<aimux_core::generate_text::LanguageModelUsage>(value.clone())
+                round_trip::<aimux::generate_text::LanguageModelUsage>(value.clone())
             }
             "LanguageModelV4ToolChoice" => {
                 round_trip::<aimux_provider::tool::LanguageModelV4ToolChoice>(value.clone())
@@ -162,9 +156,9 @@ fn dto_vectors_round_trip_through_rust() {
             "OperationNextParams" => {
                 round_trip::<crate::ops::operation::OperationNextParams>(value.clone())
             }
-            "Output" => round_trip::<aimux_core::output::Output>(value.clone()),
+            "Output" => round_trip::<aimux::output::Output>(value.clone()),
             "OutputTokenDetails" => {
-                round_trip::<aimux_core::generate_text::OutputTokenDetails>(value.clone())
+                round_trip::<aimux::generate_text::OutputTokenDetails>(value.clone())
             }
             "RawToolCall" => round_trip::<aimux_provider::tool::RawToolCall>(value.clone()),
             "ReasoningFilePartData" => {
@@ -173,9 +167,7 @@ fn dto_vectors_round_trip_through_rust() {
             "ReasoningOutput" => {
                 round_trip::<aimux_provider::result::ReasoningOutput>(value.clone())
             }
-            "ReasoningPart" => {
-                round_trip::<aimux_core::generate_text::ReasoningPart>(value.clone())
-            }
+            "ReasoningPart" => round_trip::<aimux::generate_text::ReasoningPart>(value.clone()),
             "RequestInfo" => round_trip::<aimux_provider::shared::RequestInfo>(value.clone()),
             "RerankingRank" => {
                 round_trip::<aimux_provider::reranking_model::RerankingRank>(value.clone())
@@ -209,22 +201,20 @@ fn dto_vectors_round_trip_through_rust() {
             "SpeechResponse" => {
                 round_trip::<aimux_provider::speech_model::SpeechResponse>(value.clone())
             }
-            "StepModel" => round_trip::<aimux_core::step_result::StepModel>(value.clone()),
-            "StepResponse" => round_trip::<aimux_core::step_result::StepResponse>(value.clone()),
+            "StepModel" => round_trip::<aimux::step_result::StepModel>(value.clone()),
+            "StepResponse" => round_trip::<aimux::step_result::StepResponse>(value.clone()),
             "StepResponseMetadata" => {
-                round_trip::<aimux_core::step_result::StepResponseMetadata>(value.clone())
+                round_trip::<aimux::step_result::StepResponseMetadata>(value.clone())
             }
             "StreamFrame" => round_trip::<crate::StreamFrame>(value.clone()),
-            "TextStreamPart" => {
-                round_trip::<aimux_core::generate_text::TextStreamPart>(value.clone())
-            }
+            "TextStreamPart" => round_trip::<aimux::generate_text::TextStreamPart>(value.clone()),
             "TimeoutConfiguration" => {
                 round_trip::<aimux_provider::options::TimeoutConfiguration>(value.clone())
             }
             "Timestamp" => round_trip::<aimux_provider::timestamp::Timestamp>(value.clone()),
             "Tool" => round_trip::<aimux_provider::tool::Tool>(value.clone()),
-            "ToolCall" => round_trip::<aimux_core::generate_text::ToolCall>(value.clone()),
-            "ToolChoice" => round_trip::<aimux_core::prompt::ToolChoice>(value.clone()),
+            "ToolCall" => round_trip::<aimux::generate_text::ToolCall>(value.clone()),
+            "ToolChoice" => round_trip::<aimux::prompt::ToolChoice>(value.clone()),
             "ToolContentPart" => {
                 round_trip::<aimux_provider::content::ToolContentPart>(value.clone())
             }
@@ -303,12 +293,12 @@ fn dto_vectors_round_trip_through_rust() {
 /// result facts. Set UPDATE_DTO_VECTORS=1 to refresh these files.
 #[test]
 fn business_vectors_match_rust_serialization() {
-    use aimux_core::generate::GenerateTextResult;
-    use aimux_core::recording::{
+    use aimux::generate::GenerateTextResult;
+    use aimux::recording::{
         HttpExchange, HttpRecord, InputRecord, OutcomeRecord, ProviderRecord, Recording,
         ResponseRecord, TimingRecord,
     };
-    use aimux_core::trace::TraceRecord;
+    use aimux::trace::TraceRecord;
     use aimux_provider::options::CallOptions;
     use serde_json::json;
 

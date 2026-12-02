@@ -6,7 +6,7 @@ New API and compatible relays). Registry presets using the compatible provider
 also expose this model; the selected endpoint must implement this protocol.
 This does not add a video model to the official `openai` package.
 
-Use `aimux_core::video_model::generate_video` for the Core-owned polling loop.
+Use `aimux::generate_video::generate_video` for the Core-owned polling loop.
 The provider sends `POST {base}/videos` as multipart and polls
 `GET {base}/videos/{id}`. The model reports `"{name}.video"` and produces one
 video per API call; Core batches a larger requested `n`.

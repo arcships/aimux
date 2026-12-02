@@ -130,7 +130,7 @@ impl HandleKind {
 #[derive(Clone)]
 pub enum Entry {
     Provider(Arc<dyn aimux_provider::provider::Provider>),
-    Registry(Arc<aimux_core::provider_registry::ProviderRegistry>),
+    Registry(Arc<aimux::provider_registry::ProviderRegistry>),
     Language(Arc<dyn aimux_provider::language_model::LanguageModel>),
     Embedding(Arc<dyn aimux_provider::embedding_model::EmbeddingModel>),
     Image(Arc<dyn aimux_provider::image_model::ImageModel>),
@@ -148,10 +148,10 @@ pub enum Entry {
     Download(Arc<aimux_provider::download::DownloadFunction>),
     CredentialResolver(Arc<aimux_provider_utils::Resolvable<String>>),
     Middleware(Arc<Middleware>),
-    TraceStore(Arc<aimux_core::trace::RingTraceStore>),
-    Recorder(Arc<dyn aimux_core::recording::Recorder>),
-    SessionStore(Arc<aimux_core::session::SessionStore>),
-    ReplaySession(Arc<aimux_core::replay::MockReplayModel>),
+    TraceStore(Arc<aimux::trace::RingTraceStore>),
+    Recorder(Arc<dyn aimux::recording::Recorder>),
+    SessionStore(Arc<aimux::session::SessionStore>),
+    ReplaySession(Arc<aimux::replay::MockReplayModel>),
 }
 
 impl Entry {

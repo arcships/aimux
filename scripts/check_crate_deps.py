@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Verify crate layering and dependency-edge invariants (RFC-0044 §8).
 
-Checks (C2 + C3 + C4 baseline, extended as later RFC-0044 steps land):
+Checks (C0 + C2 + C3 + C4 + C7 baseline, extended as later RFC-0044 steps land):
   1. `aimux-provider` has zero dependencies (normal, dev, or build) on any
-     workspace / `aimux-*` crate.
+     workspace / `aimux` / `aimux-*` crate.
   2. `aimux-provider`'s transitive dependency closure does not include
      `reqwest`.
   3. `aimux-provider` and its non-dev transitive dependencies do not enable
@@ -11,12 +11,15 @@ Checks (C2 + C3 + C4 baseline, extended as later RFC-0044 steps land):
      (`net`, `io-util`, `io-std`, `process`, `signal`, `fs`, `full`,
      `rt-multi-thread`).
   4. `aimux-provider-utils` depends (normal, dev, build, and transitive
-     closure) only on `aimux-provider` — never `aimux-core` or any higher crate.
-  5. `aimux-core` does not depend directly (normal, dev, or build) on
-     `aimux-providers` or `reqwest`, and its non-dev `tokio` dependency does
-     not enable `"net"` (RFC-0044 C4).
-  6. L1 no-reexport invariant: `aimux-core/src` does not re-export
+     closure) only on `aimux-provider` — never `aimux` or any higher crate.
+  5. `aimux` exists in the workspace, does not depend directly (normal, dev,
+     or build) on `aimux-providers` or `reqwest`, and its non-dev `tokio`
+     dependency does not enable `"net"` (RFC-0044 C4). No package in the
+     workspace or dependency graph is named or depends on `aimux-core`.
+  6. L1 no-reexport invariant: `aimux/src` does not re-export
      `aimux_provider` or `aimux_provider_utils` items.
+  7. RFC-0044 §8 item 3 invariant: neither `aimux_core` nor `aimux-core`
+     appears anywhere outside explicitly allowlisted historical records.
 """
 
 from __future__ import annotations
@@ -46,6 +49,43 @@ FORBIDDEN_TOKIO_FEATURES = frozenset(
 )
 
 ALLOWED_PROVIDER_UTILS_INTERNAL_DEPS = frozenset({"aimux-provider"})
+
+AIMUX_CORE_REF_RE = re.compile(r"\baimux[-_]core\b")
+
+# Historical / provenance records and this gate's own implementation/tests that
+# legitimately mention the pre-C7 crate name.
+AIMUX_CORE_ALLOWLIST_FILES = frozenset(
+    {
+        "CHANGELOG.md",
+        "contract-tests/dto/sources.json",
+        "docs/upgrading-to-0.7.md",
+        "scripts/check_crate_deps.py",
+        "scripts/tests/test_check_crate_deps.py",
+    }
+)
+
+AIMUX_CORE_ALLOWLIST_PREFIXES = (
+    "rfc/",
+    "docs/quality-audit/",
+    "docs/internal/",
+    "docs/plan/",
+    "reference/",
+)
+
+_WALK_SKIP_DIRS = frozenset(
+    {
+        ".git",
+        "target",
+        "node_modules",
+        ".dart_tool",
+        "__pycache__",
+        "dist",
+    }
+)
+
+
+def _is_internal_crate(name: str, workspace_names: set[str]) -> bool:
+    return name in workspace_names or name == "aimux" or name.startswith("aimux-")
 
 
 def load_cargo_metadata(repo_root: Path) -> dict[str, Any]:
@@ -143,6 +183,19 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
     pkg_by_id, node_by_id, workspace_by_name = _index_metadata(metadata)
     workspace_names = set(workspace_by_name.keys())
 
+    # Guard against `aimux-core` re-entering the workspace or dependency graph (RFC-0044 C7).
+    if "aimux-core" in workspace_by_name:
+        errors.append("retired workspace member `aimux-core` must not exist (renamed to `aimux`)")
+    for pkg in metadata.get("packages", []):
+        if pkg.get("name") == "aimux-core":
+            errors.append("retired crate `aimux-core` must not appear in dependency metadata")
+        for dep in pkg.get("dependencies", []):
+            if dep.get("name") == "aimux-core":
+                kind = dep.get("kind") or "normal"
+                errors.append(
+                    f"crate `{pkg.get('name')}` must not depend on retired crate `aimux-core` ({kind} dependency)"
+                )
+
     if "aimux-provider" not in workspace_by_name:
         errors.append("workspace member `aimux-provider` not found in cargo metadata")
         return errors
@@ -150,10 +203,10 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
     provider_id = workspace_by_name["aimux-provider"]
     provider_pkg = pkg_by_id[provider_id]
 
-    # 1. aimux-provider has zero aimux-* / workspace dependencies (normal, dev, build)
+    # 1. aimux-provider has zero aimux / aimux-* / workspace dependencies (normal, dev, build)
     for dep in provider_pkg.get("dependencies", []):
         dep_name = dep["name"]
-        if dep_name in workspace_names or dep_name.startswith("aimux-"):
+        if _is_internal_crate(dep_name, workspace_names):
             kind = dep.get("kind") or "normal"
             errors.append(
                 f"aimux-provider must not depend on internal crate `{dep_name}` ({kind} dependency)"
@@ -165,7 +218,7 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
         name = pkg_by_id[pid]["name"]
         if name == "reqwest":
             errors.append("aimux-provider transitive dependency graph includes `reqwest`")
-        if name in workspace_names or name.startswith("aimux-"):
+        if _is_internal_crate(name, workspace_names):
             errors.append(
                 f"aimux-provider transitive dependency graph includes internal crate `{name}`"
             )
@@ -179,7 +232,7 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
         )
 
     # 4. aimux-provider-utils may only depend on aimux-provider, never on
-    #    aimux-core or higher workspace crates.
+    #    aimux or higher workspace crates.
     if "aimux-provider-utils" not in workspace_by_name:
         errors.append("workspace member `aimux-provider-utils` not found in cargo metadata")
     else:
@@ -187,7 +240,7 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
         utils_pkg = pkg_by_id[utils_id]
         for dep in utils_pkg.get("dependencies", []):
             dep_name = dep["name"]
-            if (dep_name in workspace_names or dep_name.startswith("aimux-")) and (
+            if _is_internal_crate(dep_name, workspace_names) and (
                 dep_name not in ALLOWED_PROVIDER_UTILS_INTERNAL_DEPS
             ):
                 kind = dep.get("kind") or "normal"
@@ -197,54 +250,117 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
         utils_closure = _transitive_closure(utils_id, node_by_id, include_dev=True)
         for pid in sorted(utils_closure):
             name = pkg_by_id[pid]["name"]
-            if (name in workspace_names or name.startswith("aimux-")) and (
+            if _is_internal_crate(name, workspace_names) and (
                 name not in ALLOWED_PROVIDER_UTILS_INTERNAL_DEPS
             ):
                 errors.append(
                     f"aimux-provider-utils transitive dependency graph includes forbidden internal crate `{name}`"
                 )
 
-    # 5. aimux-core must not depend directly (normal, dev, or build) on
+    # 5. aimux must exist and must not depend directly (normal, dev, or build) on
     #    aimux-providers or reqwest, and must not enable tokio's `net` feature
-    #    in non-dev dependencies (RFC-0044 C4: HTTP transport lives in aimux-provider-utils).
-    if "aimux-core" in workspace_by_name:
-        core_pkg = pkg_by_id[workspace_by_name["aimux-core"]]
-        for dep in core_pkg.get("dependencies", []):
+    #    in non-dev dependencies (RFC-0044 C4 + C7).
+    if "aimux" not in workspace_by_name:
+        errors.append("workspace member `aimux` not found in cargo metadata")
+    else:
+        aimux_pkg = pkg_by_id[workspace_by_name["aimux"]]
+        for dep in aimux_pkg.get("dependencies", []):
             dep_name = dep["name"]
             if dep_name == "aimux-providers":
                 kind = dep.get("kind") or "normal"
                 errors.append(
-                    f"aimux-core must not depend on `aimux-providers` ({kind} dependency)"
+                    f"aimux must not depend on `aimux-providers` ({kind} dependency)"
                 )
             if dep_name == "reqwest":
                 kind = dep.get("kind") or "normal"
                 errors.append(
-                    f"aimux-core must not depend directly on `reqwest` ({kind} dependency)"
+                    f"aimux must not depend directly on `reqwest` ({kind} dependency)"
                 )
             if dep_name == "tokio" and dep.get("kind") != "dev":
                 feats = set(dep.get("features") or [])
                 if "net" in feats:
                     errors.append(
-                        "aimux-core non-dev `tokio` dependency must not enable feature `net`"
+                        "aimux non-dev `tokio` dependency must not enable feature `net`"
                     )
 
     return errors
 
 
-def check_no_core_reexports(repo_root: Path) -> list[str]:
-    core_src = repo_root / "aimux-core" / "src"
-    if not core_src.exists():
-        return [f"missing {core_src}"]
+def check_no_aimux_reexports(repo_root: Path) -> list[str]:
+    aimux_src = repo_root / "aimux" / "src"
+    if not aimux_src.exists():
+        return [f"missing {aimux_src}"]
     errors: list[str] = []
-    for path in sorted(core_src.rglob("*.rs")):
-        if "tests" in path.relative_to(core_src).parts:
+    reexport_re = re.compile(r"\bpub\s+use\s+(::)?(aimux_provider|aimux_provider_utils)\b")
+    for path in sorted(aimux_src.rglob("*.rs")):
+        if "tests" in path.relative_to(aimux_src).parts:
             continue
         rel = path.relative_to(repo_root)
-        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            code = line.split("//", 1)[0]
-            if re.search(r"\bpub\s+use\s+(::)?(aimux_provider|aimux_provider_utils)\b", code):
+        raw_lines = path.read_text(encoding="utf-8").splitlines()
+        stripped = "\n".join(line.split("//", 1)[0] for line in raw_lines)
+        for match in reexport_re.finditer(stripped):
+            lineno = stripped.count("\n", 0, match.start()) + 1
+            errors.append(
+                f"{rel}:{lineno}: L1 violation: compatibility re-export of lower crate ({raw_lines[lineno - 1].strip()})"
+            )
+    return errors
+
+
+def _is_allowlisted_aimux_core_path(rel_posix: str) -> bool:
+    if rel_posix in AIMUX_CORE_ALLOWLIST_FILES:
+        return True
+    return any(rel_posix.startswith(prefix) for prefix in AIMUX_CORE_ALLOWLIST_PREFIXES)
+
+
+def _iter_repo_files(repo_root: Path) -> list[Path]:
+    git_dir = repo_root / ".git"
+    if git_dir.exists():
+        result = subprocess.run(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cwd=repo_root,
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode == 0:
+            files = []
+            for entry in result.stdout.split(b"\0"):
+                if not entry:
+                    continue
+                path = repo_root / entry.decode("utf-8", errors="surrogateescape")
+                if path.is_file() and not path.is_symlink():
+                    files.append(path)
+            return sorted(files)
+
+    files = []
+    for path in sorted(repo_root.rglob("*")):
+        if any(part in _WALK_SKIP_DIRS for part in path.relative_to(repo_root).parts):
+            continue
+        if path.is_file() and not path.is_symlink():
+            files.append(path)
+    return files
+
+
+def check_no_aimux_core_refs(repo_root: Path) -> list[str]:
+    """Reject any `aimux_core` or `aimux-core` reference outside allowlisted history (RFC-0044 §8.3)."""
+    errors: list[str] = []
+    for path in _iter_repo_files(repo_root):
+        rel_posix = path.relative_to(repo_root).as_posix()
+        if _is_allowlisted_aimux_core_path(rel_posix):
+            continue
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            continue
+        if b"\0" in raw:
+            continue
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if AIMUX_CORE_REF_RE.search(line):
                 errors.append(
-                    f"{rel}:{lineno}: L1 violation: compatibility re-export of lower crate ({line.strip()})"
+                    f"{rel_posix}:{lineno}: RFC-0044 §8.3 violation: stale `aimux-core` / `aimux_core` reference ({line.strip()})"
                 )
     return errors
 
@@ -255,7 +371,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     metadata = load_cargo_metadata(args.repo_root)
-    errors = check_metadata(metadata) + check_no_core_reexports(args.repo_root)
+    errors = (
+        check_metadata(metadata)
+        + check_no_aimux_reexports(args.repo_root)
+        + check_no_aimux_core_refs(args.repo_root)
+    )
     if errors:
         for err in errors:
             print(f"crate dependency violation: {err}", file=sys.stderr)

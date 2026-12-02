@@ -13,7 +13,7 @@ language bindings use.
 ## Architecture
 
 ```text
-Rust callers ──→ aimux-core + aimux-providers
+Rust callers ──→ aimux + aimux-providers
                         │
                         ├─ aimux-ops: shared operation dispatcher (ops 1.0)
                         │
@@ -76,7 +76,7 @@ try {
 Rust:
 
 ```rust
-use aimux_core::prelude::*;
+use aimux::prelude::*;
 use aimux_providers::openai::openai;
 
 #[tokio::main]

@@ -16,7 +16,7 @@ fn result() -> Value {
             "callId":"call", "stepNumber":0,
             "model":{"provider":"test", "modelId":"fallback"},
             "content":[{"type":"text", "text":"hello"}],
-            "finishReason":"stop", "usage":{}, "performance":aimux_core::step_result::StepResultPerformance::default(), "warnings":[],
+            "finishReason":"stop", "usage":{}, "performance":aimux::step_result::StepResultPerformance::default(), "warnings":[],
             "request":{},
             "response":{"id":"response", "timestamp":"2026-01-01T00:00:00.000Z", "modelId":"", "messages":[]},
             "providerMetadata":{

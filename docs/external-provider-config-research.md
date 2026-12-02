@@ -142,8 +142,8 @@ a/b/d 三者**共用同一个运行时覆盖层**(见 §4),实现上是同一机
 
 **是,且更优——aimux 根本不需要 `dyn Provider` 注册表。**
 
-- `Provider` trait([provider.rs:9-14](../aimux-core/src/provider.rs#L9-L14))object-safe(全 `&self` 方法,返回 `&str` / `Box<dyn LanguageModel>`,无泛型/Self)。但全仓库**从不存储 `dyn Provider`**(`grep "dyn Provider"` 零命中)——`Provider` 仅作工厂,`language_model()` 立即产出 `Box<dyn LanguageModel>`。
-- `LanguageModel` trait([language_model.rs:25-42](../aimux-core/src/language_model.rs#L25-L42))经 `#[async_trait]` 去糖为返回 `Pin<Box<dyn Future>>`,object-safe;**已是全链路通用货币**(`Box<dyn LanguageModel>` / `Arc<dyn LanguageModel>`,见 [lib.rs:31](../bindings/node/src/lib.rs#L31)、[lib.rs:767](../aimux-ffi/src/lib.rs#L767))。
+- `Provider` trait([provider.rs:9-14](../aimux-provider/src/provider.rs#L9-L14))object-safe(全 `&self` 方法,返回 `&str` / `Box<dyn LanguageModel>`,无泛型/Self)。但全仓库**从不存储 `dyn Provider`**(`grep "dyn Provider"` 零命中)——`Provider` 仅作工厂,`language_model()` 立即产出 `Box<dyn LanguageModel>`。
+- `LanguageModel` trait([language_model.rs:25-42](../aimux-provider/src/language_model.rs#L25-L42))经 `#[async_trait]` 去糖为返回 `Pin<Box<dyn Future>>`,object-safe;**已是全链路通用货币**(`Box<dyn LanguageModel>` / `Arc<dyn LanguageModel>`,见 [lib.rs:31](../bindings/node/src/lib.rs#L31)、[lib.rs:767](../aimux-ffi/src/lib.rs#L767))。
 - **推论**:动态注册一个外部 provider = 把它的配置数据塞进覆盖层;`provider()` 查到后照常 `OpenAIProvider::new(config).language_model(id)` → `Box<dyn LanguageModel>`。**无需任何 trait object 注册表,无需新抽象。** 这是 aimux 架构对此需求的天然友好点。
 
 ### 4.3 配置 schema 要不要包含 protocol type?
@@ -339,8 +339,8 @@ C ABI:`aimux_register_providers(json: *const c_char) -> *mut c_char`,各 FFI 语
 | 251 条、name→数据 查找 | [provider.rs:126](../aimux-providers/src/provider.rs#L126)、[provider.rs:292](../aimux-providers/src/provider.rs#L292) |
 | `provider()` 恒构造 OpenAIProvider | [provider.rs:167](../aimux-providers/src/provider.rs#L167) |
 | `ProviderOptions` 已支持 per-call 覆盖(不含 profile) | [provider.rs:96-110](../aimux-providers/src/provider.rs#L96-L110)、[provider.rs:143-165](../aimux-providers/src/provider.rs#L143-L165) |
-| `Provider` trait object-safe 但从不存 `dyn Provider` | [provider.rs:9-14](../aimux-core/src/provider.rs#L9-L14);`grep "dyn Provider"` 零命中 |
-| `LanguageModel` object-safe、全链路通用货币 | [language_model.rs:25-42](../aimux-core/src/language_model.rs#L25-L42);[lib.rs:31](../bindings/node/src/lib.rs#L31)、[lib.rs:767](../aimux-ffi/src/lib.rs#L767) |
+| `Provider` trait object-safe 但从不存 `dyn Provider` | [provider.rs:9-14](../aimux-provider/src/provider.rs#L9-L14);`grep "dyn Provider"` 零命中 |
+| `LanguageModel` object-safe、全链路通用货币 | [language_model.rs:25-42](../aimux-provider/src/language_model.rs#L25-L42);[lib.rs:31](../bindings/node/src/lib.rs#L31)、[lib.rs:767](../aimux-ffi/src/lib.rs#L767) |
 | profile 的 `&'static str` 已用 `Box::leak` 处理运行时串 | [provider.rs:180-187](../aimux-providers/src/provider.rs#L180-L187) |
 | 绑定层不暴露 profile | [lib.rs:218-236](../bindings/node/src/lib.rs#L218-L236) |
 | RFC-0017 已预留"用户覆盖内置条目"语义 | [0017-provider-config-dx.md:363](../rfc/0017-provider-config-dx.md#L363) |

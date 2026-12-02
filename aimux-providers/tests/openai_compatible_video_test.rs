@@ -1,7 +1,7 @@
 //! Compatible gateway video protocol and credential-boundary regressions (#530).
 use std::collections::HashMap;
 
-use aimux_core::generate_video::generate_video;
+use aimux::generate_video::generate_video;
 use aimux_provider::AiMuxError;
 use aimux_provider::provider::Provider;
 use aimux_provider::video_model::{

@@ -392,10 +392,10 @@ async fn generated_file_reaches_response_messages_as_a_base64_file_part() {
     mount(&server, &c).await;
 
     let model = google_at(&server.uri()).chat("gemini-2.5-flash-image");
-    let result = aimux_core::generate::generate_text(
+    let result = aimux::generate::generate_text(
         &model,
         "Tell a story and draw it",
-        aimux_core::generate::GenerateTextOptions::default(),
+        aimux::generate::GenerateTextOptions::default(),
     )
     .await
     .expect("generate_text should succeed");
@@ -419,10 +419,10 @@ async fn generated_file_is_base64_and_media_type_in_text_results() {
     mount(&server, &c).await;
 
     let model = google_at(&server.uri()).chat("gemini-2.5-flash-image");
-    let result = aimux_core::generate::generate_text(
+    let result = aimux::generate::generate_text(
         &model,
         "Tell a story and draw it",
-        aimux_core::generate::GenerateTextOptions::default(),
+        aimux::generate::GenerateTextOptions::default(),
     )
     .await
     .expect("generate_text should succeed");

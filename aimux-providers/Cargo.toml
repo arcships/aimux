@@ -16,7 +16,7 @@ exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"
 [dependencies]
 schemars = { workspace = true }
 aimux-provider = { workspace = true }
-aimux-core = { workspace = true }
+aimux = { workspace = true }
 aimux-provider-utils = { workspace = true }
 
 async-trait = { workspace = true }
@@ -50,7 +50,6 @@ test-support = ["dep:wiremock"]
 aimux-providers = { path = ".", default-features = false, features = ["test-support"] }
 # WebSocket server side for realtime transcription integration tests.
 tokio-tungstenite = { workspace = true }
-aimux-core = { workspace = true }
 serde_json = { workspace = true }
 base64 = "0.22"
 # `test-util`: paused-clock tests of slow synchronous generations (#527).

@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
-use aimux_core::generate::{GenerateTextOptions, IncludeOptions, generate_text, stream_text};
-use aimux_core::generate_text::ContentPart;
-use aimux_core::generate_text::TextStreamPart;
-use aimux_core::parse_tool_call::parse_tool_call;
+use aimux::generate::{GenerateTextOptions, IncludeOptions, generate_text, stream_text};
+use aimux::generate_text::ContentPart;
+use aimux::generate_text::TextStreamPart;
+use aimux::parse_tool_call::parse_tool_call;
 use aimux_provider::tool::RawToolCall;
 use aimux_provider_utils::{
     Fetch, FetchError, FetchRequest, FetchResponse, HeaderMapOpt, HttpBody, HttpRequest,

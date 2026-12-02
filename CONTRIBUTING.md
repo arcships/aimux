@@ -7,7 +7,8 @@ to set up a development environment, run the tests, and submit changes.
 
 ```
 aimux/
-├── aimux-core/            # Core abstractions: LanguageModel / Provider / Message / StreamPart
+├── aimux-provider/        # V4 specification traits: LanguageModel / Provider / StreamPart / AiMuxError
+├── aimux/                 # Call-layer APIs: generate_text / stream_text / embed / registry / middleware
 ├── aimux-providers/       # provider implementations + cassettes (counts: docs/api/providers.md)
 ├── aimux-provider-utils/  # SSE decoding and HTTP utilities: Fetch transport, Resolvable settings, error parsing, API-key loading, streamed tool-call tracking
 ├── aimux-ffi/             # C ABI (opaque handle + JSON + push callback) for non-native bindings

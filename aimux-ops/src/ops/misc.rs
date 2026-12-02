@@ -3,10 +3,10 @@
 use aimux_provider::ErrorCause;
 use std::time::Duration;
 
-use aimux_core::generate::{GenerateTextOptions, GenerateTextResult};
-use aimux_core::generate_text::ToolCall;
-use aimux_core::parse_tool_call;
-use aimux_core::parse_tool_call::ToolCallRepairReply;
+use aimux::generate::{GenerateTextOptions, GenerateTextResult};
+use aimux::generate_text::ToolCall;
+use aimux::parse_tool_call;
+use aimux::parse_tool_call::ToolCallRepairReply;
 use aimux_provider::AiMuxError;
 use aimux_provider_utils::message::ModelPrompt;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -56,7 +56,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         request_byte_policy: RequestBytePolicy::JsonWithBase64,
         side_effects: false,
         retry_owner: "none",
-        source_symbols: &["aimux_core::parse_tool_call::tool_call_repair_context"],
+        source_symbols: &["aimux::parse_tool_call::tool_call_repair_context"],
     },
     OpDescriptor {
         name: "toolRepair.apply",
@@ -64,7 +64,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         mode: OpMode::Call,
         allowed_handle_kinds: &[],
         request_type: TypeRef::of::<ToolRepairApplyRequest>(),
-        result_type: TypeRef::of::<aimux_core::generate_text::ToolCall>(),
+        result_type: TypeRef::of::<aimux::generate_text::ToolCall>(),
         event_type: None,
         scope: Scope::Current,
         terminal_type: None,
@@ -75,7 +75,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         request_byte_policy: RequestBytePolicy::Json,
         side_effects: false,
         retry_owner: "none",
-        source_symbols: &["aimux_core::parse_tool_call::apply_tool_call_repair"],
+        source_symbols: &["aimux::parse_tool_call::apply_tool_call_repair"],
     },
     OpDescriptor {
         name: "toolRepair.applyResult",
@@ -83,7 +83,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         mode: OpMode::Call,
         allowed_handle_kinds: &[],
         request_type: TypeRef::of::<ToolRepairApplyResultRequest>(),
-        result_type: TypeRef::of::<aimux_core::generate::GenerateTextResult>(),
+        result_type: TypeRef::of::<aimux::generate::GenerateTextResult>(),
         event_type: None,
         scope: Scope::Current,
         terminal_type: None,
@@ -94,7 +94,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         request_byte_policy: RequestBytePolicy::JsonWithBase64,
         side_effects: false,
         retry_owner: "none",
-        source_symbols: &["aimux_core::parse_tool_call::apply_tool_call_repair_to_result"],
+        source_symbols: &["aimux::parse_tool_call::apply_tool_call_repair_to_result"],
     },
     OpDescriptor {
         name: "auth.codexRefresh",
@@ -121,7 +121,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         mode: OpMode::Call,
         allowed_handle_kinds: &[HandleKind::Language],
         request_type: TypeRef::of::<OpenAiOutputRequest>(),
-        result_type: TypeRef::of::<aimux_core::openai_output::ChatCompletion>(),
+        result_type: TypeRef::of::<aimux::openai_output::ChatCompletion>(),
         event_type: None,
         scope: Scope::Current,
         terminal_type: None,
@@ -132,7 +132,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         request_byte_policy: RequestBytePolicy::JsonWithBase64,
         side_effects: false,
         retry_owner: "none",
-        source_symbols: &["aimux_core::generate::generate_text_result_to_chat_completion"],
+        source_symbols: &["aimux::generate::generate_text_result_to_chat_completion"],
     },
 ];
 
@@ -353,12 +353,10 @@ fn to_openai(_ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
             }
         }
         let result: GenerateTextResult = params(result)?;
-        output(
-            aimux_core::generate::generate_text_result_to_chat_completion(
-                &result,
-                model.model_id(),
-            ),
-        )
+        output(aimux::generate::generate_text_result_to_chat_completion(
+            &result,
+            model.model_id(),
+        ))
     })
 }
 
@@ -529,21 +527,21 @@ mod tests {
     #[tokio::test]
     async fn apply_result_updates_calls_and_response_messages() {
         let call = invalid_call().await;
-        let step = aimux_core::step_result::StepResult {
+        let step = aimux::step_result::StepResult {
             call_id: "call".into(),
             step_number: 0,
-            model: aimux_core::step_result::StepModel {
+            model: aimux::step_result::StepModel {
                 provider: "test".into(),
                 model_id: "model".into(),
             },
-            content: vec![aimux_core::generate_text::ContentPart::ToolCall(call.clone())],
+            content: vec![aimux::generate_text::ContentPart::ToolCall(call.clone())],
             finish_reason: aimux_provider::types::FinishReasonUnified::ToolCalls,
             raw_finish_reason: None,
             usage: Default::default(),
             performance: Default::default(),
             warnings: vec![],
             request: Default::default(),
-            response: aimux_core::step_result::StepResponse {
+            response: aimux::step_result::StepResponse {
                 id: "response".into(),
                 timestamp: aimux_provider::timestamp::Timestamp::now(),
                 model_id: "model".into(),
@@ -555,7 +553,7 @@ mod tests {
             },
             provider_metadata: None,
         };
-        let result = json!({"steps":[step],"totalUsage":aimux_core::generate_text::LanguageModelUsage::default()});
+        let result = json!({"steps":[step],"totalUsage":aimux::generate_text::LanguageModelUsage::default()});
         let expected = parse_tool_call::apply_tool_call_repair_to_result(
             &result,
             Some(&tools()),

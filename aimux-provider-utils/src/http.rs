@@ -1,6 +1,6 @@
 //! One-exchange request transport.
 //!
-//! Retry and operation/stream timeouts belong to `aimux-core`. This module
+//! Retry and operation/stream timeouts belong to `aimux`. This module
 //! sends exactly one request through a [`crate::Fetch`] (the request's own, or the
 //! process default) and leaves successful/failed body interpretation to the
 //! response handlers selected by the provider.

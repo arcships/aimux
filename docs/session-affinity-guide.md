@@ -38,7 +38,7 @@ LLM 网关/上游普遍提供"会话亲和":同一会话的请求带上稳定标
 
 ```rust
 use aimux_providers::openai::openai;
-use aimux_core::{generate::generate_text, generate::GenerateTextOptions};
+use aimux::{generate::generate_text, generate::GenerateTextOptions};
 use std::collections::HashMap;
 
 // 0.6: package default instance; the key is read when a request is made.

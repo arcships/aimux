@@ -1,13 +1,13 @@
 # aimux bindings
 
-Multi-language bindings for aimux. All bindings share the same Rust core (aimux-core + aimux-providers), accessed via two paths:
+Multi-language bindings for aimux. All bindings share the same Rust core (aimux + aimux-providers), accessed via two paths:
 
 > **0.6.0.** Every binding uses ABI 1 / ops 1.0. Provider-specific
 > constructors and the 0.5 error getters are removed. See the
 > [0.6 upgrade guide](../docs/upgrading-to-0.6.md) and each binding's README.
 
 ```
-                  ┌─ Native path ──→ aimux-core + aimux-providers (directly maps Rust types + async)
+                  ┌─ Native path ──→ aimux + aimux-providers (directly maps Rust types + async)
 Binding layer ────┤
                   └─ C ABI path ──→ aimux-ffi (handles + JSON results + aimux_error_t * returned error)
 ```

@@ -112,7 +112,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 
 ### L1. 流契约：aimux-stream → provider-utils → providers → core → 消费方 → FFI → bindings
 
-涉及模块：aimux-stream、aimux-provider-utils、aimux-providers（全部 do_stream）、aimux-core（generate、recording、moa、openai_output、trace、replay）、aimux-ffi、bindings（node、python、swift、kotlin、java、flutter）。
+涉及模块：aimux-stream、aimux-provider-utils、aimux-providers（全部 do_stream）、aimux（generate、recording、moa、openai_output、trace、replay）、aimux-ffi、bindings（node、python、swift、kotlin、java、flutter）。
 
 前提：aimux-stream（sse.rs / ndjson.rs / lines.rs / streaming_tool_call_tracker.rs）本身不带 provider 或 model 身份，泛型只依赖 `S: Stream<Item=Result<Bytes,E>>`，provider 重构本身不会改到它（as:STREAM-12 成立部分、sub:补5、sub:REPLAY-3 核验）。向上传导的是三样东西：它的默认值、provider-utils 对它的错误所做的映射、以及上层没有复用它的地方。
 
@@ -168,7 +168,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 
 ### L2. retry_config / maxRetries：provider 设置 → model trait → user op → composite → provider 内部 → 录制 → FFI → 绑定 → 文档
 
-涉及模块：aimux-provider-utils（retry re-export）、aimux-providers（全部 Config、list_models、files、轮询 provider、replay.rs）、aimux-core（retry、8 个 model trait、generate、7 个多模态 op、router、moa、trace/layer、recording）、aimux-ffi、bindings、tools、docs/ai-sdk-request-pipeline.md。
+涉及模块：aimux-provider-utils（retry re-export）、aimux-providers（全部 Config、list_models、files、轮询 provider、replay.rs）、aimux（retry、8 个 model trait、generate、7 个多模态 op、router、moa、trace/layer、recording）、aimux-ffi、bindings、tools、docs/ai-sdk-request-pipeline.md。
 
 1. **provider 设置**：ProviderOptions.max_retries、ExternalProviderEntry.max_retries（provider.rs:132/201）；各 XxxConfig 共有 44 处 `retry_config:` 字段、13 处 with_retry_config。见 ce:RETRY-1、ce:RETRY-2、pu:PU-4（retry.rs:3 与 lib.rs:45 对 RetryConfig 的 re-export）。
 2. **model trait**：8 个 trait 带 retry_config() 默认方法，providers 中有 33 处覆写（其中包含 LM 实现）；VideoModel::poll_config() 是同一种模式。见 ce:RETRY-1、mm:MM-1、cg:GEN-1、ce:补1。
@@ -182,7 +182,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 
 ### L3. config_snapshot / ProviderRecord：model 配置数据 → 快照 → 录制 → 回放重建 → tools
 
-涉及模块：aimux-providers（约 20 个 config_snapshot 实现、replay.rs）、aimux-core（generate、recording、replay、trace/layer）、aimux-provider-utils（http.rs 录制体）、aimux-ffi（mock replay）、bindings（ts-rs 导出的 ProviderRecord.ts）、tools（aimux-replay、aimux-web）。
+涉及模块：aimux-providers（约 20 个 config_snapshot 实现、replay.rs）、aimux（generate、recording、replay、trace/layer）、aimux-provider-utils（http.rs 录制体）、aimux-ffi（mock replay）、bindings（ts-rs 导出的 ProviderRecord.ts）、tools（aimux-replay、aimux-web）。
 
 1. **数据来源**：XxxConfig 里的 base_url、api_key_source、profile、provider_options（其中含 max_retries 和 body_overrides）；约 20 个 config_snapshot 实现。见 sub:CORE-1、cg:GEN-2。
 2. **写入点**：generate.rs:575-616 与 :927-968 两段录制和 session 初始化代码逐字重复。见 cg:GEN-2、cs:STREAM-2。
@@ -207,7 +207,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 
 ### L4. provider 身份字符串 → 命名空间 → 下游匹配
 
-涉及模块：aimux-providers（全部 provider()、convert、流循环、多模态）、aimux-core（response_messages、openai_output、generate、recording、replay、trace/store、trace/verdict、router）、aimux-ffi、bindings、tools（CLI probe、web cache_probe/traces/calls/replay/settings）。
+涉及模块：aimux-providers（全部 provider()、convert、流循环、多模态）、aimux（response_messages、openai_output、generate、recording、replay、trace/store、trace/verdict、router）、aimux-ffi、bindings、tools（CLI probe、web cache_probe/traces/calls/replay/settings）。
 
 1. **源头**
    - provider() 的字符串形态不统一：有端点级、点分、短横线、registry 裸名等写法：cv:补5
@@ -234,7 +234,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 
 ### L5. 缺少 fetch / transport 注入 → 录制上下文 → 回放 → 协议适配
 
-涉及模块：aimux-provider-utils（http.rs、ws.rs、post_to_api.rs）、aimux-providers（bedrock、catalogue.rs、全部 HttpRequest 构造点）、aimux-core（options、recording、replay、多模态 op）、aimux-ffi（init_proxy）。
+涉及模块：aimux-provider-utils（http.rs、ws.rs、post_to_api.rs）、aimux-providers（bedrock、catalogue.rs、全部 HttpRequest 构造点）、aimux（options、recording、replay、多模态 op）、aimux-ffi（init_proxy）。
 
 1. **provider-utils**
    - 进程级 shared_client，没有 Fetch trait：pu:PU-1
@@ -254,7 +254,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 
 ### L6. 凭证与 headers：构造期作为数据 → 按请求解析
 
-涉及模块：aimux-provider-utils（api_key.rs、headers.rs、http.rs）、aimux-providers（40 处 load_api_key、anthropic、azure、elevenlabs、codex、provider.rs resolve_key）、aimux-core（error、generate）、aimux-ffi、bindings、tools。
+涉及模块：aimux-provider-utils（api_key.rs、headers.rs、http.rs）、aimux-providers（40 处 load_api_key、anthropic、azure、elevenlabs、codex、provider.rs resolve_key）、aimux（error、generate）、aimux-ffi、bindings、tools。
 
 1. **provider-utils**
    - load_api_key 的语义：显式空串会回落到环境变量；错误类型是 InvalidArgument：pu:PU-5、ce:ERR-1
@@ -275,7 +275,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 
 ### L7. 复制出来的流水线：缺少"共享 model 类 + config 注入"
 
-涉及模块：aimux-providers（google、vertex、vertex/anthropic_model、anthropic、anthropic_aws、openai、xai、mistral、bedrock）、aimux-stream（tracker）、aimux-core（replay、generate）、aimux-ffi 与 bindings（mock replay 构造点）。
+涉及模块：aimux-providers（google、vertex、vertex/anthropic_model、anthropic、anthropic_aws、openai、xai、mistral、bedrock）、aimux-stream（tracker）、aimux（replay、generate）、aimux-ffi 与 bindings（mock replay 构造点）。
 
 - Vertex Gemini 复制了 Google 的流水线，已经漂移：流式和非流式都丢 inlineData，thought 路径是潜在问题。见 as:STREAM-3。连带问题：Vertex 丢 warnings（cv:CONV-17），不读 options（cv:CONV-4）。
 - Vertex-Anthropic 复制了 Anthropic 的流循环：丢 signature（as:STREAM-4），出错不发 Finish（as:补1），failed handler 用了 google 的（as:补7），丢 betas 和宿主能力差异（cv:CONV-8），身份与 Gemini 相同，都是 "google.vertex"（cv:CONV-9）。
@@ -287,7 +287,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 
 ### L8. Provider trait → 工厂 → registry → FFI → bindings → tools
 
-涉及模块：aimux-core（provider.rs、model_id.rs、error、generate、search_model、composite）、aimux-providers（openai/xai 工厂、provider.rs overlay）、aimux-ffi、bindings、tools（CLI、web）。
+涉及模块：aimux（provider.rs、model_id.rs、error、generate、search_model、composite）、aimux-providers（openai/xai 工厂、provider.rs overlay）、aimux-ffi、bindings、tools（CLI、web）。
 
 1. **core**
    - Provider trait 只有 name / language_model / list_models：sub:PROV-1、mm:MM-3
@@ -310,7 +310,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 
 ### L9. supportedUrls / prompt 标准化 → 各 provider 处理文件部件
 
-涉及模块：aimux-core（language_model、language_model_message、content、generate）、aimux-provider-utils（下载器）、aimux-providers（mistral、google、bedrock、cohere、openai、anthropic、vertex/anthropic）。
+涉及模块：aimux（language_model、language_model_message、content、generate）、aimux-provider-utils（下载器）、aimux-providers（mistral、google、bedrock、cohere、openai、anthropic、vertex/anthropic）。
 
 - **core**
   - LanguageModel 没有 supported_urls，convert_to_language_model_prompt 不做下载：ct:MSG-1、sub:LM-1、cv:CONV-7
@@ -326,7 +326,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 
 ### L10. body_overrides / providerOptions 的传递
 
-涉及模块：aimux-core（options、tool、shared）、aimux-providers（openai、anthropic、google、vertex、mistral、bedrock、responses、provider.rs）、aimux-ffi、bindings。
+涉及模块：aimux（options、tool、shared）、aimux-providers（openai、anthropic、google、vertex、mistral、bedrock、responses、provider.rs）、aimux-ffi、bindings。
 
 - **core**
   - CallOptions.body_overrides 的契约是"deep-merge 进 provider 构造的请求体"：ct:OPT-2
@@ -344,7 +344,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 
 ### L11. 多模态：SPI 参数与用户 op 参数没有分层
 
-涉及模块：aimux-core（8 个多模态 model 文件、files_model、error）、aimux-providers（全部多模态实现、8 家轮询 provider）、aimux-provider-utils（ExchangeContext）、aimux-ffi、bindings（multimodal.rs 及各语言 typed 结构）。
+涉及模块：aimux（8 个多模态 model 文件、files_model、error）、aimux-providers（全部多模态实现、8 家轮询 provider）、aimux-provider-utils（ExchangeContext）、aimux-ffi、bindings（multimodal.rs 及各语言 typed 结构）。
 
 - SPI 的 *CallOptions 带 max_retries / timeout / poll，而且直接作为跨语言 wire 类型：mm:MM-2、ce:RETRY-4
 - 用户 op 的语义缺失
@@ -360,7 +360,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 
 ### L12. 内容类型：ToolResult 无类型、厂商专属字段做成一等字段
 
-涉及模块：aimux-core（content、tool、stream_part、result、response_messages、parse_tool_call）、aimux-providers（全部 convert）、bindings（ContentPart JSON）、tools（web wire、agent engine）。
+涉及模块：aimux（content、tool、stream_part、result、response_messages、parse_tool_call）、aimux-providers（全部 convert）、bindings（ContentPart JSON）、tools（web wire、agent engine）。
 
 - ToolResult.result 是无类型的 Value，各 provider 只能猜：
   - Anthropic 丢 is_error：ct:CT-1
@@ -375,7 +375,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 
 ### L13. call_id / session / trace 身份
 
-涉及模块：aimux-core（generate、session、recording、trace/layer、trace/store、moa、router、replay）、tools（aimux-web state、replay）。
+涉及模块：aimux（generate、session、recording、trace/layer、trace/store、moa、router、replay）、tools（aimux-web state、replay）。
 
 - call_id 只在录制开启时生成，session、trace、recording 三方的 id 对不上：sub:SESSION-2
 - TraceLayer 位于重试循环内部，同一个 call_id 产生多条记录，store 取的是第一条（失败的那条）：sub:TRACE-1
@@ -411,7 +411,7 @@ aimux-stream ──► response_handler ──► StreamPart 流 ──► core�
 | S1-5 | `prepare_retries(max_retries: Option<u32>, abort)`，默认值为常量 2 / 2000ms / ×2；删掉 RetryConfig 的 re-export（retry.rs:3、lib.rs:45） | pu:PU-4、ce:RETRY-1 | 编译失败（配合 S2-1） |
 | S1-6 | 新增 `provider_options_name()` helper（`parse_provider_options` 见 §4） | ct:NS-1、cv:CONV-1 | S4-3 缺少统一实现，各处会各自解析 |
 
-### 步骤 2：aimux-core 类型与 trait
+### 步骤 2：aimux / aimux-provider 类型与 trait
 
 | 编号 | 改动 | 发现 id | 不改的后果 |
 |---|---|---|---|

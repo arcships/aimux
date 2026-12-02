@@ -2,7 +2,7 @@
 //!
 //! LLM provider implementations for aimux.
 //!
-//! Each provider implements the `LanguageModel` trait from `aimux-core`.
+//! Each provider implements the `LanguageModel` trait from `aimux-provider`.
 
 /// One required `Provider` method that this vendor does not offer: returns
 /// `NoSuchModel` with the AI SDK `modelType`.

@@ -8,9 +8,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use aimux_core::decide::{DecideOptions, decide};
-use aimux_core::recording::{self, OutcomeStatus, Recording, RingRecorder};
-use aimux_core::replay::MockDecisionReplayModel;
+use aimux::decide::{DecideOptions, decide};
+use aimux::recording::{self, OutcomeStatus, Recording, RingRecorder};
+use aimux::replay::MockDecisionReplayModel;
 use aimux_provider::{AiMuxError, Provider};
 use aimux_providers::{OpenAIProviderSettings, PresetSettings, create_openai, create_provider};
 use serde_json::{Value, json};
@@ -42,7 +42,7 @@ async fn decide_recorded(
     id: &str,
     options: DecideOptions,
 ) -> (AiMuxError, Recording) {
-    let registry = aimux_core::create_provider_registry(
+    let registry = aimux::create_provider_registry(
         BTreeMap::from([(name.to_string(), provider)]),
         Default::default(),
     );

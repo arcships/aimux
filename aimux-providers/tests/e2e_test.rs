@@ -6,10 +6,10 @@
 //! response fixtures mirror the per-provider wiremock test files
 //! (`google_model_test.rs` / `mistral_model_test.rs` / `cohere_model_test.rs`).
 
-use aimux_core::generate::{GenerateTextOptions, IncludeOptions, generate_text, stream_text};
-use aimux_core::generate_text::TextStreamPart;
-use aimux_core::generate_text::ToolCall;
-use aimux_core::prompt::ToolChoice;
+use aimux::generate::{GenerateTextOptions, IncludeOptions, generate_text, stream_text};
+use aimux::generate_text::TextStreamPart;
+use aimux::generate_text::ToolCall;
+use aimux::prompt::ToolChoice;
 use aimux_provider::content::{AssistantContentPart, ToolContentPart, ToolResultOutput};
 use aimux_provider::error::AiMuxError;
 use aimux_provider::tool::{FunctionTool, Tool};

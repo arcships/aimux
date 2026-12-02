@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use aimux_core::decide::{DecideOptions, DecideUsage, decide};
+use aimux::decide::{DecideOptions, DecideUsage, decide};
 use aimux_provider::decision_model::*;
 use aimux_provider::{AiMuxError, Provider};
 use aimux_providers::{JevConfig, JevProvider};
@@ -111,7 +111,7 @@ async fn official_choice_requires_a_maximum_probability_and_accepts_ties() {
 #[tokio::test]
 async fn recorded_official_live_responses_replay_through_core_validation() {
     for line in include_str!("fixtures/jev_systemone_live.jsonl").lines() {
-        let recording: aimux_core::recording::Recording = serde_json::from_str(line).unwrap();
+        let recording: aimux::recording::Recording = serde_json::from_str(line).unwrap();
         let server = MockServer::start().await;
         replay::mount_recording(&server, &recording).await;
         let request: DecideOptions =
@@ -433,7 +433,7 @@ fn non_decision_provider_offers_no_decision_model() {
     )
     .unwrap();
     assert!(provider.decision_model("gpt-test").is_none());
-    let registry = aimux_core::create_provider_registry(
+    let registry = aimux::create_provider_registry(
         std::collections::BTreeMap::from([("deepseek".to_string(), provider)]),
         Default::default(),
     );

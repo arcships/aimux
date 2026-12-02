@@ -5,8 +5,8 @@
 //! DTO declarations live in the `aimux-web` lib. The TypeScript emitter writes
 //! them to `web/src/types/generated/`. Never edit those files by hand.
 
-use aimux_core::generate::GenerateTextOptions;
-use aimux_core::output::Output;
+use aimux::generate::GenerateTextOptions;
+use aimux::output::Output;
 use aimux_provider::ErrorCause;
 use aimux_provider::content::{
     AssistantContentPart, ToolContentPart, ToolResultOutput, ToolResultPart, UserContentPart,

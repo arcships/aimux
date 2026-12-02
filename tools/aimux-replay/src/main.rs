@@ -19,9 +19,9 @@ use anyhow::{Context, Result, bail};
 use clap::Parser;
 use tokio::runtime::Runtime;
 
-use aimux_core::provider_registry::ProviderRegistry;
-use aimux_core::recording::Recording;
-use aimux_core::replay::{ReplayOverrides, replay_with_model};
+use aimux::provider_registry::ProviderRegistry;
+use aimux::recording::Recording;
+use aimux::replay::{ReplayOverrides, replay_with_model};
 use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage, UserPart};
 use aimux_providers::rebuild_provider;
 
@@ -109,7 +109,7 @@ fn run_dry(rec: &Recording) -> Result<()> {
         "  provider_id: {} / provider: {} / model: {}",
         rec.provider.provider_id, rec.provider.provider, rec.provider.model_id
     );
-    if rec.input.operation == aimux_core::recording::RecordingOperation::Decision {
+    if rec.input.operation == aimux::recording::RecordingOperation::Decision {
         println!(
             "  decision: {} question(s)",
             rec.input.options["questions"]
@@ -148,14 +148,14 @@ fn run_replay(
     prompt: Option<&str>,
     mock: bool,
 ) -> Result<()> {
-    if rec.input.operation == aimux_core::recording::RecordingOperation::Decision {
+    if rec.input.operation == aimux::recording::RecordingOperation::Decision {
         if prompt.is_some() {
             bail!(
                 "--prompt applies to language recordings; decision replay preserves state/questions"
             );
         }
         let model: std::sync::Arc<dyn aimux_provider::DecisionModel> = if mock {
-            std::sync::Arc::new(aimux_core::replay::MockDecisionReplayModel::new(
+            std::sync::Arc::new(aimux::replay::MockDecisionReplayModel::new(
                 &rec.provider.provider,
                 &rec.provider.model_id,
                 vec![rec.clone()],
@@ -171,7 +171,7 @@ fn run_replay(
                 },
             )?
         };
-        let result = Runtime::new()?.block_on(aimux_core::replay::replay_decision_with_model(
+        let result = Runtime::new()?.block_on(aimux::replay::replay_decision_with_model(
             rec,
             model.as_ref(),
         ))?;
@@ -189,7 +189,7 @@ fn run_replay(
         return Ok(());
     }
     let model: std::sync::Arc<dyn aimux_provider::LanguageModel> = if mock {
-        std::sync::Arc::new(aimux_core::replay::MockReplayModel::new(
+        std::sync::Arc::new(aimux::replay::MockReplayModel::new(
             &rec.provider.provider,
             &rec.provider.model_id,
             vec![rec.clone()],
@@ -251,7 +251,7 @@ fn replay_registry(provider_id: &str, api_key: Option<&str>) -> Result<ProviderR
             )?,
         );
     }
-    Ok(aimux_core::create_provider_registry(
+    Ok(aimux::create_provider_registry(
         providers,
         Default::default(),
     ))
@@ -272,8 +272,8 @@ mod tests {
     use std::net::TcpListener;
     use std::sync::{Arc, Mutex};
 
-    use aimux_core::decide::{DecideOptions, decide};
-    use aimux_core::recording::{self, RecordingOperation, RingRecorder};
+    use aimux::decide::{DecideOptions, decide};
+    use aimux::recording::{self, RecordingOperation, RingRecorder};
     use aimux_provider::Provider;
     use aimux_providers::{OpenAIProviderSettings, create_openai};
     use serde_json::Value;
@@ -415,7 +415,7 @@ mod tests {
                 .decision_model("m")
                 .is_some_and(|model| model.is_ok())
         );
-        let record = aimux_core::recording::ProviderRecord::new("no-such", "no-such", "m");
+        let record = aimux::recording::ProviderRecord::new("no-such", "no-such", "m");
         let registry = replay_registry("no-such", None).unwrap();
         assert!(aimux_providers::rebuild_decision_provider(&record, &registry).is_err());
     }

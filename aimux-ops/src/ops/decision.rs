@@ -1,6 +1,6 @@
 //! Decision calls reuse the existing core operation and its model properties.
 
-use aimux_core::decide::{DecideOptions, decide};
+use aimux::decide::{DecideOptions, decide};
 use aimux_provider::decision_model::decision_model_properties;
 use serde::Deserialize;
 
@@ -29,7 +29,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         mode: OpMode::Call,
         allowed_handle_kinds: &[HandleKind::Decision],
         request_type: TypeRef::of::<DecisionDecideRequest>(),
-        result_type: TypeRef::of::<aimux_core::decide::DecideResult>(),
+        result_type: TypeRef::of::<aimux::decide::DecideResult>(),
         event_type: None,
         scope: Scope::Current,
         terminal_type: None,
@@ -43,7 +43,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         source_symbols: &[
             "aimux_decide",
             "aimux_decide_with_abort",
-            "aimux_core::decide::decide",
+            "aimux::decide::decide",
         ],
     },
     OpDescriptor {
