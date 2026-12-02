@@ -638,8 +638,11 @@ async fn dropped_stream_after_head_is_recorded_error_free_and_mock_replayable() 
     .await
     .unwrap();
     let mut body = response.bytes_stream();
-    let first = body.next().await.expect("first chunk").unwrap();
-    assert!(!first.is_empty());
+    let mut received = Vec::new();
+    while !received.windows(14).any(|w| w == b"data: [DONE]\n\n") {
+        let chunk = body.next().await.expect("SSE chunk before [DONE]").unwrap();
+        received.extend_from_slice(&chunk);
+    }
     // Simulate SSE decoder stopping at `[DONE]` / pump breaking at `Finish`
     // without polling the transport stream to `None`.
     drop(body);
@@ -843,4 +846,611 @@ async fn prepare_prompt_download_runs_under_prepare_phase_of_operation_scope() {
 
     let events = capture.0.lock().unwrap().clone();
     assert_eq!(events, vec![("prep-call".into(), ExchangePhase::Prepare)]);
+}
+
+#[tokio::test]
+#[serial]
+async fn completed_sse_stream_dropped_after_done_marker_is_mock_replayable() {
+    use aimux_core::generate::{GenerateTextOptions, stream_text};
+    use aimux_core::generate_text::TextStreamPart;
+    use aimux_core::recording::RingRecorder;
+    use aimux_core::replay::MockReplayModel;
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::{GenerateResult, StreamResult};
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage};
+    use aimux_provider_utils::{
+        Fetch, FetchError, FetchRequest, FetchResponse, create_event_source_response_handler,
+    };
+    use bytes::Bytes;
+    use futures::StreamExt;
+
+    struct OpenAiDoneThenKeepOpenFetch;
+    #[async_trait::async_trait]
+    impl Fetch for OpenAiDoneThenKeepOpenFetch {
+        async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
+            let mut headers = reqwest::header::HeaderMap::new();
+            headers.insert(
+                reqwest::header::CONTENT_TYPE,
+                reqwest::header::HeaderValue::from_static("text/event-stream"),
+            );
+            let chunks = vec![
+                Ok(Bytes::from_static(
+                    b"data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":null}]}\n\n",
+                )),
+                Ok(Bytes::from_static(
+                    b"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+                )),
+                Ok(Bytes::from_static(b"data: [DONE]\n\n")),
+            ];
+            let body = futures::stream::iter(chunks)
+                .chain(futures::stream::pending())
+                .boxed();
+            Ok(FetchResponse {
+                status: reqwest::StatusCode::OK,
+                headers,
+                url: request.url,
+                body,
+            })
+        }
+    }
+
+    struct SseOpenAiModel {
+        fetch: Arc<dyn Fetch>,
+    }
+    #[async_trait::async_trait]
+    impl LanguageModel for SseOpenAiModel {
+        fn provider(&self) -> &str {
+            "openai"
+        }
+        fn model_id(&self) -> &str {
+            "gpt-test"
+        }
+        async fn do_generate(&self, _: &CallOptions) -> Result<GenerateResult, AiMuxError> {
+            unreachable!()
+        }
+        async fn do_stream(&self, options: &CallOptions) -> Result<StreamResult, AiMuxError> {
+            let output = post_json_to_api(
+                HttpRequest {
+                    url: "https://api.example.test/v1/chat/completions".into(),
+                    fetch: Some(self.fetch.clone()),
+                    abort_signal: options.abort_signal.clone(),
+                    ..Default::default()
+                },
+                json!({"stream": true}),
+                create_event_source_response_handler::<serde_json::Value>(),
+                failed(),
+            )
+            .await?;
+            let mut events = output.value;
+            let stream = async_stream::stream! {
+                yield Ok(StreamPart::StreamStart { warnings: Vec::new() });
+                let mut text_started = false;
+                let mut finish = None;
+                while let Some(item) = events.next().await {
+                    let value = match item {
+                        Ok(value) => value,
+                        Err(err) => {
+                            yield Err(err);
+                            return;
+                        }
+                    };
+                    if let Some(choice) = value.get("choices").and_then(|c| c.get(0)) {
+                        if let Some(delta) = choice
+                            .get("delta")
+                            .and_then(|d| d.get("content"))
+                            .and_then(serde_json::Value::as_str)
+                            && !delta.is_empty()
+                        {
+                            if !text_started {
+                                text_started = true;
+                                yield Ok(StreamPart::TextStart {
+                                    id: "0".into(),
+                                    provider_metadata: None,
+                                });
+                            }
+                            yield Ok(StreamPart::TextDelta {
+                                id: "0".into(),
+                                delta: delta.to_owned(),
+                                provider_metadata: None,
+                            });
+                        }
+                        if choice
+                            .get("finish_reason")
+                            .and_then(serde_json::Value::as_str)
+                            == Some("stop")
+                        {
+                            finish = Some(FinishReason {
+                                unified: FinishReasonUnified::Stop,
+                                raw: Some("stop".into()),
+                            });
+                        }
+                    }
+                }
+                if text_started {
+                    yield Ok(StreamPart::TextEnd {
+                        id: "0".into(),
+                        provider_metadata: None,
+                    });
+                }
+                yield Ok(StreamPart::Finish {
+                    finish_reason: finish.unwrap_or(FinishReason {
+                        unified: FinishReasonUnified::Stop,
+                        raw: None,
+                    }),
+                    usage: Usage::default(),
+                    provider_metadata: None,
+                });
+            };
+            Ok(StreamResult {
+                stream: Box::pin(stream),
+                request: None,
+                response: None,
+            })
+        }
+    }
+
+    let ring = Arc::new(RingRecorder::new());
+    recording::init_recording(Some(ring.clone()));
+    let model = SseOpenAiModel {
+        fetch: Arc::new(OpenAiDoneThenKeepOpenFetch),
+    };
+    let result = stream_text(&model, "hi", GenerateTextOptions::default())
+        .await
+        .expect("stream_text setup succeeds");
+    let mut text = String::new();
+    let mut finish_reason = None;
+    let mut stream = result.stream;
+    while let Some(part) = stream.next().await {
+        match part.expect("no stream error") {
+            TextStreamPart::TextDelta { text: delta, .. } => text.push_str(&delta),
+            TextStreamPart::Finish {
+                finish_reason: reason,
+                ..
+            } => finish_reason = Some(reason),
+            _ => {}
+        }
+    }
+    drop(stream);
+    recording::init_recording(None);
+
+    assert_eq!(text, "hi");
+    assert_eq!(finish_reason, Some(FinishReasonUnified::Stop));
+
+    let completed = ring.completed();
+    assert_eq!(completed.len(), 1);
+    let recorded = completed.into_iter().next().expect("stream call recorded");
+    assert!(recorded.complete);
+    assert_eq!(recorded.exchanges.len(), 1);
+    assert!(recorded.exchanges[0].finalized);
+    assert_eq!(recorded.exchanges[0].error, None);
+
+    let mock = MockReplayModel::new("openai", "gpt-test", vec![recorded]);
+    let replayed = mock
+        .do_stream(&CallOptions::new(vec![LanguageModelMessage::user_text(
+            "hi",
+        )]))
+        .await
+        .expect("completed SSE stream must remain mock-replayable");
+    let parts: Vec<StreamPart> = replayed
+        .stream
+        .collect::<Vec<_>>()
+        .await
+        .into_iter()
+        .map(|item| item.expect("replayed part ok"))
+        .collect();
+    assert!(parts.iter().any(|part| matches!(
+        part,
+        StreamPart::TextDelta { delta, .. } if delta == "hi"
+    )));
+    assert!(parts.iter().any(|part| matches!(
+        part,
+        StreamPart::Finish { finish_reason, .. }
+            if finish_reason.unified == FinishReasonUnified::Stop
+    )));
+}
+
+#[tokio::test]
+#[serial]
+async fn stalled_sse_stream_dropped_on_core_chunk_timeout_is_not_mock_replayable() {
+    use aimux_core::generate::{GenerateTextOptions, stream_text};
+    use aimux_core::generate_text::TextStreamPart;
+    use aimux_core::recording::RingRecorder;
+    use aimux_core::replay::MockReplayModel;
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::options::{CallOptions, TimeoutConfiguration};
+    use aimux_provider::result::{GenerateResult, StreamResult};
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider_utils::{
+        Fetch, FetchError, FetchRequest, FetchResponse, create_event_source_response_handler,
+    };
+    use bytes::Bytes;
+    use futures::StreamExt;
+
+    struct OneDeltaThenStallFetch;
+    #[async_trait::async_trait]
+    impl Fetch for OneDeltaThenStallFetch {
+        async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
+            let mut headers = reqwest::header::HeaderMap::new();
+            headers.insert(
+                reqwest::header::CONTENT_TYPE,
+                reqwest::header::HeaderValue::from_static("text/event-stream"),
+            );
+            let first = futures::stream::iter(vec![Ok(Bytes::from_static(
+                b"data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n",
+            ))]);
+            let body = first.chain(futures::stream::pending()).boxed();
+            Ok(FetchResponse {
+                status: reqwest::StatusCode::OK,
+                headers,
+                url: request.url,
+                body,
+            })
+        }
+    }
+
+    struct StallingSseOpenAiModel {
+        fetch: Arc<dyn Fetch>,
+    }
+    #[async_trait::async_trait]
+    impl LanguageModel for StallingSseOpenAiModel {
+        fn provider(&self) -> &str {
+            "openai"
+        }
+        fn model_id(&self) -> &str {
+            "gpt-test"
+        }
+        async fn do_generate(&self, _: &CallOptions) -> Result<GenerateResult, AiMuxError> {
+            unreachable!()
+        }
+        async fn do_stream(&self, options: &CallOptions) -> Result<StreamResult, AiMuxError> {
+            let output = post_json_to_api(
+                HttpRequest {
+                    url: "https://api.example.test/v1/chat/completions".into(),
+                    fetch: Some(self.fetch.clone()),
+                    abort_signal: options.abort_signal.clone(),
+                    ..Default::default()
+                },
+                json!({"stream": true}),
+                create_event_source_response_handler::<serde_json::Value>(),
+                failed(),
+            )
+            .await?;
+            let mut events = output.value;
+            let stream = async_stream::stream! {
+                yield Ok(StreamPart::StreamStart { warnings: Vec::new() });
+                let mut text_started = false;
+                while let Some(item) = events.next().await {
+                    let value = match item {
+                        Ok(value) => value,
+                        Err(err) => {
+                            yield Err(err);
+                            return;
+                        }
+                    };
+                    if let Some(delta) = value
+                        .get("choices")
+                        .and_then(|c| c.get(0))
+                        .and_then(|c| c.get("delta"))
+                        .and_then(|d| d.get("content"))
+                        .and_then(serde_json::Value::as_str)
+                        && !delta.is_empty()
+                    {
+                        if !text_started {
+                            text_started = true;
+                            yield Ok(StreamPart::TextStart {
+                                id: "0".into(),
+                                provider_metadata: None,
+                            });
+                        }
+                        yield Ok(StreamPart::TextDelta {
+                            id: "0".into(),
+                            delta: delta.to_owned(),
+                            provider_metadata: None,
+                        });
+                    }
+                }
+            };
+            Ok(StreamResult {
+                stream: Box::pin(stream),
+                request: None,
+                response: None,
+            })
+        }
+    }
+
+    struct FinishNotify(Arc<tokio::sync::Notify>);
+    impl FetchObserver for FinishNotify {
+        fn on_exchange_finished(
+            &self,
+            _: &aimux_provider_utils::ExchangeMeta,
+            _: Duration,
+            _: &aimux_provider_utils::FetchExchangeTerminal,
+        ) {
+            self.0.notify_one();
+        }
+    }
+
+    let finished = Arc::new(tokio::sync::Notify::new());
+    let notify_observer: Arc<dyn FetchObserver> = Arc::new(FinishNotify(finished.clone()));
+
+    let ring = Arc::new(RingRecorder::new());
+    recording::init_recording(Some(ring.clone()));
+    let model = StallingSseOpenAiModel {
+        fetch: Arc::new(OneDeltaThenStallFetch),
+    };
+    let result = DiagnosticScope::scope(
+        Some(DiagnosticScope::new(
+            "stalled-parent",
+            vec![notify_observer],
+        )),
+        stream_text(
+            &model,
+            "hi",
+            GenerateTextOptions {
+                timeout: Some(TimeoutConfiguration {
+                    chunk_ms: Some(50),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ),
+    )
+    .await
+    .expect("stream_text setup succeeds");
+    let mut seen_delta = String::new();
+    let mut stream_err = None;
+    let mut stream = result.stream;
+    while let Some(part) = stream.next().await {
+        match part {
+            Ok(TextStreamPart::TextDelta { text: delta, .. }) => seen_delta.push_str(&delta),
+            Err(err) => {
+                stream_err = Some(err);
+                break;
+            }
+            _ => {}
+        }
+    }
+    drop(stream);
+    tokio::time::timeout(Duration::from_secs(2), finished.notified())
+        .await
+        .expect("observed body must finish on chunk timeout drop");
+    recording::init_recording(None);
+
+    assert_eq!(seen_delta, "partial");
+    assert!(
+        matches!(stream_err, Some(AiMuxError::Timeout(_))),
+        "expected core chunk timeout, got {stream_err:?}"
+    );
+
+    let completed = ring.completed();
+    assert_eq!(completed.len(), 1);
+    let recorded = completed
+        .into_iter()
+        .next()
+        .expect("stalled stream call recorded");
+    assert_eq!(recorded.exchanges.len(), 1);
+    assert!(recorded.exchanges[0].finalized);
+    assert!(
+        recorded.exchanges[0].error.is_some(),
+        "stalled incomplete stream dropped on chunk timeout must record an exchange error"
+    );
+
+    let mock = MockReplayModel::new("openai", "gpt-test", vec![recorded]);
+    let replay_result = mock
+        .do_stream(&CallOptions::new(vec![LanguageModelMessage::user_text(
+            "hi",
+        )]))
+        .await;
+    assert!(
+        replay_result.is_err(),
+        "stalled stream recording must not replay as a successful Stop"
+    );
+}
+
+#[tokio::test]
+#[serial]
+async fn sse_completion_detection_handles_protocol_markers_and_rejects_incomplete_drops() {
+    use aimux_core::recording::RingRecorder;
+    use aimux_provider_utils::{Fetch, FetchError, FetchRequest, FetchResponse, observe_fetch};
+    use bytes::Bytes;
+    use futures::StreamExt;
+
+    struct ChunkedSseFetch {
+        chunks: Vec<Bytes>,
+    }
+    #[async_trait::async_trait]
+    impl Fetch for ChunkedSseFetch {
+        async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
+            let mut headers = reqwest::header::HeaderMap::new();
+            headers.insert(
+                reqwest::header::CONTENT_TYPE,
+                reqwest::header::HeaderValue::from_static("text/event-stream; charset=utf-8"),
+            );
+            let body = futures::stream::iter(self.chunks.clone().into_iter().map(Ok))
+                .chain(futures::stream::pending())
+                .boxed();
+            Ok(FetchResponse {
+                status: reqwest::StatusCode::OK,
+                headers,
+                url: request.url,
+                body,
+            })
+        }
+    }
+
+    async fn run_abandoned_sse(call_id: &str, chunks: Vec<Bytes>) -> Option<String> {
+        let ring = Arc::new(RingRecorder::new());
+        let fetch = observe_fetch(Arc::new(ChunkedSseFetch {
+            chunks: chunks.clone(),
+        }));
+        let response = DiagnosticScope::scope(
+            Some(scope_for(call_id, ring.clone())),
+            fetch.fetch(FetchRequest::new(
+                reqwest::Method::POST,
+                "https://api.example.test/v1/stream".parse().unwrap(),
+            )),
+        )
+        .await
+        .unwrap();
+        let mut body = response.bytes_stream();
+        for _ in 0..chunks.len() {
+            body.next().await.expect("chunk").expect("chunk ok");
+        }
+        drop(body);
+        finish_call(ring.as_ref(), call_id);
+        ring.get(call_id).expect("recorded").exchanges[0]
+            .error
+            .clone()
+    }
+
+    // Confirmed protocol completion markers stay error-free on post-head drop:
+    assert_eq!(
+        run_abandoned_sse(
+            "sse-split-done-bom-crlf",
+            vec![
+                Bytes::from_static(b"\xef\xbb\xbfdata: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\r\n\r\ndata: [DO"),
+                Bytes::from_static(b"NE]\r"),
+                Bytes::from_static(b"\n\r\n"),
+            ],
+        )
+        .await,
+        None,
+        "split-chunk BOM+CRLF [DONE] must be recognized as complete"
+    );
+    assert_eq!(
+        run_abandoned_sse(
+            "sse-oversized-then-done",
+            vec![
+                Bytes::from(format!(
+                    "data: {{\"choices\":[{{\"delta\":{{\"content\":\"{}\"}}}}]}}\n\n",
+                    "x".repeat(260_000)
+                )),
+                Bytes::from_static(b"data:[DONE]\n\n"),
+            ],
+        )
+        .await,
+        None,
+        "oversized delta followed by [DONE] must still be recognized as complete"
+    );
+    assert_eq!(
+        run_abandoned_sse(
+            "sse-anthropic-message-stop",
+            vec![Bytes::from_static(
+                b"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+            )],
+        )
+        .await,
+        None,
+        "Anthropic message_stop must be recognized as complete"
+    );
+    assert_eq!(
+        run_abandoned_sse(
+            "sse-responses-completed",
+            vec![Bytes::from_static(
+                b"data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n",
+            )],
+        )
+        .await,
+        None,
+        "Responses response.completed must be recognized as complete"
+    );
+    assert_eq!(
+        run_abandoned_sse(
+            "sse-responses-incomplete",
+            vec![Bytes::from_static(
+                b"data: {\"type\":\"response.incomplete\",\"response\":{\"status\":\"incomplete\"}}\n\n",
+            )],
+        )
+        .await,
+        None,
+        "Responses response.incomplete must be recognized as complete"
+    );
+    assert_eq!(
+        run_abandoned_sse(
+            "sse-cohere-message-end",
+            vec![Bytes::from_static(
+                b"data: {\"type\":\"message-end\",\"delta\":{\"finish_reason\":\"COMPLETE\"}}\n\n",
+            )],
+        )
+        .await,
+        None,
+        "Cohere message-end must be recognized as complete"
+    );
+    assert_eq!(
+        run_abandoned_sse(
+            "sse-google-finish-and-usage",
+            vec![
+                Bytes::from_static(
+                    b"data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n",
+                ),
+                Bytes::from_static(
+                    b"data: {\"usageMetadata\":{\"promptTokenCount\":1,\"candidatesTokenCount\":2}}\n\n",
+                ),
+            ],
+        )
+        .await,
+        None,
+        "Google finishReason + usageMetadata must be recognized as complete"
+    );
+
+    // Incomplete / non-terminal drops must record an exchange error:
+    assert!(
+        run_abandoned_sse(
+            "sse-literal-done-inside-content",
+            vec![Bytes::from_static(
+                b"data: {\"choices\":[{\"delta\":{\"content\":\"data: [DONE]\\n\\n{\\\"type\\\":\\\"message_stop\\\"}\"},\"finish_reason\":null}]}\n\n",
+            )],
+        )
+        .await
+        .is_some(),
+        "literal [DONE] / message_stop inside text delta must not spoof completion"
+    );
+    assert!(
+        run_abandoned_sse(
+            "sse-unterminated-done-frame",
+            vec![Bytes::from_static(b"data: [DONE]")],
+        )
+        .await
+        .is_some(),
+        "unterminated [DONE] frame without blank line must not count as complete"
+    );
+    assert!(
+        run_abandoned_sse(
+            "sse-responses-failed",
+            vec![Bytes::from_static(
+                b"data: {\"type\":\"response.failed\",\"response\":{\"status\":\"failed\"}}\n\n",
+            )],
+        )
+        .await
+        .is_some(),
+        "response.failed dropped before EOF must not count as successful completion"
+    );
+    assert!(
+        run_abandoned_sse(
+            "sse-google-finish-without-usage",
+            vec![Bytes::from_static(
+                b"data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n",
+            )],
+        )
+        .await
+        .is_some(),
+        "Google finishReason without usageMetadata must not count as complete before EOF"
+    );
+    assert!(
+        run_abandoned_sse(
+            "sse-google-candidate-1-only-and-blocked-unspecified",
+            vec![Bytes::from_static(
+                b"data: {\"candidates\":[{},{\"finishReason\":\"STOP\"}],\"promptFeedback\":{\"blockReason\":\"BLOCKED_REASON_UNSPECIFIED\"},\"usageMetadata\":{\"promptTokenCount\":1}}\n\n",
+            )],
+        )
+        .await
+        .is_some(),
+        "Google non-primary candidate finishReason and BLOCKED_REASON_UNSPECIFIED must not mark turn complete"
+    );
 }

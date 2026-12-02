@@ -135,8 +135,8 @@ fn build_filter(level: Option<&str>) -> EnvFilter {
         .filter(|s| !s.trim().is_empty())
         .or_else(|| level.map(str::to_owned))
         .unwrap_or_else(|| DEFAULT_LEVEL.to_owned());
-    // "aimux" is the shared target prefix of every aimux crate
-    // (aimux_core / aimux_providers / aimux_provider_utils / aimux_stream / aimux_ffi).
+    // "aimux" is the shared target prefix of the aimux workspace crates
+    // (`aimux_provider_utils`, `aimux_provider`, `aimux_stream`, and downstream crates).
     EnvFilter::try_new(format!("aimux={level}")).unwrap_or_else(|_| EnvFilter::new(DEFAULT_LEVEL))
 }
 

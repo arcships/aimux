@@ -19,6 +19,9 @@ use aimux_provider_utils::{
 
 use crate::recording::{HttpExchange, HttpRecord, Recorder, ResponseRecord, TimingRecord};
 
+mod sse_completion;
+use self::sse_completion::SseCompletionTracker;
+
 const RECORD_BODY_CAP: usize = 1 << 20;
 
 /// Adapts any [`Recorder`] into a leaf [`FetchObserver`].
@@ -90,6 +93,7 @@ struct ActiveExchange {
     request: HttpRecord,
     response_head: Option<ActiveResponseHead>,
     body: ByteAccumulator,
+    sse_completion: Option<SseCompletionTracker>,
     chunks: usize,
 }
 
@@ -125,6 +129,7 @@ impl FetchObserver for RecorderFetchObserver {
                 request: record,
                 response_head: None,
                 body: ByteAccumulator::new(RECORD_BODY_CAP),
+                sse_completion: None,
                 chunks: 0,
             },
         );
@@ -149,6 +154,9 @@ impl FetchObserver for RecorderFetchObserver {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             state.in_flight.get_mut(&key).map(|active| {
+                active.sse_completion = ((200..300).contains(&status)
+                    && is_sse_candidate(&redacted_headers))
+                .then(SseCompletionTracker::new);
                 active.response_head = Some(ActiveResponseHead {
                     status,
                     headers: redacted_headers.clone(),
@@ -196,6 +204,9 @@ impl FetchObserver for RecorderFetchObserver {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(active) = state.in_flight.get_mut(&key) {
             active.body.push(chunk);
+            if let Some(tracker) = &mut active.sse_completion {
+                tracker.push(chunk);
+            }
             active.chunks += 1;
         }
     }
@@ -226,12 +237,21 @@ impl FetchObserver for RecorderFetchObserver {
             return;
         };
         if let Some(head) = active.response_head {
-            // Schema 2 has no `abandoned` terminal: SSE decoders stop at `[DONE]`,
-            // stream pumps break at `Finish`, and redirect hops drop 3xx bodies.
-            // Recording post-head `Abandoned` as an error would break mock replay
-            // (`replay::last_response` rejects exchanges with `error.is_some()`).
             let error = match terminal {
-                FetchExchangeTerminal::Eof | FetchExchangeTerminal::Abandoned => None,
+                FetchExchangeTerminal::Eof => None,
+                FetchExchangeTerminal::Abandoned => {
+                    let confirmed_complete = is_redirect_status(head.status)
+                        || ((200..300).contains(&head.status)
+                            && active
+                                .sse_completion
+                                .as_ref()
+                                .is_some_and(SseCompletionTracker::is_complete));
+                    if confirmed_complete {
+                        None
+                    } else {
+                        Some("response body abandoned".to_owned())
+                    }
+                }
                 FetchExchangeTerminal::Error { message, .. } => Some(message.clone()),
             };
             self.recorder.record_exchange_update(
@@ -350,6 +370,27 @@ impl ByteAccumulator {
         }
         Some(value)
     }
+}
+
+fn is_redirect_status(status: u16) -> bool {
+    matches!(status, 301 | 302 | 303 | 307 | 308)
+}
+
+fn is_sse_candidate(headers: &[(String, String)]) -> bool {
+    let mut saw_content_type = false;
+    for (name, value) in headers {
+        if name.eq_ignore_ascii_case("content-type") {
+            saw_content_type = true;
+            if value.split(';').next().is_some_and(|media_type| {
+                let media_type = media_type.trim();
+                media_type.eq_ignore_ascii_case("text/event-stream")
+                    || media_type.eq_ignore_ascii_case("text/plain")
+            }) {
+                return true;
+            }
+        }
+    }
+    !saw_content_type
 }
 
 fn truncate_utf8(value: &str, maximum: usize) -> &str {

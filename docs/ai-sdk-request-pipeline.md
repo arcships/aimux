@@ -45,8 +45,9 @@ Core user operation
 核心不变量：
 
 > 一个用户级 model operation 只有一个通用 retry owner；一次 Provider Utils API helper
-> 调用只执行一次 fetch attempt，不做 retry。自动 redirect 属于这次 fetch attempt，
-> recording 仍把整条 redirect chain 记为一个 logical exchange。
+> 调用只执行一次 fetch attempt，不做 retry。自动 redirect 属于这次 fetch attempt；
+> RFC-0044 C3 起，recording 在叶子传输层（`ObservedFetch`）按每一跳独立记录
+> `HttpExchange` 并递增 `exchange_index`。
 
 ---
 
@@ -314,11 +315,12 @@ redaction helper。不得依赖每个 Provider 自己记得脱敏。
 - 共享 client/pool/proxy 选择；
 - abort-aware 的发送（`tokio::select!` on `abort_signal.cancelled()`）；
 - transport error → `handle_fetch_error`；
-- **recording / tracing**：`record_exchange` / `record_failed_exchange` /
-  `record_transport_closed` 和 `tracing::info!` 的 exchange 行原样保留。`HttpRequest.call_id`、
-  `recording_context` 不能变成未读字段。每次 helper 调用恰好记录一个 logical exchange；
-  redirect chain 仍属于该 exchange，retry 不再出现在这里。`attempt` 与 `exchange_index`
-  都由 §10.2 的 `RecordingContext` 提供。
+- **recording / tracing**：`tracing::info!` 的 exchange 行保留在 `http.rs`；录制已按
+  RFC-0044 §4 解耦到传输叶子层的 `ObservedFetch` / `FetchObserver`（通过任务局部
+  `aimux_provider_utils::DiagnosticScope` 注入），由 `aimux-core` 的
+  `RecorderFetchObserver` 桥接到 `Recorder`。`redirect chain` 的每一跳都会作为独立
+  leaf exchange 被观测并递增 `exchange_index`，retry 仍只在 Core 层发生；`attempt`
+  与 `exchange_index` 由 §10.2 的 `DiagnosticScope` 提供。
 
 `get_from_api` 的 `request_body_values` 为 `{}`。provider 返回下载 URL 时所需的 SSRF
 防护（私网/loopback 拒绝、DNS pinning、redirect 逐跳校验和跨 origin credential 清理）
@@ -628,11 +630,13 @@ failed handler **不得再从 headers 派生它们**：`response_headers` 是 re
 - `response_headers`；
 - `data` 中的敏感字段。
 
-复用并整理现有 `aimux_core::recording::is_sensitive_key` 规则；logging、recording 和 error
-不得维护三套敏感键表。具体：`aimux-provider-utils/src/logging.rs` 里私有的
-`is_sensitive_key`（5 个子串）删除，`redact_value` / `redact_request_values` /
-`extract_response_headers` 全部调用 `aimux_core::recording::is_sensitive_key`。目前
-header 走 core 表、body 走 logging 表，正是本段禁止的状态。现有 `http.rs::redacted_response_headers` 提取成共享 helper，
+复用并整理统一的 `aimux_provider_utils::is_sensitive_key`（RFC-0044 C3 由
+`aimux_core::recording::is_sensitive_key` 迁入 `aimux-provider-utils::redaction`）规则；
+logging、recording 和 error 不得维护三套敏感键表。具体：`aimux-provider-utils/src/logging.rs`
+里私有的 `is_sensitive_key`（5 个子串）删除，`redact_value` / `redact_request_values` /
+`extract_response_headers` 以及 `RecorderFetchObserver` 全部调用
+`aimux_provider_utils::is_sensitive_key`。目前 header 走 core 表、body 走 logging 表，
+正是本段禁止的状态。现有 `http.rs::redacted_response_headers` 提取成共享 helper，
 不重写第四份 header policy。`request_body_values` 和 `data` 还必须经过共享的深度/大小限制：binary、
 base64/data URL 和超长字符串只保留类型、长度或安全摘要。`response_body` 继续受现有
 size limit 和 UTF-8 安全截断约束，且不得被默认日志输出。
@@ -889,12 +893,20 @@ exchange_index: 1, 2, 3... within the attempt
 一个 attempt 可包含 submit/poll/download 多个 exchanges。最终 outcome 保存完整
 `RetryError.errors`，不能只保存最后一个错误。
 
-机制：`RecordingContext` 持有一个跨 root/child 共享的 attempt allocator；Core 的 retry
-闭包每次调用前从 allocator 取一个全 call 唯一的 attempt id，并写入**该 context 本地**的
-current attempt。单次 exchange primitive 读取 local current attempt，再用同样属于该 context
-的 exchange counter 编号。child 共享 allocator，但不共享 current attempt / exchange counter，
-因此 MoA 并发或 Router 交错执行时，一个 sibling 的 `start_attempt` 不会重标另一个 sibling
-正在进行的 exchange。provider 不碰这些计数器。
+机制（RFC-0044 C3）：`aimux_provider_utils::DiagnosticScope` 在任务局部携带
+`(call_id, parent_call_id, operation, phase, model_call: ModelCallAttempt { seq, attempt },
+parent, step_label, model)`、每个 `(seq, attempt)` 独立的原子 `exchange_index` 计数器以及
+不可变 `observers` 切片。Core 的 retry 包装在每次尝试推进 `next_attempt()`，composite
+模型（`RouterModel`、`MoaModel`）通过 `child(step, model)` 派生带新 `seq` 的子 scope；
+`ObservedFetch` 在叶子传输处递增当前 scope 的 `exchange_index` 并回调 `FetchObserver`，
+`aimux_core::recording::RecorderFetchObserver` 将 `(call_id, seq, attempt)` 映射为
+call 唯一的 schema-2 `attempt` 编号，确保 MoA 并发或 Router 交错执行时 sibling 之间互不碰撞。
+provider 不碰这些计数器。流式响应在响应头到达后被提前 drop（`FetchExchangeTerminal::Abandoned`）
+时，仅当属于 3xx redirect 跳或已在 2xx SSE 流中观测到确认的协议终结标记（如 `[DONE]`、
+Anthropic `message_stop`、Responses `response.completed`/`response.incomplete`、Cohere
+`message-end` 或 Gemini `finishReason`/`blockReason` + `usageMetadata`）才记为 `error: null`，
+否则记为 `error: "response body abandoned"`（防止停滞超时流被 `MockReplayModel` 回放为成功）；
+正常读到传输层 `Eof` 的响应仍保持 `error: null`。
 
 旧 `send_with_retry_raw` 在耗尽时打的 `tracing::error!`（RFC-0014 §4.2 failed 行）随
 retry 一起上移到 Core 的 retry 包装：每次 attempt 失败 `warn`，最终失败 `error`，
@@ -939,7 +951,7 @@ Node/Python/Go/Java/Kotlin/Swift/Flutter。
 | Provider 内的 retry 解析函数 | 删除；effective max retries 由 Core 解析（`prepare_retries`） |
 | Provider-owned retry execution | 删除；provider 没有 retry 设置，Core 以调用级常量默认执行 |
 | `aimux-provider-utils/src/retry.rs` | 删除；retry 实现只在 `aimux-core::retry` |
-| `logging.rs::is_sensitive_key` | 删除；统一用 `aimux_core::recording::is_sensitive_key` |
+| `logging.rs::is_sensitive_key` | 删除；统一用 `aimux_provider_utils::is_sensitive_key`（RFC-0044 C3 由 `aimux-core` 迁入 `aimux-provider-utils`） |
 | `shared.rs::AbortSignal` | 实现迁到 `abort_signal.rs`，旧路径 re-export；timeout 不塞进 signal |
 
 旧 helper 不得保留为并行执行路径。若保留一版 deprecated forwarding wrapper，它只能转发，
@@ -1013,7 +1025,7 @@ handler 负责分帧和解析，peek 与"错误就 `Err` 返回"仍是 provider 
 
 ### HTTP/handlers
 
-9. 每次 API helper 调用只执行一个 fetch attempt 且不 retry；自动 redirect chain 记录为一个 logical exchange；
+9. 每次 API helper 调用只执行一个 fetch attempt 且不 retry；自动 redirect chain 按每一跳独立记录为递增 `exchange_index` 的 leaf exchange；
 10. successful/failed handler 只执行被 status 选中的一个；
 11. 2xx body/JSON/schema failure 带完整、已脱敏的 API context；
 12. 200 Provider business error 可以显式决定 retryability；
@@ -1022,7 +1034,7 @@ handler 负责分帧和解析，peek 与"错误就 `Err` 返回"仍是 provider 
 15. custom binary/event-stream protocol 不被误当 SSE；
 15a. JSON helper 之后 provider 代码里不存在对响应体的 `serde_json::from_slice`/`from_str`；
 15b. `aimux-provider-utils` 不导出任何 provider 名字的 failed handler；
-15c. 每次 helper 调用恰好产生一条 exchange recording（含 transport failure）。
+15c. 每次单跳 leaf fetch 恰好产生一条已终结的 exchange recording（含 transport failure 与 redirect 跳）。
 
 ### Timeout/stream/workflow
 

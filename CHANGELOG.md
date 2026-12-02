@@ -95,6 +95,26 @@ recording capture have access to the full request body.
 
 ### Changed
 
+- Updated recorded HTTP exchange / cassette contents produced via the new
+  transport-leaf `ObservedFetch` + `RecorderFetchObserver` pipeline (RFC-0044
+  C3 / RFC-0048 Q1, #328):
+  - 2xx SSE streams dropped after a confirmed protocol completion marker (such
+    as `data: [DONE]`, Anthropic `message_stop`, Responses `response.completed`
+    / `response.incomplete`, Cohere `message-end`, or Gemini
+    `finishReason`/`blockReason` + `usageMetadata`) now finalize with
+    `error: null` so they remain replayable by `MockReplayModel`, whereas
+    incomplete post-head drops (such as stalled streams terminated by a core
+    chunk timeout) still record `error: "response body abandoned"`.
+  - Redirect chains (for example `302 -> 200`) now record each hop as an
+    independent `HttpExchange` with incrementing `exchangeIndex` instead of a
+    single combined exchange (RFC-0044 §4.2).
+  - Request JSON bodies larger than 4 KiB or deeper than 12 levels are now
+    fully redacted with `redact_json` (up to the 1 MiB recording body cap)
+    instead of replacing strings or nested subtrees with `"[STRING ... bytes]"`
+    / `"[MAX_DEPTH]"` error-context placeholders.
+  - Recorded request headers are captured at the wire transport leaf, so they
+    now include transport-added headers such as `user-agent`, `content-type`,
+    and SigV4 `x-amz-*` headers (with sensitive keys redacted).
 - Split `aimux-core` internally into provider-specification modules and
   per-operation directories (`generate_text`, `generate_object`, `embed`,
   `generate_image`, `generate_speech`, `transcribe`, `rerank`,
