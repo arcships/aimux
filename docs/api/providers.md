@@ -9,7 +9,7 @@
 
 | category | count |
 |----------|-------|
-| Registry-backed OpenAI-compatible (`provider.create` + `provider.model`) | 282 |
+| Registry-backed OpenAI-compatible (`provider.create` + `provider.model`) | 283 |
 | Non-registry: Native protocol providers | 14 |
 | Non-registry: Speech-only providers (TTS) | 4 |
 | Non-registry: Transcription-only providers (STT) | 5 |
@@ -24,11 +24,11 @@
 | Non-registry: Stability image provider (image modality only) | 1 |
 | Non-registry: Video-only provider (runwayml) | 1 |
 | Non-registry: Search-only providers (web search modality) | 11 |
-| **Total providers** | **329** |
+| **Total providers** | **330** |
 
-**282 registry-backed OpenAI-compatible providers** (create presets by name via `provider.create` + `provider.model`) + **47 non-registry providers** (construct via the typed factories listed below).
+**283 registry-backed OpenAI-compatible providers** (create presets by name via `provider.create` + `provider.model`) + **47 non-registry providers** (construct via the typed factories listed below).
 
-## Registry-backed (OpenAI-compatible) — 282
+## Registry-backed (OpenAI-compatible) — 283
 
 | name | display | auth | env var | base_url |
 |------|---------|------|---------|----------|
@@ -195,6 +195,7 @@
 | `moonshotai` | Moonshot AI | api_key | `MOONSHOT_API_KEY` | `https://api.moonshot.cn/v1` |
 | `moonshotai_cn` | Moonshot AI (China) | api_key | `MOONSHOT_API_KEY` | `https://api.moonshot.cn/anthropic/v1` |
 | `morph` | Morph LLM | api_key | `MORPH_API_KEY` | `https://api.morphllm.com/v1` |
+| `morse` | Morse | api_key | `MORSE_API_KEY` | `https://inference.trymorse.ai/v1` |
 | `nanogpt` | NanoGPT | api_key | `NANOGPT_API_KEY` | `https://api.nanogpt.com/v1` |
 | `ncompass` | Ncompass | api_key | `NCOMPASS_API_KEY` | `https://api.ncompass.tech/v1` |
 | `nearai` | NEAR AI Cloud | api_key | `NEARAI_API_KEY` | `https://cloud-api.near.ai/v1` |

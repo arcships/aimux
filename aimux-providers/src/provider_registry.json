@@ -1214,6 +1214,13 @@
     "profile": {}
   },
   {
+    "name": "morse",
+    "display": "Morse",
+    "base_url": "https://inference.trymorse.ai/v1",
+    "env_var": "MORSE_API_KEY",
+    "profile": {}
+  },
+  {
     "name": "nanogpt",
     "display": "NanoGPT",
     "base_url": "https://api.nanogpt.com/v1",
