@@ -4,7 +4,7 @@
 >
 > **Date**: 2026-12-02
 >
-> **Scope**: 定稿 [RFC-0044](0044-crate-layering-and-dependency-inversion.md) §4.1 留给后续 RFC 的调用层观测契约、日志初始化归属与 `aimux-devtools` 组装边界，作为 **RFC-0044 C5 / C6**（删除 4 个进程全局单例、替换 `TraceLayer`、新建 `aimux-devtools`）与 **[#270](https://github.com/arcships/aimux/issues/270)**（[RFC-0048](0048-recording-schema-3-and-transport-replay.md) 录制 schema 3 与传输回放）的唯一前置设计文档。本文不修改录制线格式（schema 3 归 RFC-0048），不改变 `aimux-ops` 与 7 种语言绑定的线协议。公开破坏与行为变化见 §8.3 登记：运行时行为变化两处（删除 `AIMUX_SESSION_INFER` 环境变量、`tracing-subscriber` 自动初始化迁出 `aimux-provider-utils` 进入 `aimux-devtools::logging`）；纯 Rust 源码层破坏项归属 0.7.0 破坏性窗口（按 RFC-0044 L1 与对齐文档 D31 删除全局注册函数、`TraceLayer` 与 `LanguageModelMiddleware::wrap_model`，并由 `aimux-devtools` 导出新组装接口）。
+> **Scope**: 定稿 [RFC-0044](0044-crate-layering-and-dependency-inversion.md) §4.1 留给后续 RFC 的调用层观测契约、日志初始化归属与 `aimux-devtools` 组装边界，作为 **RFC-0044 C5 / C6**（删除 4 个进程全局单例、替换 `TraceLayer`、新建 `aimux-devtools`）与 **[#270](https://github.com/arcships/aimux/issues/270)**（[RFC-0048](0048-recording-schema-3-and-transport-replay.md) 录制 schema 3 与传输回放）的唯一前置设计文档。本文不修改录制线格式（schema 3 归 RFC-0048），不改变 `aimux-ops` 与 7 种语言绑定的线协议。公开破坏与行为变化见 §8.3 登记，Rust 宿主升级指南见 §8.4：运行时行为变化两处（删除 `AIMUX_SESSION_INFER` 环境变量、`tracing-subscriber` 自动初始化迁出 `aimux-provider-utils` 进入 `aimux-devtools::logging`）；纯 Rust 源码层破坏项归属首个尚未发布的破坏性版本 **`0.8.0`**（待维护者最终确认；与 RFC-0044 C1–C7 整条拆 crate 窗口对齐，任何 `0.7.x` 补丁发布均不包含这些移除项）。
 >
 > **Baseline**: `origin/master@e207cddb0`（已合入 RFC-0044 C1 `#551`、C2 `#552`、C3 `#553`；文中 `文件:行号` 均指该提交）。
 >
@@ -673,10 +673,11 @@ impl LanguageModelMiddleware for TraceMiddleware {
 
 ### 8.3 文档同步与登记差异（随 C5 / C6 PR 同步更新）
 
-- **公开行为与 Rust API 破坏登记**：
+- **公开行为与 Rust API 破坏登记（首个破坏性发布版本：`0.8.0`，待维护者最终确认）**：
+  - **版本边界**：`aimux-core 0.7.0` 已发布至 crates.io（如 `arcships/dim` 已锁定 `0.7.0`，且 `v0.7.0` 源码仍导出 session / recording 全局辅助函数）。因此下述移除项**不得**进入任何 `0.7.x` 维护/补丁发布（避免破坏 `^0.7.0` 下游消费者），而是与 RFC-0044 C1–C7 整条 crate 拆分破坏性窗口一并归属 **`0.8.0`**（`ROADMAP.md` 与 `aimux-ops` / 7 语言绑定线协议保持零破坏）；
   - 删除 `AIMUX_SESSION_INFER` 环境变量（改为 `Devtools` / `SessionTracker` 显式配置项，默认关闭）；
   - `tracing-subscriber` 自动初始化（`AIMUX_LOG` / `AIMUX_LOG_LEVEL` / `init_logging`）迁入 `aimux-devtools::logging`（`AIMUX_LOG_BODY` 留在 `aimux-provider-utils::redaction`）；仅依赖 `aimux-providers` / `aimux` 的纯 Rust 宿主需自行初始化 subscriber；
-  - 纯 Rust 破坏性删除（0.7.0 窗口，不留兼容 re-export）：移除 `aimux-core/src/lib.rs:95-98` 的全局 session API、`recording::{init_recording, detach_recording_if, recorder}`、`trace::TraceLayer` 与 `aimux_provider::LanguageModelMiddleware::wrap_model`；`SessionStore`、`SessionInferer`、`Recorder`、`TraceMiddleware` 与 `Devtools` 于 C6 起由 `aimux-devtools` 导出。
+  - 纯 Rust 破坏性删除（`0.8.0` 窗口，不留兼容 re-export）：移除 `aimux-core/src/lib.rs:95-98` 的全局 session API、`recording::{init_recording, detach_recording_if, recorder}`、`trace::TraceLayer` 与 `aimux_provider::LanguageModelMiddleware::wrap_model`；`SessionStore`、`SessionInferer`、`Recorder`、`TraceMiddleware` 与 `Devtools` 于 C6 起由 `aimux-devtools` 导出。
 - **对 RFC-0044 的修订登记**：
   - RFC-0044 §4（`rfc/0044:233`）原称“两个 `CALL_SEQ` 随各自模块去 devtools”，本文修订为：`aimux::observation` 保留单一 `CALL_SEQ`（`StepResult.call_id` (`step_result.rs:225`) 与 `DiagnosticScope` 在无 devtools 时仍需唯一 `call_id`，见 RFC-0050 §2.1），删除重复的 `session::CALL_SEQ`，`TRACE_SEQ` 随 `trace` 迁入 `aimux-devtools`。
 - **对齐文档 `docs/aisdk-architecture-alignment.md`**：
@@ -687,6 +688,102 @@ impl LanguageModelMiddleware for TraceMiddleware {
   - 在 `docs/rfc-0039-implementation.md:435` 与 `aimux-ops/src/manifest.rs:246` 关闭 Gap **G-a**；
   - 更新 `rfc/0041-replay-governance.md:59`（删除“`aimux` 拥有 `SessionInferer` 注册接口”，改为 `aimux-devtools` 的 `SessionTracker` 配置项）。
 - **RFC-0014 / RFC-0024 / README / `docs/api/`**：同步删除 `AIMUX_SESSION_INFER` 与全局 `init_recording` / `init_session_store` 示例，补充 `aimux-devtools::logging` 与 `Devtools::scope` 用法。
+
+### 8.4 Rust 宿主升级指南（`0.7.0 → 0.8.0` Migration Guide）
+
+下列对照给出已发布 `v0.7.0` 公开调用面迁至 `0.8.0`（C6 建包 + C7 改名 `aimux` 后的最终导入路径）的逐项改法；`aimux-ops` 与 7 语言绑定无需更改线协议或外部调用方式。
+
+#### 1. 录制接入（`init_recording` → `Devtools::scope`）
+
+```rust
+// 0.7.0（进程全局单例）
+use aimux_core::recording::{RingRecorder, init_recording};
+let ring = Arc::new(RingRecorder::new());
+init_recording(Some(ring.clone()));
+let res = aimux_core::generate_text(model.as_ref(), "hello", opts).await?;
+init_recording(None);
+
+// 0.8.0（显式作用域，并发隔离、无全局状态）
+use aimux_devtools::{Devtools, recording::RingRecorder};
+let ring = Arc::new(RingRecorder::new());
+let devtools = Devtools::builder().recorder(ring.clone()).build();
+let res = devtools
+    .scope(aimux::generate_text(model.as_ref(), "hello", opts))
+    .await?;
+```
+
+#### 2. 会话归组与前缀推断（`init_session_store` / `AIMUX_SESSION_INFER` → `Devtools::builder().session_store`）
+
+```rust
+// 0.7.0（进程全局存储 + 隐藏环境变量或全局开关）
+// AIMUX_SESSION_INFER=1
+use aimux_core::{SessionStore, init_session_infer, init_session_store, list_sessions, session_calls};
+let store = Arc::new(SessionStore::new());
+init_session_store(store.clone());
+init_session_infer(true);
+let _ = aimux_core::generate_text(model.as_ref(), "hello", opts).await?;
+let all = list_sessions();
+let calls = session_calls("s-1");
+
+// 0.8.0（显式句柄配置，删除 AIMUX_SESSION_INFER；直接查询句柄）
+use aimux_devtools::{Devtools, session::SessionStore};
+let store = Arc::new(SessionStore::new());
+let devtools = Devtools::builder()
+    .session_store(store.clone(), /* infer */ true)
+    .build();
+let _ = devtools
+    .scope(aimux::generate_text(model.as_ref(), "hello", opts))
+    .await?;
+let all = store.list_sessions();
+let calls = store.session_calls("s-1");
+```
+
+说明：未挂载 `Devtools` 时，`aimux::generate_text` / `stream_text` 不执行会话归组与前缀推断（`GenerateTextOptions.session_id` 仅作纯字段保留）。同时需要录制与会话归组时，在同一个 `Devtools::builder()` 上链式调用 `.recorder(ring).session_store(store, infer)` 即可自动关联 `(session_id, sessionStep)`。
+
+#### 3. 缓存审计（`TraceLayer` / `wrap_model` → `TraceMiddleware`）
+
+```rust
+// 0.7.0（TraceLayer 装饰器）
+use aimux_core::trace::{RingTraceStore, TraceLayer};
+let trace_store = Arc::new(RingTraceStore::new());
+let traced = Arc::new(
+    TraceLayer::new(model, trace_store.clone())
+        .with_scope_name("openai.chat @ https://custom.example/v1")
+        .with_rules_auditor(true),
+);
+
+// 0.8.0（标准 LanguageModelMiddleware；经 devtools 构造时自动关联推断 session_id）
+use aimux::middleware::wrap_language_model;
+use aimux_devtools::trace::{RingTraceStore, TraceAuditMode, TraceOptions};
+let trace_store = Arc::new(RingTraceStore::new());
+let mw = devtools.trace_middleware(TraceOptions {
+    store: trace_store.clone(),
+    scope_name: Some("openai.chat @ https://custom.example/v1".into()),
+    audit_mode: TraceAuditMode::Strict,
+    default_session: None,
+    audit_family: None,
+});
+let traced = wrap_language_model(model, &[mw], None, None);
+```
+
+说明：不需要 `Devtools` 会话关联时可直接构造 `TraceMiddleware::new(opts)`。曾依赖非上游 `LanguageModelMiddleware::wrap_model` 的自定义中间件，直接改为实现标准的 `wrap_generate` / `wrap_stream`。
+
+#### 4. 日志初始化（`aimux_provider_utils::init_logging` → `aimux_devtools::logging` 或宿主自有 subscriber）
+
+```rust
+// 0.7.0（provider-utils 隐式绑定 tracing-subscriber，且在 HTTP 调用时懒读 AIMUX_LOG）
+aimux_provider_utils::init_logging("debug");
+
+// 0.8.0 方式 A：接入 aimux-devtools 的宿主显式初始化（支持 AIMUX_LOG / AIMUX_LOG_LEVEL）
+aimux_devtools::logging::init_logging("debug");
+// 或按环境变量惰性初始化：
+aimux_devtools::logging::auto_init_from_env();
+
+// 0.8.0 方式 B：仅依赖 aimux / aimux-providers 的纯 Rust 服务，使用宿主自身 tracing-subscriber
+// tracing_subscriber::fmt().with_env_filter("aimux=debug").init();
+```
+
+说明：`AIMUX_LOG_BODY=1` 仍留在 `aimux-provider-utils::redaction`，只要宿主 subscriber 启用了 `aimux_provider_utils::http=trace` 即生效。
 
 ---
 
@@ -706,6 +803,7 @@ impl LanguageModelMiddleware for TraceMiddleware {
    - **多 `Owner` 隔离与 `TraceMiddleware` 会话关联测试（`aimux-ops`）**：`Owner::Node(1)` 与 `Owner::Node(2)` 各自 `recorder.attach` / `sessionStore.attach` 并发调用互不串扰，`middleware.create` 早于 `sessionStore.attach` 仍能将推断 `session_id` 写入 `TraceRecord`，`release_owner` 自动解绑回收；
    - **无观测者热路径检查**：无 `CallScope` 时 `stream_text` 不包裹 `ObservedTextStream`、`ObservedFetch` 走零拷贝直通。
 4. **体积与生成物门禁**：C5 / C6 均通过 `cargo run -p aimux-codegen -- --check`、Node/Python workspace 编译与 `quality/size-budgets.json`（RFC-0043）校验。
+5. **下游 Rust 消费者迁移验证与绑定线协议零破坏（C5 / C6 必含）**：构造一个对应已发布 `v0.7.0` 公开调用面（覆盖 `generate_text` / `stream_text`、录制、会话归组与前缀推断、`TraceLayer` 缓存审计、`init_logging` / `AIMUX_LOG`）的小型示例/验证 crate，按 §8.4 `0.7.0 → 0.8.0` 迁移指南改写后编译并端到端运行通过；同时校验 `aimux-ops` 契约测试与 7 语言绑定线协议零破坏（`cargo test -p aimux-ops` 与 `cargo run -p aimux-codegen -- --check`）。
 
 ### 9.2 不采纳项
 
