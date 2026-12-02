@@ -8,13 +8,13 @@ use async_trait::async_trait;
 use futures::{Stream, StreamExt};
 use serde_json::json;
 
-use crate::error::AiMuxError;
-use crate::language_model::LanguageModel;
-use crate::options::CallOptions;
-use crate::result::{GenerateContent, GenerateResult, StreamResult};
-use crate::shared::{RequestInfo, StreamResponseInfo};
-use crate::stream_part::StreamPart;
-use crate::types::{FinishReason, Usage};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+use aimux_provider::shared::{RequestInfo, StreamResponseInfo};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReason, Usage};
 
 enum StreamSource {
     Queued(Mutex<Vec<Vec<Result<StreamPart, AiMuxError>>>>),

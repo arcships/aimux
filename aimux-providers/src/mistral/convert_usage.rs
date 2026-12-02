@@ -6,7 +6,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use aimux_core::types::Usage;
+use aimux_provider::types::Usage;
 
 #[derive(Debug)]
 pub struct UsageResponse {
@@ -80,7 +80,7 @@ pub(super) fn convert_usage(usage: &UsageResponse) -> Usage {
     let no_cache = prompt_tokens - cache_read;
 
     Usage {
-        input_tokens: aimux_core::types::InputTokenUsage {
+        input_tokens: aimux_provider::types::InputTokenUsage {
             total: Some(prompt_tokens),
             no_cache: Some(no_cache),
             cache_read: if cache_read > 0 {
@@ -90,7 +90,7 @@ pub(super) fn convert_usage(usage: &UsageResponse) -> Usage {
             },
             cache_write: None,
         },
-        output_tokens: aimux_core::types::OutputTokenUsage {
+        output_tokens: aimux_provider::types::OutputTokenUsage {
             total: Some(completion_tokens),
             text: Some(completion_tokens),
             ..Default::default()

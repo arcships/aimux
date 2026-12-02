@@ -945,8 +945,6 @@ jobs:
         run: |
           python3 scripts/tests/test_check_layout.py
           python3 scripts/check_layout.py
-      - name: Provider boundaries (no call-level reads or provider-name branches in providers, removed names stay removed)
-        run: bash scripts/check_provider_boundaries.sh
       - name: Size budget config validation and release staging tests (RFC-0043)
         run: |
           python3 scripts/quality/check_budgets.py --validate-only
@@ -960,6 +958,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/master' }}
+      - name: Provider and crate dependency boundaries (RFC-0036, RFC-0044 §8)
+        run: |
+          python3 -m unittest scripts/tests/test_check_crate_deps.py
+          bash scripts/check_provider_boundaries.sh
       - name: Ops manifest and generated artifact drift
         run: cargo run -p aimux-codegen -- --check
       # The AI SDK pin tooling: VERSIONS.json format and integrity rules, and

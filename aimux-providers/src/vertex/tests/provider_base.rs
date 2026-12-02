@@ -17,17 +17,17 @@ use serial_test::serial;
 
 use crate::test_support::mock_fetch::{Canned, EnvVar, MockFetch, Seen};
 use crate::vertex::{VertexProvider, VertexProviderSettings, create_google_vertex};
-use aimux_core::AiMuxError;
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-use aimux_core::image_model::{ImageCallOptions, ImageModel};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
-use aimux_core::provider::Provider;
-use aimux_core::result::GenerateContent;
-use aimux_core::speech_model::{SpeechCallOptions, SpeechModel};
-use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions};
-use aimux_core::video_model::{VideoCallOptions, VideoModel};
+use aimux_provider::AiMuxError;
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::image_model::{ImageCallOptions, ImageModel};
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
+use aimux_provider::provider::Provider;
+use aimux_provider::result::GenerateContent;
+use aimux_provider::speech_model::{SpeechCallOptions, SpeechModel};
+use aimux_provider::transcription_model::{AudioInput, TranscriptionCallOptions};
+use aimux_provider::video_model::{VideoCallOptions, VideoModel};
 use aimux_provider_utils::Resolvable;
 
 /// `https://test-location-aiplatform.googleapis.com/…/publishers/google`.

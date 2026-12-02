@@ -9,13 +9,13 @@ use super::image_model::BedrockImageModel;
 use super::reranking::BedrockRerankingModel;
 use super::sigv4_fetch::{Auth, auth_fetch};
 use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint, TransformRequestBody};
-use aimux_core::embedding_model::EmbeddingModel;
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::ImageModel;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::model_catalogue::RuntimeModel;
-use aimux_core::provider::{Provider, ProviderDiscovery};
-use aimux_core::reranking_model::RerankingModel;
+use aimux_provider::embedding_model::EmbeddingModel;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::ImageModel;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::provider::RuntimeModel;
+use aimux_provider::provider::{Provider, ProviderDiscovery};
+use aimux_provider::reranking_model::RerankingModel;
 use aimux_provider_utils::{
     AwsCredentials, FetchFunction, HeaderMapOpt, Resolvable, SigV4Fetch, SigV4Signing,
     combine_headers, validate_base_url, without_trailing_slash,
@@ -382,11 +382,11 @@ impl Provider for AmazonBedrockProvider {
 
     fn language_model_with_api(
         &self,
-        api: aimux_core::LanguageApi,
+        api: aimux_provider::LanguageApi,
         model_id: &str,
     ) -> Option<Result<Arc<dyn LanguageModel>, AiMuxError>> {
         match api {
-            aimux_core::LanguageApi::Chat => Some(Ok(Arc::new(self.chat(model_id)))),
+            aimux_provider::LanguageApi::Chat => Some(Ok(Arc::new(self.chat(model_id)))),
             _ => None,
         }
     }

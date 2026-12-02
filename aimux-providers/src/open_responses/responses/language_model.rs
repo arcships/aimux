@@ -2,16 +2,16 @@
 
 use std::collections::HashMap;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::error::ApiCallError;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::options::{CallOptions, LanguageModelV4ToolChoice};
-use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
-use aimux_core::shared::provider_namespace;
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::RawToolCall;
-use aimux_core::tool::Tool;
-use aimux_core::types::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::error::ApiCallError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::options::{CallOptions, LanguageModelV4ToolChoice};
+use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
+use aimux_provider::shared::provider_namespace;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::RawToolCall;
+use aimux_provider::tool::Tool;
+use aimux_provider::types::{
     FinishReason, FinishReasonUnified, ProviderMetadata, ReasoningEffort, Usage, Warning,
 };
 use aimux_provider_utils::{Transformer, pipe_through};
@@ -78,7 +78,7 @@ fn open_responses_successful_response_handler() -> aimux_provider_utils::Respons
                     .map(str::to_string),
                 response_body: Some(output.value.to_string()),
                 response_headers: Some(output.response_headers.clone()),
-                origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+                origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                 ..ApiCallError::new(message, url, body_source.materialize())
             })));
         }
@@ -101,7 +101,7 @@ fn open_responses_successful_response_handler() -> aimux_provider_utils::Respons
                 response_body: Some(output.value.to_string()),
                 response_headers: Some(output.response_headers.clone()),
                 is_retryable: false,
-                origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+                origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                 ..ApiCallError::new(message, url, body_source.materialize())
             })));
         }
@@ -299,12 +299,12 @@ impl LanguageModel for OpenResponsesModel {
             } else {
                 None
             },
-            response: Some(aimux_core::shared::ResponseInfo {
+            response: Some(aimux_provider::shared::ResponseInfo {
                 headers: Some(response_headers),
                 body: Some(raw),
                 ..response.into()
             }),
-            request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
+            request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
         })
     }
 
@@ -403,8 +403,8 @@ impl LanguageModel for OpenResponsesModel {
         Ok(crate::stream::strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
-                request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
-                response: Some(aimux_core::shared::StreamResponseInfo {
+                request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
+                response: Some(aimux_provider::shared::StreamResponseInfo {
                     headers: Some(response_headers),
                     body: None,
                 }),
@@ -1012,7 +1012,7 @@ fn build_request_body(
 
     // Convert response format (text format).
     let text_format: Option<Value> = match &options.response_format {
-        Some(aimux_core::options::ResponseFormat::Json {
+        Some(aimux_provider::options::ResponseFormat::Json {
             schema,
             name,
             description,
@@ -1166,13 +1166,13 @@ fn extract_usage_from_value(usage: &Value) -> Usage {
         .map(|n| n as u32);
 
     Usage {
-        input_tokens: aimux_core::types::InputTokenUsage {
+        input_tokens: aimux_provider::types::InputTokenUsage {
             total: input_tokens,
             no_cache: Some(input_tokens.unwrap_or(0) - cached_input_tokens.unwrap_or(0)),
             cache_read: cached_input_tokens,
             cache_write: None,
         },
-        output_tokens: aimux_core::types::OutputTokenUsage {
+        output_tokens: aimux_provider::types::OutputTokenUsage {
             total: output_tokens,
             text: Some(output_tokens.unwrap_or(0) - reasoning_tokens.unwrap_or(0)),
             reasoning: reasoning_tokens,

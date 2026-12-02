@@ -2,10 +2,10 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use aimux_core::AbortSignal;
-use aimux_core::error::{AiMuxError, ApiCallError};
-use aimux_core::provider::Provider;
-use aimux_core::transcription_model::{
+use aimux_provider::AbortSignal;
+use aimux_provider::error::{AiMuxError, ApiCallError};
+use aimux_provider::provider::Provider;
+use aimux_provider::transcription_model::{
     AudioChunk, AudioInput, InputAudioFormat, TranscriptionCallOptions, TranscriptionModel,
     TranscriptionStreamOptions,
 };

@@ -13,6 +13,7 @@ name = "aimux"
 path = "src/main.rs"
 
 [dependencies]
+aimux-provider = { workspace = true }
 aimux-core = { workspace = true }
 aimux-providers = { workspace = true }
 clap = { workspace = true }

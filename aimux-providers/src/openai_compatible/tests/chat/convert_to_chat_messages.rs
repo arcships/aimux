@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt, UserPart};
-use aimux_core::shared::{FileBytes, FileData};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt, UserPart};
+use aimux_provider::shared::{FileBytes, FileData};
 
 use crate::openai_compatible::chat::convert_to_chat_messages::{MessageSpec, convert_messages};
 

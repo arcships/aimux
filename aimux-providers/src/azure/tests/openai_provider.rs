@@ -18,21 +18,23 @@ use crate::openai::internal::{
 };
 use crate::shared::aisdk_pins;
 use crate::test_support::mock_fetch::{Canned, MockFetch, RouteFetch, Seen};
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelMessage, TextPart, UserPart,
 };
-use aimux_core::options::CallOptions;
-use aimux_core::provider::Provider;
-use aimux_core::result::{GenerateContent, GenerateResult, StreamResult};
-use aimux_core::shared::{FileBytes, FileData, SharedProviderOptions};
-use aimux_core::speech_model::{AudioData, SpeechCallOptions, SpeechModel};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::{FunctionTool, Tool};
-use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions, TranscriptionModel};
+use aimux_provider::options::CallOptions;
+use aimux_provider::provider::Provider;
+use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+use aimux_provider::shared::{FileBytes, FileData, SharedProviderOptions};
+use aimux_provider::speech_model::{AudioData, SpeechCallOptions, SpeechModel};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{FunctionTool, Tool};
+use aimux_provider::transcription_model::{
+    AudioInput, TranscriptionCallOptions, TranscriptionModel,
+};
 use aimux_provider_utils::Resolvable;
 use futures::StreamExt;
 use serde_json::{Value, json};
@@ -384,7 +386,7 @@ fn calculator_tool() -> Tool {
 
 /// The `providerOptions` of one namespace.
 fn provider_options(namespace: &str, options: Value) -> SharedProviderOptions {
-    aimux_core::shared::provider_namespace(namespace, options).unwrap()
+    aimux_provider::shared::provider_namespace(namespace, options).unwrap()
 }
 
 /// The `input` the Responses tests expect for the "Hello" prompt.
@@ -2686,7 +2688,7 @@ async fn responses_logprobs_reach_the_openai_output_under_the_azure_key() {
     let fetch = MockFetch::new(vec![Canned::json(&fixture)]);
     let options = CallOptions {
         provider_options: Some(
-            aimux_core::shared::provider_namespace("azure", json!({"logprobs": true})).unwrap(),
+            aimux_provider::shared::provider_namespace("azure", json!({"logprobs": true})).unwrap(),
         ),
         ..prompt()
     };
@@ -2721,7 +2723,7 @@ async fn provider_tools_member_makes_the_azure_tool_subset() {
     let tool = azure.tools.web_search(Default::default()).unwrap();
     assert_eq!(tool.id, "openai.web_search");
     let mut options = prompt();
-    options.tools = Some(vec![aimux_core::options::Tool::Provider(tool)].into());
+    options.tools = Some(vec![aimux_provider::options::Tool::Provider(tool)].into());
     azure
         .responses("test-deployment")
         .do_generate(&options)

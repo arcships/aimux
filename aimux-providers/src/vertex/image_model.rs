@@ -13,16 +13,16 @@ use crate::google::internal::{
     validate_call_options_for_namespace,
 };
 use crate::shared::EndpointConfig;
-use aimux_core::language_model_message::{FilePart, LanguageModelMessage, TextPart, UserPart};
-use aimux_core::options::CallOptions;
+use aimux_provider::language_model_message::{FilePart, LanguageModelMessage, TextPart, UserPart};
+use aimux_provider::options::CallOptions;
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageFileData, ImageModel, ImageOutputs, ImageResponse,
     ImageResult, ImageUsage,
 };
-use aimux_core::shared::{FileBytes, FileData, Warning};
+use aimux_provider::shared::{FileBytes, FileData, Warning};
 
 fn is_gemini_model(model_id: &str) -> bool {
     model_id.starts_with("gemini-")
@@ -216,7 +216,7 @@ impl VertexImageModel {
             warnings,
             provider_metadata: Some(metadata),
             response: ImageResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 headers: Some(rh),
             },

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{BlackForestLabsProviderSettings, create_black_forest_labs};
 
@@ -89,7 +89,7 @@ async fn should_pass_aspect_ratio() {
         .unwrap()
         .image("flux-pro-1.1");
     let mut opts = options(PROMPT);
-    opts.aspect_ratio = Some(aimux_core::shared::AspectRatio::new(16, 9));
+    opts.aspect_ratio = Some(aimux_provider::shared::AspectRatio::new(16, 9));
     model.do_generate(&opts).await.unwrap();
     let reqs = server.received_requests().await.unwrap();
     let body: Value = serde_json::from_slice(&reqs[0].body).unwrap();

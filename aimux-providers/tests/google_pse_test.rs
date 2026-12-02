@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::search_model::{SearchCallOptions, SearchModel};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::search_model::{SearchCallOptions, SearchModel};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{GooglePseProvider, GooglePseProviderSettings, create_google_pse};
 

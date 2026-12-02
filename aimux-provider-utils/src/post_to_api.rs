@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use aimux_core::{AiMuxError, ApiCallError};
+use aimux_provider::{AiMuxError, ApiCallError};
 
 use crate::handle_fetch_error::handle_fetch_error;
 use crate::http::{HttpBody, HttpMethod, HttpRequest, PreparedRequest};
@@ -171,7 +171,7 @@ fn exchange_timeout_error(
 ) -> AiMuxError {
     AiMuxError::ApiCall(Box::new(ApiCallError {
         is_retryable: true,
-        origin: aimux_core::ApiCallErrorOrigin::Local,
+        origin: aimux_provider::ApiCallErrorOrigin::Local,
         ..ApiCallError::new(
             format!(
                 "Request exceeded the {}s exchange response timeout",
@@ -248,8 +248,8 @@ async fn send_and_prepare_success(
                     // A handler that cannot parse a 429/503 body must not erase
                     // the status's retryability — retry classification comes from
                     // the HTTP status, not from the parse outcome.
-                    is_retryable: aimux_core::error::is_retryable_status(status),
-                    origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+                    is_retryable: aimux_provider::error::is_retryable_status(status),
+                    origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                     ..ApiCallError::new(
                         format!("Failed to process error response: {error}"),
                         url,
@@ -308,7 +308,7 @@ fn wrap_success_handler_error(
             response_headers: Some(crate::extract_response_headers::extract_response_headers(
                 fallback_headers,
             )),
-            origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+            origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
             ..ApiCallError::new(
                 format!("Failed to process successful response: {error}"),
                 url,
@@ -400,7 +400,7 @@ async fn execute_exchange<T>(
 fn from_response(error: AiMuxError) -> AiMuxError {
     match error {
         AiMuxError::ApiCall(mut detail) if detail.origin.is_unknown() => {
-            detail.origin = aimux_core::ApiCallErrorOrigin::HttpResponse;
+            detail.origin = aimux_provider::ApiCallErrorOrigin::HttpResponse;
             AiMuxError::ApiCall(detail)
         }
         other => other,
@@ -497,7 +497,7 @@ mod tests {
         assert!(matches!(
             &error,
             AiMuxError::ApiCall(detail)
-                if matches!(&detail.cause, Some(aimux_core::ErrorCause::AiMux(_)))
+                if matches!(&detail.cause, Some(aimux_provider::ErrorCause::AiMux(_)))
         ));
     }
 

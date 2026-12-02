@@ -9,11 +9,11 @@ use std::fs;
 use serde_json::Value;
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-use aimux_core::files_model::{Files, UploadFileCallOptions, UploadFileData};
-use aimux_core::image_model::ImageModel;
-use aimux_core::shared::FileBytes;
-use aimux_core::transcription_model::TranscriptionModel;
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::files_model::{Files, UploadFileCallOptions, UploadFileData};
+use aimux_provider::image_model::ImageModel;
+use aimux_provider::shared::FileBytes;
+use aimux_provider::transcription_model::TranscriptionModel;
 use aimux_providers::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
 use aimux_providers::openai_compatible::{
     OpenAICompatibleProviderSettings, create_openai_compatible,
@@ -231,7 +231,7 @@ async fn cassette_xai_image_generation() {
     .unwrap();
     let model = provider.image("grok-2-image");
 
-    use aimux_core::image_model::ImageCallOptions;
+    use aimux_provider::image_model::ImageCallOptions;
     let opts = ImageCallOptions {
         prompt: Some("A cute baby sea otter".into()),
         n: 1,
@@ -240,7 +240,7 @@ async fn cassette_xai_image_generation() {
         seed: None,
         files: None,
         mask: None,
-        provider_options: aimux_core::shared::SharedProviderOptions::new(),
+        provider_options: aimux_provider::shared::SharedProviderOptions::new(),
         abort_signal: None,
         headers: None,
         max_retries: None,
@@ -253,11 +253,11 @@ async fn cassette_xai_image_generation() {
         .expect("image generate should succeed");
 
     match &result.images {
-        aimux_core::image_model::ImageOutputs::Base64(v) => {
+        aimux_provider::image_model::ImageOutputs::Base64(v) => {
             assert!(!v.is_empty(), "should have at least one base64 image");
             assert!(!v[0].is_empty(), "image data should be non-empty");
         }
-        aimux_core::image_model::ImageOutputs::Binary(v) => {
+        aimux_provider::image_model::ImageOutputs::Binary(v) => {
             assert!(!v.is_empty(), "should have at least one binary image");
             assert!(!v[0].is_empty(), "image data should be non-empty");
         }
@@ -289,7 +289,7 @@ async fn cassette_transcription() {
     let provider = native_provider(base_url);
     let model = provider.transcription("whisper-1");
 
-    use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions};
+    use aimux_provider::transcription_model::{AudioInput, TranscriptionCallOptions};
     let opts =
         TranscriptionCallOptions::new(AudioInput::Base64("dGVzdCBhdWRpbw==".into()), "audio/mp3");
 
@@ -308,6 +308,6 @@ async fn cassette_transcription() {
     );
 }
 
-fn r_text_empty(r: &aimux_core::transcription_model::TranscriptionResult) -> bool {
+fn r_text_empty(r: &aimux_provider::transcription_model::TranscriptionResult) -> bool {
     r.text.is_empty()
 }

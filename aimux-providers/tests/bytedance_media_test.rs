@@ -1,12 +1,11 @@
 //! Offline Ark wire-contract tests based on the official API schemas.
-use aimux_core::image_model::{
-    ImageCallOptions, ImageFile, ImageFileData, ImageOutputs, generate_image,
-};
-use aimux_core::video_model::{
+use aimux_core::generate_image::generate_image;
+use aimux_provider::image_model::{ImageCallOptions, ImageFile, ImageFileData, ImageOutputs};
+use aimux_provider::video_model::{
     VideoCallOptions, VideoFile, VideoFileData, VideoFrameImage, VideoFrameType,
     VideoOperationStatus,
 };
-use aimux_core::{AiMuxError, ImageModel, VideoModel};
+use aimux_provider::{AiMuxError, ImageModel, VideoModel};
 use aimux_provider_utils::{Fetch, FetchError, FetchRequest, FetchResponse, Resolvable};
 use aimux_providers::{
     ByteDanceProvider, ByteDanceProviderSettings, create_bytedance, create_provider,
@@ -45,7 +44,7 @@ fn video_file() -> VideoFile {
         data: VideoFileData::Binary(b"image".to_vec()),
     }
 }
-fn opts(value: Value) -> aimux_core::shared::SharedProviderOptions {
+fn opts(value: Value) -> aimux_provider::shared::SharedProviderOptions {
     serde_json::from_value(json!({"bytedance":value})).unwrap()
 }
 async fn image_mock(server: &MockServer, value: Value) {
@@ -622,8 +621,8 @@ async fn unified_factory_keeps_chat_discovery_and_media_transport() {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"id":"chat-1","model":"chat-model","choices":[{"index":0,"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}]}))).expect(1).mount(&server).await;
     let chat = provider.language_model("chat-model").unwrap();
     let response = chat
-        .do_generate(&aimux_core::options::CallOptions::new(vec![
-            aimux_core::language_model_message::LanguageModelMessage::user_text("hi"),
+        .do_generate(&aimux_provider::options::CallOptions::new(vec![
+            aimux_provider::language_model_message::LanguageModelMessage::user_text("hi"),
         ]))
         .await
         .unwrap();

@@ -2,8 +2,6 @@
 use std::sync::Arc;
 
 use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::options::CallOptions;
 use aimux_core::recording::{
     HttpExchange, HttpRecord, InputRecord, OutcomeStatus, ProviderRecord, Recording,
     RecordingOperation, ResponseRecord, TimingRecord,
@@ -13,6 +11,8 @@ use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::OpsError;
 use aimux_ops::handle::{Entry, HandleId, HandleRegistry, Owner};
 use aimux_ops::op::{Cancellation, Scope};
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
 use serde_json::{Value, json};
 
 struct Harness(Owner);
@@ -353,10 +353,10 @@ async fn language_registry_live_reuses_the_explicit_registered_provider() {
         language_models: [("gpt-4o".into(), model)].into(),
         ..Default::default()
     });
-    let providers: std::collections::BTreeMap<String, Arc<dyn aimux_core::provider::Provider>> =
+    let providers: std::collections::BTreeMap<String, Arc<dyn aimux_provider::provider::Provider>> =
         [(
             "openai".into(),
-            Arc::new(provider) as Arc<dyn aimux_core::provider::Provider>,
+            Arc::new(provider) as Arc<dyn aimux_provider::provider::Provider>,
         )]
         .into();
     let registry = h.insert(Entry::Registry(Arc::new(
@@ -391,15 +391,15 @@ async fn decision_live_matches_existing_core_for_model_and_registry_targets() {
     let provider = custom_provider(CustomProviderOptions {
         decision_models: [(
             "jev-model".into(),
-            model as Arc<dyn aimux_core::DecisionModel>,
+            model as Arc<dyn aimux_provider::DecisionModel>,
         )]
         .into(),
         ..Default::default()
     });
-    let providers: std::collections::BTreeMap<String, Arc<dyn aimux_core::provider::Provider>> =
+    let providers: std::collections::BTreeMap<String, Arc<dyn aimux_provider::provider::Provider>> =
         [(
             "jev".into(),
-            Arc::new(provider) as Arc<dyn aimux_core::provider::Provider>,
+            Arc::new(provider) as Arc<dyn aimux_provider::provider::Provider>,
         )]
         .into();
     let registry = h.insert(Entry::Registry(Arc::new(
@@ -492,7 +492,7 @@ async fn live_accepts_context_and_owner_checked_wire_abort_signals() {
         "gpt-4o",
         vec![fixture()],
     ))));
-    let signal = aimux_core::AbortSignal::new();
+    let signal = aimux_provider::AbortSignal::new();
     signal.abort();
     let mut ctx = h.ctx();
     ctx.abort = Some(signal.clone());

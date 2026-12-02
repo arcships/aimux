@@ -1,7 +1,7 @@
 //! `createToolNameMapping` from `@ai-sdk/provider-utils`
 //! (`create-tool-name-mapping.ts`).
 //!
-//! A [`ProviderTool`](aimux_core::tool::ProviderTool) carries both an `id`
+//! A [`ProviderTool`](aimux_provider::tool::ProviderTool) carries both an `id`
 //! (`anthropic.web_search_20250305`) and a `name`, the name the caller uses
 //! for it in this call. The provider's wire format uses its own fixed name
 //! (`web_search`), so the two differ whenever the caller renames a provider
@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 
-use aimux_core::tool::Tool;
+use aimux_provider::tool::Tool;
 
 /// Maps between custom tool names and provider tool names.
 #[derive(Debug, Default, Clone)]

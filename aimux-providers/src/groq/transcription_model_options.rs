@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 use super::chat_language_model_options::NAMESPACE;
 
@@ -27,7 +27,7 @@ pub(crate) struct GroqTranscriptionModelOptions {
 /// `InvalidArgument` when an option has the wrong type or `temperature` is
 /// outside 0..=1.
 pub(crate) fn parse_groq_transcription_options(
-    provider_options: Option<&aimux_core::shared::SharedProviderOptions>,
+    provider_options: Option<&aimux_provider::shared::SharedProviderOptions>,
 ) -> Result<Option<GroqTranscriptionModelOptions>, AiMuxError> {
     let parsed: Option<GroqTranscriptionModelOptions> =
         aimux_provider_utils::parse_provider_options(NAMESPACE, provider_options)?;

@@ -1,8 +1,8 @@
 //! Model limits and provider options of the OpenAI image model
 //! (openai-image-model-options.ts).
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider_utils::{optional_field, parse_provider_options};
 
 /// Models that default to `b64_json` response format and therefore do NOT need

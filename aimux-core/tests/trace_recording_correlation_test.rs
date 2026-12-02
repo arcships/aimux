@@ -6,17 +6,17 @@
 
 use std::sync::{Arc, Mutex};
 
-use aimux_core::error::AiMuxError;
 use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
 use aimux_core::recording::{Recorder, RecordingContext, RingRecorder, init_recording};
 use aimux_core::replay::{ReplayOverrides, replay_with_model};
-use aimux_core::result::{GenerateContent, GenerateResult, StreamResult};
-use aimux_core::stream_part::StreamPart;
 use aimux_core::trace::{RingTraceStore, TraceLayer};
-use aimux_core::types::{FinishReason, FinishReasonUnified, Usage};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage};
 use async_trait::async_trait;
 use futures::StreamExt;
 

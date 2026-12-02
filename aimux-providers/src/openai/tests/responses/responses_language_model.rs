@@ -7,16 +7,16 @@ use std::sync::Arc;
 use futures::StreamExt;
 use serde_json::{Value, json};
 
-use aimux_core::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::options::CallOptions;
-use aimux_core::result::GenerateResult;
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::GenerateResult;
 
 use crate::openai::config::OpenAIModelConfig;
 use crate::openai::responses::{OpenAIResponsesModel, ResponsesNamespace};
 use crate::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
-use aimux_core::result::StreamResult;
+use aimux_provider::result::StreamResult;
 use aimux_provider_utils::Credential;
 use aimux_provider_utils::ProviderHeaders;
 use aimux_provider_utils::Resolvable;
@@ -12716,23 +12716,23 @@ mod older_upstream_e2e {
     use crate::openai::tools::{FileSearchArgs, file_search};
     use crate::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
     use crate::test_support::mock_fetch::{Canned, MockFetch};
-    use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-    use aimux_core::error::AiMuxError;
-    use aimux_core::image_model::{
+    use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::image_model::{
         ImageCallOptions, ImageFile, ImageFileData, ImageModel, ImageOutputs,
     };
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::LanguageModelMessage;
-    use aimux_core::options::CallOptions;
-    use aimux_core::result::GenerateContent;
-    use aimux_core::shared::{Size, provider_namespace};
-    use aimux_core::speech_model::{AudioData, SpeechCallOptions, SpeechModel};
-    use aimux_core::stream_part::StreamPart;
-    use aimux_core::tool::{FunctionTool, Tool};
-    use aimux_core::transcription_model::{
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::GenerateContent;
+    use aimux_provider::shared::{Size, provider_namespace};
+    use aimux_provider::speech_model::{AudioData, SpeechCallOptions, SpeechModel};
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::tool::{FunctionTool, Tool};
+    use aimux_provider::transcription_model::{
         AudioInput, TranscriptionCallOptions, TranscriptionModel,
     };
-    use aimux_core::types::FinishReasonUnified;
+    use aimux_provider::types::FinishReasonUnified;
     use futures::StreamExt;
     use serde_json::{Value, json};
 
@@ -12827,7 +12827,7 @@ mod older_upstream_e2e {
         );
         assert_eq!(
         result.warnings,
-        vec![aimux_core::types::Warning::Unsupported {
+        vec![aimux_provider::types::Warning::Unsupported {
             feature: "promptCacheRetention".into(),
             details: Some(
                 "promptCacheRetention is not supported by GPT-6 and later models; use promptCacheOptions instead".into()
@@ -12852,7 +12852,7 @@ mod older_upstream_e2e {
             "additionalProperties": false,
         });
         let mut opts = options();
-        opts.response_format = Some(aimux_core::options::ResponseFormat::Json {
+        opts.response_format = Some(aimux_provider::options::ResponseFormat::Json {
             schema: Some(json!({
                 "allOf": [{"$ref": "#/definitions/person"}],
                 "definitions": {"person": person},
@@ -13609,7 +13609,7 @@ mod older_upstream_e2e {
         ])]);
         let mut call = options();
         call.tools = Some(
-            vec![Tool::Provider(aimux_core::tool::ProviderTool {
+            vec![Tool::Provider(aimux_provider::tool::ProviderTool {
                 id: "openai.web_search".parse().unwrap(),
                 name: "webSearch".into(),
                 args: serde_json::Map::new(),
@@ -13878,7 +13878,7 @@ mod older_upstream_e2e {
         }))]);
         let mut options = options();
         options.tools = Some(
-            vec![Tool::Provider(aimux_core::tool::ProviderTool {
+            vec![Tool::Provider(aimux_provider::tool::ProviderTool {
                 id: "openai.computer_use".parse().unwrap(),
                 name: "computerUse".into(),
                 args: serde_json::Map::new(),

@@ -1,6 +1,6 @@
 //! Hugging Face Responses API language model.
 //!
-//! Implements the [`LanguageModel`](aimux_core::language_model::LanguageModel)
+//! Implements the [`LanguageModel`](aimux_provider::language_model::LanguageModel)
 //! trait against the Hugging Face Responses API (`POST /responses`). This is
 //! the lightest Responses implementation in the SDK: it supports function
 //! tools only (no built-in tools), uses `text.format` for structured output,

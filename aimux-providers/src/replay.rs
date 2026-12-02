@@ -14,10 +14,10 @@
 
 use std::sync::Arc;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
 use aimux_core::provider_registry::ProviderRegistry;
 use aimux_core::recording::ProviderRecord;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
 
 /// Rebuild a decision model using the caller's registered provider configuration.
 /// # Errors
@@ -26,7 +26,7 @@ use aimux_core::recording::ProviderRecord;
 pub fn rebuild_decision_provider(
     p: &ProviderRecord,
     registry: &ProviderRegistry,
-) -> Result<Arc<dyn aimux_core::DecisionModel>, AiMuxError> {
+) -> Result<Arc<dyn aimux_provider::DecisionModel>, AiMuxError> {
     let provider_id = p.registry_id()?;
     if p.model_id.is_empty() {
         return Err(AiMuxError::invalid_argument(

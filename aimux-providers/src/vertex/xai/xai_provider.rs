@@ -6,12 +6,12 @@ use crate::openai_compatible::internal::{
     OpenAICompatibleProviderSettings, build,
 };
 use crate::vertex::partner_provider::{VertexXaiProviderSettings, partner_parts};
-use aimux_core::embedding_model::EmbeddingModel;
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::ImageModel;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::provider::Provider;
-use aimux_core::types::{InputTokenUsage, OutputTokenUsage, Usage};
+use aimux_provider::embedding_model::EmbeddingModel;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::ImageModel;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::provider::Provider;
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 use regex::Regex;
 use serde_json::Value;
 use std::sync::{Arc, OnceLock};
@@ -125,11 +125,11 @@ impl Provider for VertexXaiProvider {
 
     fn language_model_with_api(
         &self,
-        api: aimux_core::LanguageApi,
+        api: aimux_provider::LanguageApi,
         model_id: &str,
     ) -> Option<Result<Arc<dyn LanguageModel>, AiMuxError>> {
         match api {
-            aimux_core::LanguageApi::Chat => Some(Ok(Arc::new(self.chat(model_id)))),
+            aimux_provider::LanguageApi::Chat => Some(Ok(Arc::new(self.chat(model_id)))),
             _ => None,
         }
     }

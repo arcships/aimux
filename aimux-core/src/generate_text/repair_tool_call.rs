@@ -11,9 +11,9 @@ use super::parse_tool_call::{
 #[cfg(doc)]
 use super::parse_tool_call::{ToolCallRepair, parse_tool_call};
 use super::tool_call::ToolCall;
-use crate::content::{AssistantContentPart, ToolContentPart};
-use crate::error::{AiMuxError, ErrorCause};
-use crate::tool::{RawToolCall, Tool};
+use aimux_provider::content::{AssistantContentPart, ToolContentPart};
+use aimux_provider::error::{AiMuxError, ErrorCause};
+use aimux_provider::tool::{RawToolCall, Tool};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Host-side tool-call repair (RFC-0035)
@@ -40,8 +40,8 @@ pub enum ToolCallRepairReply {
     /// The call may carry its `type` tag, as the AI SDK repair function's
     /// `LanguageModelV4ToolCall` does.
     Repaired {
-        #[serde(deserialize_with = "crate::wire::typed::deserialize")]
-        #[schemars(with = "crate::tool::RepairedToolCall", extend("x-aimux-codec" = "tagged"))]
+        #[serde(deserialize_with = "aimux_provider::wire::typed::deserialize")]
+        #[schemars(with = "aimux_provider::tool::RepairedToolCall", extend("x-aimux-codec" = "tagged"))]
         tool_call: RawToolCall,
     },
     /// Keep the original failure — the closure path's `None`.
@@ -201,7 +201,7 @@ pub fn tool_call_repair_context(
         error,
     };
     Ok(Some(serde_json::json!({
-        "toolCall": crate::wire::Tagged(&context.tool_call),
+        "toolCall": aimux_provider::wire::Tagged(&context.tool_call),
         "error": context.error,
         "inputSchema": context.input_schema(&context.tool_call.tool_name),
         "tools": context.tools,
@@ -367,10 +367,11 @@ pub fn apply_tool_call_repair_to_result(
                                 Some(tool_error) => {
                                     result.tool_call_id.clone_from(&tool_error.tool_call_id);
                                     result.tool_name = Some(tool_error.tool_name.clone());
-                                    result.output = crate::content::ToolResultOutput::from_result(
-                                        tool_error.error.clone(),
-                                        true,
-                                    );
+                                    result.output =
+                                        aimux_provider::content::ToolResultOutput::from_result(
+                                            tool_error.error.clone(),
+                                            true,
+                                        );
                                     true
                                 }
                                 None => false,

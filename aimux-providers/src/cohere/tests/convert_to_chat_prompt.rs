@@ -6,15 +6,15 @@
 use crate::cohere::chat_language_model::build_request_body;
 use crate::cohere::chat_language_model_options::NAMESPACE;
 use crate::cohere::convert_to_chat_prompt::convert_prompt_to_cohere;
-use aimux_core::AiMuxError;
-use aimux_core::language_model_message::{
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model_message::{
     AssistantPart, LanguageModelMessage, LanguageModelPrompt, TextPart, ToolCallPart, ToolPart,
     ToolResultPart, UserPart,
 };
-use aimux_core::language_model_message::{FilePart, ToolResultOutput};
-use aimux_core::options::CallOptions;
-use aimux_core::shared::provider_namespace;
-use aimux_core::shared::{FileBytes, FileData};
+use aimux_provider::language_model_message::{FilePart, ToolResultOutput};
+use aimux_provider::options::CallOptions;
+use aimux_provider::shared::provider_namespace;
+use aimux_provider::shared::{FileBytes, FileData};
 use indexmap::IndexMap;
 use serde_json::json;
 

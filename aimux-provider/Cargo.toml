@@ -1,0 +1,28 @@
+[package]
+name = "aimux-provider"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "V4 provider specification traits, call options, prompt/result/stream types, and shared errors for aimux"
+keywords = ["llm", "ai", "openai", "anthropic", "provider"]
+categories = ["api-bindings", "asynchronous"]
+documentation = "https://docs.rs/aimux-provider"
+exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"]
+
+[dependencies]
+async-trait = { workspace = true }
+base64 = "0.22"
+futures = { workspace = true }
+httpdate = { workspace = true }
+indexmap = { workspace = true }
+jiff = { workspace = true }
+regex = "1"
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio-util = { version = "0.7", default-features = false }
+url = { workspace = true }
+
+[lints]
+workspace = true

@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-use aimux_core::AiMuxError;
+use aimux_provider::AiMuxError;
 use aimux_provider_utils::{AuthScheme, FetchFunction, HeaderMapOpt, Resolvable};
 
 use crate::shared::{

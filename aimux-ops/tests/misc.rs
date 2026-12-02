@@ -1,9 +1,9 @@
 //! Exercise the real misc registrations, owner resolution and projected errors.
 use std::sync::Arc;
 
-use aimux_core::provider::Provider;
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
+use aimux_provider::provider::Provider;
 use serde_json::{Value, json};
 
 fn ctx(owner: Owner) -> Ctx {
@@ -71,7 +71,7 @@ async fn catalogue_secondary_abort_hides_foreign_owners_and_supports_cancellatio
     let owner = Owner::new_node().unwrap();
     let foreign = Owner::new_node().unwrap();
     let registry = HandleRegistry::global();
-    let abort = aimux_core::AbortSignal::new();
+    let abort = aimux_provider::AbortSignal::new();
     abort.abort();
     let handle = registry
         .insert(owner, Entry::Abort(Arc::new(abort)))

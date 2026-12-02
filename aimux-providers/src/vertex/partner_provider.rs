@@ -18,7 +18,7 @@ use crate::vertex::auth_google_auth_library::{GoogleAuth, GoogleAuthOptions};
 use crate::vertex::provider_base::{
     LOCATION_ENV_VAR, PROJECT_ENV_VAR, check_location, location_host,
 };
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{
     FetchFunction, HeaderMapOpt, HeadersFn, Resolvable, combine_headers, load_optional_setting,
     load_setting, validate_base_url,

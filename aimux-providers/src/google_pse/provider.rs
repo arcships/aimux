@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{
     AuthScheme, Credential, FetchFunction, HeaderMapOpt, ProviderHeaders, Resolvable,
     validate_base_url,

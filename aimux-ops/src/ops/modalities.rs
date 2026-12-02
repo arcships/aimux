@@ -1,6 +1,6 @@
 //! Model operations reuse Core's wire types and retry/timeout orchestration.
 
-use aimux_core::{
+use aimux_provider::{
     embedding_model, image_model, reranking_model, search_model, speech_model, transcription_model,
     video_model,
 };
@@ -49,78 +49,78 @@ pub(crate) static OPS: &[OpDescriptor] = &[
     operation(
         "embedding.embed",
         &[HandleKind::Embedding],
-        TypeRef::of::<aimux_core::embedding_model::EmbeddingCallOptions>(),
-        TypeRef::of::<aimux_core::embedding_model::EmbeddingResult>(),
+        TypeRef::of::<aimux_provider::embedding_model::EmbeddingCallOptions>(),
+        TypeRef::of::<aimux_provider::embedding_model::EmbeddingResult>(),
         RequestBytePolicy::Json,
-        &["aimux_embed", "aimux_core::embedding_model::embed"],
+        &["aimux_embed", "aimux_core::embed::embed"],
     ),
     operation(
         "embedding.embedMany",
         &[HandleKind::Embedding],
-        TypeRef::of::<aimux_core::embedding_model::EmbeddingCallOptions>(),
-        TypeRef::of::<aimux_core::embedding_model::EmbeddingResult>(),
+        TypeRef::of::<aimux_provider::embedding_model::EmbeddingCallOptions>(),
+        TypeRef::of::<aimux_provider::embedding_model::EmbeddingResult>(),
         RequestBytePolicy::Json,
-        &["aimux_embed", "aimux_core::embedding_model::embed"],
+        &["aimux_embed", "aimux_core::embed::embed"],
     ),
     operation(
         "image.generate",
         &[HandleKind::Image],
-        TypeRef::of::<aimux_core::image_model::ImageCallOptions>(),
-        TypeRef::of::<aimux_core::image_model::ImageResult>(),
+        TypeRef::of::<aimux_provider::image_model::ImageCallOptions>(),
+        TypeRef::of::<aimux_provider::image_model::ImageResult>(),
         RequestBytePolicy::JsonWithBase64,
         &[
             "aimux_image_generate",
-            "aimux_core::image_model::generate_image",
+            "aimux_core::generate_image::generate_image",
         ],
     ),
     operation(
         "speech.generate",
         &[HandleKind::Speech],
-        TypeRef::of::<aimux_core::speech_model::SpeechCallOptions>(),
-        TypeRef::of::<aimux_core::speech_model::SpeechResult>(),
+        TypeRef::of::<aimux_provider::speech_model::SpeechCallOptions>(),
+        TypeRef::of::<aimux_provider::speech_model::SpeechResult>(),
         RequestBytePolicy::Json,
         &[
             "aimux_speech_generate",
-            "aimux_core::speech_model::generate_speech",
+            "aimux_core::generate_speech::generate_speech",
         ],
     ),
     operation(
         "transcription.generate",
         &[HandleKind::Transcription],
-        TypeRef::of::<aimux_core::transcription_model::TranscriptionCallOptions>(),
-        TypeRef::of::<aimux_core::transcription_model::TranscriptionResult>(),
+        TypeRef::of::<aimux_provider::transcription_model::TranscriptionCallOptions>(),
+        TypeRef::of::<aimux_provider::transcription_model::TranscriptionResult>(),
         RequestBytePolicy::JsonWithBase64,
         &[
             "aimux_transcription_generate",
-            "aimux_core::transcription_model::transcribe",
+            "aimux_core::transcribe::transcribe",
         ],
     ),
     operation(
         "reranking.rerank",
         &[HandleKind::Reranking],
-        TypeRef::of::<aimux_core::reranking_model::RerankingCallOptions>(),
-        TypeRef::of::<aimux_core::reranking_model::RerankingResult>(),
+        TypeRef::of::<aimux_provider::reranking_model::RerankingCallOptions>(),
+        TypeRef::of::<aimux_provider::reranking_model::RerankingResult>(),
         RequestBytePolicy::Json,
-        &["aimux_rerank", "aimux_core::reranking_model::rerank"],
+        &["aimux_rerank", "aimux_core::rerank::rerank"],
     ),
     operation(
         "video.generate",
         &[HandleKind::Video],
-        TypeRef::of::<aimux_core::video_model::VideoCallOptions>(),
-        TypeRef::of::<aimux_core::video_model::VideoResult>(),
+        TypeRef::of::<aimux_provider::video_model::VideoCallOptions>(),
+        TypeRef::of::<aimux_provider::video_model::VideoResult>(),
         RequestBytePolicy::JsonWithBase64,
         &[
             "aimux_video_generate",
-            "aimux_core::video_model::generate_video",
+            "aimux_core::generate_video::generate_video",
         ],
     ),
     operation(
         "search.search",
         &[HandleKind::Search],
-        TypeRef::of::<aimux_core::search_model::SearchCallOptions>(),
-        TypeRef::of::<aimux_core::search_model::SearchResult>(),
+        TypeRef::of::<aimux_provider::search_model::SearchCallOptions>(),
+        TypeRef::of::<aimux_provider::search_model::SearchResult>(),
         RequestBytePolicy::Json,
-        &["aimux_search", "aimux_core::search_model::search"],
+        &["aimux_search", "aimux_core::search::search"],
     ),
 ];
 
@@ -308,7 +308,7 @@ macro_rules! model_call {
                     $($field,)* "maxRetries", "timeout", "providerOptions", "headers",
                 ])?;
                 options.abort_signal = ctx.abort;
-                let output = $module::$call(model.as_ref(), options).await.map_err(OpsError::AiMux)?;
+                let output = aimux_core::$call::$call(model.as_ref(), options).await.map_err(OpsError::AiMux)?;
                 result(output)
             })
         }
@@ -411,7 +411,8 @@ model_call!(
 mod tests {
     use super::*;
     use crate::envelope::ProtocolError;
-    use aimux_core::{AbortSignal, error::AiMuxError};
+    use aimux_provider::AbortSignal;
+    use aimux_provider::error::AiMuxError;
     use serde::Serialize;
     use serde_json::{Value, json};
     use std::{
@@ -918,7 +919,7 @@ mod tests {
             panic!("expected base64");
         };
         assert_eq!(
-            aimux_core::wire::decode_base64(&audio).unwrap(),
+            aimux_provider::wire::decode_base64(&audio).unwrap(),
             [0, 1, 255]
         );
     }

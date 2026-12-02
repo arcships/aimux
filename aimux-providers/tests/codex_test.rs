@@ -13,12 +13,12 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
-use aimux_core::options::CallOptions;
-use aimux_core::result::{GenerateContent, StreamResult};
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateContent, StreamResult};
+use aimux_provider::stream_part::StreamPart;
 
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{
@@ -183,7 +183,7 @@ async fn api_key_generates_text() {
         .expect("should succeed");
 
     match &result.content[0] {
-        aimux_core::result::GenerateContent::Text { text, .. } => {
+        aimux_provider::result::GenerateContent::Text { text, .. } => {
             assert_eq!(text, "answer text")
         }
         other => panic!("expected Text, got {other:?}"),
@@ -268,7 +268,7 @@ async fn subscription_generate_forces_stream_and_assembles_result() {
         .expect("subscription generate should succeed");
 
     match &result.content[0] {
-        aimux_core::result::GenerateContent::Text { text, .. } => {
+        aimux_provider::result::GenerateContent::Text { text, .. } => {
             assert_eq!(text, "answer text")
         }
         other => panic!("expected Text, got {other:?}"),

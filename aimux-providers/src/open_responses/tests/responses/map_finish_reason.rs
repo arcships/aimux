@@ -4,7 +4,7 @@
 //! `tests/open_responses_test.rs` and carry their markers.
 
 use crate::open_responses::map_open_responses_finish_reason;
-use aimux_core::types::FinishReasonUnified;
+use aimux_provider::types::FinishReasonUnified;
 
 mod map_open_responses_finish_reason {
     use super::*;

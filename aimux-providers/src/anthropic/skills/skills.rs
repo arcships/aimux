@@ -5,8 +5,8 @@ use indexmap::IndexSet;
 use async_trait::async_trait;
 use serde_json::json;
 
-use aimux_core::AiMuxError;
-use aimux_core::skills_model::{Skills, UploadSkillCallOptions, UploadSkillResult};
+use aimux_provider::AiMuxError;
+use aimux_provider::skills_model::{Skills, UploadSkillCallOptions, UploadSkillResult};
 use aimux_provider_utils::{HttpBody, HttpRequest};
 
 use crate::anthropic::config::AnthropicConfig;
@@ -120,7 +120,7 @@ impl Skills for AnthropicSkills {
             None
         };
         Ok(UploadSkillResult {
-            provider_reference: aimux_core::shared::SharedProviderReference::from([(
+            provider_reference: aimux_provider::shared::SharedProviderReference::from([(
                 CANONICAL.to_string(),
                 response.id,
             )]),
@@ -133,7 +133,7 @@ impl Skills for AnthropicSkills {
                 .and_then(|version| version.description)
                 .or(response.description),
             latest_version: response.latest_version,
-            provider_metadata: Some(aimux_core::shared::provider_namespace(
+            provider_metadata: Some(aimux_provider::shared::provider_namespace(
                 CANONICAL,
                 json!({
                     "source": response.source,

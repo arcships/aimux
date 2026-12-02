@@ -1,8 +1,8 @@
 //! The wiremock harness of the older `@ai-sdk/deepseek` chat ports: every
 //! model is built with `create_deepseek(..).chat(..)` against a local server.
 
-pub(super) use aimux_core::error::AiMuxError;
-pub(super) use aimux_core::tool::RawToolCall;
+pub(super) use aimux_provider::error::AiMuxError;
+pub(super) use aimux_provider::tool::RawToolCall;
 pub(super) use futures::StreamExt;
 pub(super) use serde_json::{Value, json};
 pub(super) use wiremock::matchers::{method, path_regex};
@@ -11,18 +11,18 @@ pub(super) use wiremock::{Mock, MockServer, ResponseTemplate};
 pub(super) use crate::deepseek::{
     DeepSeekChatLanguageModel, DeepSeekProviderSettings, create_deepseek,
 };
-pub(super) use aimux_core::language_model::LanguageModel;
-pub(super) use aimux_core::language_model_message::{
+pub(super) use aimux_provider::language_model::LanguageModel;
+pub(super) use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelMessage, LanguageModelPrompt, ReasoningPart, TextPart,
     ToolCallPart, ToolPart, ToolResultOutput, ToolResultPart, UserPart,
 };
-pub(super) use aimux_core::options::{CallOptions, ResponseFormat, Tool};
-pub(super) use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput};
-pub(super) use aimux_core::shared::provider_namespace;
-pub(super) use aimux_core::shared::{FileBytes, FileData};
-pub(super) use aimux_core::stream_part::StreamPart;
-pub(super) use aimux_core::tool::FunctionTool;
-pub(super) use aimux_core::types::{
+pub(super) use aimux_provider::options::{CallOptions, ResponseFormat, Tool};
+pub(super) use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput};
+pub(super) use aimux_provider::shared::provider_namespace;
+pub(super) use aimux_provider::shared::{FileBytes, FileData};
+pub(super) use aimux_provider::stream_part::StreamPart;
+pub(super) use aimux_provider::tool::FunctionTool;
+pub(super) use aimux_provider::types::{
     FinishReasonUnified, ReasoningEffort, ResponseMetadata, Warning,
 };
 
@@ -248,7 +248,7 @@ pub(super) fn compatibility(feature: &str, details: &str) -> Warning {
     }
 }
 
-pub(super) async fn collect(stream: aimux_core::result::StreamResult) -> Vec<StreamPart> {
+pub(super) async fn collect(stream: aimux_provider::result::StreamResult) -> Vec<StreamPart> {
     let mut parts = Vec::new();
     let mut stream = stream.stream;
     while let Some(part) = stream.next().await {
@@ -421,7 +421,7 @@ pub(super) fn prefix_prompt(prefix_options: Value) -> LanguageModelPrompt {
 }
 
 // Upstream emits provider error envelopes as error parts, including the first event.
-pub(super) async fn stream_error(data: &Value) -> aimux_core::error::ApiCallError {
+pub(super) async fn stream_error(data: &Value) -> aimux_provider::error::ApiCallError {
     let server = sse_server(vec![data_event(data)]).await;
     let result = chat(&server, "deepseek-chat")
         .do_stream(&options())

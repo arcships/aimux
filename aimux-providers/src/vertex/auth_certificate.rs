@@ -1,11 +1,11 @@
 //! Certificate subject tokens and their native TLS transport.
 
-use aimux_core::SourceError;
+use aimux_provider::SourceError;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use aimux_core::AiMuxError;
-use aimux_core::ErrorCause;
+use aimux_provider::AiMuxError;
+use aimux_provider::ErrorCause;
 use aimux_provider_utils::{Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse};
 use futures::StreamExt;
 use serde_json::Value;

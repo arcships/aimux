@@ -11,7 +11,7 @@ use serde_json::Value;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::speech_model::{AudioData, SpeechCallOptions, SpeechModel};
+use aimux_provider::speech_model::{AudioData, SpeechCallOptions, SpeechModel};
 use aimux_providers::{AwsPollyProviderSettings, create_aws_polly};
 
 // ── helpers ─────────────────────────────────────────────────────────────────
@@ -416,7 +416,7 @@ async fn unsupported_output_format_emits_warning() {
         result
             .warnings
             .iter()
-            .any(|w| matches!(w, aimux_core::types::Warning::Unsupported { feature, .. } if feature == "outputFormat")),
+            .any(|w| matches!(w, aimux_provider::types::Warning::Unsupported { feature, .. } if feature == "outputFormat")),
         "expected an unsupported outputFormat warning, got: {:?}",
         result.warnings
     );

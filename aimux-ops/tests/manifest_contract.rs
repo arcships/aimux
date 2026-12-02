@@ -899,17 +899,17 @@ fn encoded_positive_dto_vectors_decode_through_rust() {
 
         match kind {
             "RawToolCall" => {
-                round_trip_json::<aimux_core::tool::RawToolCall>(&raw_json, &expected, file);
+                round_trip_json::<aimux_provider::tool::RawToolCall>(&raw_json, &expected, file);
                 tool_inputs_checked += 1;
                 positive_checked += 1;
             }
             "ToolCall" | "ToolCallInput" => {
-                round_trip_json::<aimux_core::tool::ToolCall>(&raw_json, &expected, file);
+                round_trip_json::<aimux_core::generate_text::ToolCall>(&raw_json, &expected, file);
                 tool_inputs_checked += 1;
                 positive_checked += 1;
             }
             "AiMuxError" | "AiMuxErrorInput" => {
-                round_trip_json::<aimux_core::error::AiMuxError>(&raw_json, &expected, file);
+                round_trip_json::<aimux_provider::error::AiMuxError>(&raw_json, &expected, file);
                 positive_checked += 1;
             }
             "ErrorEnvelope" => {
@@ -917,13 +917,15 @@ fn encoded_positive_dto_vectors_decode_through_rust() {
                 positive_checked += 1;
             }
             "FinishReasonUnified" => {
-                round_trip_json::<aimux_core::types::FinishReasonUnified>(
+                round_trip_json::<aimux_provider::types::FinishReasonUnified>(
                     &raw_json, &expected, file,
                 );
                 positive_checked += 1;
             }
             "GenerateContent" => {
-                round_trip_json::<aimux_core::result::GenerateContent>(&raw_json, &expected, file);
+                round_trip_json::<aimux_provider::result::GenerateContent>(
+                    &raw_json, &expected, file,
+                );
                 positive_checked += 1;
             }
             "GenerateTextResult" => {
@@ -937,7 +939,7 @@ fn encoded_positive_dto_vectors_decode_through_rust() {
                 positive_checked += 1;
             }
             "ModelLimits" => {
-                round_trip_json::<aimux_core::model_catalogue::ModelLimits>(
+                round_trip_json::<aimux_provider::provider::ModelLimits>(
                     &raw_json, &expected, file,
                 );
                 positive_checked += 1;
@@ -947,11 +949,13 @@ fn encoded_positive_dto_vectors_decode_through_rust() {
                 positive_checked += 1;
             }
             "ContentPart" | "ContentPartInput" => {
-                round_trip_json::<aimux_core::result::ContentPart>(&raw_json, &expected, file);
+                round_trip_json::<aimux_core::generate_text::ContentPart>(
+                    &raw_json, &expected, file,
+                );
                 positive_checked += 1;
             }
             "TextStreamPart" => {
-                round_trip_json::<aimux_core::stream_part::TextStreamPart>(
+                round_trip_json::<aimux_core::generate_text::TextStreamPart>(
                     &raw_json, &expected, file,
                 );
                 positive_checked += 1;
@@ -975,11 +979,11 @@ fn encoded_positive_dto_vectors_decode_through_rust() {
 
 #[test]
 fn scientific_notation_tool_inputs_decode_through_rust() {
-    let raw_sci: aimux_core::tool::RawToolCall =
+    let raw_sci: aimux_provider::tool::RawToolCall =
         serde_json::from_str(r#"{"toolCallId":"call-sci","toolName":"calc","input":" 1e2 "}"#)
             .unwrap();
     assert_eq!(raw_sci.input, " 1e2 ");
-    let parsed_sci: aimux_core::tool::ToolCall =
+    let parsed_sci: aimux_core::generate_text::ToolCall =
         serde_json::from_str(r#"{"toolCallId":"call-sci","toolName":"calc","input":1e2}"#).unwrap();
     assert_eq!(parsed_sci.input.as_f64(), Some(100.0));
 }

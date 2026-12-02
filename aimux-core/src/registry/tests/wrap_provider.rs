@@ -3,17 +3,17 @@ use async_trait::async_trait;
 use std::sync::Arc;
 
 use super::super::wrap_provider::wrap_provider;
-use crate::embedding_model::EmbeddingModel;
-use crate::embedding_model::{EmbeddingCallOptions, EmbeddingResult};
-use crate::error::AiMuxError;
-use crate::image_model::ImageModel;
-use crate::image_model::{ImageCallOptions, ImageResult};
-use crate::image_model_middleware::ImageModelMiddleware;
-use crate::language_model::LanguageModel;
-use crate::language_model_middleware::LanguageModelMiddleware;
-use crate::options::CallOptions;
-use crate::provider::Provider;
-use crate::result::{GenerateResult, StreamResult};
+use aimux_provider::embedding_model::EmbeddingModel;
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingResult};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::ImageModel;
+use aimux_provider::image_model::{ImageCallOptions, ImageResult};
+use aimux_provider::image_model_middleware::ImageModelMiddleware;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_middleware::LanguageModelMiddleware;
+use aimux_provider::options::CallOptions;
+use aimux_provider::provider::Provider;
+use aimux_provider::result::{GenerateResult, StreamResult};
 
 struct Language;
 

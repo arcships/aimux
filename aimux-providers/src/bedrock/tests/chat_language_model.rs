@@ -5,11 +5,11 @@ use futures::StreamExt;
 use reqwest::header::{HeaderName, HeaderValue};
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::options::CallOptions;
-use aimux_core::result::StreamResult;
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::StreamResult;
+use aimux_provider::stream_part::StreamPart;
 use aimux_provider_utils::{
     Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, HeaderMapOpt, Resolvable,
 };
@@ -3532,9 +3532,9 @@ mod do_generate {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::options::CallOptions;
-    use aimux_core::result::GenerateResult;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::GenerateResult;
     use aimux_provider_utils::{
         Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, HeaderMapOpt, Resolvable,
     };
@@ -7724,19 +7724,19 @@ mod do_generate {
 
 mod bedrock_remaining {
     use crate::bedrock::tests::remaining_support::*;
-    use aimux_core::tool::RawToolCall;
+    use aimux_provider::tool::RawToolCall;
     use serde_json::json;
 
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
-    use aimux_core::options::CallOptions;
-    use aimux_core::shared::provider_namespace;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::shared::provider_namespace;
     use aimux_provider_utils::Resolvable;
 
     use crate::bedrock::chat_language_model::build_request_body_checked;
     use crate::test_support::mock_fetch::{Canned, MockFetch};
-    use aimux_core::stream_part::StreamPart;
-    use aimux_core::types::FinishReasonUnified;
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::types::FinishReasonUnified;
 
     use crate::bedrock::{AmazonBedrockProviderSettings, create_amazon_bedrock};
 
@@ -7883,7 +7883,7 @@ mod bedrock_remaining {
         );
         assert!(
             result.warnings.iter().any(
-                |w| matches!(w, aimux_core::types::Warning::Unsupported { feature, .. }
+                |w| matches!(w, aimux_provider::types::Warning::Unsupported { feature, .. }
                     if feature == "temperature")
             ),
             "expected an unsupported-temperature warning, got {:?}",
@@ -7909,7 +7909,7 @@ mod bedrock_remaining {
         );
         assert!(
             result.warnings.iter().any(
-                |w| matches!(w, aimux_core::types::Warning::Unsupported { feature, .. }
+                |w| matches!(w, aimux_provider::types::Warning::Unsupported { feature, .. }
                     if feature == "temperature")
             ),
             "expected an unsupported-temperature warning"
@@ -7954,7 +7954,7 @@ mod bedrock_remaining {
         assert_eq!(body["inferenceConfig"].get("topK"), None);
         let expected: Vec<_> = ["temperature", "topK", "topP"]
             .into_iter()
-            .map(|feature| aimux_core::types::Warning::Unsupported {
+            .map(|feature| aimux_provider::types::Warning::Unsupported {
                 feature: feature.into(),
                 details: Some(format!(
                     "{feature} is not supported by {model_id} and will be ignored"
@@ -7970,14 +7970,14 @@ mod bedrock_remaining {
     fn nova_high_reasoning_max_output_tokens_warning_names_the_model() {
         let model_id = "us.amazon.nova-2-lite-v1:0";
         let mut opts = default_options(test_prompt());
-        opts.reasoning = Some(aimux_core::types::ReasoningEffort::High);
+        opts.reasoning = Some(aimux_provider::types::ReasoningEffort::High);
         opts.max_output_tokens = Some(1024);
 
         let (body, warnings, _, _) = build_request_body_checked(model_id, &opts, None).unwrap();
 
         assert_eq!(body["inferenceConfig"].get("maxTokens"), None);
         assert!(
-            warnings.contains(&aimux_core::types::Warning::Unsupported {
+            warnings.contains(&aimux_provider::types::Warning::Unsupported {
                 feature: "maxOutputTokens".into(),
                 details: Some(format!(
                     "maxOutputTokens is not supported by {model_id} when high reasoning is enabled and will be ignored"
@@ -8482,14 +8482,14 @@ mod bedrock_remaining {
 mod bedrock_upstream_e2e {
     use crate::bedrock::tests::upstream_e2e_support::*;
 
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::LanguageModelMessage;
-    use aimux_core::options::CallOptions;
-    use aimux_core::result::GenerateContent;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::GenerateContent;
 
-    use aimux_core::stream_part::StreamPart;
-    use aimux_core::tool::FunctionTool;
-    use aimux_core::types::FinishReasonUnified;
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::tool::FunctionTool;
+    use aimux_provider::types::FinishReasonUnified;
 
     use crate::test_support::mock_fetch::{Canned, MockFetch};
     use futures::StreamExt;
@@ -8668,7 +8668,7 @@ mod bedrock_upstream_e2e {
             {"messageStop":{"stopReason":"tool_use"}}
         ]))]);
         let mut call = CallOptions::new(vec![LanguageModelMessage::user_text("Generate JSON")]);
-        call.response_format = Some(aimux_core::options::ResponseFormat::Json {
+        call.response_format = Some(aimux_provider::options::ResponseFormat::Json {
             schema: Some(
                 json!({"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}),
             ),
@@ -8734,8 +8734,8 @@ mod bedrock_upstream_e2e {
         }))]);
         let mut call = options();
         call.tools = Some(
-            vec![aimux_core::tool::Tool::Provider(
-                aimux_core::tool::ProviderTool {
+            vec![aimux_provider::tool::Tool::Provider(
+                aimux_provider::tool::ProviderTool {
                     id: "anthropic.bash_20241022".parse().unwrap(),
                     name: "bash".into(),
                     args: serde_json::Map::new(),
@@ -8744,7 +8744,7 @@ mod bedrock_upstream_e2e {
             )]
             .into(),
         );
-        call.tool_choice = Some(aimux_core::options::LanguageModelV4ToolChoice::Auto);
+        call.tool_choice = Some(aimux_provider::options::LanguageModelV4ToolChoice::Auto);
         let result = provider(&fetch)
             .chat("anthropic.model")
             .do_generate(&call)
@@ -8788,13 +8788,13 @@ mod bedrock_upstream_e2e {
             },
             LanguageModelMessage::user_text("Hello"),
         ]);
-        call.response_format = Some(aimux_core::options::ResponseFormat::Json {
+        call.response_format = Some(aimux_provider::options::ResponseFormat::Json {
             schema: Some(schema.clone()),
             name: None,
             description: None,
         });
         call.provider_options = Some(
-            aimux_core::shared::provider_namespace(
+            aimux_provider::shared::provider_namespace(
                 "bedrock",
                 json!({"structuredOutputMode": "jsonTool"}),
             )

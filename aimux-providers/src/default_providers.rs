@@ -14,8 +14,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::provider::Provider;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::provider::Provider;
 
 use crate::preset::{self, PresetSettings};
 
@@ -527,8 +527,8 @@ mod tests {
             ("anthropic", "ANTHROPIC_BASE_URL"),
         ] {
             let model = providers[name].language_model("some-model").unwrap();
-            let options = aimux_core::options::CallOptions::new(vec![
-                aimux_core::language_model_message::LanguageModelMessage::user_text("hi"),
+            let options = aimux_provider::options::CallOptions::new(vec![
+                aimux_provider::language_model_message::LanguageModelMessage::user_text("hi"),
             ]);
             let error = model.do_generate(&options).await.expect_err(name);
             assert!(
@@ -635,9 +635,8 @@ mod tests {
     }
 
     /// Providers and their models report the V4 specification version, as
-    /// the AI SDK's `ProviderV4` and model V4 interfaces do: a vendor package
-    /// and a registry row from `create_provider`, and the same providers
-    /// reached through a provider registry.
+    /// the AI SDK's `ProviderV4` and model V4 interfaces do: vendor packages
+    /// and registry rows from `create_provider` and `default_providers`.
     #[test]
     fn providers_and_models_report_specification_version_v4() {
         for (name, model_id) in [("openai", "gpt-4o"), ("fireworks", "some-model")] {
@@ -650,15 +649,10 @@ mod tests {
         let files = openai.files().expect("openai offers files");
         assert_eq!(files.specification_version(), "v4");
 
-        let registry = aimux_core::create_provider_registry(
-            default_providers(),
-            aimux_core::ProviderRegistryOptions::default(),
-        );
-        assert_eq!(
-            registry.provider("openai").unwrap().specification_version(),
-            "v4"
-        );
-        let model = registry.language_model("openai:gpt-4o").unwrap();
+        let defaults = default_providers();
+        let openai_default = defaults.get("openai").expect("openai in default_providers");
+        assert_eq!(openai_default.specification_version(), "v4");
+        let model = openai_default.language_model("gpt-4o").unwrap();
         assert_eq!(model.specification_version(), "v4");
     }
 }

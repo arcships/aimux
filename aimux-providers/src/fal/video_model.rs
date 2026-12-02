@@ -5,9 +5,9 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::Warning;
-use aimux_core::video_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::Warning;
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoFile, VideoModel, VideoOperationStart, VideoOperationStatus,
     VideoResponse, VideoResult,
 };
@@ -205,7 +205,7 @@ impl VideoModel for FalVideoModel {
             warnings,
             provider_metadata: None,
             response: VideoResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 // fal-video-model.ts doStart reports `headers: undefined`:
                 // the submission's headers are not carried.
@@ -286,7 +286,7 @@ impl VideoModel for FalVideoModel {
             warnings: Vec::new(),
             provider_metadata: Some(fal_video_metadata(&raw_body, video, video_url)),
             response: video_response(
-                aimux_core::Timestamp::now(),
+                aimux_provider::Timestamp::now(),
                 &self.model_id,
                 response_headers,
             ),
@@ -301,7 +301,7 @@ fn fal_video_metadata(
     raw_body: &Value,
     video: &Value,
     video_url: &str,
-) -> aimux_core::shared::SharedProviderMetadata {
+) -> aimux_provider::shared::SharedProviderMetadata {
     let field = |key: &str| video.get(key).cloned().unwrap_or(Value::Null);
     let mut fal = Map::new();
     fal.insert(
@@ -335,7 +335,7 @@ fn fal_video_metadata(
         fal.insert("prompt".into(), json!(prompt));
     }
 
-    let mut metadata = aimux_core::shared::NamespaceMap::new();
+    let mut metadata = aimux_provider::shared::NamespaceMap::new();
     metadata.insert(options::NAMESPACE.into(), fal);
     metadata
 }

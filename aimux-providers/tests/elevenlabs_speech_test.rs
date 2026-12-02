@@ -15,8 +15,8 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path_regex};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::shared::Warning;
-use aimux_core::speech_model::{SpeechCallOptions, SpeechModel};
+use aimux_provider::shared::Warning;
+use aimux_provider::speech_model::{SpeechCallOptions, SpeechModel};
 use aimux_providers::{ElevenLabsProvider, ElevenLabsProviderSettings, create_elevenlabs};
 
 fn test_provider(
@@ -253,7 +253,7 @@ async fn should_pass_provider_specific_options() {
     let mut options = speech_options("Hello, world!");
     options.voice = Some("test-voice-id".to_string());
 
-    let mut provider_options = aimux_core::shared::SharedProviderOptions::new();
+    let mut provider_options = aimux_provider::shared::SharedProviderOptions::new();
     provider_options.insert(
         "elevenlabs".to_string(),
         serde_json::from_value(json!({
@@ -328,7 +328,7 @@ async fn should_reject_speech_options_outside_the_schema() {
         options.provider_options =
             Some(serde_json::from_value(json!({ "elevenlabs": elevenlabs })).unwrap());
         let error = model.do_generate(&options).await.unwrap_err();
-        let aimux_core::error::AiMuxError::InvalidArgument { message, cause } = &error else {
+        let aimux_provider::error::AiMuxError::InvalidArgument { message, cause } = &error else {
             panic!("expected InvalidArgument for {elevenlabs}, got {error:?}");
         };
         assert_eq!(

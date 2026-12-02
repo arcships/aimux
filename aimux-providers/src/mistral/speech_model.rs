@@ -10,9 +10,9 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::Warning;
-use aimux_core::speech_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::Warning;
+use aimux_provider::speech_model::{
     AudioData, SpeechCallOptions, SpeechModel, SpeechRequest, SpeechResponse, SpeechResult,
 };
 
@@ -151,7 +151,7 @@ impl SpeechModel for MistralSpeechModel {
                 body: Some(Value::String(serde_json::to_string(&body_values)?)),
             }),
             response: SpeechResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 headers: Some(resp.response_headers),
                 body: resp.raw_value,

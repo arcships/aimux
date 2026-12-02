@@ -1,6 +1,6 @@
 //! File access and uploads use the canonical core DTOs without upload retries.
 
-use aimux_core::files_model::{UploadFileCallOptions, UploadFileData};
+use aimux_provider::files_model::{UploadFileCallOptions, UploadFileData};
 use serde::Deserialize;
 
 use crate::dispatch::{CallFuture, Ctx, Handler, Params, Target, decode};
@@ -36,7 +36,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "none",
         source_symbols: &[
-            "aimux_core::provider::Provider::files",
+            "aimux_provider::provider::Provider::files",
             "aimux_ffi::aimux_openai_files_new",
             "aimux_ffi::aimux_openai_files_new_with_base",
         ],
@@ -47,7 +47,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         mode: OpMode::Call,
         allowed_handle_kinds: &[HandleKind::Files],
         request_type: TypeRef::of::<UploadFileParams>(),
-        result_type: TypeRef::of::<aimux_core::files_model::UploadFileResult>(),
+        result_type: TypeRef::of::<aimux_provider::files_model::UploadFileResult>(),
         event_type: None,
         scope: Scope::Current,
         terminal_type: None,
@@ -59,7 +59,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         request_byte_policy: RequestBytePolicy::JsonWithBase64,
         retry_owner: "none",
         source_symbols: &[
-            "aimux_core::files_model::Files::upload_file",
+            "aimux_provider::files_model::Files::upload_file",
             "aimux_ffi::aimux_file_upload",
         ],
     },
@@ -77,7 +77,7 @@ fn provider_files(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_
             return Err(invalid_target(&target, HandleKind::Provider));
         };
         let files = provider.files().ok_or_else(|| {
-            aimux_core::AiMuxError::UnsupportedFunctionality(
+            aimux_provider::AiMuxError::UnsupportedFunctionality(
                 "provider does not support files".into(),
             )
         })?;
@@ -94,7 +94,7 @@ struct UploadFileWire {
     data: UploadDataWire,
     media_type: String,
     filename: Option<String>,
-    provider_options: Option<aimux_core::shared::SharedProviderOptions>,
+    provider_options: Option<aimux_provider::shared::SharedProviderOptions>,
     #[serde(rename = "abort")]
     _abort: Option<HandleId>,
 }
@@ -102,8 +102,12 @@ struct UploadFileWire {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 enum UploadDataWire {
-    Data { data: aimux_core::shared::FileBytes },
-    Text { text: String },
+    Data {
+        data: aimux_provider::shared::FileBytes,
+    },
+    Text {
+        text: String,
+    },
 }
 
 fn options(params: Params<'_>) -> Result<UploadFileCallOptions, OpsError> {

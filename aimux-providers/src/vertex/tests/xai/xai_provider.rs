@@ -16,11 +16,11 @@
 
 use std::sync::Arc;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::provider::Provider;
-use aimux_core::types::ReasoningEffort;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::provider::Provider;
+use aimux_provider::types::ReasoningEffort;
 use aimux_provider_utils::Resolvable;
 use serde_json::{Value, json};
 

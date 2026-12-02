@@ -1,9 +1,9 @@
 //! Shared media-input conversion helpers across audio and video models.
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::transcription_model::AudioInput;
-use aimux_core::video_model::VideoFile;
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::transcription_model::AudioInput;
+use aimux_provider::video_model::VideoFile;
 
 /// Decode an [`AudioInput`] (raw bytes or base64 string) into raw bytes.
 ///

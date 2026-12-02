@@ -12,7 +12,7 @@ use serde_json::Value;
 /// `error.message`; `error.code` (a string or a number), else `error.type`,
 /// is the provider code.
 pub(crate) fn deepseek_failed_response_handler()
--> aimux_provider_utils::ResponseHandler<aimux_core::error::AiMuxError> {
+-> aimux_provider_utils::ResponseHandler<aimux_provider::error::AiMuxError> {
     aimux_provider_utils::create_json_error_response_handler(|data| {
         let error = data.get("error");
         aimux_provider_utils::ProviderErrorParts {

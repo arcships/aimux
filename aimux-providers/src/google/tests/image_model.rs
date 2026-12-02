@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use aimux_core::image_model::{
+use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageFileData, ImageModel, ImageOutputs,
 };
-use aimux_core::shared::{AspectRatio, SharedProviderOptions, Size};
+use aimux_provider::shared::{AspectRatio, SharedProviderOptions, Size};
 
 use crate::google::{GoogleImageModel, GoogleImageSettings, GoogleProviderSettings, create_google};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
@@ -103,7 +103,7 @@ fn base64_images(outputs: &ImageOutputs) -> Vec<String> {
     }
 }
 
-fn google_metadata(result: &aimux_core::image_model::ImageResult) -> Value {
+fn google_metadata(result: &aimux_provider::image_model::ImageResult) -> Value {
     serde_json::to_value(result.provider_metadata.as_ref().unwrap()).unwrap()["google"].clone()
 }
 
@@ -345,12 +345,12 @@ mod google_image_model {
                 ..Default::default()
             })]);
             // No `currentDate` hook in Rust: the timestamp is the real time.
-            let before = aimux_core::Timestamp::now();
+            let before = aimux_provider::Timestamp::now();
             let result = model(&mock)
                 .do_generate(&call_options("A beautiful sunset"))
                 .await
                 .unwrap();
-            let after = aimux_core::Timestamp::now();
+            let after = aimux_provider::Timestamp::now();
 
             assert_eq!(
                 serde_json::to_value(result.usage.as_ref().unwrap()).unwrap(),
@@ -520,12 +520,12 @@ mod older_image {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::google::{GoogleImageSettings, GoogleProviderSettings, create_google};
-    use aimux_core::image_model::{
+    use aimux_provider::image_model::{
         ImageCallOptions, ImageFile, ImageFileData, ImageModel, ImageOutputs,
     };
-    use aimux_core::provider::Provider;
-    use aimux_core::shared::{AspectRatio, Size};
-    use aimux_core::types::Warning;
+    use aimux_provider::provider::Provider;
+    use aimux_provider::shared::{AspectRatio, Size};
+    use aimux_provider::types::Warning;
 
     // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -1154,7 +1154,7 @@ mod older_image {
 /// outside either fails with the upstream message before anything is sent.
 mod provider_options_schema {
     use super::*;
-    use aimux_core::error::AiMuxError;
+    use aimux_provider::error::AiMuxError;
 
     #[tokio::test]
     async fn a_value_outside_the_schema_fails_before_sending() {

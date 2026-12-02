@@ -1,6 +1,6 @@
 //! The Amazon Bedrock error response handler (amazon-bedrock-error.ts).
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use serde_json::Value;
 
 pub(crate) fn bedrock_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMuxError>

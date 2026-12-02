@@ -25,7 +25,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::language_model_message::LanguageModelPrompt;
+use aimux_provider::language_model_message::LanguageModelPrompt;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Data model

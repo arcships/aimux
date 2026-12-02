@@ -1,14 +1,14 @@
 //! Conversion of a `LanguageModelPrompt` to the Responses `input` items
 //! (convert-to-openai-responses-input.ts), with the file id prefixes.
 
-use aimux_core::language_model_message::{
+use aimux_provider::language_model_message::{
     AssistantPart, LanguageModelMessage, LanguageModelPrompt, ReasoningPart, TextPart,
     ToolCallPart, ToolPart, ToolResultContent, ToolResultOutput, ToolResultPart, UserPart,
 };
-use aimux_core::shared::{FileData, SharedProviderOptions};
-use aimux_core::tool::Tool;
-use aimux_core::types::Warning;
-use aimux_core::{AiMuxError, ErrorCause};
+use aimux_provider::shared::{FileData, SharedProviderOptions};
+use aimux_provider::tool::Tool;
+use aimux_provider::types::Warning;
+use aimux_provider::{AiMuxError, ErrorCause};
 use serde_json::{Value, json};
 
 use crate::openai::language_model_capabilities::{ModelCapabilities, SystemMessageMode};

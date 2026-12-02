@@ -16,10 +16,10 @@ use serde_json::{Value, json};
 
 use crate::mistral::{MistralProvider, MistralProviderSettings, create_mistral};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
-use aimux_core::error::AiMuxError;
-use aimux_core::provider::Provider;
-use aimux_core::shared::Warning;
-use aimux_core::speech_model::{AudioData, SpeechCallOptions, SpeechModel, SpeechResult};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::provider::Provider;
+use aimux_provider::shared::Warning;
+use aimux_provider::speech_model::{AudioData, SpeechCallOptions, SpeechModel, SpeechResult};
 
 const MODEL_ID: &str = "voxtral-mini-tts-2603";
 const URL: &str = "https://api.mistral.ai/v1/audio/speech";
@@ -53,8 +53,8 @@ fn text_options() -> SpeechCallOptions {
     SpeechCallOptions::new("Hello from the AI SDK!")
 }
 
-fn mistral_options(value: Value) -> aimux_core::shared::SharedProviderOptions {
-    aimux_core::shared::provider_namespace("mistral", value).unwrap()
+fn mistral_options(value: Value) -> aimux_provider::shared::SharedProviderOptions {
+    aimux_provider::shared::provider_namespace("mistral", value).unwrap()
 }
 
 fn feature(warning: &Warning) -> &str {
@@ -318,7 +318,7 @@ mod do_generate {
     #[tokio::test]
     async fn should_forward_the_abort_signal() {
         let mut options = text_options();
-        options.abort_signal = Some(aimux_core::AbortSignal::new());
+        options.abort_signal = Some(aimux_provider::AbortSignal::new());
         let (_, _) = generate(options).await;
     }
 }

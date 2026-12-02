@@ -9,9 +9,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use aimux_core::AiMuxError;
-use aimux_core::ErrorCause;
-use aimux_core::decision_model::*;
+use aimux_provider::AiMuxError;
+use aimux_provider::ErrorCause;
+use aimux_provider::decision_model::*;
 use async_trait::async_trait;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};

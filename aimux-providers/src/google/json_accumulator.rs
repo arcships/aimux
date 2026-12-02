@@ -1,6 +1,6 @@
 //! `google-json-accumulator.ts`.
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use serde_json::{Map, Value};
 
 /// A single partial argument streamed by Google's API during tool-call

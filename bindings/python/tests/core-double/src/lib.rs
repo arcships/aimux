@@ -1,5 +1,5 @@
-//! Test-only error surface; not used for real-core integration builds.
-//! abort_signal.rs is copied verbatim from aimux-core by the test runner.
+//! Test-only error surface; not used for real-provider integration builds.
+//! abort_signal.rs is copied verbatim from aimux-provider by the test runner.
 mod abort_signal;
 pub use abort_signal::AbortSignal;
 

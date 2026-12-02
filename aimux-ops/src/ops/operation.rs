@@ -25,12 +25,12 @@ pub(crate) struct OperationNextParams {
 struct TranscriptionStartParams {
     #[serde(default, deserialize_with = "input_audio_format")]
     #[schemars(!default)]
-    pub input_audio_format: Option<aimux_core::transcription_model::InputAudioFormat>,
-    pub provider_options: Option<aimux_core::shared::SharedProviderOptions>,
-    pub headers: Option<aimux_core::shared::SharedHeaders>,
+    pub input_audio_format: Option<aimux_provider::transcription_model::InputAudioFormat>,
+    pub provider_options: Option<aimux_provider::shared::SharedProviderOptions>,
+    pub headers: Option<aimux_provider::shared::SharedHeaders>,
     #[serde(default)]
     pub include_raw_chunks: bool,
-    pub timeout: Option<aimux_core::options::TimeoutConfiguration>,
+    pub timeout: Option<aimux_provider::options::TimeoutConfiguration>,
     #[serde(rename = "abort")]
     _abort: Option<crate::HandleId>,
 }
@@ -39,7 +39,7 @@ struct TranscriptionStartParams {
 #[serde(tag = "type", rename_all = "camelCase")]
 enum OperationPollResult {
     Part {
-        part: aimux_core::transcription_model::TranscriptionStreamPart,
+        part: aimux_provider::transcription_model::TranscriptionStreamPart,
     },
     Ended,
     Timeout,
@@ -161,7 +161,7 @@ fn operation(target: Target) -> Result<std::sync::Arc<Operation>, OpsError> {
 }
 fn input_audio_format<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
-) -> Result<Option<aimux_core::transcription_model::InputAudioFormat>, D::Error> {
+) -> Result<Option<aimux_provider::transcription_model::InputAudioFormat>, D::Error> {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase", deny_unknown_fields)]
     struct InputAudioFormat {
@@ -170,7 +170,7 @@ fn input_audio_format<'de, D: serde::Deserializer<'de>>(
     }
     Ok(
         Option::<InputAudioFormat>::deserialize(deserializer)?.map(|format| {
-            aimux_core::transcription_model::InputAudioFormat {
+            aimux_provider::transcription_model::InputAudioFormat {
                 format_type: format.format_type,
                 rate: format.rate,
             }

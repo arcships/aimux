@@ -17,8 +17,8 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use aimux_core::shared::JsonObject;
-use aimux_core::{AbortSignal, AiMuxError};
+use aimux_provider::shared::JsonObject;
+use aimux_provider::{AbortSignal, AiMuxError};
 use aimux_provider_utils::sleep_or_abort;
 
 /// How many times a download of a finished job's result is attempted.
@@ -173,7 +173,7 @@ where
 mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    use aimux_core::ApiCallError;
+    use aimux_provider::ApiCallError;
 
     use super::*;
 

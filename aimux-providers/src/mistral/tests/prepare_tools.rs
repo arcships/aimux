@@ -1,7 +1,7 @@
 //! Ports of the upstream `@ai-sdk/mistral` `mistral-prepare-tools.test.ts`.
 
 use crate::mistral::prepare_tools::{PreparedTools, prepare_tools};
-use aimux_core::tool::FunctionTool;
+use aimux_provider::tool::FunctionTool;
 use serde_json::{Value, json};
 
 /// The upstream `prepareTools` result as a TS object: an `undefined` field is absent.

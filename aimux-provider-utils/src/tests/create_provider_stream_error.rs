@@ -8,19 +8,19 @@
 
 use std::collections::HashMap;
 
-use aimux_core::AiMuxError;
+use aimux_provider::AiMuxError;
 use serde_json::{Value, json};
 
 use crate::{ProviderStreamError, create_provider_stream_error};
 
-fn api_call(error: AiMuxError) -> aimux_core::ApiCallError {
+fn api_call(error: AiMuxError) -> aimux_provider::ApiCallError {
     match error {
         AiMuxError::ApiCall(details) => *details,
         other => panic!("expected an ApiCall error, got {other:?}"),
     }
 }
 
-fn build(error: ProviderStreamError, event: &Value) -> aimux_core::ApiCallError {
+fn build(error: ProviderStreamError, event: &Value) -> aimux_provider::ApiCallError {
     api_call(create_provider_stream_error(
         error,
         event,
@@ -135,5 +135,8 @@ fn records_a_stream_event_origin() {
         },
         &json!({ "error": { "message": "Rate limit reached" } }),
     );
-    assert_eq!(error.origin, aimux_core::ApiCallErrorOrigin::StreamEvent);
+    assert_eq!(
+        error.origin,
+        aimux_provider::ApiCallErrorOrigin::StreamEvent
+    );
 }

@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions, TranscriptionModel};
+use aimux_provider::transcription_model::{
+    AudioInput, TranscriptionCallOptions, TranscriptionModel,
+};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{DeepgramProviderSettings, create_deepgram};
 
@@ -207,8 +209,9 @@ async fn should_pass_detect_language_query_param() {
     let model = provider.transcription("nova-3");
 
     let mut opts = options(mock_audio(), "audio/wav");
-    let po = aimux_core::shared::provider_namespace("deepgram", json!({"detectLanguage": true}))
-        .unwrap();
+    let po =
+        aimux_provider::shared::provider_namespace("deepgram", json!({"detectLanguage": true}))
+            .unwrap();
     opts.provider_options = Some(po);
 
     model.do_generate(&opts).await.unwrap();
@@ -232,8 +235,9 @@ async fn should_return_detected_language() {
     let model = provider.transcription("nova-3");
 
     let mut opts = options(mock_audio(), "audio/wav");
-    let po = aimux_core::shared::provider_namespace("deepgram", json!({"detectLanguage": true}))
-        .unwrap();
+    let po =
+        aimux_provider::shared::provider_namespace("deepgram", json!({"detectLanguage": true}))
+            .unwrap();
     opts.provider_options = Some(po);
 
     let result = model.do_generate(&opts).await.unwrap();
@@ -325,8 +329,9 @@ async fn should_return_language_from_inline_response() {
     let model = provider.transcription("nova-3");
 
     let mut opts = options(mock_audio(), "audio/wav");
-    let po = aimux_core::shared::provider_namespace("deepgram", json!({"detectLanguage": true}))
-        .unwrap();
+    let po =
+        aimux_provider::shared::provider_namespace("deepgram", json!({"detectLanguage": true}))
+            .unwrap();
     opts.provider_options = Some(po);
 
     let result = model.do_generate(&opts).await.unwrap();
@@ -513,7 +518,7 @@ async fn should_reject_options_outside_the_schema() {
         call.provider_options =
             Some(serde_json::from_value(json!({ "deepgram": deepgram })).unwrap());
         let error = model.do_generate(&call).await.unwrap_err();
-        let aimux_core::error::AiMuxError::InvalidArgument { message, cause } = &error else {
+        let aimux_provider::error::AiMuxError::InvalidArgument { message, cause } = &error else {
             panic!("expected InvalidArgument for {deepgram}, got {error:?}");
         };
         assert_eq!(

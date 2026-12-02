@@ -12,7 +12,7 @@ crate-type = ["cdylib"]
 contract-tests = []
 
 [dependencies]
-aimux-core = { path = "../../aimux-core" }
+aimux-provider = { path = "../../aimux-provider" }
 aimux-ops = { path = "../../aimux-ops" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

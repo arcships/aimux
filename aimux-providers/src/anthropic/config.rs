@@ -15,8 +15,8 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use aimux_core::AiMuxError;
-use aimux_core::language_model::SupportedUrls;
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model::SupportedUrls;
 use aimux_provider_utils::{Credential, ProviderHeaders};
 use aimux_provider_utils::{
     ExchangeContext, FetchFunction, HeaderMapOpt, HttpRequest, ResponseHandler, combine_headers,

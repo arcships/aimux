@@ -17,9 +17,9 @@ use serde::Deserialize;
 #[cfg(feature = "realtime")]
 use serde_json::Value;
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::transcription_model::{
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::transcription_model::{
     AudioInput, TranscriptionCallOptions, TranscriptionModel, TranscriptionResponse,
     TranscriptionResult, TranscriptionSegment,
 };
@@ -132,7 +132,7 @@ struct StreamingOptions {
 
 impl Opts {
     fn parse(
-        provider_options: Option<&aimux_core::shared::SharedProviderOptions>,
+        provider_options: Option<&aimux_provider::shared::SharedProviderOptions>,
     ) -> Result<Self, AiMuxError> {
         let xai: TranscriptionOptions = options::parse(provider_options)?.unwrap_or_default();
         let streaming = xai.streaming.unwrap_or_default();
@@ -247,7 +247,7 @@ impl TranscriptionModel for XaiTranscriptionModel {
             warnings: Vec::new(),
             request: None,
             response: TranscriptionResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(String::new()),
                 headers: Some(resp.response_headers),
                 body: resp.raw_value,
@@ -259,11 +259,11 @@ impl TranscriptionModel for XaiTranscriptionModel {
     #[cfg(feature = "realtime")]
     fn do_stream(
         &self,
-        options: aimux_core::transcription_model::TranscriptionStreamOptions,
+        options: aimux_provider::transcription_model::TranscriptionStreamOptions,
     ) -> Option<
         futures::future::BoxFuture<
             '_,
-            Result<aimux_core::transcription_model::TranscriptionStreamResult, AiMuxError>,
+            Result<aimux_provider::transcription_model::TranscriptionStreamResult, AiMuxError>,
         >,
     > {
         Some(Box::pin(stream::do_stream(self, options)))
@@ -274,8 +274,8 @@ impl TranscriptionModel for XaiTranscriptionModel {
 mod stream {
     use std::collections::{BTreeMap, HashMap};
 
-    use aimux_core::shared::Warning;
-    use aimux_core::transcription_model::{
+    use aimux_provider::shared::Warning;
+    use aimux_provider::transcription_model::{
         AudioChunk, TranscriptionRequest, TranscriptionStreamOptions, TranscriptionStreamPart,
         TranscriptionStreamResult,
     };
@@ -591,7 +591,7 @@ mod stream {
             stream: Box::pin(stream),
             request: Some(TranscriptionRequest { body: Some(ws_url) }),
             response: Some(TranscriptionResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(String::new()),
                 headers: None,
                 body: None,

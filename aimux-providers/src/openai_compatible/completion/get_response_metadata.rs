@@ -1,6 +1,6 @@
 //! The response metadata of a completion response (`get-response-metadata.ts`).
 
-use aimux_core::types::ResponseMetadata;
+use aimux_provider::types::ResponseMetadata;
 
 use super::completion_language_model::CompletionResponse;
 

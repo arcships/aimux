@@ -14,19 +14,19 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use aimux_core::error::AiMuxError;
 use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
-use aimux_core::language_model::LanguageModel;
 use aimux_core::moa::{MoaConfig, MoaModel};
 use aimux_core::operation::OperationSettings;
-use aimux_core::options::{CallOptions, TimeoutConfiguration};
 use aimux_core::recording::{Recorder, RingRecorder, init_recording};
-use aimux_core::result::{GenerateContent, GenerateResult, StreamResult};
 use aimux_core::router::{FallbackPolicy, RouterConfig, RouterModel, RuleRouter};
-use aimux_core::stream_part::StreamPart;
 use aimux_core::trace::{TraceLayer, TraceRecord, TraceSink};
-use aimux_core::types::{FinishReason, FinishReasonUnified, Usage};
-use aimux_core::{AbortSignal, ApiCallError};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::{CallOptions, TimeoutConfiguration};
+use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage};
+use aimux_provider::{AbortSignal, ApiCallError};
 use async_trait::async_trait;
 use futures::StreamExt;
 
@@ -217,7 +217,7 @@ fn router(child: Arc<Probe>) -> RouterModel {
 
 #[tokio::test]
 async fn a_router_child_takes_its_retry_count_from_the_operation() {
-    let prompt = aimux_core::language_model_message::LanguageModelPrompt::new();
+    let prompt = aimux_provider::language_model_message::LanguageModelPrompt::new();
 
     // Inside an operation with `max_retries: 0`, the child is called once.
     let child = Arc::new(Probe::failing(1));
@@ -260,7 +260,7 @@ async fn a_router_child_takes_its_retry_count_from_the_operation() {
 
 #[tokio::test]
 async fn moa_children_take_their_retry_count_from_the_operation() {
-    let prompt = aimux_core::language_model_message::LanguageModelPrompt::new();
+    let prompt = aimux_provider::language_model_message::LanguageModelPrompt::new();
     for (max_retries, calls, succeeds) in [(0, 1, false), (1, 2, true)] {
         let reference = Arc::new(Probe::default());
         let aggregator = Arc::new(Probe::failing(1));

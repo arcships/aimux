@@ -1,8 +1,8 @@
 use serde_json::json;
 
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::{CallOptions, Tool};
-use aimux_core::tool::FunctionTool;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::{CallOptions, Tool};
+use aimux_provider::tool::FunctionTool;
 use aimux_provider_utils::Resolvable;
 
 use crate::test_support::mock_fetch::{Canned, RouteFetch};

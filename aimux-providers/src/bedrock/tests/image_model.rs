@@ -18,11 +18,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageFileData, ImageModel, ImageResult,
 };
-use aimux_core::shared::{AspectRatio, SharedProviderOptions, Size};
+use aimux_provider::shared::{AspectRatio, SharedProviderOptions, Size};
 use aimux_provider_utils::{FetchFunction, HeaderMapOpt};
 
 use crate::bedrock::{AmazonBedrockProviderSettings, BedrockImageModel, create_amazon_bedrock};
@@ -100,7 +100,7 @@ fn options(prompt: Option<&str>) -> ImageCallOptions {
 }
 
 fn provider_options(namespace: &str, options: Value) -> SharedProviderOptions {
-    aimux_core::shared::provider_namespace(namespace, options).expect("options are an object")
+    aimux_provider::shared::provider_namespace(namespace, options).expect("options are an object")
 }
 
 fn png(bytes: &[u8], media_type: &str) -> ImageFile {
@@ -442,7 +442,7 @@ mod do_generate {
             Some(mock.transport()),
         );
 
-        let before = aimux_core::Timestamp::now();
+        let before = aimux_provider::Timestamp::now();
         let result = custom_model
             .do_generate(&ImageCallOptions {
                 n: 1,
@@ -451,7 +451,7 @@ mod do_generate {
             })
             .await
             .expect("generation succeeds");
-        let after = aimux_core::Timestamp::now();
+        let after = aimux_provider::Timestamp::now();
 
         assert_eq!(
             result.response.headers,
@@ -473,7 +473,7 @@ mod do_generate {
     async fn should_use_real_date_when_no_custom_date_provider_is_specified() {
         let (model, _mock) = model_and_mock(vec![default_response()]);
 
-        let before_date = aimux_core::Timestamp::now();
+        let before_date = aimux_provider::Timestamp::now();
         let result = model
             .do_generate(&ImageCallOptions {
                 n: 1,
@@ -482,7 +482,7 @@ mod do_generate {
             })
             .await
             .expect("generation succeeds");
-        let after_date = aimux_core::Timestamp::now();
+        let after_date = aimux_provider::Timestamp::now();
 
         let timestamp = result.response.timestamp.expect("timestamp").unix_millis();
         assert!(timestamp >= before_date.unix_millis());
@@ -1025,8 +1025,8 @@ mod image_editing {
 
 mod amazon_bedrock_image {
     use crate::bedrock::{AmazonBedrockProviderSettings, create_amazon_bedrock};
-    use aimux_core::image_model::{ImageCallOptions, ImageFile, ImageFileData, ImageOutputs};
-    use aimux_core::provider::Provider;
+    use aimux_provider::image_model::{ImageCallOptions, ImageFile, ImageFileData, ImageOutputs};
+    use aimux_provider::provider::Provider;
     use serde_json::{Value, json};
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -1098,7 +1098,7 @@ mod amazon_bedrock_image {
         let model = provider.image_model("amazon.nova-canvas-v1:0").unwrap();
         let mut opts = options(PROMPT);
         opts.n = 2;
-        opts.size = Some(aimux_core::shared::Size::new(1024, 1024));
+        opts.size = Some(aimux_provider::shared::Size::new(1024, 1024));
         model.do_generate(&opts).await.unwrap();
         let reqs = server.received_requests().await.unwrap();
         let body: Value = serde_json::from_slice(&reqs[0].body).unwrap();
@@ -1132,9 +1132,9 @@ mod amazon_bedrock_image {
         let model = provider.image_model("amazon.nova-canvas-v1:0").unwrap();
         let mut opts = options(PROMPT);
         opts.n = 1;
-        opts.aspect_ratio = Some(aimux_core::shared::AspectRatio::new(16, 9));
+        opts.aspect_ratio = Some(aimux_provider::shared::AspectRatio::new(16, 9));
         let result = model.do_generate(&opts).await.unwrap();
-        assert!(result.warnings.iter().any(|w| matches!(w, aimux_core::types::Warning::Unsupported { feature, .. } if feature == "aspectRatio")));
+        assert!(result.warnings.iter().any(|w| matches!(w, aimux_provider::types::Warning::Unsupported { feature, .. } if feature == "aspectRatio")));
     }
 
     /// partial: `should default to IMAGE_VARIATION when files provided without mask or maskPrompt`; full port in src/bedrock/tests/image_model.rs.
@@ -1215,9 +1215,9 @@ mod amazon_bedrock_image {
 mod bedrock_upstream_e2e {
     use crate::bedrock::tests::upstream_e2e_support::*;
 
-    use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
+    use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
 
-    use aimux_core::shared::Size;
+    use aimux_provider::shared::Size;
 
     use crate::test_support::mock_fetch::{Canned, MockFetch};
     use serde_json::json;

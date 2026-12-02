@@ -11,8 +11,9 @@ use serde_json::json;
 
 use crate::fal::{FalProvider, FalProviderSettings, create_fal};
 use crate::test_support::mock_fetch::{Canned, RouteFetch};
-use aimux_core::image_model::{ImageCallOptions, ImageModel, generate_image};
-use aimux_core::video_model::{VideoCallOptions, VideoModel};
+use aimux_core::generate_image::generate_image;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel};
+use aimux_provider::video_model::{VideoCallOptions, VideoModel};
 
 /// The key every test passes explicitly, so `FAL_KEY` in the environment
 /// never decides the outcome.

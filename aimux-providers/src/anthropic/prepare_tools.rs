@@ -8,10 +8,10 @@
 
 use indexmap::IndexSet;
 
-use aimux_core::AiMuxError;
-use aimux_core::tool::FunctionTool;
-use aimux_core::tool::LanguageModelV4ToolChoice;
-use aimux_core::types::Warning;
+use aimux_provider::AiMuxError;
+use aimux_provider::tool::FunctionTool;
+use aimux_provider::tool::LanguageModelV4ToolChoice;
+use aimux_provider::types::Warning;
 use serde_json::{Map, Value, json};
 
 use super::get_cache_control::CacheControlValidator;

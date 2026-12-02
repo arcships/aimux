@@ -4,14 +4,14 @@ use std::sync::{Arc, Mutex};
 use futures::StreamExt;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{LanguageModelMessage, UserPart};
-use aimux_core::options::CallOptions;
-use aimux_core::result::{GenerateResult, StreamResult};
-use aimux_core::shared::{FileBytes, FileData, provider_namespace};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::types::ProviderMetadata;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{LanguageModelMessage, UserPart};
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider::shared::{FileBytes, FileData, provider_namespace};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::ProviderMetadata;
 
 use crate::openai_compatible::{BaseUrl, ChatSettings, CompatModelConfig};
 use crate::openai_compatible::{
@@ -4624,10 +4624,10 @@ mod error_structure_and_base_url {
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    use aimux_core::error::AiMuxError;
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::LanguageModelMessage;
-    use aimux_core::options::CallOptions;
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::options::CallOptions;
     use aimux_provider_utils::ProviderErrorParts;
 
     use crate::openai_compatible::{Assembly, BaseUrl, ChatSettings, OpenAICompatibleProvider};
@@ -4746,15 +4746,15 @@ mod error_structure_and_base_url {
 mod upstream_e2e {
     use std::sync::Arc;
 
-    use aimux_core::AiMuxError;
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::language_model_message::LanguageModelMessage;
-    use aimux_core::options::CallOptions;
-    use aimux_core::result::GenerateContent;
-    use aimux_core::shared::provider_namespace;
-    use aimux_core::stream_part::StreamPart;
-    use aimux_core::tool::FunctionTool;
-    use aimux_core::types::FinishReasonUnified;
+    use aimux_provider::AiMuxError;
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::result::GenerateContent;
+    use aimux_provider::shared::provider_namespace;
+    use aimux_provider::stream_part::StreamPart;
+    use aimux_provider::tool::FunctionTool;
+    use aimux_provider::types::FinishReasonUnified;
     use futures::StreamExt;
     use serde_json::{Value, json};
 
@@ -5031,12 +5031,12 @@ mod upstream_e2e {
     /// A tool result whose output is `content` (a text part and a base64 image
     /// part), as the AI SDK passes it to the provider.
     fn multi_part_tool_prompt(
-        extra: Option<aimux_core::language_model_message::ToolResultContent>,
+        extra: Option<aimux_provider::language_model_message::ToolResultContent>,
     ) -> CallOptions {
-        use aimux_core::language_model_message::{
+        use aimux_provider::language_model_message::{
             FilePart, TextPart, ToolPart, ToolResultContent, ToolResultOutput, ToolResultPart,
         };
-        use aimux_core::shared::{FileBytes, FileData};
+        use aimux_provider::shared::{FileBytes, FileData};
         let mut value = vec![
             ToolResultContent::Text(TextPart {
                 text: "The weather is sunny".into(),
@@ -5145,7 +5145,7 @@ mod upstream_e2e {
     /// multi-part support, and one warning per such result says so.
     #[tokio::test]
     async fn chat_warns_about_a_tool_result_error_flag_it_cannot_send() {
-        use aimux_core::language_model_message::{ToolPart, ToolResultOutput, ToolResultPart};
+        use aimux_provider::language_model_message::{ToolPart, ToolResultOutput, ToolResultPart};
         let response = || {
             Canned::json(&chat_response(
                 json!({"role":"assistant","content":"ok"}),
@@ -5194,7 +5194,7 @@ mod upstream_e2e {
         let error = multi_part_provider(&fetch, Some(true))
             .chat("test-model")
             .do_generate(&multi_part_tool_prompt(Some(
-                aimux_core::language_model_message::ToolResultContent::Custom {
+                aimux_provider::language_model_message::ToolResultContent::Custom {
                     provider_options: None,
                 },
             )))

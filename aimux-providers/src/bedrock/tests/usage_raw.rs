@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use aimux_core::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelPrompt;
-use aimux_core::options::CallOptions;
-use aimux_core::stream_part::StreamPart;
-use aimux_core::types::Usage;
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelPrompt;
+use aimux_provider::options::CallOptions;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::Usage;
 use aimux_provider_utils::Resolvable;
 use futures::StreamExt;
 use serde_json::{Value, json};

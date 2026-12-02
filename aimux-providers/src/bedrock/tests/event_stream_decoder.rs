@@ -11,7 +11,7 @@ use bytes::Bytes;
 use futures::StreamExt;
 use futures::stream::BoxStream;
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 use crate::bedrock::event_stream_decoder::{EventStreamMessage, decode_stream, encode_message};
 

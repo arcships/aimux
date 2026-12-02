@@ -7,8 +7,8 @@
 use crate::mistral::embedding_model_options::{
     MistralEmbeddingProviderOptions, parse_mistral_provider_options,
 };
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 use serde_json::{Value, json};
 
 /// Parse embedding options given as the upstream `mistral` options object.

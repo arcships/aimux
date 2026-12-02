@@ -224,7 +224,7 @@ mod create_auth_token_generator {
             .access_token()
             .await
             .unwrap_err();
-        let aimux_core::AiMuxError::InvalidResponseData { message, cause } = &err else {
+        let aimux_provider::AiMuxError::InvalidResponseData { message, cause } = &err else {
             panic!("expected InvalidResponseData, got {err:?}");
         };
         assert!(

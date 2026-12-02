@@ -1,6 +1,6 @@
 //! `map-huggingface-responses-finish-reason.ts`.
 
-use aimux_core::types::FinishReasonUnified;
+use aimux_provider::types::FinishReasonUnified;
 
 /// Map a Hugging Face finish-reason string to the unified enum.
 pub(super) fn map_finish_reason(reason: &str) -> FinishReasonUnified {

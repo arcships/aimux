@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use aimux_core::error::ApiCallError;
-use aimux_core::{AbortSignal, AiMuxError};
+use aimux_provider::error::ApiCallError;
+use aimux_provider::{AbortSignal, AiMuxError};
 use aimux_ops::dispatch::{Ctx, Dispatcher, EventStream, Handler, Target, serialize_events};
 use aimux_ops::envelope::{OpsError, ProtocolError};
 use aimux_ops::handle::{HandleId, HandleRegistry, Owner};
@@ -317,7 +317,7 @@ async fn receive(
 // A connecting provider never polls audio, so one admitted chunk deterministically
 // fills the lowered input queue. This is a real Operation, not a push double.
 struct ConnectingModel;
-impl aimux_core::transcription_model::TranscriptionModel for ConnectingModel {
+impl aimux_provider::transcription_model::TranscriptionModel for ConnectingModel {
     fn provider(&self) -> &str {
         "contract"
     }
@@ -326,10 +326,10 @@ impl aimux_core::transcription_model::TranscriptionModel for ConnectingModel {
     }
     fn do_generate<'a, 'b, 'c>(
         &'a self,
-        _: &'b aimux_core::transcription_model::TranscriptionCallOptions,
+        _: &'b aimux_provider::transcription_model::TranscriptionCallOptions,
     ) -> futures::future::BoxFuture<
         'c,
-        Result<aimux_core::transcription_model::TranscriptionResult, AiMuxError>,
+        Result<aimux_provider::transcription_model::TranscriptionResult, AiMuxError>,
     >
     where
         'a: 'c,
@@ -340,11 +340,11 @@ impl aimux_core::transcription_model::TranscriptionModel for ConnectingModel {
     }
     fn do_stream(
         &self,
-        _: aimux_core::transcription_model::TranscriptionStreamOptions,
+        _: aimux_provider::transcription_model::TranscriptionStreamOptions,
     ) -> Option<
         futures::future::BoxFuture<
             '_,
-            Result<aimux_core::transcription_model::TranscriptionStreamResult, AiMuxError>,
+            Result<aimux_provider::transcription_model::TranscriptionStreamResult, AiMuxError>,
         >,
     > {
         Some(Box::pin(std::future::pending()))

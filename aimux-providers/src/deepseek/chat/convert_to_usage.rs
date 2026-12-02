@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use aimux_core::types::{InputTokenUsage, OutputTokenUsage, Usage};
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 
 fn count(usage: &Value, pointer: &str) -> Option<u32> {
     usage

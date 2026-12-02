@@ -14,8 +14,8 @@
 
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::options::CallOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::CallOptions;
 
 use crate::google::convert_to_messages::convert_to_google_messages_for_namespace;
 use crate::google::language_model::{

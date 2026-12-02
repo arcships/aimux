@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::types::Usage;
+use aimux_provider::types::Usage;
 
 /// Token usage of a generation step or a whole call: the AI SDK's
 /// `LanguageModelUsage` (ai@7.0.127 `types/usage.ts:10-68`).

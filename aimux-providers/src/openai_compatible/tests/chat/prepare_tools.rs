@@ -1,6 +1,6 @@
 use serde_json::{Map, Value, json};
 
-use aimux_core::options::CallOptions;
+use aimux_provider::options::CallOptions;
 
 use crate::openai_compatible::chat::prepare_tools::{PreparedTools, prepare_function_tools};
 

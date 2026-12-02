@@ -1,6 +1,6 @@
 //! DeepSeek finish reasons (`map-deepseek-finish-reason.ts`).
 
-use aimux_core::types::FinishReasonUnified;
+use aimux_provider::types::FinishReasonUnified;
 
 /// The unified finish reason of a DeepSeek `finish_reason`.
 pub(crate) fn map_deepseek_finish_reason(finish_reason: Option<&str>) -> FinishReasonUnified {

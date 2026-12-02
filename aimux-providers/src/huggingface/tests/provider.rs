@@ -13,8 +13,8 @@ use std::sync::Arc;
 use crate::huggingface::{
     HuggingFaceProviderSettings, HuggingFaceResponsesModel, create_huggingface,
 };
-use aimux_core::language_model::LanguageModel;
-use aimux_core::provider::Provider;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::provider::Provider;
 
 mod hugging_face_provider {
     use super::*;

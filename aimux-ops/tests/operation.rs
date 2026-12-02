@@ -4,16 +4,16 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use aimux_core::AbortSignal;
-use aimux_core::error::AiMuxError;
-use aimux_core::transcription_model::{
-    AudioChunk, TranscriptionCallOptions, TranscriptionModel, TranscriptionResult,
-    TranscriptionStreamOptions, TranscriptionStreamPart, TranscriptionStreamResult,
-};
 use aimux_ops::envelope::{BindingError, OpsError, ProtocolError};
 use aimux_ops::operation::{
     CancelResult, Operation, OperationLimits, OperationOptions, OperationOutcome, OperationState,
     PollResult,
+};
+use aimux_provider::AbortSignal;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::transcription_model::{
+    AudioChunk, TranscriptionCallOptions, TranscriptionModel, TranscriptionResult,
+    TranscriptionStreamOptions, TranscriptionStreamPart, TranscriptionStreamResult,
 };
 use futures::future::BoxFuture;
 use futures::{Stream, StreamExt, poll};
@@ -958,7 +958,7 @@ async fn binary_admission_checks_limits_and_owner_teardown_signals_retained_oper
 async fn terminal_status_and_native_error_share_one_envelope() {
     use aimux_ops::dispatch;
     use aimux_ops::{Entry, HandleRegistry, Owner};
-    let mut api = aimux_core::error::ApiCallError::new(
+    let mut api = aimux_provider::error::ApiCallError::new(
         "terminal",
         "https://mock.invalid",
         serde_json::json!({}),

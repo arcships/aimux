@@ -1,7 +1,7 @@
 //! Azure's subset of the OpenAI provider tools (`azure-openai-tools.ts`).
 
-use aimux_core::AiMuxError;
-use aimux_core::tool::ProviderTool;
+use aimux_provider::AiMuxError;
+use aimux_provider::tool::ProviderTool;
 
 use crate::openai::internal::{
     CodeInterpreterArgs, FileSearchArgs, ImageGenerationArgs, WebSearchArgs, WebSearchPreviewArgs,

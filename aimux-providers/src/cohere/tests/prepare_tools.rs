@@ -4,10 +4,10 @@
 //! its upstream chain in an `upstream:` marker line.
 
 use crate::cohere::prepare_tools::prepare_tools;
-use aimux_core::options::LanguageModelV4ToolChoice;
-use aimux_core::tool::Tool;
-use aimux_core::tool::{FunctionTool, ProviderTool};
-use aimux_core::types::NamespacedKind;
+use aimux_provider::options::LanguageModelV4ToolChoice;
+use aimux_provider::tool::Tool;
+use aimux_provider::tool::{FunctionTool, ProviderTool};
+use aimux_provider::types::NamespacedKind;
 use serde_json::{Value, json};
 
 /// upstream: @ai-sdk/cohere src/cohere-prepare-tools.test.ts › should return undefined tools when no tools are provided

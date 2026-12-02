@@ -4,8 +4,8 @@
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use aimux_core::shared::{JsonObject, SharedProviderOptions};
-use aimux_core::{AiMuxError, ErrorCause};
+use aimux_provider::shared::{JsonObject, SharedProviderOptions};
+use aimux_provider::{AiMuxError, ErrorCause};
 
 /// The `provider` namespace of `provider_options`, deserialized as `T`.
 ///

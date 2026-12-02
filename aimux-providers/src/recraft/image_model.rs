@@ -5,8 +5,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs, ImageResult};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs, ImageResult};
 use aimux_provider_utils::HttpRequest;
 
 use crate::shared::{
@@ -51,7 +51,7 @@ struct RecraftOptions {
 /// Unknown fields are ignored (safe degradation); values are passed through as
 /// raw JSON so that unrecognised-but-valid enum values do not cause errors.
 fn parse_recraft_options(
-    provider_options: &aimux_core::shared::SharedProviderOptions,
+    provider_options: &aimux_provider::shared::SharedProviderOptions,
 ) -> RecraftOptions {
     let recraft = namespaced_options(Some(provider_options), NAMESPACE);
     RecraftOptions {
@@ -117,7 +117,7 @@ fn build_generation_body(
 /// - If neither is present, returns an empty [`ImageOutputs::Base64`].
 async fn extract_images(
     response: &Value,
-    abort_signal: Option<aimux_core::AbortSignal>,
+    abort_signal: Option<aimux_provider::AbortSignal>,
     base_url: &str,
     retry_interval: Duration,
 ) -> Result<ImageOutputs, AiMuxError> {
@@ -195,7 +195,7 @@ impl ImageModel for RecraftImageModel {
             ));
         }
 
-        let timestamp = aimux_core::Timestamp::now();
+        let timestamp = aimux_provider::Timestamp::now();
         let recraft_opts = parse_recraft_options(&options.provider_options);
         let body = build_generation_body(&self.model_id, options, &recraft_opts);
 

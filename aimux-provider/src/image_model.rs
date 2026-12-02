@@ -260,5 +260,3 @@ pub trait ImageModel: Send + Sync {
     /// Naming: the `do_` prefix prevents accidental direct usage by users.
     async fn do_generate(&self, options: &ImageCallOptions) -> Result<ImageResult, AiMuxError>;
 }
-
-pub use crate::generate_image::generate_image;

@@ -278,8 +278,3 @@ impl<'de> Deserialize<'de> for NamespacedKind {
         Self::new(String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
     }
 }
-
-pub use crate::generate_text::{
-    InputTokenDetails, LanguageModelUsage, OutputTokenDetails, add_language_model_usage,
-    as_language_model_usage,
-};

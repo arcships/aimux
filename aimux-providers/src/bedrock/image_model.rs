@@ -7,12 +7,12 @@
 
 use super::options;
 use crate::shared::EndpointConfig;
-use aimux_core::ErrorCause;
-use aimux_core::error::{AiMuxError, ApiCallError};
-use aimux_core::image_model::{
+use aimux_provider::ErrorCause;
+use aimux_provider::error::{AiMuxError, ApiCallError};
+use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageModel, ImageOutputs, ImageResponse, ImageResult,
 };
-use aimux_core::shared::Warning;
+use aimux_provider::shared::Warning;
 use aimux_provider_utils::HttpBody;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
@@ -317,7 +317,7 @@ impl ImageModel for BedrockImageModel {
             });
         }
 
-        let current_date = aimux_core::Timestamp::now();
+        let current_date = aimux_provider::Timestamp::now();
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let body = exchange.transform_body(Value::Object(args));
         let body_str = serde_json::to_string(&body).map_err(|e| AiMuxError::JsonParse {
@@ -362,7 +362,7 @@ impl ImageModel for BedrockImageModel {
                 status_code: Some(200),
                 provider_code: Some(s.to_string()),
                 response_body,
-                origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+                origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                 ..ApiCallError::new(
                     format!("Amazon Bedrock request was moderated: {reasons_str}"),
                     url,

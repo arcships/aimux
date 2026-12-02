@@ -2,13 +2,13 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::reranking_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::reranking_model::{
     RerankingCallOptions, RerankingDocuments, RerankingModel, RerankingRank, RerankingResponse,
     RerankingResult,
 };
-use aimux_core::shared::SharedProviderOptions;
-use aimux_core::types::Warning;
+use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider::types::Warning;
 
 use crate::shared::{EndpointConfig, namespaced_options};
 

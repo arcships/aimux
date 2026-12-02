@@ -1,5 +1,5 @@
-use aimux_core::AiMuxError;
-use aimux_core::language_model_message::LanguageModelPrompt;
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model_message::LanguageModelPrompt;
 use serde_json::{Value, json};
 
 use crate::bedrock::convert_to_chat_messages::{convert_prompt, convert_prompt_to_bedrock};
@@ -2454,11 +2454,11 @@ mod top_level_only_media_type_resolution {
 // - `convert-amazon-bedrock-usage.test.ts` (9 cases)
 
 mod bedrock_convert {
-    use aimux_core::language_model_message::{
+    use aimux_provider::language_model_message::{
         AssistantPart, FilePart, LanguageModelMessage, ReasoningPart, TextPart, ToolCallPart,
         ToolPart, ToolResultContent, ToolResultOutput, ToolResultPart, UserPart,
     };
-    use aimux_core::shared::{FileBytes, FileData, SharedProviderOptions, provider_namespace};
+    use aimux_provider::shared::{FileBytes, FileData, SharedProviderOptions, provider_namespace};
     use serde_json::{Value, json};
 
     use crate::bedrock::convert_to_chat_messages::convert_prompt_to_bedrock;
@@ -3513,7 +3513,7 @@ mod bedrock_remaining {
 
     use serde_json::{Value, json};
 
-    use aimux_core::language_model_message::LanguageModelPrompt;
+    use aimux_provider::language_model_message::LanguageModelPrompt;
 
     use crate::bedrock::chat_language_model::build_request_body_checked;
 
@@ -3565,7 +3565,7 @@ mod bedrock_remaining {
         let unsupported = |content: Value| {
             let prompt: LanguageModelPrompt = serde_json::from_value(content).unwrap();
             match crate::bedrock::convert_to_chat_messages::convert_prompt_to_bedrock(&prompt) {
-                Err(aimux_core::AiMuxError::UnsupportedFunctionality(functionality)) => {
+                Err(aimux_provider::AiMuxError::UnsupportedFunctionality(functionality)) => {
                     functionality
                 }
                 other => panic!("expected UnsupportedFunctionality, got {other:?}"),

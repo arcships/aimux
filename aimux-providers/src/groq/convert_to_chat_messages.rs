@@ -2,13 +2,13 @@
 
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::{
     AssistantPart, LanguageModelMessage, LanguageModelPrompt, ReasoningPart, TextPart,
     ToolCallPart, ToolPart, ToolResultPart, UserPart,
 };
-use aimux_core::shared::FileData;
-use aimux_core::types::Warning;
+use aimux_provider::shared::FileData;
+use aimux_provider::types::Warning;
 use aimux_provider_utils::resolve_full_media_type;
 
 fn is_image(media_type: &str) -> bool {

@@ -14,8 +14,8 @@
 //! - **专用 writer thread + oneshot flush**:同步 `flush()` 阻塞至落盘,不依赖运行时。
 //! - **recorder 快照绑定**:层 A 入口取一次 `Arc<dyn Recorder>` 随调用,禁止各点重读。
 
-use crate::language_model_message::LanguageModelPrompt;
-use crate::options::CallOptions;
+use aimux_provider::language_model_message::LanguageModelPrompt;
+use aimux_provider::options::CallOptions;
 use futures::Stream;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -265,7 +265,7 @@ impl InputRecord {
     /// `@ai-sdk/provider@4.0.22 src/decision-model/v4/decision-model-v4.ts:11`),
     /// so no capability snapshot is recorded.
     #[must_use]
-    pub fn from_decision_options(options: &crate::decision_model::DecideOptions) -> Self {
+    pub fn from_decision_options(options: &crate::decide::DecideOptions) -> Self {
         Self {
             operation: RecordingOperation::Decision,
             prompt: Vec::new(),
@@ -329,14 +329,16 @@ impl ProviderRecord {
     /// `InvalidArgument` when the recording has none: aimux 0.5 and earlier
     /// record the model's `provider()` and its configuration instead, so such
     /// a recording is replayed by passing the model to `replay_with_model`.
-    pub fn registry_id(&self) -> Result<&str, crate::error::AiMuxError> {
+    pub fn registry_id(&self) -> Result<&str, aimux_provider::error::AiMuxError> {
         if self.provider_id.is_empty() {
-            return Err(crate::error::AiMuxError::invalid_argument(format!(
-                "replay: the recording of `{}` has no provider_id (recordings written by \
+            return Err(aimux_provider::error::AiMuxError::invalid_argument(
+                format!(
+                    "replay: the recording of `{}` has no provider_id (recordings written by \
                  aimux 0.5 or earlier carry none), so the model cannot be rebuilt from a \
                  registry; pass the model to replay_with_model",
-                self.provider
-            )));
+                    self.provider
+                ),
+            ));
         }
         Ok(&self.provider_id)
     }
@@ -486,8 +488,8 @@ impl OutcomeRecord {
     /// 非流式与流式共用,两条路径录制的 usage 形状一致。
     #[must_use]
     pub fn success(
-        finish_reason: crate::types::FinishReasonUnified,
-        usage: &crate::types::LanguageModelUsage,
+        finish_reason: aimux_provider::types::FinishReasonUnified,
+        usage: &crate::generate_text::LanguageModelUsage,
     ) -> Self {
         Self {
             status: OutcomeStatus::Success,
@@ -503,7 +505,7 @@ impl OutcomeRecord {
 
     /// 失败(非流式 / 流式立即失败)。
     #[must_use]
-    pub fn from_error(e: &crate::error::AiMuxError) -> Self {
+    pub fn from_error(e: &aimux_provider::error::AiMuxError) -> Self {
         Self {
             status: OutcomeStatus::Error,
             finish_reason: None,
@@ -569,7 +571,7 @@ pub trait Recorder: Send + Sync {
     fn record_decision_input(
         &self,
         _call_id: &str,
-        _options: &crate::decision_model::DecideOptions,
+        _options: &crate::decide::DecideOptions,
         _provider: &str,
         _model_id: &str,
     ) {
@@ -1146,7 +1148,7 @@ impl Recorder for JsonlRecorder {
     fn record_decision_input(
         &self,
         call_id: &str,
-        options: &crate::decision_model::DecideOptions,
+        options: &crate::decide::DecideOptions,
         provider: &str,
         model_id: &str,
     ) {
@@ -2181,7 +2183,7 @@ impl Recorder for RingRecorder {
     fn record_decision_input(
         &self,
         call_id: &str,
-        options: &crate::decision_model::DecideOptions,
+        options: &crate::decide::DecideOptions,
         provider: &str,
         model_id: &str,
     ) {
@@ -2347,10 +2349,10 @@ impl<S> RecordingOutcomeStream<S> {
 
 enum StreamOutcome<'a> {
     Finish(
-        crate::types::FinishReasonUnified,
-        crate::types::LanguageModelUsage,
+        aimux_provider::types::FinishReasonUnified,
+        crate::generate_text::LanguageModelUsage,
     ),
-    Error(&'a crate::AiMuxError),
+    Error(&'a aimux_provider::AiMuxError),
     Other,
 }
 
@@ -2358,7 +2360,7 @@ trait RecordingStreamPart {
     fn recording_outcome(&self) -> StreamOutcome<'_>;
 }
 
-impl<C, A, R> RecordingStreamPart for crate::stream_part::StreamPart<C, A, R> {
+impl<C, A, R> RecordingStreamPart for aimux_provider::stream_part::StreamPart<C, A, R> {
     fn recording_outcome(&self) -> StreamOutcome<'_> {
         match self {
             Self::Finish {
@@ -2367,7 +2369,7 @@ impl<C, A, R> RecordingStreamPart for crate::stream_part::StreamPart<C, A, R> {
                 ..
             } => StreamOutcome::Finish(
                 finish_reason.unified,
-                crate::types::as_language_model_usage(usage),
+                crate::generate_text::as_language_model_usage(usage),
             ),
             Self::Error { error } => StreamOutcome::Error(error),
             _ => StreamOutcome::Other,
@@ -2375,7 +2377,7 @@ impl<C, A, R> RecordingStreamPart for crate::stream_part::StreamPart<C, A, R> {
     }
 }
 
-impl RecordingStreamPart for crate::stream_part::TextStreamPart {
+impl RecordingStreamPart for crate::generate_text::TextStreamPart {
     fn recording_outcome(&self) -> StreamOutcome<'_> {
         match self {
             Self::Finish {
@@ -2391,10 +2393,10 @@ impl RecordingStreamPart for crate::stream_part::TextStreamPart {
 
 impl<S, P> futures::Stream for RecordingOutcomeStream<S>
 where
-    S: futures::Stream<Item = Result<P, crate::AiMuxError>> + Unpin,
+    S: futures::Stream<Item = Result<P, aimux_provider::AiMuxError>> + Unpin,
     P: RecordingStreamPart,
 {
-    type Item = Result<P, crate::AiMuxError>;
+    type Item = Result<P, aimux_provider::AiMuxError>;
 
     fn poll_next(
         mut self: std::pin::Pin<&mut Self>,
@@ -2523,7 +2525,7 @@ mod tests {
         fn flush(&self) {}
     }
 
-    type PartResult = Result<crate::stream_part::StreamPart, crate::AiMuxError>;
+    type PartResult = Result<aimux_provider::stream_part::StreamPart, aimux_provider::AiMuxError>;
     type CapturedStream = RecordingOutcomeStream<
         futures::stream::Chain<
             futures::stream::Iter<std::vec::IntoIter<PartResult>>,
@@ -2541,9 +2543,10 @@ mod tests {
         )
     }
 
-    fn provider_error_part() -> Result<crate::stream_part::StreamPart, crate::AiMuxError> {
-        Ok(crate::stream_part::StreamPart::Error {
-            error: crate::AiMuxError::other("provider error"),
+    fn provider_error_part()
+    -> Result<aimux_provider::stream_part::StreamPart, aimux_provider::AiMuxError> {
+        Ok(aimux_provider::stream_part::StreamPart::Error {
+            error: aimux_provider::AiMuxError::other("provider error"),
         })
     }
 
@@ -2582,12 +2585,12 @@ mod tests {
         use futures::StreamExt as _;
 
         let recorder = Arc::new(CaptureRecorder(std::sync::Mutex::new(Vec::new())));
-        let finish = Ok(crate::stream_part::StreamPart::Finish {
-            finish_reason: crate::types::FinishReason {
-                unified: crate::types::FinishReasonUnified::Error,
+        let finish = Ok(aimux_provider::stream_part::StreamPart::Finish {
+            finish_reason: aimux_provider::types::FinishReason {
+                unified: aimux_provider::types::FinishReasonUnified::Error,
                 raw: None,
             },
-            usage: crate::types::Usage::default(),
+            usage: aimux_provider::types::Usage::default(),
             provider_metadata: None,
         });
         let mut stream = capture_stream(vec![provider_error_part(), finish], &recorder);
@@ -2622,27 +2625,30 @@ mod tests {
         use futures::StreamExt as _;
 
         let recorder = Arc::new(CaptureRecorder(std::sync::Mutex::new(Vec::new())));
-        let finish = Ok(crate::stream_part::StreamPart::Finish {
-            finish_reason: crate::types::FinishReason {
-                unified: crate::types::FinishReasonUnified::Stop,
+        let finish = Ok(aimux_provider::stream_part::StreamPart::Finish {
+            finish_reason: aimux_provider::types::FinishReason {
+                unified: aimux_provider::types::FinishReasonUnified::Stop,
                 raw: Some("stop".into()),
             },
-            usage: crate::types::Usage::default(),
+            usage: aimux_provider::types::Usage::default(),
             provider_metadata: None,
         });
         let mut stream = capture_stream(
-            vec![Err(crate::AiMuxError::json_parse("bad frame")), finish],
+            vec![
+                Err(aimux_provider::AiMuxError::json_parse("bad frame")),
+                finish,
+            ],
             &recorder,
         );
 
         assert!(matches!(
             stream.next().await,
-            Some(Err(crate::AiMuxError::JsonParse { .. }))
+            Some(Err(aimux_provider::AiMuxError::JsonParse { .. }))
         ));
         assert!(recorder.0.lock().unwrap().is_empty());
         assert!(matches!(
             stream.next().await,
-            Some(Ok(crate::stream_part::StreamPart::Finish { .. }))
+            Some(Ok(aimux_provider::stream_part::StreamPart::Finish { .. }))
         ));
 
         let outcomes = recorder.0.lock().unwrap();
@@ -2657,7 +2663,7 @@ mod tests {
             ..Default::default()
         }
         .into_call_options(
-            crate::language_model_message::convert_to_language_model_prompt(
+            crate::prompt::convert_to_language_model_prompt(
                 &[crate::message::ModelMessage::user("ping")],
                 None,
                 None,
@@ -2682,7 +2688,7 @@ mod tests {
     #[test]
     fn input_record_serializes_options_without_internal_fields() {
         let mut opts = sample_options();
-        opts.abort_signal = Some(crate::AbortSignal::new());
+        opts.abort_signal = Some(aimux_provider::AbortSignal::new());
         let rec = InputRecord::from_call_options(&opts);
         let v = &rec.options;
         assert!(v.get("callId").is_none());
@@ -3032,7 +3038,7 @@ mod tests {
             .map(|_| JsonlRecorder::try_new(&dir).unwrap())
             .collect();
         let options = CallOptions::new(
-            crate::language_model_message::convert_to_language_model_prompt(
+            crate::prompt::convert_to_language_model_prompt(
                 &[crate::message::ModelMessage::user("x".repeat(16_384))],
                 None,
                 None,

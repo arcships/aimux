@@ -9,12 +9,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use aimux_core::decision_model::DecideOptions;
-use aimux_core::options::CallOptions;
+use aimux_core::decide::DecideOptions;
 use aimux_core::recording::{
     self, HttpExchange, JsonlRecorder, OutcomeRecord, ProviderRecord, Recorder, RecordingError,
     ResponseRecord, RingRecorder,
 };
+use aimux_provider::options::CallOptions;
 use serde::{Deserialize, Serialize};
 
 use crate::dispatch::serialize_result as result;
@@ -253,7 +253,7 @@ fn recorder_handle(recorder: &dyn Recorder) -> Result<&RecorderHandle, OpsError>
         .as_any()
         .and_then(|value| value.downcast_ref())
         .ok_or_else(|| {
-            aimux_core::AiMuxError::UnsupportedFunctionality(
+            aimux_provider::AiMuxError::UnsupportedFunctionality(
                 "recorder backend does not expose diagnostics/export".into(),
             )
             .into()

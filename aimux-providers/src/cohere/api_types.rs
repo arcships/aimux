@@ -100,7 +100,7 @@ pub struct StreamMessage {
 pub type StreamUsage = UsageResponse;
 
 impl StreamEvent {
-    pub fn parse(raw: Value) -> Result<Self, aimux_core::error::AiMuxError> {
+    pub fn parse(raw: Value) -> Result<Self, aimux_provider::error::AiMuxError> {
         let valid = match raw["type"].as_str() {
             Some("citation-start" | "citation-end" | "tool-call-end") => true,
             Some("message-start") => raw
@@ -159,7 +159,7 @@ impl StreamEvent {
                 return Ok(event);
             }
         }
-        Err(aimux_core::error::AiMuxError::invalid_response_data(
+        Err(aimux_provider::error::AiMuxError::invalid_response_data(
             format!("Invalid Cohere stream event: {raw}"),
         ))
     }

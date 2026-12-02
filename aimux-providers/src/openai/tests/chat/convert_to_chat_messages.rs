@@ -1,8 +1,8 @@
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::{
     FilePart, LanguageModelMessage, LanguageModelPrompt, UserPart,
 };
-use aimux_core::shared::{FileBytes, FileData};
+use aimux_provider::shared::{FileBytes, FileData};
 use serde_json::{Value, json};
 
 use crate::openai::chat::convert_to_chat_messages::convert_prompt_to_openai_messages_with_mode_fallible;
@@ -851,12 +851,12 @@ mod tool_calls {
 
 // ── Older ports (previously the inline tests of `src/openai/convert.rs`) ──
 mod older_convert {
-    use aimux_core::language_model_message::ToolCallPart;
+    use aimux_provider::language_model_message::ToolCallPart;
 
     use crate::openai::chat::convert_to_chat_messages::*;
     use crate::openai::language_model_capabilities::SystemMessageMode;
-    use aimux_core::language_model_message::AssistantPart;
-    use aimux_core::language_model_message::LanguageModelMessage;
+    use aimux_provider::language_model_message::AssistantPart;
+    use aimux_provider::language_model_message::LanguageModelMessage;
     use serde_json::Value;
     use serde_json::json;
 

@@ -12,14 +12,14 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use aimux_core::ErrorCause;
-use aimux_core::SourceError;
-use aimux_core::embedding_model::EmbeddingModel;
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::ImageModel;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::model_catalogue::RuntimeModel;
-use aimux_core::provider::{Provider, ProviderDiscovery};
+use aimux_provider::ErrorCause;
+use aimux_provider::SourceError;
+use aimux_provider::embedding_model::EmbeddingModel;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::ImageModel;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::provider::RuntimeModel;
+use aimux_provider::provider::{Provider, ProviderDiscovery};
 use aimux_provider_utils::{
     ExchangeContext, Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, HeaderMapOpt,
     HttpRequest, Resolvable, combine_headers, normalize_headers, validate_base_url,
@@ -333,12 +333,14 @@ impl Provider for OpenAICompatibleProvider {
 
     fn language_model_with_api(
         &self,
-        api: aimux_core::LanguageApi,
+        api: aimux_provider::LanguageApi,
         model_id: &str,
     ) -> Option<Result<Arc<dyn LanguageModel>, AiMuxError>> {
         match api {
-            aimux_core::LanguageApi::Chat => Some(Ok(Arc::new(self.chat(model_id)))),
-            aimux_core::LanguageApi::Completion => Some(Ok(Arc::new(self.completion(model_id)))),
+            aimux_provider::LanguageApi::Chat => Some(Ok(Arc::new(self.chat(model_id)))),
+            aimux_provider::LanguageApi::Completion => {
+                Some(Ok(Arc::new(self.completion(model_id))))
+            }
             _ => None,
         }
     }
@@ -346,7 +348,7 @@ impl Provider for OpenAICompatibleProvider {
     fn video_model(
         &self,
         model_id: &str,
-    ) -> Option<Result<Arc<dyn aimux_core::video_model::VideoModel>, AiMuxError>> {
+    ) -> Option<Result<Arc<dyn aimux_provider::video_model::VideoModel>, AiMuxError>> {
         Some(Ok(Arc::new(self.video(model_id))))
     }
 
@@ -355,7 +357,7 @@ impl Provider for OpenAICompatibleProvider {
     fn decision_model(
         &self,
         model_id: &str,
-    ) -> Option<Result<Arc<dyn aimux_core::DecisionModel>, AiMuxError>> {
+    ) -> Option<Result<Arc<dyn aimux_provider::DecisionModel>, AiMuxError>> {
         if !crate::decision::runtime::supported(&self.name) {
             return None;
         }
@@ -365,7 +367,7 @@ impl Provider for OpenAICompatibleProvider {
                 model_id,
                 Arc::new(self.model_config("decision")),
             )
-            .map(|model| Arc::new(model) as Arc<dyn aimux_core::DecisionModel>),
+            .map(|model| Arc::new(model) as Arc<dyn aimux_provider::DecisionModel>),
         )
     }
 }
@@ -458,7 +460,7 @@ impl crate::decision::support::DecisionEndpoint for CompatModelConfig {
     async fn request(
         &self,
         url: &str,
-        options: &aimux_core::decision_model::DecisionCallOptions,
+        options: &aimux_provider::decision_model::DecisionCallOptions,
     ) -> Result<HttpRequest, AiMuxError> {
         let headers = self.request_headers(options.headers.as_ref()).await?;
         let origin = self.base_url.resolve()?;
@@ -660,7 +662,7 @@ impl Fetch for FetchUserAgent {
 /// recording.
 pub(crate) async fn list_models_once(
     config: &CompatModelConfig,
-) -> Result<Vec<aimux_core::model_catalogue::RuntimeModel>, AiMuxError> {
+) -> Result<Vec<aimux_provider::provider::RuntimeModel>, AiMuxError> {
     #[derive(serde::Deserialize)]
     struct ModelsList {
         #[serde(default)]
@@ -687,6 +689,6 @@ pub(crate) async fn list_models_once(
         .value
         .data
         .into_iter()
-        .map(aimux_core::model_catalogue::RuntimeModel::from)
+        .map(aimux_provider::provider::RuntimeModel::from)
         .collect())
 }

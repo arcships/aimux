@@ -27,13 +27,13 @@ use std::sync::Arc;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
-use aimux_core::options::CallOptions;
-use aimux_core::result::GenerateContent;
-use aimux_core::stream_part::StreamPart;
-use aimux_core::types::FinishReasonUnified;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::GenerateContent;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::FinishReasonUnified;
 
 use aimux_providers::{PresetSettings, create_provider};
 
@@ -75,7 +75,7 @@ fn sse_body(events: &[&str]) -> String {
     body
 }
 
-async fn collect_stream(result: aimux_core::result::StreamResult) -> Vec<StreamPart> {
+async fn collect_stream(result: aimux_provider::result::StreamResult) -> Vec<StreamPart> {
     let mut parts = Vec::new();
     let mut stream = result.stream;
     while let Some(part) = stream.next().await {

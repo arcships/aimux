@@ -1,7 +1,7 @@
 //! `get-realtime-base-url.ts`: the Live API WebSocket URL.
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
 
 /// `getRealtimeWebSocketURL`: the Live API paths carry their own version, so a
 /// trailing `/v1beta` or `/v1alpha` of the base URL is dropped.

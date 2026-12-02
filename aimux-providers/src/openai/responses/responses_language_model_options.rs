@@ -1,7 +1,7 @@
 //! The provider-options namespace and profile of the Responses model
 //! (openai-responses-language-model-options.ts).
 
-use aimux_core::shared::{JsonObject, SharedProviderOptions};
+use aimux_provider::shared::{JsonObject, SharedProviderOptions};
 use aimux_provider_utils::optional_field;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -57,7 +57,7 @@ impl ResponsesNamespace {
     pub(crate) fn validate(
         self,
         provider_options: Option<&SharedProviderOptions>,
-    ) -> Result<(), aimux_core::AiMuxError> {
+    ) -> Result<(), aimux_provider::AiMuxError> {
         for key in self.read {
             if aimux_provider_utils::parse_provider_options::<ResponsesOptions>(
                 key,
@@ -83,7 +83,7 @@ impl ResponsesNamespace {
     pub(crate) fn system_message_effort_update(
         self,
         provider_options: Option<&SharedProviderOptions>,
-    ) -> Result<Option<&'static str>, aimux_core::AiMuxError> {
+    ) -> Result<Option<&'static str>, aimux_provider::AiMuxError> {
         for key in self.read {
             if let Some(options) = aimux_provider_utils::parse_provider_options::<
                 SystemMessageOptions,

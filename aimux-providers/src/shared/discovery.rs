@@ -1,8 +1,8 @@
 //! `GET {base_url}/models` for the providers whose catalogue is the
 //! OpenAI-shaped `{ "data": [{ "id", "owned_by", "created" }] }`.
 
-use aimux_core::AiMuxError;
-use aimux_core::model_catalogue::{ModelLimits, RuntimeModel};
+use aimux_provider::AiMuxError;
+use aimux_provider::provider::{ModelLimits, RuntimeModel};
 use aimux_provider_utils::{HttpRequest, ResponseHandler};
 use serde_json::Value;
 

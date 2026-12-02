@@ -14,11 +14,11 @@
 
 use super::normalize_tool_call_id::normalize_tool_call_id;
 use super::options;
-use aimux_core::language_model_message::{
+use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelMessage, LanguageModelPrompt, ReasoningPart, TextPart,
     ToolCallPart, ToolPart, ToolResultContent, ToolResultOutput, ToolResultPart, UserPart,
 };
-use aimux_core::shared::{FileBytes, FileData, SharedProviderOptions};
+use aimux_provider::shared::{FileBytes, FileData, SharedProviderOptions};
 use aimux_provider_utils::is_full_media_type;
 use serde_json::{Value, json};
 
@@ -40,14 +40,14 @@ use serde_json::{Value, json};
 #[cfg(test)]
 pub(super) fn convert_prompt_to_bedrock(
     prompt: &LanguageModelPrompt,
-) -> Result<(Vec<Value>, Vec<Value>), aimux_core::AiMuxError> {
+) -> Result<(Vec<Value>, Vec<Value>), aimux_provider::AiMuxError> {
     convert_prompt(prompt, false)
 }
 
 pub(super) fn convert_prompt(
     prompt: &LanguageModelPrompt,
     is_mistral: bool,
-) -> Result<(Vec<Value>, Vec<Value>), aimux_core::AiMuxError> {
+) -> Result<(Vec<Value>, Vec<Value>), aimux_provider::AiMuxError> {
     validate_prompt(prompt)?;
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Blk {
@@ -576,7 +576,7 @@ fn mime_to_video_format(media_type: &str) -> Option<&'static str> {
     }
 }
 
-fn validate_media_type(media_type: &str) -> Result<(), aimux_core::AiMuxError> {
+fn validate_media_type(media_type: &str) -> Result<(), aimux_provider::AiMuxError> {
     let supported = match media_type.split('/').next() {
         Some("image") => matches!(
             media_type,
@@ -602,9 +602,9 @@ fn validate_media_type(media_type: &str) -> Result<(), aimux_core::AiMuxError> {
             Some("video") => "video",
             _ => "file",
         };
-        return Err(aimux_core::AiMuxError::UnsupportedFunctionality(format!(
-            "{kind} mime type: {media_type}"
-        )));
+        return Err(aimux_provider::AiMuxError::UnsupportedFunctionality(
+            format!("{kind} mime type: {media_type}"),
+        ));
     }
     Ok(())
 }
@@ -620,13 +620,13 @@ fn is_image_or_video(media_type: &str) -> bool {
 /// # Errors
 ///
 /// An unsupported message arrangement.
-pub fn validate_prompt(prompt: &LanguageModelPrompt) -> Result<(), aimux_core::AiMuxError> {
+pub fn validate_prompt(prompt: &LanguageModelPrompt) -> Result<(), aimux_provider::AiMuxError> {
     let mut saw_non_system = false;
     for message in prompt {
         match message {
             LanguageModelMessage::System { .. } => {
                 if saw_non_system {
-                    return Err(aimux_core::AiMuxError::UnsupportedFunctionality(
+                    return Err(aimux_provider::AiMuxError::UnsupportedFunctionality(
                         "Multiple system messages that are separated by user/assistant messages"
                             .into(),
                     ));
@@ -677,12 +677,12 @@ pub fn validate_prompt(prompt: &LanguageModelPrompt) -> Result<(), aimux_core::A
 fn validate_part_options(
     provider_options: Option<&SharedProviderOptions>,
     reasoning: bool,
-) -> Result<(), aimux_core::AiMuxError> {
+) -> Result<(), aimux_provider::AiMuxError> {
     if let Some(options) = options::read(provider_options) {
         if let Some(value) = options.get("guardContent")
             && !value.is_boolean()
         {
-            return Err(aimux_core::AiMuxError::invalid_argument(
+            return Err(aimux_provider::AiMuxError::invalid_argument(
                 "Invalid Bedrock guardContent",
             ));
         }
@@ -696,14 +696,14 @@ fn validate_part_options(
                 })
             })
         {
-            return Err(aimux_core::AiMuxError::invalid_argument(
+            return Err(aimux_provider::AiMuxError::invalid_argument(
                 "Invalid Bedrock guardContentQualifiers",
             ));
         }
         if let Some(value) = options.get("citations")
             && (!value.is_object() || value.get("enabled").is_some_and(|v| !v.is_boolean()))
         {
-            return Err(aimux_core::AiMuxError::invalid_argument(
+            return Err(aimux_provider::AiMuxError::invalid_argument(
                 "Invalid Bedrock citations",
             ));
         }
@@ -713,7 +713,7 @@ fn validate_part_options(
                     && !value.is_string()
                     && !value.is_null()
                 {
-                    return Err(aimux_core::AiMuxError::invalid_argument(format!(
+                    return Err(aimux_provider::AiMuxError::invalid_argument(format!(
                         "Invalid Bedrock {key}"
                     )));
                 }
@@ -723,17 +723,17 @@ fn validate_part_options(
     Ok(())
 }
 
-fn validate_file(file: &FilePart) -> Result<(), aimux_core::AiMuxError> {
+fn validate_file(file: &FilePart) -> Result<(), aimux_provider::AiMuxError> {
     if !matches!(file.data, FileData::Reference { .. }) {
         validate_part_options(file.provider_options.as_ref(), false)?;
     }
     match &file.data {
-        FileData::Reference { .. } => Err(aimux_core::AiMuxError::UnsupportedFunctionality(
+        FileData::Reference { .. } => Err(aimux_provider::AiMuxError::UnsupportedFunctionality(
             "file parts with provider references".into(),
         )),
         FileData::Url { url, .. } => {
             let unsupported =
-                || aimux_core::AiMuxError::UnsupportedFunctionality("File URL data".into());
+                || aimux_provider::AiMuxError::UnsupportedFunctionality("File URL data".into());
             if !url.starts_with("s3:") {
                 return Err(unsupported());
             }
@@ -750,9 +750,9 @@ fn validate_file(file: &FilePart) -> Result<(), aimux_core::AiMuxError> {
                 "text/plain"
             };
             if media_type.starts_with("image/") || media_type.starts_with("video/") {
-                return Err(aimux_core::AiMuxError::UnsupportedFunctionality(format!(
-                    "file media type or data: {media_type}"
-                )));
+                return Err(aimux_provider::AiMuxError::UnsupportedFunctionality(
+                    format!("file media type or data: {media_type}"),
+                ));
             }
             validate_media_type(media_type)
         }
@@ -763,7 +763,7 @@ fn validate_file(file: &FilePart) -> Result<(), aimux_core::AiMuxError> {
     }
 }
 
-fn validate_tool_result(result: &ToolResultOutput) -> Result<(), aimux_core::AiMuxError> {
+fn validate_tool_result(result: &ToolResultOutput) -> Result<(), aimux_provider::AiMuxError> {
     if let ToolResultOutput::Content { value, .. } = result {
         for part in value {
             match part {
@@ -776,7 +776,7 @@ fn validate_tool_result(result: &ToolResultOutput) -> Result<(), aimux_core::AiM
                         FileData::Text { .. } => "text",
                     };
                     let unsupported = || {
-                        aimux_core::AiMuxError::UnsupportedFunctionality(format!(
+                        aimux_provider::AiMuxError::UnsupportedFunctionality(format!(
                             "tool result file data of type \"{kind}\""
                         ))
                     };
@@ -792,7 +792,7 @@ fn validate_tool_result(result: &ToolResultOutput) -> Result<(), aimux_core::AiM
                     validate_media_type(&media_type)?;
                 }
                 ToolResultContent::Custom { .. } => {
-                    return Err(aimux_core::AiMuxError::UnsupportedFunctionality(
+                    return Err(aimux_provider::AiMuxError::UnsupportedFunctionality(
                         "unsupported tool content part".into(),
                     ));
                 }

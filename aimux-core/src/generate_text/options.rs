@@ -7,19 +7,19 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::output::Output;
-use crate::AbortSignal;
-use crate::download::DownloadFunction;
 #[cfg(doc)]
 use crate::generate_text::GenerateTextResult;
 use crate::operation::OperationSettings;
-use crate::options::CallOptions;
 use crate::parse_tool_call::ToolCallRepair;
 use crate::prompt::{ToolChoice, prepare_tool_choice};
-use crate::shared::SharedProviderOptions;
-use crate::tool::Tool;
-use crate::types::ReasoningEffort;
 #[cfg(doc)]
 use crate::util::download::create_default_download_function;
+use aimux_provider::AbortSignal;
+use aimux_provider::download::DownloadFunction;
+use aimux_provider::options::CallOptions;
+use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider::tool::Tool;
+use aimux_provider::types::ReasoningEffort;
 
 /// Controls which raw body fields are exposed in generation results.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema)]
@@ -100,7 +100,7 @@ pub struct GenerateTextOptions {
     pub max_retries: Option<u32>,
     /// Per-call timeout configuration (total / first-chunk / chunk idle).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timeout: Option<crate::options::TimeoutConfiguration>,
+    pub timeout: Option<aimux_provider::options::TimeoutConfiguration>,
     /// Session identifier, for grouping consecutive calls into a session
     /// (observability, see RFC-0024). Orthogonal to RFC-0019 session-affinity
     /// headers. When `None` and the optional session inferer is enabled, one
@@ -158,7 +158,7 @@ impl GenerateTextOptions {
     #[must_use]
     pub fn into_call_options(
         self,
-        prompt: crate::language_model_message::LanguageModelPrompt,
+        prompt: aimux_provider::language_model_message::LanguageModelPrompt,
     ) -> CallOptions {
         // `generateText` / `streamText` always send the prepared choice,
         // `{type:"auto"}` when none is given (ai@7.0.127

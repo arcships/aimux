@@ -11,14 +11,14 @@
 use indexmap::IndexSet;
 use std::collections::{HashMap, HashSet};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::{
     AssistantPart, CustomPart, FilePart, LanguageModelMessage, LanguageModelPrompt, ReasoningPart,
     TextPart, ToolCallPart, ToolPart, ToolResultContent, ToolResultOutput, ToolResultPart,
     UserPart,
 };
-use aimux_core::shared::{FileBytes, FileData, SharedProviderOptions};
-use aimux_core::types::Warning;
+use aimux_provider::shared::{FileBytes, FileData, SharedProviderOptions};
+use aimux_provider::types::Warning;
 use aimux_provider_utils::{
     MediaTypeData, detect_media_type, get_top_level_media_type, is_full_media_type,
 };

@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "aimux-provider",
     "aimux-ops",
     "aimux-core",
     "aimux-ffi",
@@ -93,6 +94,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 jsonschema = { version = "0.50.1", default-features = false }
 
 # Internal crates
+aimux-provider = { path = "aimux-provider", version = "0.7.0" }
 aimux-core = { path = "aimux-core", version = "0.7.0" }
 aimux-providers = { path = "aimux-providers", version = "0.7.0" }
 aimux-stream = { path = "aimux-stream", version = "0.7.0" }

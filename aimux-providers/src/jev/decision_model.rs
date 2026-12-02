@@ -3,8 +3,8 @@
 use async_trait::async_trait;
 use serde_json::Value;
 
-use aimux_core::AiMuxError;
-use aimux_core::decision_model::*;
+use aimux_provider::AiMuxError;
+use aimux_provider::decision_model::*;
 use aimux_provider_utils::HttpRequest;
 
 use super::provider::JevConfig;

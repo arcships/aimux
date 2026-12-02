@@ -4,10 +4,11 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use aimux_core::decision_model::*;
-use aimux_core::error::ApiCallError;
-use aimux_core::shared::ResponseInfo;
-use aimux_core::{AbortSignal, AiMuxError};
+use aimux_core::decide::{DecideOptions, DecideUsage, decide};
+use aimux_provider::decision_model::*;
+use aimux_provider::error::ApiCallError;
+use aimux_provider::shared::ResponseInfo;
+use aimux_provider::{AbortSignal, AiMuxError};
 use async_trait::async_trait;
 use indexmap::IndexMap;
 use serde_json::json;
@@ -301,7 +302,7 @@ async fn answers_are_validated_once_after_the_retries() {
 async fn the_result_completes_usage_and_response() {
     let model = TestModel::new(|call| {
         let mut result = valid();
-        result.warnings = vec![aimux_core::types::Warning::Other {
+        result.warnings = vec![aimux_provider::types::Warning::Other {
             message: "note".into(),
         }];
         result.rounding = Some(DecisionRounding {
@@ -588,7 +589,7 @@ async fn abort_cancels_in_flight_decision() {
 async fn total_timeout_bounds_pending_attempt() {
     let model = TestModel::pending();
     let mut options = options();
-    options.timeout = Some(aimux_core::options::TimeoutConfiguration {
+    options.timeout = Some(aimux_provider::options::TimeoutConfiguration {
         total_ms: Some(10),
         ..Default::default()
     });

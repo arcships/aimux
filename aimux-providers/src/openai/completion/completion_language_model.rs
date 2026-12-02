@@ -6,16 +6,16 @@
 //! response schema (openai-completion-api.ts) and provider options
 //! (openai-completion-language-model-options.ts).
 
-use aimux_core::AiMuxError;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::language_model_message::{AssistantPart, LanguageModelMessage, UserPart};
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::{GenerateContent, GenerateResult, StreamResult};
-use aimux_core::shared::{
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage, UserPart};
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+use aimux_provider::shared::{
     RequestInfo, ResponseInfo, SharedProviderMetadata, StreamResponseInfo, provider_namespace,
 };
-use aimux_core::stream_part::StreamPart;
-use aimux_core::types::{
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{
     FinishReason, InputTokenUsage, OutputTokenUsage, ResponseMetadata, Usage, Warning,
 };
 use aimux_provider_utils::{HttpRequest, Transformer, pipe_through};

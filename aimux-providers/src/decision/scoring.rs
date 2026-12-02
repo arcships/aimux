@@ -7,9 +7,9 @@
 //! the vendor's field names.
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use aimux_core::AiMuxError;
-use aimux_core::ErrorCause;
-use aimux_core::decision_model::*;
+use aimux_provider::AiMuxError;
+use aimux_provider::ErrorCause;
+use aimux_provider::decision_model::*;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 

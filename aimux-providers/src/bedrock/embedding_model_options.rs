@@ -2,8 +2,8 @@
 //! (amazon-bedrock-embedding-model-options.ts).
 
 use super::options;
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 
 /// The embedding families supported by the upstream provider.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

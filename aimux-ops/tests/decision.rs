@@ -8,17 +8,16 @@ use std::{
     },
 };
 
-use aimux_core::{
-    AbortSignal, AiMuxError, Provider,
-    decision_model::{
-        DecideOptions, DecisionCallOptions, DecisionModel, DecisionQuestionType, DecisionResult,
-        decide, decision_model_properties,
-    },
-    error::ApiCallError,
-};
+use aimux_core::decide::{DecideOptions, decide};
 use aimux_ops::{
     Ctx, Entry, HandleId, HandleKind, HandleRegistry, OpsError, Owner, dispatch, manifest::manifest,
 };
+use aimux_provider::decision_model::{
+    DecisionCallOptions, DecisionModel, DecisionQuestionType, DecisionResult,
+    decision_model_properties,
+};
+use aimux_provider::error::ApiCallError;
+use aimux_provider::{AbortSignal, AiMuxError, Provider};
 use serde_json::{Value, json};
 
 #[derive(Clone, Copy)]

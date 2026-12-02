@@ -15,22 +15,23 @@
 use async_trait::async_trait;
 use std::sync::Arc;
 
-use crate::error::AiMuxError;
-use crate::error::ErrorCause;
 use crate::generate::{
     GenerateTextOptions, GenerateTextResult, generate_text_from_language_model_prompt,
 };
-use crate::language_model::LanguageModel;
-use crate::language_model_message::{
+use crate::operation::OperationSettings;
+use crate::prompt::ToolChoice;
+use crate::recording::Recording;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::error::ErrorCause;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{
     AssistantPart, LanguageModelMessage, LanguageModelPrompt, UserPart,
 };
-use crate::operation::OperationSettings;
-use crate::options::CallOptions;
-use crate::recording::Recording;
-use crate::result::{GenerateContent, GenerateResult, StreamResult};
-use crate::stream_part::StreamPart;
-use crate::tool::{LanguageModelV4ToolChoice, RawToolCall, ToolChoice};
-use crate::types::{FinishReason, FinishReasonUnified, ResponseMetadata, Usage};
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{LanguageModelV4ToolChoice, RawToolCall};
+use aimux_provider::types::{FinishReason, FinishReasonUnified, ResponseMetadata, Usage};
 
 pub use crate::decision_replay::{MockDecisionReplayModel, replay_decision_with_model};
 
@@ -628,7 +629,7 @@ fn parse_usage(v: &serde_json::Value) -> Result<Usage, AiMuxError> {
     let prompt_details = &u["prompt_tokens_details"];
     let completion_details = &u["completion_tokens_details"];
     Ok(Usage {
-        input_tokens: crate::types::InputTokenUsage {
+        input_tokens: aimux_provider::types::InputTokenUsage {
             total: u32_from_json(&u["prompt_tokens"], "prompt_tokens")?,
             no_cache: None,
             cache_read: u32_from_json(
@@ -637,7 +638,7 @@ fn parse_usage(v: &serde_json::Value) -> Result<Usage, AiMuxError> {
             )?,
             cache_write: None,
         },
-        output_tokens: crate::types::OutputTokenUsage {
+        output_tokens: aimux_provider::types::OutputTokenUsage {
             total: u32_from_json(&u["completion_tokens"], "completion_tokens")?,
             text: None,
             reasoning: u32_from_json(
@@ -1100,7 +1101,7 @@ pub async fn replay_with_model(
 }
 
 /// The recorded V4 tool choice as the user-level choice that
-/// [`prepare_tool_choice`](crate::tool::prepare_tool_choice) maps back to it.
+/// [`prepare_tool_choice`](crate::prompt::prepare_tool_choice) maps back to it.
 fn user_tool_choice(choice: LanguageModelV4ToolChoice) -> ToolChoice {
     match choice {
         LanguageModelV4ToolChoice::Auto => ToolChoice::Auto,
@@ -1152,10 +1153,12 @@ fn generate_options_from_call_options(
 /// with a schema replays as an object output with that schema, one without a
 /// schema as the JSON output. The replayed request carries the same response
 /// format as the recorded one.
-fn output_for_response_format(format: crate::options::ResponseFormat) -> crate::output::Output {
+fn output_for_response_format(
+    format: aimux_provider::options::ResponseFormat,
+) -> crate::output::Output {
     match format {
-        crate::options::ResponseFormat::Text => crate::output::Output::Text {},
-        crate::options::ResponseFormat::Json {
+        aimux_provider::options::ResponseFormat::Text => crate::output::Output::Text {},
+        aimux_provider::options::ResponseFormat::Json {
             schema: Some(schema),
             name,
             description,
@@ -1164,7 +1167,7 @@ fn output_for_response_format(format: crate::options::ResponseFormat) -> crate::
             name,
             description,
         },
-        crate::options::ResponseFormat::Json {
+        aimux_provider::options::ResponseFormat::Json {
             schema: None,
             name,
             description,
@@ -1194,7 +1197,7 @@ mod tests {
 
     /// 构造 OpenAI 格式录制。
     fn openai_recording(trace_id: &str, prompt_text: &str, reply: &str, finish: &str) -> Recording {
-        let input_prompt: crate::language_model_message::LanguageModelPrompt =
+        let input_prompt: aimux_provider::language_model_message::LanguageModelPrompt =
             vec![LanguageModelMessage::user_text(prompt_text.to_string())];
         let body = serde_json::json!({
             "id": "chatcmpl-mock",
@@ -1588,7 +1591,7 @@ mod tests {
         );
         let options = CallOptions {
             max_output_tokens: Some(5),
-            tool_choice: Some(crate::tool::LanguageModelV4ToolChoice::Auto),
+            tool_choice: Some(aimux_provider::tool::LanguageModelV4ToolChoice::Auto),
             ..Default::default()
         };
         let mut written = serde_json::to_value(&options).unwrap();
@@ -2014,7 +2017,7 @@ mod tests {
     fn exact_matcher_different_provider_options_misses() {
         // A8: provider_options are part of the canonical key — a different
         // non-redacted value misses.
-        let openai = |foo: i64| -> crate::shared::SharedProviderOptions {
+        let openai = |foo: i64| -> aimux_provider::shared::SharedProviderOptions {
             [(
                 "openai".to_string(),
                 serde_json::json!({ "foo": foo })

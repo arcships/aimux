@@ -17,7 +17,7 @@ use serde_json::Value;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::speech_model::{AudioData, SpeechCallOptions, SpeechModel};
+use aimux_provider::speech_model::{AudioData, SpeechCallOptions, SpeechModel};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{HumeProviderSettings, create_hume};
 

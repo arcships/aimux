@@ -25,32 +25,32 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use futures::future::BoxFuture;
 
-use aimux_core::decision_model::{
-    DecisionCallOptions, DecisionModel, DecisionQuestionType, DecisionResult,
-};
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel, EmbeddingResult};
-use aimux_core::error::AiMuxError;
-use aimux_core::files_model::{Files, UploadFileCallOptions, UploadFileResult};
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageResult};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_middleware::LanguageModelMiddleware;
-use aimux_core::model_catalogue::RuntimeModel;
-use aimux_core::options::CallOptions;
-use aimux_core::provider::{Provider, ProviderDiscovery};
 use aimux_core::provider_registry::{ProviderRegistryOptions, create_provider_registry};
-use aimux_core::reranking_model::{RerankingCallOptions, RerankingModel, RerankingResult};
-use aimux_core::result::{GenerateResult, StreamResult};
-use aimux_core::search_model::{SearchCallOptions, SearchModel, SearchResult};
-use aimux_core::skills_model::{Skills, UploadSkillCallOptions, UploadSkillResult};
-use aimux_core::speech_model::{SpeechCallOptions, SpeechModel, SpeechResult};
-use aimux_core::transcription_model::{
-    TranscriptionCallOptions, TranscriptionModel, TranscriptionResult,
-};
-use aimux_core::video_model::{
-    VideoCallOptions, VideoModel, VideoOperationStart, VideoOperationStatus,
-};
 use aimux_core::wrap_provider::wrap_provider;
 use aimux_core::{CustomProviderOptions, custom_provider};
+use aimux_provider::decision_model::{
+    DecisionCallOptions, DecisionModel, DecisionQuestionType, DecisionResult,
+};
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel, EmbeddingResult};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::files_model::{Files, UploadFileCallOptions, UploadFileResult};
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageResult};
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_middleware::LanguageModelMiddleware;
+use aimux_provider::options::CallOptions;
+use aimux_provider::provider::RuntimeModel;
+use aimux_provider::provider::{Provider, ProviderDiscovery};
+use aimux_provider::reranking_model::{RerankingCallOptions, RerankingModel, RerankingResult};
+use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider::search_model::{SearchCallOptions, SearchModel, SearchResult};
+use aimux_provider::skills_model::{Skills, UploadSkillCallOptions, UploadSkillResult};
+use aimux_provider::speech_model::{SpeechCallOptions, SpeechModel, SpeechResult};
+use aimux_provider::transcription_model::{
+    TranscriptionCallOptions, TranscriptionModel, TranscriptionResult,
+};
+use aimux_provider::video_model::{
+    VideoCallOptions, VideoModel, VideoOperationStart, VideoOperationStatus,
+};
 
 /// A stub whose only identity is the id it was created with; none of its
 /// operations is ever called.
@@ -212,11 +212,12 @@ impl Provider for Fallback {
     }
     fn language_model_with_api(
         &self,
-        api: aimux_core::LanguageApi,
+        api: aimux_provider::LanguageApi,
         id: &str,
     ) -> Option<Result<Arc<dyn LanguageModel>, AiMuxError>> {
         self.record("language_model_with_api", id);
-        (api == aimux_core::LanguageApi::Chat).then(|| Ok(Arc::new(MockLanguage("fallback")) as _))
+        (api == aimux_provider::LanguageApi::Chat)
+            .then(|| Ok(Arc::new(MockLanguage("fallback")) as _))
     }
     fn files(&self) -> Option<Arc<dyn Files>> {
         self.record("files", "");
@@ -669,7 +670,7 @@ impl LanguageModelMiddleware for OverrideProviderName {
 
 #[test]
 fn custom_provider_explicit_language_apis_do_not_fall_back_to_fallback_provider() {
-    use aimux_core::LanguageApi;
+    use aimux_provider::LanguageApi;
 
     let fallback = Arc::new(Fallback::default());
     // Also lock in exhaustive construction of `CustomProviderOptions` without
@@ -746,7 +747,7 @@ fn custom_provider_explicit_language_apis_do_not_fall_back_to_fallback_provider(
 
 #[test]
 fn wrap_provider_wraps_language_api_models_and_preserves_none() {
-    use aimux_core::LanguageApi;
+    use aimux_provider::LanguageApi;
 
     let inner = Arc::new(Fallback::default());
     let wrapped = wrap_provider(
@@ -768,7 +769,7 @@ fn wrap_provider_wraps_language_api_models_and_preserves_none() {
 
 #[test]
 fn registry_supports_dynamic_mutations_derived_clones_and_language_apis() {
-    use aimux_core::LanguageApi;
+    use aimux_provider::LanguageApi;
 
     let base = create_provider_registry(
         BTreeMap::from([(
@@ -786,6 +787,16 @@ fn registry_supports_dynamic_mutations_derived_clones_and_language_apis() {
     assert_eq!(base.len(), 1);
     assert!(!base.is_empty());
     assert_eq!(base.provider_ids(), vec!["alpha".to_string()]);
+    assert_eq!(
+        base.provider("alpha").unwrap().specification_version(),
+        "v4"
+    );
+    assert_eq!(
+        base.language_model("alpha:gpt")
+            .unwrap()
+            .specification_version(),
+        "v4"
+    );
 
     let chat_model = base
         .language_model_with_api(LanguageApi::Chat, "alpha:gpt")

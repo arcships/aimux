@@ -1,6 +1,6 @@
 use super::super::to_response_messages::*;
-use crate::result::ReasoningOutput;
-use crate::shared::SharedProviderMetadata;
+use aimux_provider::result::ReasoningOutput;
+use aimux_provider::shared::SharedProviderMetadata;
 use serde_json::json;
 
 // The AI SDK's `ReasoningPart` is `{ type, text, providerOptions? }`
@@ -12,7 +12,8 @@ use serde_json::json;
 #[test]
 fn reasoning_signature_is_replayed_only_in_provider_options() {
     let metadata =
-        crate::shared::provider_namespace("anthropic", json!({ "signature": "sig-1" })).unwrap();
+        aimux_provider::shared::provider_namespace("anthropic", json!({ "signature": "sig-1" }))
+            .unwrap();
     let mut builder = ResponseMessageBuilder::new();
     builder.reasoning(&ReasoningOutput {
         text: "thinking".into(),
@@ -62,10 +63,10 @@ mod deep_equal_tests {
     use serde_json::{Value, json};
 
     use super::super::super::to_response_messages::{ResponseMessageBuilder, is_deep_equal_data};
-    use crate::content::AssistantContentPart;
+    use crate::generate_text::ToolApprovalRequestOutput;
+    use crate::generate_text::ToolCall;
     use crate::message::{AssistantContent, ModelMessage};
-    use crate::result::ToolApprovalRequestOutput;
-    use crate::tool::ToolCall;
+    use aimux_provider::content::AssistantContentPart;
 
     /// Each case is `[a, b, isDeepEqualData(JSON.parse(a), JSON.parse(b))]`
     /// for `ai` `util/is-deep-equal-data.ts:8-48`: `===` on numbers (doubles),

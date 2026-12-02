@@ -35,7 +35,7 @@ impl ResourceRegistry for Registry {
             .map(|(_, kind)| *kind);
         if actual.is_some_and(|kind| allowed.contains(&kind)) {
             // Handlers only count admissions. No fake model/provider behaviour.
-            Ok(Entry::Abort(Arc::new(aimux_core::AbortSignal::new())))
+            Ok(Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())))
         } else {
             Err(BindingError::InvalidHandle {
                 expected: allowed.to_vec(),
@@ -48,7 +48,7 @@ impl ResourceRegistry for Registry {
         let mut entries = self.entries.lock().unwrap();
         if entries.get(&id.0).is_some_and(|(found, _)| *found == owner) {
             entries.remove(&id.0);
-            Some(Entry::Abort(Arc::new(aimux_core::AbortSignal::new())))
+            Some(Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())))
         } else {
             None
         }
@@ -219,13 +219,13 @@ fn production_registry_uses_descriptor_allowlists_and_hides_foreign_handles() {
     let id = registry
         .insert(
             owner,
-            Entry::Abort(Arc::new(aimux_core::AbortSignal::new())),
+            Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())),
         )
         .unwrap();
     let dropped = registry
         .insert(
             owner,
-            Entry::Abort(Arc::new(aimux_core::AbortSignal::new())),
+            Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())),
         )
         .unwrap();
     drop(registry.remove(owner, dropped));
@@ -262,20 +262,20 @@ async fn production_dispatch_rejects_invalid_handles_before_acceptance() {
     let id = registry
         .insert(
             owner,
-            Entry::Abort(Arc::new(aimux_core::AbortSignal::new())),
+            Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())),
         )
         .unwrap();
     let dropped = registry
         .insert(
             owner,
-            Entry::Abort(Arc::new(aimux_core::AbortSignal::new())),
+            Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())),
         )
         .unwrap();
     drop(registry.remove(owner, dropped));
     let foreign = registry
         .insert(
             other,
-            Entry::Abort(Arc::new(aimux_core::AbortSignal::new())),
+            Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())),
         )
         .unwrap();
     for op in aimux_ops::manifest::manifest()["ops"].as_array().unwrap() {
@@ -317,24 +317,24 @@ async fn handle_exhausted_negative_state_behaves_per_contract() {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use aimux_core::AbortSignal;
-    use aimux_core::error::AiMuxError;
-    use aimux_core::files_model::{Files, UploadFileCallOptions, UploadFileResult};
-    use aimux_core::language_model::LanguageModel;
-    use aimux_core::options::CallOptions;
-    use aimux_core::provider::Provider;
     use aimux_core::recording::{InputRecord, ProviderRecord, Recording};
-    use aimux_core::result::{GenerateResult, StreamResult};
-    use aimux_core::transcription_model::{
-        TranscriptionCallOptions, TranscriptionModel, TranscriptionResult,
-        TranscriptionStreamOptions, TranscriptionStreamPart, TranscriptionStreamResult,
-    };
     use aimux_ops::dispatch;
     use aimux_ops::envelope::{OpsError, ProtocolError};
     use aimux_ops::handle::{
         Entry, HandleId, HandleKind, HandleRegistry, Owner, test_exhaust_process_handle_allocator,
     };
     use aimux_ops::op::OpMode;
+    use aimux_provider::AbortSignal;
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::files_model::{Files, UploadFileCallOptions, UploadFileResult};
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider::provider::Provider;
+    use aimux_provider::result::{GenerateResult, StreamResult};
+    use aimux_provider::transcription_model::{
+        TranscriptionCallOptions, TranscriptionModel, TranscriptionResult,
+        TranscriptionStreamOptions, TranscriptionStreamPart, TranscriptionStreamResult,
+    };
     use serde_json::json;
 
     if std::env::var_os("AIMUX_HANDLE_EXHAUSTED_CHILD").is_none() {
@@ -463,12 +463,12 @@ async fn handle_exhausted_negative_state_behaves_per_contract() {
         fn embedding_model(
             &self,
             _: &str,
-        ) -> Result<Arc<dyn aimux_core::EmbeddingModel>, AiMuxError> {
+        ) -> Result<Arc<dyn aimux_provider::EmbeddingModel>, AiMuxError> {
             Err(AiMuxError::UnsupportedFunctionality(
                 "stub embedding unused".into(),
             ))
         }
-        fn image_model(&self, _: &str) -> Result<Arc<dyn aimux_core::ImageModel>, AiMuxError> {
+        fn image_model(&self, _: &str) -> Result<Arc<dyn aimux_provider::ImageModel>, AiMuxError> {
             Err(AiMuxError::UnsupportedFunctionality(
                 "stub image unused".into(),
             ))

@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use aimux_core::AiMuxError;
-use aimux_core::ErrorCause;
+use aimux_provider::AiMuxError;
+use aimux_provider::ErrorCause;
 use aimux_provider_utils::{FetchFunction, FetchRequest, default_fetch};
 use futures::TryStreamExt;
 use serde_json::{Value, json};

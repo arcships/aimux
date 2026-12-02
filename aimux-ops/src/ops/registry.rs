@@ -5,11 +5,11 @@ use crate::dispatch::serialize_result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::provider::{LanguageApi, Provider};
 use aimux_core::provider_registry::{
     ProviderRegistry, ProviderRegistryOptions, create_provider_registry,
 };
+use aimux_provider::error::AiMuxError;
+use aimux_provider::provider::{LanguageApi, Provider};
 use aimux_providers::{EnvLookupPolicy, ProviderConfigDocument, providers_from_config_with_policy};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -121,7 +121,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         MODELS,
         TypeRef::of::<ModelInfoParams>(),
         TypeRef::of::<ModelInfo>(),
-        &["aimux_core::language_model::LanguageModel::provider"],
+        &["aimux_provider::language_model::LanguageModel::provider"],
     ),
     descriptor(
         "model.wrap",
@@ -129,8 +129,8 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<ModelWrapParams>(),
         TypeRef::of::<HandleResult>(),
         &[
-            "aimux_core::language_model_middleware::wrap_language_model",
-            "aimux_core::image_model_middleware::wrap_image_model",
+            "aimux_core::middleware::wrap_language_model",
+            "aimux_core::middleware::wrap_image_model",
         ],
     ),
 ];
@@ -339,7 +339,7 @@ enum ModelCapabilities<'a> {
     },
     Decision {
         decide: bool,
-        supported_question_types: &'a [aimux_core::decision_model::DecisionQuestionType],
+        supported_question_types: &'a [aimux_provider::decision_model::DecisionQuestionType],
     },
 }
 
@@ -395,15 +395,15 @@ macro_rules! weak_entries {
 
 weak_entries! {
     Registry(ProviderRegistry),
-    Language(dyn aimux_core::language_model::LanguageModel),
-    Embedding(dyn aimux_core::embedding_model::EmbeddingModel),
-    Image(dyn aimux_core::image_model::ImageModel),
-    Speech(dyn aimux_core::speech_model::SpeechModel),
-    Transcription(dyn aimux_core::transcription_model::TranscriptionModel),
-    Reranking(dyn aimux_core::reranking_model::RerankingModel),
-    Video(dyn aimux_core::video_model::VideoModel),
-    Search(dyn aimux_core::search_model::SearchModel),
-    Decision(dyn aimux_core::decision_model::DecisionModel),
+    Language(dyn aimux_provider::language_model::LanguageModel),
+    Embedding(dyn aimux_provider::embedding_model::EmbeddingModel),
+    Image(dyn aimux_provider::image_model::ImageModel),
+    Speech(dyn aimux_provider::speech_model::SpeechModel),
+    Transcription(dyn aimux_provider::transcription_model::TranscriptionModel),
+    Reranking(dyn aimux_provider::reranking_model::RerankingModel),
+    Video(dyn aimux_provider::video_model::VideoModel),
+    Search(dyn aimux_provider::search_model::SearchModel),
+    Decision(dyn aimux_provider::decision_model::DecisionModel),
 }
 
 #[derive(Clone)]
@@ -853,7 +853,7 @@ fn wrap(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
                             }
                         })
                         .collect::<Result<Vec<_>, _>>()?;
-                    Entry::Language(aimux_core::language_model_middleware::wrap_language_model(
+                    Entry::Language(aimux_core::middleware::wrap_language_model(
                         model, &chain, None, None,
                     ))
                 }
@@ -867,7 +867,7 @@ fn wrap(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
                             }
                         })
                         .collect::<Result<Vec<_>, _>>()?;
-                    Entry::Image(aimux_core::image_model_middleware::wrap_image_model(
+                    Entry::Image(aimux_core::middleware::wrap_image_model(
                         model, &chain, None, None,
                     ))
                 }
@@ -894,7 +894,7 @@ mod tests {
 
     use super::*;
     use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
-    use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel, EmbeddingResult};
+    use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel, EmbeddingResult};
     use serde_json::json;
 
     struct Embedding;

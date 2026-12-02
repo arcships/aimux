@@ -5,10 +5,10 @@ use serde_json::{Value, json};
 
 use crate::openai::{OpenAIProviderSettings, create_openai};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
-use aimux_core::decision_model::{
+use aimux_provider::decision_model::{
     DecisionCallOptions, DecisionModel, DecisionQuestionType, DecisionQuestions,
 };
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::DecisionLanguageModel;
 
 fn fixture() -> Value {
@@ -287,11 +287,12 @@ mod older_decision {
 
     use crate::PresetSettings;
     use crate::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
-    use aimux_core::decision_model::*;
+    use aimux_core::decide::{DecideOptions, DecideUsage, decide};
     use aimux_core::recording::{self, RingRecorder};
     use aimux_core::replay::{MockDecisionReplayModel, replay_decision_with_model};
-    use aimux_core::shared::SharedProviderOptions;
-    use aimux_core::{AiMuxError, Provider};
+    use aimux_provider::decision_model::*;
+    use aimux_provider::shared::SharedProviderOptions;
+    use aimux_provider::{AiMuxError, Provider};
     use indexmap::IndexMap;
     use serde_json::{Value, json};
     use serial_test::serial;
@@ -378,7 +379,7 @@ mod older_decision {
             .await;
         let mut request = options();
         request.headers = Some(HashMap::from([("X-Per-Call".into(), "yes".into())]));
-        request.provider_options = Some(aimux_core::shared::SharedProviderOptions::from([
+        request.provider_options = Some(aimux_provider::shared::SharedProviderOptions::from([
             (
                 "openai".into(),
                 object(json!({"safetyIdentifier":"opaque-user"})),

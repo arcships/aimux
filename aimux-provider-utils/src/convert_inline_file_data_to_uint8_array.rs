@@ -1,8 +1,8 @@
 //! Inline upload data as bytes (`convert-inline-file-data-to-uint8-array.ts`).
 
-use aimux_core::error::{AiMuxError, ErrorCause};
-use aimux_core::files_model::UploadFileData;
-use aimux_core::shared::FileBytes;
+use aimux_provider::error::{AiMuxError, ErrorCause};
+use aimux_provider::files_model::UploadFileData;
+use aimux_provider::shared::FileBytes;
 
 use crate::uint8_utils::convert_base64_to_uint8_array;
 

@@ -5,11 +5,11 @@ use super::options::{
     not_retryable_unless_rate_limited, options,
 };
 use crate::shared::{EndpointConfig, image_response, retry_download};
-use aimux_core::{
-    AiMuxError,
-    image_model::{ImageCallOptions, ImageFile, ImageModel, ImageOutputs, ImageResult, ImageUsage},
-    shared::{SharedProviderMetadata, Warning},
+use aimux_provider::AiMuxError;
+use aimux_provider::image_model::{
+    ImageCallOptions, ImageFile, ImageModel, ImageOutputs, ImageResult, ImageUsage,
 };
+use aimux_provider::shared::{SharedProviderMetadata, Warning};
 use aimux_provider_utils::HttpRequest;
 use async_trait::async_trait;
 use futures::StreamExt;
@@ -318,7 +318,7 @@ impl ImageModel for ByteDanceImageModel {
             images: ImageOutputs::Binary(images),
             warnings,
             provider_metadata: Some(metadata),
-            response: image_response(aimux_core::Timestamp::now(), &self.model_id, headers),
+            response: image_response(aimux_provider::Timestamp::now(), &self.model_id, headers),
             usage: value
                 .get("usage")
                 .filter(|v| v.is_object())

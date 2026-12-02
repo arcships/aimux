@@ -1,6 +1,6 @@
-use crate::error::AiMuxError;
-use crate::search_model::{SearchCallOptions, SearchModel, SearchResult};
 use crate::util::{retry, timeout};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::search_model::{SearchCallOptions, SearchModel, SearchResult};
 
 /// User-facing search with Core-owned retry and timeout.
 ///

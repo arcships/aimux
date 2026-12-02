@@ -5,8 +5,8 @@
 //! check the `InvalidArgument` error, whose message carries the provider and
 //! the reference's providers that the upstream error has as fields.
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderReference;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderReference;
 
 use crate::resolve_provider_reference;
 

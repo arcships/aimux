@@ -1,6 +1,6 @@
-use crate::embedding_model::{EmbeddingCallOptions, EmbeddingModel, EmbeddingResult};
-use crate::error::AiMuxError;
 use crate::util::{retry, timeout};
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel, EmbeddingResult};
+use aimux_provider::error::AiMuxError;
 
 /// User-facing embedding operation with Core-owned retry and timeout.
 ///

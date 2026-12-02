@@ -11,9 +11,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::Value;
 
-use crate::error::{AiMuxError, ErrorCause, SourceError};
+use crate::generate_text::ToolCall;
 use crate::output::{json_parse_error, type_validation_error, validator_error};
-use crate::tool::{RawToolCall, Tool, ToolCall};
+use aimux_provider::error::{AiMuxError, ErrorCause, SourceError};
+use aimux_provider::tool::{RawToolCall, Tool};
 
 /// Context supplied to a one-shot tool-call repair callback.
 #[derive(Debug, Clone)]
@@ -64,9 +65,9 @@ impl ToolCallRepairContext {
 /// implements this trait, so a closure works wherever a hook does.
 ///
 /// ```
-/// use aimux_core::error::AiMuxError;
 /// use aimux_core::parse_tool_call::{RepairToolCall, ToolCallRepair, ToolCallRepairContext};
-/// use aimux_core::tool::RawToolCall;
+/// use aimux_provider::error::AiMuxError;
+/// use aimux_provider::tool::RawToolCall;
 ///
 /// struct RenameTool(&'static str);
 ///
@@ -311,9 +312,9 @@ pub(super) fn parse_and_validate_tool_call(
 /// object with a `prototype` key at any depth.
 ///
 /// ```
-/// use aimux_core::error::AiMuxError;
 /// use aimux_core::parse_tool_call::parse_json_input;
-/// use aimux_core::tool::RawToolCall;
+/// use aimux_provider::error::AiMuxError;
+/// use aimux_provider::tool::RawToolCall;
 /// use serde_json::json;
 ///
 /// let call = |input: &str| RawToolCall {

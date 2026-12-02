@@ -3,10 +3,10 @@
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::{SharedProviderOptions, Warning};
-use aimux_core::speech_model::{
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::{SharedProviderOptions, Warning};
+use aimux_provider::speech_model::{
     AudioData, SpeechCallOptions, SpeechModel, SpeechRequest, SpeechResult,
 };
 use aimux_provider_utils::HttpBody;
@@ -105,7 +105,7 @@ impl SpeechModel for AwsPollySpeechModel {
 
         let audio_bytes = resp.value.to_vec();
 
-        let timestamp = aimux_core::Timestamp::now();
+        let timestamp = aimux_provider::Timestamp::now();
 
         Ok(SpeechResult {
             audio: AudioData::Binary(audio_bytes),

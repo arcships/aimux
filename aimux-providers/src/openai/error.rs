@@ -1,6 +1,6 @@
 //! The OpenAI error response handler (openai-error.ts).
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use serde_json::Value;
 
 pub(crate) fn openai_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMuxError>

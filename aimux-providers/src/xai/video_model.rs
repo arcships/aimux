@@ -12,9 +12,9 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::{AiMuxError, ApiCallError};
-use aimux_core::shared::{JsonObject, Warning};
-use aimux_core::video_model::{
+use aimux_provider::error::{AiMuxError, ApiCallError};
+use aimux_provider::shared::{JsonObject, Warning};
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoFile, VideoFrameType, VideoModel, VideoOperationStart,
     VideoOperationStatus, VideoResponse, VideoResult,
 };
@@ -295,7 +295,7 @@ struct Opts {
 impl Opts {
     /// `parseProviderOptions({ provider: 'xai', schema: xaiVideoModelOptionsSchema })`.
     fn parse(
-        provider_options: &aimux_core::shared::SharedProviderOptions,
+        provider_options: &aimux_provider::shared::SharedProviderOptions,
     ) -> Result<Self, AiMuxError> {
         let xai: VideoOptions = options::parse(Some(provider_options))?.unwrap_or_default();
         Ok(Self {
@@ -804,7 +804,7 @@ impl VideoModel for XaiVideoModel {
             warnings,
             provider_metadata: None,
             response: VideoResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 headers: Some(resp.response_headers),
             },
@@ -839,7 +839,7 @@ impl VideoModel for XaiVideoModel {
             AiMuxError::ApiCall(Box::new(ApiCallError {
                 status_code: Some(200),
                 is_retryable: false,
-                origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+                origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                 ..ApiCallError::new(message, url.clone(), json!({}))
             }))
         };
@@ -933,7 +933,7 @@ impl VideoModel for XaiVideoModel {
             warnings: Vec::new(),
             provider_metadata: Some(xai_metadata(Value::Object(metadata))),
             response: VideoResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 headers: Some(headers),
             },

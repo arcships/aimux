@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{AuthScheme, FetchFunction, HeaderMapOpt, Resolvable};
 
 use crate::shared::{EndpointConfig, VendorFactoryConfig, VendorParts, build_vendor_parts};
@@ -88,7 +88,7 @@ pub(crate) fn normalize_base_url(base_url: &str) -> Result<String, AiMuxError> {
     let validated = aimux_provider_utils::validate_base_url(base_url)?;
     let mut url = url::Url::parse(&validated).map_err(|e| AiMuxError::InvalidArgument {
         message: format!("invalid base URL: {e}"),
-        cause: Some(aimux_core::ErrorCause::source(&e)),
+        cause: Some(aimux_provider::ErrorCause::source(&e)),
     })?;
     if url.query().is_some() || url.fragment().is_some() {
         return Err(AiMuxError::invalid_argument(
@@ -280,8 +280,8 @@ mod tests {
 
     #[test]
     fn model_provider_strings_use_the_provider_name() {
-        use aimux_core::image_model::ImageModel;
-        use aimux_core::video_model::VideoModel;
+        use aimux_provider::image_model::ImageModel;
+        use aimux_provider::video_model::VideoModel;
         let provider = create_minimax(MiniMaxProviderSettings {
             name: Some("my-minimax".into()),
             ..Default::default()

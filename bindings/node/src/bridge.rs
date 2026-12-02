@@ -6,7 +6,7 @@ use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use aimux_core::AbortSignal;
+use aimux_provider::AbortSignal;
 use aimux_ops::envelope::{ErrorEnvelope, OpsError, ProtocolError};
 #[cfg(test)]
 use aimux_ops::frame::StreamFrame;

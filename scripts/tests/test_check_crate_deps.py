@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Unit tests for scripts/check_crate_deps.py."""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import check_crate_deps  # noqa: E402
+
+
+def _make_metadata(
+    *,
+    provider_deps: list[dict] | None = None,
+    provider_resolve_deps: list[dict] | None = None,
+    extra_packages: list[dict] | None = None,
+    extra_nodes: list[dict] | None = None,
+    core_deps: list[dict] | None = None,
+) -> dict:
+    packages = [
+        {
+            "id": "aimux-provider 0.7.0",
+            "name": "aimux-provider",
+            "dependencies": provider_deps or [],
+        },
+        {
+            "id": "aimux-core 0.7.0",
+            "name": "aimux-core",
+            "dependencies": core_deps or [{"name": "aimux-provider", "kind": None, "features": []}],
+        },
+        {
+            "id": "aimux-providers 0.7.0",
+            "name": "aimux-providers",
+            "dependencies": [{"name": "aimux-provider", "kind": None, "features": []}],
+        },
+    ] + (extra_packages or [])
+    nodes = [
+        {
+            "id": "aimux-provider 0.7.0",
+            "deps": provider_resolve_deps or [],
+        },
+        {
+            "id": "aimux-core 0.7.0",
+            "deps": [{"pkg": "aimux-provider 0.7.0", "dep_kinds": [{"kind": None}]}],
+        },
+        {
+            "id": "aimux-providers 0.7.0",
+            "deps": [{"pkg": "aimux-provider 0.7.0", "dep_kinds": [{"kind": None}]}],
+        },
+    ] + (extra_nodes or [])
+    return {
+        "workspace_members": [
+            "aimux-provider 0.7.0",
+            "aimux-core 0.7.0",
+            "aimux-providers 0.7.0",
+        ],
+        "packages": packages,
+        "resolve": {"nodes": nodes},
+    }
+
+
+class CheckCrateDepsTests(unittest.TestCase):
+    def test_clean_provider_passes(self) -> None:
+        meta = _make_metadata(
+            provider_deps=[{"name": "tokio-util", "kind": None, "features": []}],
+            provider_resolve_deps=[{"pkg": "tokio-util 0.7.0", "dep_kinds": [{"kind": None}]}],
+            extra_packages=[
+                {
+                    "id": "tokio-util 0.7.0",
+                    "name": "tokio-util",
+                    "dependencies": [{"name": "tokio", "kind": None, "features": ["sync"]}],
+                },
+                {"id": "tokio 1.0.0", "name": "tokio", "dependencies": []},
+            ],
+            extra_nodes=[
+                {
+                    "id": "tokio-util 0.7.0",
+                    "deps": [{"pkg": "tokio 1.0.0", "dep_kinds": [{"kind": None}]}],
+                },
+                {"id": "tokio 1.0.0", "deps": []},
+            ],
+        )
+        self.assertEqual(check_crate_deps.check_metadata(meta), [])
+
+    def test_rejects_internal_dep_in_aimux_provider(self) -> None:
+        meta = _make_metadata(
+            provider_deps=[{"name": "aimux-stream", "kind": None, "features": []}],
+        )
+        errors = check_crate_deps.check_metadata(meta)
+        self.assertTrue(any("aimux-stream" in e for e in errors), errors)
+
+    def test_rejects_transitive_reqwest(self) -> None:
+        meta = _make_metadata(
+            provider_deps=[{"name": "helper", "kind": None, "features": []}],
+            provider_resolve_deps=[{"pkg": "helper 1.0.0", "dep_kinds": [{"kind": None}]}],
+            extra_packages=[
+                {"id": "helper 1.0.0", "name": "helper", "dependencies": []},
+                {"id": "reqwest 0.12.0", "name": "reqwest", "dependencies": []},
+            ],
+            extra_nodes=[
+                {
+                    "id": "helper 1.0.0",
+                    "deps": [{"pkg": "reqwest 0.12.0", "dep_kinds": [{"kind": None}]}],
+                },
+                {"id": "reqwest 0.12.0", "deps": []},
+            ],
+        )
+        errors = check_crate_deps.check_metadata(meta)
+        self.assertTrue(any("reqwest" in e for e in errors), errors)
+
+    def test_rejects_tokio_net_feature(self) -> None:
+        meta = _make_metadata(
+            provider_deps=[{"name": "tokio", "kind": None, "features": ["sync", "net"]}],
+            provider_resolve_deps=[{"pkg": "tokio 1.0.0", "dep_kinds": [{"kind": None}]}],
+            extra_packages=[{"id": "tokio 1.0.0", "name": "tokio", "dependencies": []}],
+            extra_nodes=[{"id": "tokio 1.0.0", "deps": []}],
+        )
+        errors = check_crate_deps.check_metadata(meta)
+        self.assertTrue(any("net" in e for e in errors), errors)
+
+    def test_rejects_core_depending_on_providers(self) -> None:
+        meta = _make_metadata(
+            core_deps=[{"name": "aimux-providers", "kind": "dev", "features": []}],
+        )
+        errors = check_crate_deps.check_metadata(meta)
+        self.assertTrue(any("aimux-providers" in e for e in errors), errors)
+
+    def test_rejects_l1_reexport_in_core_lib_rs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            lib = Path(tmp) / "aimux-core" / "src" / "lib.rs"
+            lib.parent.mkdir(parents=True)
+            lib.write_text(
+                "pub use aimux_provider::error;\npub use ::aimux_provider::types;\n",
+                encoding="utf-8",
+            )
+            errors = check_crate_deps.check_no_core_reexports(Path(tmp))
+            self.assertEqual(len(errors), 2)
+
+    def test_rejects_missing_aimux_provider_member(self) -> None:
+        meta = _make_metadata()
+        meta["workspace_members"] = ["aimux-core 0.7.0", "aimux-providers 0.7.0"]
+        errors = check_crate_deps.check_metadata(meta)
+        self.assertTrue(any("aimux-provider" in e for e in errors), errors)
+
+    def test_ignores_dev_only_edges_for_tokio_feature_check(self) -> None:
+        meta = _make_metadata(
+            provider_deps=[{"name": "dev-helper", "kind": "dev", "features": []}],
+            provider_resolve_deps=[
+                {"pkg": "dev-helper 1.0.0", "dep_kinds": [{"kind": "dev"}]}
+            ],
+            extra_packages=[
+                {
+                    "id": "dev-helper 1.0.0",
+                    "name": "dev-helper",
+                    "dependencies": [{"name": "tokio", "kind": None, "features": ["net"]}],
+                },
+                {"id": "tokio 1.0.0", "name": "tokio", "dependencies": []},
+            ],
+            extra_nodes=[
+                {
+                    "id": "dev-helper 1.0.0",
+                    "deps": [{"pkg": "tokio 1.0.0", "dep_kinds": [{"kind": None}]}],
+                },
+                {"id": "tokio 1.0.0", "deps": []},
+            ],
+        )
+        self.assertEqual(check_crate_deps.check_metadata(meta), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

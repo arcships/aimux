@@ -2,8 +2,8 @@
 
 use serde_json::{Value, json};
 
-use aimux_core::options::LanguageModelV4ToolChoice;
-use aimux_core::tool::FunctionTool;
+use aimux_provider::options::LanguageModelV4ToolChoice;
+use aimux_provider::tool::FunctionTool;
 
 // ── Prepared tools ──────────────────────────────────────────────────────────
 

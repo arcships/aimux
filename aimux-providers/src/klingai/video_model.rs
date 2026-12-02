@@ -4,8 +4,8 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::{AiMuxError, ApiCallError};
-use aimux_core::video_model::{
+use aimux_provider::error::{AiMuxError, ApiCallError};
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoModel, VideoOperationStart, VideoOperationStatus, VideoResult,
 };
 
@@ -164,9 +164,9 @@ impl VideoModel for KlingAIVideoModel {
                     json!(video_file_to_url_or_base64(image)),
                 );
             } else if let Some(frame_images) = &options.frame_images
-                && let Some(first_frame) = frame_images
-                    .iter()
-                    .find(|f| f.frame_type == aimux_core::video_model::VideoFrameType::FirstFrame)
+                && let Some(first_frame) = frame_images.iter().find(|f| {
+                    f.frame_type == aimux_provider::video_model::VideoFrameType::FirstFrame
+                })
             {
                 body.insert(
                     "image".to_string(),
@@ -201,7 +201,7 @@ impl VideoModel for KlingAIVideoModel {
                             status_code: Some(200),
                             provider_code: Some(code.to_string()),
                             response_body,
-                            origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+                            origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                             ..ApiCallError::new(
                                 msg,
                                 url,
@@ -241,7 +241,7 @@ impl VideoModel for KlingAIVideoModel {
             warnings: Vec::new(),
             provider_metadata: None,
             response: video_response(
-                aimux_core::Timestamp::now(),
+                aimux_provider::Timestamp::now(),
                 &self.model_id,
                 response_headers,
             ),
@@ -317,7 +317,7 @@ impl VideoModel for KlingAIVideoModel {
                     warnings: Vec::new(),
                     provider_metadata: None,
                     response: video_response(
-                        aimux_core::Timestamp::now(),
+                        aimux_provider::Timestamp::now(),
                         &self.model_id,
                         response_headers,
                     ),

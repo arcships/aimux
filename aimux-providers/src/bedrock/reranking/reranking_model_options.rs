@@ -1,8 +1,8 @@
 //! Provider options of the Bedrock reranking model (amazon-bedrock-reranking-model-options.ts).
 
 use super::super::options;
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 use serde_json::Value;
 
 /// Bedrock provider-specific reranking options.

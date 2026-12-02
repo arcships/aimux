@@ -14,8 +14,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::Value;
 
-use aimux_core::AiMuxError;
-use aimux_core::language_model::SupportedUrls;
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model::SupportedUrls;
 use aimux_provider_utils::{
     ExchangeContext, FetchFunction, HeaderMapOpt, HeadersFn, HttpRequest, combine_headers,
     load_setting, normalize_headers, validate_base_url,

@@ -22,18 +22,18 @@
 
 use std::sync::Arc;
 
-use aimux_core::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelMessage, LanguageModelPrompt, TextPart, ToolCallPart,
     ToolPart, ToolResultContent, ToolResultOutput, ToolResultPart, UserPart,
 };
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::{GenerateContent, GenerateResult, StreamResult};
-use aimux_core::shared::{FileBytes, FileData, SharedProviderOptions, provider_namespace};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::{FunctionTool, ProviderTool, Tool};
-use aimux_core::types::{FinishReasonUnified, ReasoningEffort};
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+use aimux_provider::shared::{FileBytes, FileData, SharedProviderOptions, provider_namespace};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{FunctionTool, ProviderTool, Tool};
+use aimux_provider::types::{FinishReasonUnified, ReasoningEffort};
 use futures::{StreamExt, TryStreamExt};
 use serde::Serialize;
 use serde_json::{Value, json};

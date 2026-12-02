@@ -1,6 +1,6 @@
 //! `mapAnthropicStopReason` (`map-anthropic-stop-reason.ts`).
 
-use aimux_core::types::{FinishReason, FinishReasonUnified};
+use aimux_provider::types::{FinishReason, FinishReasonUnified};
 
 /// Parse Anthropic stop_reason into `FinishReason`.
 #[must_use]

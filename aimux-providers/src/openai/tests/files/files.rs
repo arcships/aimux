@@ -5,8 +5,8 @@ use serde_json::{Map, Value, json};
 
 use crate::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
 use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
-use aimux_core::files_model::{Files, UploadFileCallOptions, UploadFileData};
-use aimux_core::shared::{FileBytes, SharedProviderOptions};
+use aimux_provider::files_model::{Files, UploadFileCallOptions, UploadFileData};
+use aimux_provider::shared::{FileBytes, SharedProviderOptions};
 
 const BASE_URL: &str = "https://api.openai.com/v1";
 const FILES_URL: &str = "https://api.openai.com/v1/files";
@@ -334,7 +334,7 @@ mod openai_files_upload_file {
 /// schema fails with the upstream message before anything is sent.
 mod provider_options_schema {
     use super::*;
-    use aimux_core::error::AiMuxError;
+    use aimux_provider::error::AiMuxError;
 
     #[tokio::test]
     async fn a_value_outside_the_schema_fails_before_sending() {

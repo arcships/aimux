@@ -6,11 +6,11 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{
     ImageCallOptions, ImageModel, ImageOutputs, ImageResult, ImageUsage,
 };
-use aimux_core::shared::Warning;
+use aimux_provider::shared::Warning;
 use aimux_provider_utils::HttpRequest;
 
 use crate::shared::{EndpointConfig, image_response, retry_download, unsupported};
@@ -335,14 +335,14 @@ impl ImageModel for MiniMaxImageModel {
                 metadata.insert(key.into(), value);
             }
         }
-        let mut provider_metadata = aimux_core::shared::SharedProviderMetadata::new();
+        let mut provider_metadata = aimux_provider::shared::SharedProviderMetadata::new();
         provider_metadata.insert(NAMESPACE.to_string(), metadata);
 
         Ok(ImageResult {
             images: ImageOutputs::Binary(vec![downloaded.value.to_vec()]),
             warnings,
             provider_metadata: Some(provider_metadata),
-            response: image_response(aimux_core::Timestamp::now(), &self.model_id, headers),
+            response: image_response(aimux_provider::Timestamp::now(), &self.model_id, headers),
             usage: generated.usage.map(|usage| ImageUsage {
                 input_tokens: usage.input_tokens,
                 output_tokens: usage.output_tokens,
@@ -355,7 +355,7 @@ impl ImageModel for MiniMaxImageModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aimux_core::image_model::ImageFile;
+    use aimux_provider::image_model::ImageFile;
 
     fn with_minimax(mut options: ImageCallOptions, value: Value) -> ImageCallOptions {
         let Value::Object(obj) = value else { panic!() };

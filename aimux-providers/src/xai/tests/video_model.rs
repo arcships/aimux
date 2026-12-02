@@ -25,10 +25,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use aimux_core::Timestamp;
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::{AspectRatio, Size, Warning, provider_namespace};
-use aimux_core::video_model::{
+use aimux_provider::Timestamp;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::{AspectRatio, Size, Warning, provider_namespace};
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoFile, VideoFileData, VideoFrameImage, VideoFrameType,
     VideoModel, VideoOperationStart, VideoOperationStatus, VideoResult,
 };

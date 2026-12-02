@@ -30,12 +30,12 @@ use futures::{Stream, StreamExt};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use crate::error::AiMuxError;
-use crate::language_model::LanguageModel;
-use crate::options::CallOptions;
-use crate::result::{GenerateResult, StreamResult};
-use crate::stream_part::StreamPart;
-use crate::types::Usage;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::Usage;
 
 use super::fingerprint::{BlockChainFingerprint, Chain, Fingerprint, denoised_to_vec};
 use super::hash;
@@ -579,7 +579,7 @@ impl LanguageModel for TraceLayer {
         self.inner.model_id()
     }
 
-    async fn supported_urls(&self) -> crate::language_model::SupportedUrls {
+    async fn supported_urls(&self) -> aimux_provider::language_model::SupportedUrls {
         self.inner.supported_urls().await
     }
 

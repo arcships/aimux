@@ -21,16 +21,17 @@ use futures::StreamExt;
 use futures::Stream;
 
 use super::super::*;
-use crate::AbortSignal;
-use crate::error::AiMuxError;
-use crate::error::ApiCallError;
-use crate::language_model::LanguageModel;
-use crate::options::CallOptions;
-use crate::options::TimeoutConfiguration;
-use crate::result::{GenerateResult, StreamResult};
-use crate::stream_part::{StreamPart, TextStreamPart};
-use crate::types::FinishReasonUnified;
-use crate::types::{FinishReason, Usage};
+use crate::generate_text::TextStreamPart;
+use aimux_provider::AbortSignal;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::error::ApiCallError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::options::TimeoutConfiguration;
+use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::FinishReasonUnified;
+use aimux_provider::types::{FinishReason, Usage};
 
 #[derive(Clone, Copy)]
 enum Behavior {

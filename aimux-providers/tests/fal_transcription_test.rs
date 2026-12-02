@@ -7,7 +7,9 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions, TranscriptionModel};
+use aimux_provider::transcription_model::{
+    AudioInput, TranscriptionCallOptions, TranscriptionModel,
+};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{FalProviderSettings, create_fal};
 
@@ -289,7 +291,7 @@ async fn should_reject_options_outside_the_schema() {
         json!({ "numSpeakers": "2" }),
     ] {
         let error = model.do_generate(&with_fal(fal.clone())).await.unwrap_err();
-        let aimux_core::error::AiMuxError::InvalidArgument { message, cause } = &error else {
+        let aimux_provider::error::AiMuxError::InvalidArgument { message, cause } = &error else {
             panic!("expected InvalidArgument for {fal}, got {error:?}");
         };
         assert_eq!(
@@ -337,7 +339,7 @@ async fn should_poll_only_while_the_request_is_in_progress() {
         .do_generate(&with_fal(json!({ "pollIntervalMs": 0 })))
         .await
         .unwrap_err();
-    let aimux_core::error::AiMuxError::ApiCall(detail) = &error else {
+    let aimux_provider::error::AiMuxError::ApiCall(detail) = &error else {
         panic!("expected ApiCall, got {error:?}");
     };
     assert_eq!(detail.status_code, Some(400));

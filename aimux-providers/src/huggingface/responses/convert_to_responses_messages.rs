@@ -2,12 +2,12 @@
 
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::{
     AssistantPart, LanguageModelMessage, LanguageModelPrompt, ReasoningPart, TextPart, UserPart,
 };
-use aimux_core::shared::{FileBytes, FileData};
-use aimux_core::types::Warning;
+use aimux_provider::shared::{FileBytes, FileData};
+use aimux_provider::types::Warning;
 
 use aimux_provider_utils::{
     MediaTypeData, detect_media_type, get_top_level_media_type, is_full_media_type,

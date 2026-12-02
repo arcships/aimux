@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use aimux_core::LanguageModel;
 use aimux_core::moa::{MoaConfig, MoaModel};
 use aimux_core::router::{
     FallbackPolicy, Router, RouterConfig, RouterModel, RuleRouter, WeightedRouter,
 };
+use aimux_provider::LanguageModel;
 use serde::Deserialize;
 
 use crate::dispatch::{CallFuture, Ctx, Handler, Params, Target, decode, serialize_result};

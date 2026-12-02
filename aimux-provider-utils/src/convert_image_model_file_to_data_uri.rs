@@ -1,6 +1,6 @@
 //! An image model input file as a URL (`convert-image-model-file-to-data-uri.ts`).
 
-use aimux_core::image_model::ImageFile;
+use aimux_provider::image_model::ImageFile;
 
 use crate::uint8_utils::convert_to_base64;
 

@@ -1,16 +1,16 @@
 use std::collections::HashMap;
 
-use crate::content::{
+use crate::message::{AssistantContent, ModelMessage, UserContent};
+use aimux_provider::content::{
     AssistantContentPart, FilePartData, ReasoningFilePartData, ToolContentPart, UserContentPart,
 };
-use crate::error::AiMuxError;
-use crate::language_model_message::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::{
     AssistantPart, CustomPart, LanguageModelMessage, LanguageModelPrompt, ReasoningFilePart,
     ReasoningPart, TextPart, ToolApprovalResponsePart, ToolCallPart, ToolPart, UserPart,
 };
-use crate::message::{AssistantContent, ModelMessage, UserContent};
-use crate::shared::{FileData, GeneratedFileData};
-use crate::types::Warning;
+use aimux_provider::shared::{FileData, GeneratedFileData};
+use aimux_provider::types::Warning;
 
 use super::convert_tool_result::{
     approved_tool_call_ids, check_tool_results, push_combining_tool_messages, tool_result_part,
@@ -291,7 +291,7 @@ fn convert_message(
 /// - A tool message left empty is dropped.
 /// - File URLs are sent as they are. `generate_text` and `stream_text` first
 ///   download the ones the model does not fetch itself
-///   ([`crate::download::DownloadFunction`]).
+///   ([`aimux_provider::download::DownloadFunction`]).
 ///
 /// # Errors
 ///

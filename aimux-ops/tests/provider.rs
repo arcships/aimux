@@ -5,12 +5,12 @@ use std::sync::{
 };
 
 use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
-use aimux_core::model_catalogue::RuntimeModel;
-use aimux_core::provider::ProviderDiscovery;
-use aimux_core::{AiMuxError, Provider};
 use aimux_ops::dispatch::{Ctx, call, descriptor};
 use aimux_ops::envelope::OpsError;
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
+use aimux_provider::provider::ProviderDiscovery;
+use aimux_provider::provider::RuntimeModel;
+use aimux_provider::{AiMuxError, Provider};
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
 
@@ -259,19 +259,22 @@ async fn every_secondary_slot_hides_foreign_owner_and_matches_unknown() {
 
 struct Discovery(Arc<AtomicUsize>);
 impl Provider for Discovery {
-    fn language_model(&self, id: &str) -> Result<Arc<dyn aimux_core::LanguageModel>, AiMuxError> {
+    fn language_model(
+        &self,
+        id: &str,
+    ) -> Result<Arc<dyn aimux_provider::LanguageModel>, AiMuxError> {
         Err(AiMuxError::no_such_model(id, "languageModel"))
     }
     fn embedding_model(
         &self,
         id: &str,
-    ) -> Result<Arc<dyn aimux_core::embedding_model::EmbeddingModel>, AiMuxError> {
+    ) -> Result<Arc<dyn aimux_provider::embedding_model::EmbeddingModel>, AiMuxError> {
         Err(AiMuxError::no_such_model(id, "embeddingModel"))
     }
     fn image_model(
         &self,
         id: &str,
-    ) -> Result<Arc<dyn aimux_core::image_model::ImageModel>, AiMuxError> {
+    ) -> Result<Arc<dyn aimux_provider::image_model::ImageModel>, AiMuxError> {
         Err(AiMuxError::no_such_model(id, "imageModel"))
     }
     fn discovery(&self) -> Option<&dyn ProviderDiscovery> {
@@ -292,7 +295,7 @@ async fn invoke_resolves_abort_before_any_discovery_call() {
     let owner = Owner::new_node().unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
     let provider = insert(owner, Entry::Provider(Arc::new(Discovery(calls.clone()))));
-    let signal = aimux_core::AbortSignal::new();
+    let signal = aimux_provider::AbortSignal::new();
     signal.abort();
     let abort = insert(owner, Entry::Abort(Arc::new(signal)));
     let error = call(

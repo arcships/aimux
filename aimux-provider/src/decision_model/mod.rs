@@ -3,13 +3,12 @@
 //!
 //! [`DecisionModel`] is the provider contract, the AI SDK's
 //! `DecisionModelV4` (`@ai-sdk/provider@4.0.22 src/decision-model/v4/`).
-//! [`decide`] is the operation (`ai@7.0.128 src/decide/decide.ts`): it
+//! `decide` is the operation (`ai@7.0.128 src/decide/decide.ts`): it
 //! validates the input, rejects unsupported question types before any I/O,
 //! retries the model call, and validates the answers after the retries.
 //!
 //! Retries, the timeout and recording are operation settings
-//! ([`DecideOptions`]); the model call runs inside
-//! [`OperationSettings::scope`](crate::operation::OperationSettings::scope),
+//! (`DecideOptions`); the model call runs inside `OperationSettings::scope`,
 //! as `generate_text`'s does. What a provider needs beyond the V4 call options
 //! (images, typed choice values, runtime protocols) goes in its
 //! `provider_options`; what it reports beyond the V4 result (probability
@@ -315,8 +314,6 @@ pub fn unsupported_question_type_error(
         question_type.as_str()
     ))
 }
-
-pub use crate::decide::{DecideOptions, DecideResult, DecideUsage, decide};
 
 #[cfg(test)]
 mod tests;

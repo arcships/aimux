@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 use crate::anthropic::language_model::AnthropicMessagesStream;
 use crate::anthropic::language_model_options::CANONICAL;

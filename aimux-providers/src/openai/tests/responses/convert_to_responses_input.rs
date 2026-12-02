@@ -1,10 +1,10 @@
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt, UserPart};
-use aimux_core::options::CallOptions;
-use aimux_core::shared::{FileBytes, FileData};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt, UserPart};
+use aimux_provider::options::CallOptions;
+use aimux_provider::shared::{FileBytes, FileData};
 use aimux_provider_utils::Resolvable;
 
 use crate::openai::config::OpenAIModelConfig;
@@ -2470,10 +2470,10 @@ mod older_responses_convert {
     use crate::openai::language_model_capabilities::SystemMessageMode;
     use crate::openai::responses::ResponsesNamespace;
     use crate::openai::responses::convert_to_responses_input::*;
-    use aimux_core::language_model_message::AssistantPart;
-    use aimux_core::language_model_message::LanguageModelMessage;
-    use aimux_core::language_model_message::ReasoningPart;
-    use aimux_core::types::Warning;
+    use aimux_provider::language_model_message::AssistantPart;
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::language_model_message::ReasoningPart;
+    use aimux_provider::types::Warning;
     use serde_json::Value;
     use serde_json::json;
 

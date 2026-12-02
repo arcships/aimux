@@ -3,20 +3,20 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use aimux_core::AiMuxError;
 use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
-use aimux_core::decision_model::{
-    DecisionCallOptions, DecisionModel, DecisionQuestionType, DecisionResult,
-};
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageResult};
-use aimux_core::image_model_middleware::ImageModelMiddleware;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_middleware::LanguageModelMiddleware;
-use aimux_core::options::CallOptions;
-use aimux_core::result::{GenerateResult, StreamResult};
 use aimux_ops::dispatch::{Ctx, call};
 use aimux_ops::envelope::OpsError;
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Middleware, Owner};
+use aimux_provider::AiMuxError;
+use aimux_provider::decision_model::{
+    DecisionCallOptions, DecisionModel, DecisionQuestionType, DecisionResult,
+};
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageResult};
+use aimux_provider::image_model_middleware::ImageModelMiddleware;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_middleware::LanguageModelMiddleware;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
 

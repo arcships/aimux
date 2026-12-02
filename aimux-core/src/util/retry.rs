@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use rand::Rng;
 
-use crate::AbortSignal;
-use crate::error::{AiMuxError, RetryError, RetryErrorReason};
+use aimux_provider::AbortSignal;
+use aimux_provider::error::{AiMuxError, RetryError, RetryErrorReason};
 
 /// Default maximum number of retries after the initial attempt.
 pub(super) const DEFAULT_MAX_RETRIES: u32 = 2;

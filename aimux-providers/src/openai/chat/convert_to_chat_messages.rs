@@ -1,13 +1,13 @@
 //! Conversion of a `LanguageModelPrompt` to Chat Completions messages
 //! (convert-to-openai-chat-messages.ts).
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelMessage, LanguageModelPrompt, TextPart, ToolPart,
     ToolResultOutput, UserPart,
 };
-use aimux_core::shared::{FileData, SharedProviderOptions};
-use aimux_core::types::Warning;
+use aimux_provider::shared::{FileData, SharedProviderOptions};
+use aimux_provider::types::Warning;
 use aimux_provider_utils::{
     get_top_level_media_type, resolve_full_media_type, tool_result_to_content,
     warn_tool_result_error_flag,
@@ -323,15 +323,15 @@ pub(crate) fn tool_result_cache_breakpoint(output: &ToolResultOutput) -> Option<
             provider_options, ..
         } => get_prompt_cache_breakpoint(provider_options),
         ToolResultOutput::Content { value, .. } => value.iter().find_map(|part| match part {
-            aimux_core::language_model_message::ToolResultContent::Text(part) => {
+            aimux_provider::language_model_message::ToolResultContent::Text(part) => {
                 get_prompt_cache_breakpoint(&part.provider_options)
             }
-            aimux_core::language_model_message::ToolResultContent::File(part) => {
+            aimux_provider::language_model_message::ToolResultContent::File(part) => {
                 get_prompt_cache_breakpoint(&part.provider_options)
             }
-            aimux_core::language_model_message::ToolResultContent::Custom { provider_options } => {
-                get_prompt_cache_breakpoint(provider_options)
-            }
+            aimux_provider::language_model_message::ToolResultContent::Custom {
+                provider_options,
+            } => get_prompt_cache_breakpoint(provider_options),
         }),
     }
 }

@@ -13,9 +13,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::{JsonObject, SharedProviderOptions};
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::{JsonObject, SharedProviderOptions};
 use aimux_provider_utils::optional_field;
 
 /// The canonical providerOptions key, read for every model of the protocol

@@ -1,7 +1,7 @@
 //! The token usage of a completion response
 //! (`convert-openai-compatible-completion-usage.ts`).
 
-use aimux_core::types::{InputTokenUsage, OutputTokenUsage, Usage};
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 use serde_json::{Map, Value};
 
 pub(crate) fn usage(raw: Option<Map<String, Value>>) -> Usage {

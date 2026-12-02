@@ -3,12 +3,12 @@
 //!
 //! Usage: `cargo run -p aimux-web --example gen_fixture [out.jsonl]`
 
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
 use aimux_core::recording::{
     HttpExchange, HttpRecord, InputRecord, OutcomeRecord, OutcomeStatus, ProviderRecord, Recording,
     ResponseRecord, TimingRecord,
 };
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
 
 fn main() {
     let out = std::env::args()

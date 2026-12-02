@@ -2,8 +2,8 @@
 //! (formerly `tests/groq_test.rs`) checked through the `do_generate` request
 //! body on a wiremock `MockServer` ([`super::support`]).
 
-use aimux_core::options::CallOptions;
-use aimux_core::tool::{FunctionTool, LanguageModelV4ToolChoice, ProviderTool, Tool};
+use aimux_provider::options::CallOptions;
+use aimux_provider::tool::{FunctionTool, LanguageModelV4ToolChoice, ProviderTool, Tool};
 use serde_json::{Value, json};
 
 use crate::groq::prepare_tools::prepare_tools;
@@ -259,7 +259,7 @@ mod prepare_tools {
 
             let model = model_at(&server, browser_search_model_ids()[1]);
 
-            let tool = Tool::Provider(aimux_core::tool::ProviderTool {
+            let tool = Tool::Provider(aimux_provider::tool::ProviderTool {
                 id: "groq.browser_search".parse().unwrap(),
                 name: "browser_search".to_string(),
                 args: serde_json::Map::new(),
@@ -284,7 +284,7 @@ mod prepare_tools {
 
             let model = make_provider(&server);
 
-            let tool = Tool::Provider(aimux_core::tool::ProviderTool {
+            let tool = Tool::Provider(aimux_provider::tool::ProviderTool {
                 id: "groq.browser_search".parse().unwrap(),
                 name: "browser_search".to_string(),
                 args: serde_json::Map::new(),
@@ -319,7 +319,7 @@ mod prepare_tools {
             let func_tool =
                 FunctionTool::new("test-tool", json!({"type":"object","properties":{}}))
                     .with_description("A test tool");
-            let browser_tool = Tool::Provider(aimux_core::tool::ProviderTool {
+            let browser_tool = Tool::Provider(aimux_provider::tool::ProviderTool {
                 id: "groq.browser_search".parse().unwrap(),
                 name: "browser_search".to_string(),
                 args: serde_json::Map::new(),
@@ -360,7 +360,7 @@ mod prepare_tools {
 
                 let model = model_at(&server, model_id);
 
-                let tool = Tool::Provider(aimux_core::tool::ProviderTool {
+                let tool = Tool::Provider(aimux_provider::tool::ProviderTool {
                     id: "groq.browser_search".parse().unwrap(),
                     name: "browser_search".to_string(),
                     args: serde_json::Map::new(),
@@ -425,7 +425,7 @@ mod prepare_tools {
 
         let model = make_provider(&server);
 
-        let tool = Tool::Provider(aimux_core::tool::ProviderTool {
+        let tool = Tool::Provider(aimux_provider::tool::ProviderTool {
             id: "some.unsupported_tool".parse().unwrap(),
             name: "unsupported_tool".to_string(),
             args: serde_json::Map::new(),

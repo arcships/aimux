@@ -17,11 +17,11 @@
 
 use super::options::{GOOGLE, Namespace};
 use super::prompt::GooglePrompt;
-use aimux_core::language_model_message::{
+use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelMessage, LanguageModelPrompt, ReasoningPart, TextPart,
     ToolCallPart, ToolPart, ToolResultContent, ToolResultOutput, ToolResultPart, UserPart,
 };
-use aimux_core::shared::{FileBytes, FileData};
+use aimux_provider::shared::{FileBytes, FileData};
 use serde_json::{Map, Value, json};
 
 // ── convertToGoogleMessages ──────────────────────────────────────────────────
@@ -322,7 +322,7 @@ fn convert_assistant_parts(content: &[AssistantPart], namespace: Namespace) -> V
                 }
             }
             AssistantPart::ReasoningFile(part) => {
-                if let aimux_core::shared::GeneratedFileData::Data { data } = &part.data {
+                if let aimux_provider::shared::GeneratedFileData::Data { data } = &part.data {
                     let data = aimux_provider_utils::convert_to_base64(data).into_owned();
                     let mut value = json!({ "inlineData": { "mimeType": part.media_type, "data": data }, "thought": true });
                     if let Some(signature) = namespace
@@ -357,7 +357,7 @@ fn convert_assistant_parts(content: &[AssistantPart], namespace: Namespace) -> V
 /// The TS SDK uses the `functionResponse` shape:
 /// `{ functionResponse: { id?, name, response: { name, content } } }`.
 /// `content` preserves the tool output unless it contains a JSON Schema `$ref`.
-pub(crate) fn tool_file_media_type(file: &FilePart) -> Result<String, aimux_core::AiMuxError> {
+pub(crate) fn tool_file_media_type(file: &FilePart) -> Result<String, aimux_provider::AiMuxError> {
     aimux_provider_utils::resolve_full_media_type(file)
 }
 

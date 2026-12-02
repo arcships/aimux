@@ -1720,7 +1720,7 @@ class GenerateContentToolResult(_Wire):
 
 
 #: A content item a provider returns (V4 `LanguageModelV4Content`). Text
-#: generation turns it into the core [`ContentPart`].
+#: generation turns it into the core `ContentPart`.
 GenerateContent = TypeAliasType("GenerateContent", Annotated[Union[Annotated["GenerateContentCustom", Tag("custom")], Annotated["GenerateContentFile", Tag("file")], Annotated["GenerateContentReasoning", Tag("reasoning")], Annotated["GenerateContentReasoningFile", Tag("reasoning-file")], Annotated[Annotated[Union["GenerateContentSourceUrl", "GenerateContentSourceDocument"], Field(union_mode="left_to_right")], Tag("source")], Annotated["GenerateContentText", Tag("text")], Annotated["GenerateContentToolApprovalRequest", Tag("tool-approval-request")], Annotated["GenerateContentToolCall", Tag("tool-call")], Annotated["GenerateContentToolResult", Tag("tool-result")]], Field(discriminator=Discriminator(lambda value: _tag(value, "type", "type")))])
 
 #: `GenerateObjectResult.response`: the AI SDK's
@@ -2376,7 +2376,7 @@ class LanguageModelV4ToolChoiceTool(_Wire):
 #: src/language-model/v4/language-model-v4-tool-choice.ts:1-5`), carried by
 #: [`CallOptions::tool_choice`](crate::options::CallOptions::tool_choice).
 #:
-#: Always an object tagged by `type`, unlike the user-level [`ToolChoice`].
+#: Always an object tagged by `type`, unlike the user-level `ToolChoice`.
 LanguageModelV4ToolChoice = TypeAliasType("LanguageModelV4ToolChoice", Annotated[Union["LanguageModelV4ToolChoiceAuto", "LanguageModelV4ToolChoiceNone", "LanguageModelV4ToolChoiceRequired", "LanguageModelV4ToolChoiceTool"], Field(discriminator="type")])
 
 class LiveTargetModel(_Wire):
@@ -3039,7 +3039,7 @@ class RawToolApprovalRequest(_Wire):
 
 #: Provider-facing tool call before Core parses and validates its input.
 #:
-#: The wire shape matches [`ToolCall`] field for field, except that `input`
+#: The wire shape matches `ToolCall` field for field, except that `input`
 #: is the provider's raw argument *text* rather than a parsed value.
 class RawToolCall(_Wire):
     dynamic: Optional[bool] = Field(default=None, alias="dynamic")
@@ -3476,7 +3476,7 @@ class RuntimeDescribeParams(_Wire):
 #:
 #: Carries only what the provider's list response declares: always `id`, and
 #: `owned_by`, `created` and the token `limits` when the provider sends them.
-#: Configuration comes from [`ModelSpec`] (community knowledge); the host
+#: Configuration comes from `ModelSpec` (community knowledge); the host
 #: merges the two as needed (RFC-0027). aimux itself does not combine them.
 class RuntimeModel(_Wire):
     #: `created` unix timestamp from OpenAI-compatible `/models` responses.
@@ -3993,7 +3993,7 @@ class TaggedRawToolCall(_Wire):
 #: with its `type` tag, as the AI SDK writes it (`ai`
 #: `generate-text/tool-result.ts:12`, `generate-text-result.ts:93`).
 #:
-#: Schema view of the tag written by [`crate::wire::typed_vec`].
+#: Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
 class TaggedToolResult(_Wire):
     dynamic: Optional[bool] = Field(default=None, alias="dynamic")
     #: The input of the tool call the result answers; absent for a deferred
@@ -4959,7 +4959,7 @@ class TraceStats(_Wire):
 class TranscriptionCallOptions(_Wire):
     model_config = ConfigDict(extra="forbid")
     #: Audio to transcribe: raw bytes, a base64-encoded string, or a URL
-    #: that [`transcribe`] downloads.
+    #: that `transcribe` downloads.
     audio: "_dto.AudioInput" = Field(alias="audio")
     #: Additional HTTP headers to send with the request.
     headers: Optional[Dict[str, str]] = Field(default=None, alias="headers")
@@ -5172,14 +5172,14 @@ class TypedSourceDocument(_Wire):
 #: A source in a text result's `sources`: a [`Source`] with its `type` tag,
 #: the AI SDK's `Source` (`ai` `generate-text/generate-text-result.ts:73`).
 #:
-#: Schema view of the tag written by [`crate::wire::typed_vec`].
+#: Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
 TypedSource = TypeAliasType("TypedSource", Annotated[Union["TypedSourceUrl", "TypedSourceDocument"], Field(discriminator="source_type")])
 
 #: A tool call outside `content` (a text result's `toolCalls`, an approval
 #: request's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's
 #: `TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).
 #:
-#: Schema view of the tag written by [`crate::wire::typed`].
+#: Schema view of the tag written by [`aimux_provider::wire::typed`].
 class TypedToolCall(_Wire):
     #: Whether the tool is dynamic (defined at runtime, e.g. MCP tools).
     dynamic: Optional[bool] = Field(default=None, alias="dynamic")
@@ -5208,7 +5208,7 @@ class TypedToolCall(_Wire):
 #: request's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's
 #: `TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).
 #:
-#: Schema view of the tag written by [`crate::wire::typed`].
+#: Schema view of the tag written by [`aimux_provider::wire::typed`].
 class TypedToolCallInput(_Wire):
     #: Whether the tool is dynamic (defined at runtime, e.g. MCP tools).
     dynamic: Optional[bool] = Field(default=None, alias="dynamic")
@@ -5254,7 +5254,7 @@ class TypedToolError(_Wire):
 #: aimux has no user-level tool definitions, so upstream's `toolMetadata`
 #: and `title`, which come from them, are absent. Its `type` tag is written
 #: by the union that holds it (`content`, the text stream) or, in a result's
-#: `toolResults`, by [`crate::wire::typed_vec`] ([`TaggedToolResult`]).
+#: `toolResults`, by [`aimux_provider::wire::typed_vec`] ([`TaggedToolResult`]).
 class TypedToolResult(_Wire):
     dynamic: Optional[bool] = Field(default=None, alias="dynamic")
     #: The input of the tool call the result answers; absent for a deferred

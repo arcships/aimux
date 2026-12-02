@@ -60,7 +60,7 @@ pub(crate) const VIDEO_MODEL_IDS: [&str; 4] = [
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 /// `encodeURIComponent`'s unreserved set.
 const URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
@@ -143,7 +143,7 @@ impl BaseResp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aimux_core::error::ApiCallError;
+    use aimux_provider::error::ApiCallError;
 
     fn api_error(status: Option<u16>, retryable: bool) -> AiMuxError {
         AiMuxError::ApiCall(Box::new(ApiCallError {

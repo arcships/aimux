@@ -1,6 +1,6 @@
-use crate::error::AiMuxError;
-use crate::image_model::{ImageCallOptions, ImageModel, ImageResult};
 use crate::util::{retry, timeout};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageResult};
 
 /// User-facing image generation with Core-owned retry and timeout.
 ///

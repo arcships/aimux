@@ -2,7 +2,7 @@
 //! handler, stream error events, and the JSON error bodies xAI sends with a
 //! successful status.
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -132,26 +132,28 @@ where
                     Value::Number(value) => Some(value.to_string()),
                     _ => None,
                 });
-            return Err(AiMuxError::ApiCall(Box::new(aimux_core::ApiCallError {
-                status_code: Some(status),
-                provider_code,
-                response_body: Some(raw.to_string()),
-                response_headers: Some(headers),
-                origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
-                ..aimux_core::ApiCallError::new(message, url, body_source.materialize())
-            })));
+            return Err(AiMuxError::ApiCall(Box::new(
+                aimux_provider::ApiCallError {
+                    status_code: Some(status),
+                    provider_code,
+                    response_body: Some(raw.to_string()),
+                    response_headers: Some(headers),
+                    origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
+                    ..aimux_provider::ApiCallError::new(message, url, body_source.materialize())
+                },
+            )));
         }
         // Borrow `raw` instead of `from_value(raw.clone())`: the whole body is
         // already a `Value` here and is handed back as `raw_value`, so the
         // clone was a second full tree resident at peak.
         let value = serde::Deserialize::deserialize(&raw).map_err(|error: serde_json::Error| {
-            AiMuxError::ApiCall(Box::new(aimux_core::ApiCallError {
+            AiMuxError::ApiCall(Box::new(aimux_provider::ApiCallError {
                 status_code: Some(status),
                 response_body: Some(raw.to_string()),
                 response_headers: Some(headers.clone()),
-                cause: Some(aimux_core::ErrorCause::source(&error)),
-                origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
-                ..aimux_core::ApiCallError::new(
+                cause: Some(aimux_provider::ErrorCause::source(&error)),
+                origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
+                ..aimux_provider::ApiCallError::new(
                     format!("Invalid JSON response: {error}"),
                     url,
                     body_source.materialize(),
@@ -211,14 +213,16 @@ where
                 Value::Number(value) => Some(value.to_string()),
                 _ => None,
             });
-        Err(AiMuxError::ApiCall(Box::new(aimux_core::ApiCallError {
-            status_code: Some(status),
-            provider_code,
-            response_body: Some(raw.to_string()),
-            response_headers: Some(headers),
-            origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
-            ..aimux_core::ApiCallError::new(message, url, body_source.materialize())
-        })))
+        Err(AiMuxError::ApiCall(Box::new(
+            aimux_provider::ApiCallError {
+                status_code: Some(status),
+                provider_code,
+                response_body: Some(raw.to_string()),
+                response_headers: Some(headers),
+                origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
+                ..aimux_provider::ApiCallError::new(message, url, body_source.materialize())
+            },
+        )))
     })
     .streaming()
 }

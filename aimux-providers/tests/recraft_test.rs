@@ -10,9 +10,9 @@ use serde_json::{Value, json};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
-use aimux_core::shared::Size;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
+use aimux_provider::shared::Size;
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{RecraftProviderSettings, create_recraft};
 
@@ -161,7 +161,7 @@ async fn should_warn_on_unsupported_aspect_ratio() {
         result
             .warnings
             .iter()
-            .any(|w| matches!(w, aimux_core::shared::Warning::Unsupported { feature, .. } if feature == "aspectRatio")),
+            .any(|w| matches!(w, aimux_provider::shared::Warning::Unsupported { feature, .. } if feature == "aspectRatio")),
         "expected an aspectRatio unsupported warning, got {:?}",
         result.warnings
     );

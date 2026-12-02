@@ -2,8 +2,8 @@
 //! (google-vertex-embedding-model-options.ts).
 
 use crate::google::internal::Namespace;
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 
 /// `googleVertexEmbeddingModelOptions`. Every key is `.optional()`: absent
 /// is `None`, `null` fails.

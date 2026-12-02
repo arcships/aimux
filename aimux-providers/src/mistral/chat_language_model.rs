@@ -9,18 +9,18 @@
 //! - Usage supports `num_cached_tokens` / `prompt_tokens_details.cached_tokens`.
 //! - Finish reasons include `model_length`.
 
-use aimux_core::tool::{RawToolCall, Tool};
+use aimux_provider::tool::{RawToolCall, Tool};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::options::{CallOptions, LanguageModelV4ToolChoice, ResponseFormat};
-use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::types::{FinishReason, ReasoningEffort, Usage, Warning};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::{CallOptions, LanguageModelV4ToolChoice, ResponseFormat};
+use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReason, ReasoningEffort, Usage, Warning};
 
 use aimux_provider_utils::{Transformer, inject_json_instruction_into_messages, pipe_through};
 
@@ -114,7 +114,7 @@ impl LanguageModel for MistralModel {
         &self.config.provider
     }
 
-    async fn supported_urls(&self) -> aimux_core::language_model::SupportedUrls {
+    async fn supported_urls(&self) -> aimux_provider::language_model::SupportedUrls {
         self.config.supported_urls(&self.model_id)
     }
 
@@ -214,7 +214,7 @@ impl LanguageModel for MistralModel {
             usage,
             warnings,
             provider_metadata: None,
-            response: Some(aimux_core::shared::ResponseInfo {
+            response: Some(aimux_provider::shared::ResponseInfo {
                 headers: Some(response_headers),
                 body: resp.raw_value,
                 ..aimux_provider_utils::create_language_model_response_metadata(
@@ -224,7 +224,7 @@ impl LanguageModel for MistralModel {
                 )
                 .into()
             }),
-            request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
+            request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
         })
     }
 
@@ -259,8 +259,8 @@ impl LanguageModel for MistralModel {
         Ok(crate::stream::strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
-                request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
-                response: Some(aimux_core::shared::StreamResponseInfo {
+                request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
+                response: Some(aimux_provider::shared::StreamResponseInfo {
                     headers: Some(response_headers),
                     body: None,
                 }),

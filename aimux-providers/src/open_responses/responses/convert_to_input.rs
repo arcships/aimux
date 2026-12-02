@@ -1,12 +1,12 @@
 //! responses/convert-to-open-responses-input.ts.
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelMessage, LanguageModelPrompt, TextPart, ToolCallPart,
     ToolPart, ToolResultContent, ToolResultOutput, ToolResultPart, UserPart,
 };
-use aimux_core::shared::FileData;
-use aimux_core::types::Warning;
+use aimux_provider::shared::FileData;
+use aimux_provider::types::Warning;
 use serde_json::{Value, json};
 
 // == Prompt conversion ==

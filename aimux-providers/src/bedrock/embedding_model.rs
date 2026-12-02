@@ -14,10 +14,10 @@ use super::embedding_model_options::{
 };
 use super::options;
 use crate::shared::EndpointConfig;
-use aimux_core::embedding_model::{
+use aimux_provider::embedding_model::{
     EmbeddingCallOptions, EmbeddingModel, EmbeddingResult, EmbeddingUsage,
 };
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::HttpBody;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};

@@ -76,7 +76,7 @@ fn atob(credentials: &GoogleCredentials, _input: &str) -> String {
 async fn generate_auth_token(
     credentials: &GoogleCredentials,
     fetch: FetchFunction,
-) -> Result<String, aimux_core::AiMuxError> {
+) -> Result<String, aimux_provider::AiMuxError> {
     GoogleAuth::new(
         GoogleAuthOptions {
             credentials: Some(credential_json(credentials)),

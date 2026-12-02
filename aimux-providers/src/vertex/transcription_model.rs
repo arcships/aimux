@@ -16,9 +16,9 @@ use serde_json::{Value, json};
 
 use crate::google::internal::{Namespace, google_failed_response_handler};
 use crate::shared::{EndpointConfig, audio_input_to_base64};
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::Warning;
-use aimux_core::transcription_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::Warning;
+use aimux_provider::transcription_model::{
     TranscriptionCallOptions, TranscriptionModel, TranscriptionRequest, TranscriptionResponse,
     TranscriptionResult, TranscriptionSegment,
 };
@@ -280,7 +280,7 @@ impl TranscriptionModel for VertexTranscriptionModel {
                 .and_then(|m| m.total_billed_duration.clone()),
         );
 
-        let timestamp = aimux_core::Timestamp::now();
+        let timestamp = aimux_provider::Timestamp::now();
 
         Ok(TranscriptionResult {
             text,

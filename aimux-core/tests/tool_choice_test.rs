@@ -12,7 +12,8 @@
 //! Rust side cannot silently break the bindings.
 
 use aimux_core::generate::GenerateTextOptions;
-use aimux_core::tool::{LanguageModelV4ToolChoice, ToolChoice, prepare_tool_choice};
+use aimux_core::prompt::{ToolChoice, prepare_tool_choice};
+use aimux_provider::tool::LanguageModelV4ToolChoice;
 use serde_json::json;
 
 fn assert_wire(choice: ToolChoice, wire: serde_json::Value) {

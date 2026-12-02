@@ -2,9 +2,9 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
-use aimux_core::transcription_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider::transcription_model::{
     AudioChunk, AudioInput, InputAudioFormat, TranscriptionCallOptions, TranscriptionModel,
     TranscriptionStreamOptions,
 };
@@ -294,7 +294,7 @@ async fn collect_parts(
         Box<
             dyn futures::Stream<
                     Item = Result<
-                        aimux_core::transcription_model::TranscriptionStreamPart,
+                        aimux_provider::transcription_model::TranscriptionStreamPart,
                         AiMuxError,
                     >,
                 > + Send,

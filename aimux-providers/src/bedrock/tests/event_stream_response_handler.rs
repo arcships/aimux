@@ -20,11 +20,11 @@ use async_trait::async_trait;
 use futures::StreamExt;
 use serde_json::json;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{LanguageModelMessage, TextPart, UserPart};
-use aimux_core::options::CallOptions;
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{LanguageModelMessage, TextPart, UserPart};
+use aimux_provider::options::CallOptions;
+use aimux_provider::stream_part::StreamPart;
 use aimux_provider_utils::HeaderMapOpt;
 
 use crate::bedrock::BedrockModel;

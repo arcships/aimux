@@ -12,9 +12,9 @@
 //!   (`@ai-sdk/anthropic@4.0.71` `src/convert-to-anthropic-prompt.ts:1668-1673`,
 //!   used at `:1013`; aimux `anthropic/convert_to_prompt.rs:892-899`).
 
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{AssistantPart, LanguageModelMessage, ToolCallPart};
-use aimux_core::options::CallOptions;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage, ToolCallPart};
+use aimux_provider::options::CallOptions;
 use aimux_providers::anthropic::{AnthropicProviderSettings, create_anthropic};
 use aimux_providers::deepseek::{DeepSeekProviderSettings, create_deepseek};
 use aimux_providers::groq::{GroqProviderSettings, create_groq};

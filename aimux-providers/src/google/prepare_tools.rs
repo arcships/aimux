@@ -2,9 +2,9 @@
 //! Gemini's `tools` + `toolConfig` shape.
 
 use super::model_capabilities::{GoogleModelCapabilities, get_google_model_capabilities};
-use aimux_core::options::LanguageModelV4ToolChoice;
-use aimux_core::tool::{FunctionTool, Tool};
-use aimux_core::types::Warning;
+use aimux_provider::options::LanguageModelV4ToolChoice;
+use aimux_provider::tool::{FunctionTool, Tool};
+use aimux_provider::types::Warning;
 use serde_json::{Map, Value, json};
 
 /// Result of preparing tools for the Google request body.
@@ -206,7 +206,7 @@ pub fn prepare_all_tools(
 /// Map a single provider-defined tool to its Google request-body entry, pushing
 /// either the tool object or an `Unsupported` warning.
 fn push_provider_tool(
-    tool: &aimux_core::tool::ProviderTool,
+    tool: &aimux_provider::tool::ProviderTool,
     caps: &GoogleModelCapabilities,
     google_tools: &mut Vec<Value>,
     warnings: &mut Vec<Warning>,

@@ -129,23 +129,23 @@ impl HandleKind {
 /// Strong references are cloned under the registry lock and used outside it.
 #[derive(Clone)]
 pub enum Entry {
-    Provider(Arc<dyn aimux_core::provider::Provider>),
+    Provider(Arc<dyn aimux_provider::provider::Provider>),
     Registry(Arc<aimux_core::provider_registry::ProviderRegistry>),
-    Language(Arc<dyn aimux_core::language_model::LanguageModel>),
-    Embedding(Arc<dyn aimux_core::embedding_model::EmbeddingModel>),
-    Image(Arc<dyn aimux_core::image_model::ImageModel>),
-    Speech(Arc<dyn aimux_core::speech_model::SpeechModel>),
-    Transcription(Arc<dyn aimux_core::transcription_model::TranscriptionModel>),
-    Reranking(Arc<dyn aimux_core::reranking_model::RerankingModel>),
-    Video(Arc<dyn aimux_core::video_model::VideoModel>),
-    Search(Arc<dyn aimux_core::search_model::SearchModel>),
-    Decision(Arc<dyn aimux_core::decision_model::DecisionModel>),
-    Files(Arc<dyn aimux_core::files_model::Files>),
+    Language(Arc<dyn aimux_provider::language_model::LanguageModel>),
+    Embedding(Arc<dyn aimux_provider::embedding_model::EmbeddingModel>),
+    Image(Arc<dyn aimux_provider::image_model::ImageModel>),
+    Speech(Arc<dyn aimux_provider::speech_model::SpeechModel>),
+    Transcription(Arc<dyn aimux_provider::transcription_model::TranscriptionModel>),
+    Reranking(Arc<dyn aimux_provider::reranking_model::RerankingModel>),
+    Video(Arc<dyn aimux_provider::video_model::VideoModel>),
+    Search(Arc<dyn aimux_provider::search_model::SearchModel>),
+    Decision(Arc<dyn aimux_provider::decision_model::DecisionModel>),
+    Files(Arc<dyn aimux_provider::files_model::Files>),
     Operation(Arc<crate::operation::Operation>),
-    Abort(Arc<aimux_core::AbortSignal>),
+    Abort(Arc<aimux_provider::AbortSignal>),
     Fetch(Arc<dyn aimux_provider_utils::Fetch>),
     WebSocket(Arc<dyn aimux_provider_utils::ws::WsConnector>),
-    Download(Arc<aimux_core::download::DownloadFunction>),
+    Download(Arc<aimux_provider::download::DownloadFunction>),
     CredentialResolver(Arc<aimux_provider_utils::Resolvable<String>>),
     Middleware(Arc<Middleware>),
     TraceStore(Arc<aimux_core::trace::RingTraceStore>),
@@ -386,7 +386,7 @@ mod tests {
     #[test]
     fn owner_kind_and_drop_preserve_strong_reference() {
         let registry = HandleRegistry::default();
-        let signal = Arc::new(aimux_core::AbortSignal::new());
+        let signal = Arc::new(aimux_provider::AbortSignal::new());
         let id = registry
             .insert(Owner::Node(1), Entry::Abort(signal.clone()))
             .unwrap();
@@ -455,7 +455,7 @@ mod tests {
                             registry
                                 .insert(
                                     Owner::Node(owner),
-                                    Entry::Abort(Arc::new(aimux_core::AbortSignal::new())),
+                                    Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())),
                                 )
                                 .unwrap()
                                 .0
@@ -503,8 +503,8 @@ mod tests {
 /// Built-in modality-specific middleware, with no host callback bridge.
 #[derive(Clone)]
 pub enum Middleware {
-    Language(Arc<dyn aimux_core::language_model_middleware::LanguageModelMiddleware>),
-    Image(Arc<dyn aimux_core::image_model_middleware::ImageModelMiddleware>),
+    Language(Arc<dyn aimux_provider::language_model_middleware::LanguageModelMiddleware>),
+    Image(Arc<dyn aimux_provider::image_model_middleware::ImageModelMiddleware>),
 }
 
 /// Decimal strings in the u64 range, without leading zeroes.

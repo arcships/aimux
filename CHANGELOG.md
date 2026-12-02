@@ -9,12 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Extracted the V4 provider specification layer into the new `aimux-provider`
+  crate at the bottom of the workspace dependency graph (zero internal
+  dependencies, no `reqwest`, no `tokio` network features) with no
+  compatibility re-exports left in `aimux-core` (RFC-0044 L1 / C2, #328).
+  - Provider traits (`Provider`, `ProviderDiscovery`, `LanguageModel`,
+    `EmbeddingModel`, `ImageModel`, `TranscriptionModel`, `SpeechModel`,
+    `RerankingModel`, `VideoModel`, `SearchModel`, `DecisionModel`, `Files`,
+    `Skills`), middleware traits (`LanguageModelMiddleware`,
+    `ImageModelMiddleware`), `AbortSignal`, `AiMuxError` / `ApiCallError`,
+    V4 prompt/content/result/stream-part/tool/options/shared/types/wire/timestamp
+    modules, download callback interfaces (`Download`, `DownloadFunction`),
+    and `RuntimeModel` / `ModelLimits` now live in `aimux-provider`.
+  - Call-layer operations and types remain in `aimux-core` under their
+    per-operation modules (`decide`, `embed`, `generate_image`,
+    `generate_speech`, `generate_text`, `generate_video`, `middleware`,
+    `prompt`, `rerank`, `search`, `transcribe`, `util::download`).
 - `aimux_core::stream_part::StreamPart::into_text_stream_part` is now a free
   function `aimux_core::generate_text::into_text_stream_part` (RFC-0044 §2.2,
   #328).
 - Removed the `ToolChoice` and `prepare_tool_choice` re-exports from
-  `aimux_core::options`; import them from `aimux_core::tool` /
-  `aimux_core::prompt` or `aimux_core::prelude` (RFC-0044 §2.2, #328).
+  `aimux_core::options`; import them from `aimux_core::prompt` or
+  `aimux_core::prelude` (RFC-0044 §2.2, #328).
 - `aimux_ops::op::TypeRef`: removed the public `schema` field from default
   builds by gating it behind the opt-in `aimux-ops/runtime-manifest` feature so
   shipped native binaries drop `schemars`'s `JsonSchema` machinery (#537).

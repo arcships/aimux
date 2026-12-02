@@ -5,12 +5,12 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
-use aimux_core::AbortSignal;
 use aimux_ffi::{
     aimux_call_async, aimux_error_code, aimux_error_free, aimux_error_message, aimux_error_t,
     aimux_free_string, aimux_stream_async,
 };
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
+use aimux_provider::AbortSignal;
 use serde_json::Value;
 
 // Errors are opaque pointers: their Rust payload is never passed by value.

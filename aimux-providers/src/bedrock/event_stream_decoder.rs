@@ -286,8 +286,11 @@ pub const MAX_EVENT_STREAM_FRAME_LEN: usize = 24 * 1024 * 1024;
 
 /// Decode frames incrementally, surfacing transport, framing, and checksum errors.
 pub fn decode_stream(
-    mut input: futures::stream::BoxStream<'static, Result<bytes::Bytes, aimux_core::AiMuxError>>,
-) -> futures::stream::BoxStream<'static, Result<EventStreamMessage, aimux_core::AiMuxError>> {
+    mut input: futures::stream::BoxStream<
+        'static,
+        Result<bytes::Bytes, aimux_provider::AiMuxError>,
+    >,
+) -> futures::stream::BoxStream<'static, Result<EventStreamMessage, aimux_provider::AiMuxError>> {
     use futures::StreamExt;
     Box::pin(async_stream::stream! {
         let mut buffer = Vec::new();
@@ -299,14 +302,14 @@ pub fn decode_stream(
             while buffer.len() >= 4 {
                 let length = u32::from_be_bytes(buffer[..4].try_into().expect("four bytes")) as usize;
                 if !(16..=MAX_EVENT_STREAM_FRAME_LEN).contains(&length) {
-                    yield Err(aimux_core::AiMuxError::invalid_response_data("Invalid Amazon Bedrock event-stream frame length"));
+                    yield Err(aimux_provider::AiMuxError::invalid_response_data("Invalid Amazon Bedrock event-stream frame length"));
                     return;
                 }
                 if buffer.len() >= 12 {
                     let expected = u32::from_be_bytes(buffer[8..12].try_into().expect("four bytes"));
                     let computed = crc32(&buffer[..8]);
                     if expected != computed {
-                        yield Err(aimux_core::AiMuxError::invalid_response_data(format!(
+                        yield Err(aimux_provider::AiMuxError::invalid_response_data(format!(
                             "The prelude checksum specified in the message ({expected}) does not match the calculated CRC32 checksum ({computed})"
                         )));
                         return;
@@ -314,12 +317,12 @@ pub fn decode_stream(
                 }
                 if buffer.len() < length { break; }
                 if let Some(message) = checksum_error(&buffer[..length]) {
-                    yield Err(aimux_core::AiMuxError::invalid_response_data(message));
+                    yield Err(aimux_provider::AiMuxError::invalid_response_data(message));
                     return;
                 }
                 let decoded = decode_messages(&buffer[..length]);
                 let Some(message) = decoded.into_iter().next() else {
-                    yield Err(aimux_core::AiMuxError::invalid_response_data("Invalid Amazon Bedrock event-stream frame"));
+                    yield Err(aimux_provider::AiMuxError::invalid_response_data("Invalid Amazon Bedrock event-stream frame"));
                     return;
                 };
                 buffer.drain(..length);
@@ -330,7 +333,7 @@ pub fn decode_stream(
             }
         }
         if !buffer.is_empty() {
-            yield Err(aimux_core::AiMuxError::invalid_response_data(format!("Incomplete Amazon Bedrock event-stream frame: {} buffered bytes remain at end of stream.", buffer.len())));
+            yield Err(aimux_provider::AiMuxError::invalid_response_data(format!("Incomplete Amazon Bedrock event-stream frame: {} buffered bytes remain at end of stream.", buffer.len())));
         }
     })
 }

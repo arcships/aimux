@@ -36,13 +36,13 @@ use async_trait::async_trait;
 use futures::{Stream, StreamExt};
 use serde_json::{Map, Value, json};
 
-use aimux_core::ErrorCause;
-use aimux_core::error::{AiMuxError, ApiCallError, ApiCallErrorOrigin};
-use aimux_core::image_model::{
+use aimux_provider::ErrorCause;
+use aimux_provider::error::{AiMuxError, ApiCallError, ApiCallErrorOrigin};
+use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageFileData, ImageModel, ImageOutputs, ImageResponse,
     ImageResult,
 };
-use aimux_core::shared::{SharedProviderMetadata, Warning};
+use aimux_provider::shared::{SharedProviderMetadata, Warning};
 use aimux_provider_utils::{HttpRequest, MediaTypeData};
 
 use crate::openai::internal::{
@@ -239,7 +239,7 @@ impl CodexImageModel {
         options: &ImageCallOptions,
         warnings: Vec<Warning>,
     ) -> Result<ImageResult, AiMuxError> {
-        let timestamp = aimux_core::Timestamp::now();
+        let timestamp = aimux_provider::Timestamp::now();
         let headers = self
             .config
             .request_headers(options.headers.as_ref())
@@ -300,7 +300,7 @@ impl CodexImageModel {
         options: &ImageCallOptions,
         warnings: Vec<Warning>,
     ) -> Result<ImageResult, AiMuxError> {
-        let timestamp = aimux_core::Timestamp::now();
+        let timestamp = aimux_provider::Timestamp::now();
         let mut headers = self
             .config
             .request_headers(options.headers.as_ref())
@@ -919,15 +919,15 @@ mod tests {
 
     #[test]
     fn no_replay_clears_retryability_and_maps_401() {
-        let retryable = AiMuxError::ApiCall(Box::new(aimux_core::ApiCallError {
+        let retryable = AiMuxError::ApiCall(Box::new(aimux_provider::ApiCallError {
             status_code: Some(500),
             is_retryable: true,
-            ..aimux_core::ApiCallError::new("boom", "u", Value::Null)
+            ..aimux_provider::ApiCallError::new("boom", "u", Value::Null)
         }));
         assert!(!no_replay(retryable).is_retryable());
-        let unauthorized = AiMuxError::ApiCall(Box::new(aimux_core::ApiCallError {
+        let unauthorized = AiMuxError::ApiCall(Box::new(aimux_provider::ApiCallError {
             status_code: Some(401),
-            ..aimux_core::ApiCallError::new("expired", "u", Value::Null)
+            ..aimux_provider::ApiCallError::new("expired", "u", Value::Null)
         }));
         assert!(matches!(
             no_replay(unauthorized),

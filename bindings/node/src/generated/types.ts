@@ -1688,7 +1688,7 @@ export interface FunctionToolInputExample {
 
 /**
  * A content item a provider returns (V4 `LanguageModelV4Content`). Text
- * generation turns it into the core [`ContentPart`].
+ * generation turns it into the core `ContentPart`.
  */
 export type GenerateContent =
   | {
@@ -2513,7 +2513,7 @@ export interface LanguageModelUsageInput {
  * src/language-model/v4/language-model-v4-tool-choice.ts:1-5`), carried by
  * [`CallOptions::tool_choice`](crate::options::CallOptions::tool_choice).
  *
- * Always an object tagged by `type`, unlike the user-level [`ToolChoice`].
+ * Always an object tagged by `type`, unlike the user-level `ToolChoice`.
  */
 export type LanguageModelV4ToolChoice =
   | {
@@ -3253,7 +3253,7 @@ export interface RawToolApprovalRequest {
 /**
  * Provider-facing tool call before Core parses and validates its input.
  *
- * The wire shape matches [`ToolCall`] field for field, except that `input`
+ * The wire shape matches `ToolCall` field for field, except that `input`
  * is the provider's raw argument *text* rather than a parsed value.
  */
 export interface RawToolCall {
@@ -3796,7 +3796,7 @@ export interface RuntimeDescribeParams {
  *
  * Carries only what the provider's list response declares: always `id`, and
  * `owned_by`, `created` and the token `limits` when the provider sends them.
- * Configuration comes from [`ModelSpec`] (community knowledge); the host
+ * Configuration comes from `ModelSpec` (community knowledge); the host
  * merges the two as needed (RFC-0027). aimux itself does not combine them.
  */
 export interface RuntimeModel {
@@ -4554,7 +4554,7 @@ export interface TaggedRawToolCall {
  * with its `type` tag, as the AI SDK writes it (`ai`
  * `generate-text/tool-result.ts:12`, `generate-text-result.ts:93`).
  *
- * Schema view of the tag written by [`crate::wire::typed_vec`].
+ * Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
  */
 export interface TaggedToolResult {
   dynamic?: boolean | null
@@ -5603,7 +5603,7 @@ export interface TraceStats {
 export interface TranscriptionCallOptions {
   /**
    * Audio to transcribe: raw bytes, a base64-encoded string, or a URL
-   * that [`transcribe`] downloads.
+   * that `transcribe` downloads.
    */
   audio: AudioInput
   /**
@@ -5819,7 +5819,7 @@ export interface TransportProxy {
  * A source in a text result's `sources`: a [`Source`] with its `type` tag,
  * the AI SDK's `Source` (`ai` `generate-text/generate-text-result.ts:73`).
  *
- * Schema view of the tag written by [`crate::wire::typed_vec`].
+ * Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
  */
 export type TypedSource =
   | {
@@ -5851,7 +5851,7 @@ export type TypedSource =
  * request's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's
  * `TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).
  *
- * Schema view of the tag written by [`crate::wire::typed`].
+ * Schema view of the tag written by [`aimux_provider::wire::typed`].
  */
 export interface TypedToolCall {
   /**
@@ -5899,7 +5899,7 @@ export interface TypedToolCall {
  * request's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's
  * `TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).
  *
- * Schema view of the tag written by [`crate::wire::typed`].
+ * Schema view of the tag written by [`aimux_provider::wire::typed`].
  */
 export interface TypedToolCallInput {
   /**
@@ -5967,7 +5967,7 @@ export interface TypedToolError {
  * aimux has no user-level tool definitions, so upstream's `toolMetadata`
  * and `title`, which come from them, are absent. Its `type` tag is written
  * by the union that holds it (`content`, the text stream) or, in a result's
- * `toolResults`, by [`crate::wire::typed_vec`] ([`TaggedToolResult`]).
+ * `toolResults`, by [`aimux_provider::wire::typed_vec`] ([`TaggedToolResult`]).
  */
 export interface TypedToolResult {
   dynamic?: boolean | null

@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 
-use aimux_core::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider_utils::optional_field;
 
 use super::chat_language_model_options::{NonEmptyString, parse};

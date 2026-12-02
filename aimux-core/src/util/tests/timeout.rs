@@ -1,10 +1,10 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::super::timeout::*;
-use crate::AbortSignal;
-use crate::error::AiMuxError;
-use crate::options::TimeoutConfiguration;
 use crate::retry;
+use aimux_provider::AbortSignal;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::TimeoutConfiguration;
 
 fn always_retry(_error: &AiMuxError) -> bool {
     true

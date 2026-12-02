@@ -120,7 +120,7 @@ impl From<FunctionTool> for Tool {
 
 /// Provider-facing tool call before Core parses and validates its input.
 ///
-/// The wire shape matches [`ToolCall`] field for field, except that `input`
+/// The wire shape matches `ToolCall` field for field, except that `input`
 /// is the provider's raw argument *text* rather than a parsed value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -206,7 +206,7 @@ fn non_null_json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
 /// src/language-model/v4/language-model-v4-tool-choice.ts:1-5`), carried by
 /// [`CallOptions::tool_choice`](crate::options::CallOptions::tool_choice).
 ///
-/// Always an object tagged by `type`, unlike the user-level [`ToolChoice`].
+/// Always an object tagged by `type`, unlike the user-level `ToolChoice`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum LanguageModelV4ToolChoice {
@@ -222,6 +222,3 @@ pub enum LanguageModelV4ToolChoice {
         tool_name: String,
     },
 }
-
-pub use crate::generate_text::{ToolCall, TypedToolCall};
-pub use crate::prompt::{ToolChoice, ToolChoiceMode, ToolChoiceTool, prepare_tool_choice};

@@ -6,31 +6,29 @@
 //! test cites the upstream type it pins (`ai@7.0.127`,
 //! `@ai-sdk/provider@4.0.21`, `@ai-sdk/provider-utils@5.0.53`).
 
-use aimux_core::content::{
-    AssistantContentPart, FilePartData, ReasoningFilePartData, ToolContentPart, UserContentPart,
-};
-use aimux_core::error::ApiCallError;
 use aimux_core::generate::GenerateTextResult;
+use aimux_core::generate_text::LanguageModelUsage;
+use aimux_core::generate_text::TextStreamPart;
+use aimux_core::generate_text::ToolCall;
 use aimux_core::generate_text::into_text_stream_part;
-use aimux_core::image_model::ImageOutputs;
-use aimux_core::language_model_message::{
-    convert_file_part_data, convert_to_language_model_prompt,
+use aimux_core::generate_text::{
+    ContentPart, GeneratedFile, GeneratedFileOutput, ToolApprovalRequestOutput,
 };
 use aimux_core::message::{AssistantContent, ModelMessage, ModelPrompt, UserContent};
-use aimux_core::result::{
-    ContentPart, GenerateContent, GeneratedFile, GeneratedFileOutput, LanguageModelFile,
-    ToolApprovalRequestOutput,
-};
-use aimux_core::shared::{FileBytes, FileData, GeneratedFileData, RequestInfo, ResponseInfo};
-use aimux_core::speech_model::AudioData;
+use aimux_core::prompt::{convert_file_part_data, convert_to_language_model_prompt};
 use aimux_core::step_result::{StepModel, StepResponse, StepResult, StepResultPerformance};
-use aimux_core::stream_part::{StreamPart, TextStreamPart};
-use aimux_core::timestamp::Timestamp;
-use aimux_core::tool::ToolCall;
-use aimux_core::types::{
-    FinishReasonUnified, LanguageModelUsage, ProviderMetadata, ResponseMetadata,
+use aimux_provider::content::{
+    AssistantContentPart, FilePartData, ReasoningFilePartData, ToolContentPart, UserContentPart,
 };
-use aimux_core::video_model::VideoData;
+use aimux_provider::error::ApiCallError;
+use aimux_provider::image_model::ImageOutputs;
+use aimux_provider::result::{GenerateContent, LanguageModelFile};
+use aimux_provider::shared::{FileBytes, FileData, GeneratedFileData, RequestInfo, ResponseInfo};
+use aimux_provider::speech_model::AudioData;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::timestamp::Timestamp;
+use aimux_provider::types::{FinishReasonUnified, ProviderMetadata, ResponseMetadata};
+use aimux_provider::video_model::VideoData;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -743,7 +741,7 @@ fn output_specifications_are_tagged() {
 /// `'first_frame' | 'last_frame'`).
 #[test]
 fn video_frame_types_are_upstream_literals() {
-    use aimux_core::video_model::VideoFrameType;
+    use aimux_provider::video_model::VideoFrameType;
     assert_json_back::<VideoFrameType>(json!("first_frame"));
     assert_json_back::<VideoFrameType>(json!("last_frame"));
     assert!(serde_json::from_value::<VideoFrameType>(json!("firstFrame")).is_err());
@@ -759,9 +757,8 @@ fn video_frame_types_are_upstream_literals() {
 /// whose unknown usage counts are `undefined`, so absent) are camelCase.
 #[test]
 fn decisions_are_the_ai_sdk_json() {
-    use aimux_core::decision_model::{
-        DecideOptions, DecideResult, DecideUsage, DecisionCallOptions, DecisionResult,
-    };
+    use aimux_core::decide::{DecideOptions, DecideResult, DecideUsage};
+    use aimux_provider::decision_model::{DecisionCallOptions, DecisionResult};
     let questions = json!({
         "urgent": { "type": "boolean", "instructions": "Urgent?", "criteria": { "true": null } },
         "team": { "type": "choice", "instructions": "Team?", "criteria": { "a": "A", "b": null } },
@@ -922,18 +919,18 @@ fn decode_error<T: DeserializeOwned>(wire: Value) -> String {
 /// typos fail naming the key instead of falling back to the default.
 #[test]
 fn request_options_reject_unknown_keys() {
-    use aimux_core::decision_model::DecideOptions;
-    use aimux_core::embedding_model::EmbeddingCallOptions;
-    use aimux_core::files_model::UploadFileCallOptions;
+    use aimux_core::decide::DecideOptions;
     use aimux_core::generate::GenerateTextOptions;
-    use aimux_core::image_model::ImageCallOptions;
     use aimux_core::moa::MoaConfig;
-    use aimux_core::options::{CallOptions, TimeoutConfiguration};
-    use aimux_core::reranking_model::RerankingCallOptions;
-    use aimux_core::search_model::SearchCallOptions;
-    use aimux_core::speech_model::SpeechCallOptions;
-    use aimux_core::transcription_model::TranscriptionCallOptions;
-    use aimux_core::video_model::VideoCallOptions;
+    use aimux_provider::embedding_model::EmbeddingCallOptions;
+    use aimux_provider::files_model::UploadFileCallOptions;
+    use aimux_provider::image_model::ImageCallOptions;
+    use aimux_provider::options::{CallOptions, TimeoutConfiguration};
+    use aimux_provider::reranking_model::RerankingCallOptions;
+    use aimux_provider::search_model::SearchCallOptions;
+    use aimux_provider::speech_model::SpeechCallOptions;
+    use aimux_provider::transcription_model::TranscriptionCallOptions;
+    use aimux_provider::video_model::VideoCallOptions;
 
     let options: GenerateTextOptions = serde_json::from_value(json!({
         "maxRetries": 0,

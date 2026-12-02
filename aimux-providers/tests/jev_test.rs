@@ -3,8 +3,9 @@
 
 use std::sync::Arc;
 
-use aimux_core::decision_model::*;
-use aimux_core::{AiMuxError, Provider};
+use aimux_core::decide::{DecideOptions, DecideUsage, decide};
+use aimux_provider::decision_model::*;
+use aimux_provider::{AiMuxError, Provider};
 use aimux_providers::{JevConfig, JevProvider};
 use indexmap::IndexMap;
 use serde_json::{Value, json};

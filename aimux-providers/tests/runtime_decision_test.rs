@@ -1,15 +1,16 @@
 //! Synthetic contracts from official implementations, never presented as live recordings.
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::shared::SharedProviderOptions;
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
 };
 use std::time::Duration;
 
-use aimux_core::decision_model::*;
+use aimux_core::decide::{DecideOptions, DecideResult, decide};
 use aimux_core::recording::{self, RingRecorder};
 use aimux_core::replay::{MockDecisionReplayModel, replay_decision_with_model};
-use aimux_core::{AbortSignal, AiMuxError, Provider};
+use aimux_provider::decision_model::*;
+use aimux_provider::{AbortSignal, AiMuxError, Provider};
 use aimux_providers::{
     DecisionProbabilitySource, JevConfig, JevProvider, PresetSettings, create_provider,
 };

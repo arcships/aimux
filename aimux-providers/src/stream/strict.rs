@@ -27,11 +27,11 @@
 
 use std::collections::HashSet;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::options::CallOptions;
-use aimux_core::result::StreamResult;
-use aimux_core::stream_part::StreamPart;
-use aimux_core::types::FinishReasonUnified;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::StreamResult;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::FinishReasonUnified;
 use aimux_provider_utils::{TransformStreamController, Transformer, pipe_through};
 
 /// Wrap `result`'s stream in the strict checks when `options` asks for them.

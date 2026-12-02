@@ -3,11 +3,11 @@ use std::sync::Weak;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::super::provider_registry::*;
-use crate::embedding_model::EmbeddingModel;
-use crate::error::AiMuxError;
-use crate::image_model::ImageModel;
-use crate::language_model::LanguageModel;
-use crate::provider::Provider;
+use aimux_provider::embedding_model::EmbeddingModel;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::ImageModel;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::provider::Provider;
 use std::sync::Arc;
 
 struct DropObserverProvider {

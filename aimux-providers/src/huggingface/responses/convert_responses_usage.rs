@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use aimux_core::types::Usage;
+use aimux_provider::types::Usage;
 
 /// Convert a Hugging Face Responses usage object to the unified [`Usage`].
 ///
@@ -34,13 +34,13 @@ pub(super) fn convert_usage(usage: Option<&Value>) -> Usage {
         .unwrap_or(0) as u32;
 
     Usage {
-        input_tokens: aimux_core::types::InputTokenUsage {
+        input_tokens: aimux_provider::types::InputTokenUsage {
             total: Some(input_tokens),
             no_cache: Some(input_tokens - cached_tokens),
             cache_read: Some(cached_tokens),
             cache_write: None,
         },
-        output_tokens: aimux_core::types::OutputTokenUsage {
+        output_tokens: aimux_provider::types::OutputTokenUsage {
             total: Some(output_tokens),
             text: Some(output_tokens - reasoning_tokens),
             reasoning: Some(reasoning_tokens),

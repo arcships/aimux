@@ -9,8 +9,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::AbortSignal;
 use crate::download::Download;
-#[cfg(doc)]
-use crate::download::create_download;
 use crate::error::AiMuxError;
 use crate::shared::{
     AspectRatio, SharedHeaders, SharedProviderMetadata, SharedProviderOptions, Size, Warning,
@@ -192,7 +190,7 @@ pub struct VideoCallOptions {
     /// The download of the videos a model returns as URLs, the AI SDK's
     /// `generateVideo` `download` option (`generate-video.ts:136`,
     /// `:253-261`). `None` uses the guarded download
-    /// ([`create_download`]`(None)`, 2 GiB limit).
+    /// (`create_download(None)`, 2 GiB limit).
     ///
     /// Runtime handle; never crosses the JSON boundary.
     #[serde(skip)]
@@ -321,7 +319,7 @@ pub enum VideoOperationStatus {
 /// Aligned with V4 `VideoModelV4`'s asynchronous `doStart`/`doStatus` flow.
 /// Every current provider API is task-based (create, then poll), so the
 /// synchronous `doGenerate` arm is not offered: the polling loop lives in
-/// [`generate_video`], and each phase is retried independently against the
+/// `generate_video`, and each phase is retried independently against the
 /// same operation reference.
 #[async_trait]
 pub trait VideoModel: Send + Sync {
@@ -358,5 +356,3 @@ pub trait VideoModel: Send + Sync {
         options: &VideoCallOptions,
     ) -> Result<VideoOperationStatus, AiMuxError>;
 }
-
-pub use crate::generate_video::generate_video;

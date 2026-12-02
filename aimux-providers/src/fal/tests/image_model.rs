@@ -10,11 +10,11 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageFileData, ImageModel, ImageOutputs, ImageResult,
 };
-use aimux_core::shared::{AspectRatio, SharedProviderOptions, Size, Warning};
+use aimux_provider::shared::{AspectRatio, SharedProviderOptions, Size, Warning};
 use aimux_provider_utils::Resolvable;
 
 use crate::fal::{FalImageModel, FalProviderSettings, create_fal};
@@ -432,12 +432,12 @@ mod fal_image_model {
                 let server = default_server(MODEL_ID).await;
                 // No `currentDate` hook in Rust: the timestamp is the real
                 // time.
-                let before = aimux_core::Timestamp::now();
+                let before = aimux_provider::Timestamp::now();
                 let result = create_basic_model(&server)
                     .do_generate(&call_options(PROMPT))
                     .await
                     .unwrap();
-                let after = aimux_core::Timestamp::now();
+                let after = aimux_provider::Timestamp::now();
 
                 let timestamp = result.response.timestamp.unwrap();
                 assert!(before <= timestamp && timestamp <= after);

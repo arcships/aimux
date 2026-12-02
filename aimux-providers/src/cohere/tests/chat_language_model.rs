@@ -21,13 +21,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use crate::cohere::{CohereProvider, CohereProviderSettings, create_cohere};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{FilePart, LanguageModelMessage, TextPart, UserPart};
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::StreamResult;
-use aimux_core::shared::{FileBytes, FileData, SharedProviderOptions};
-use aimux_core::tool::{FunctionTool, LanguageModelV4ToolChoice, Tool};
-use aimux_core::types::ReasoningEffort;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{FilePart, LanguageModelMessage, TextPart, UserPart};
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::StreamResult;
+use aimux_provider::shared::{FileBytes, FileData, SharedProviderOptions};
+use aimux_provider::tool::{FunctionTool, LanguageModelV4ToolChoice, Tool};
+use aimux_provider::types::ReasoningEffort;
 use aimux_provider_utils::HeaderMapOpt;
 use futures::StreamExt;
 use serde_json::{Value, json};
@@ -1354,7 +1354,7 @@ mod do_stream {
 mod provider_options_schema {
     use super::*;
 
-    use aimux_core::AiMuxError;
+    use aimux_provider::AiMuxError;
 
     #[tokio::test]
     async fn a_value_outside_the_schema_fails_with_the_upstream_message() {

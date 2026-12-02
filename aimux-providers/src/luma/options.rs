@@ -4,7 +4,7 @@
 //! Luma reads `providerOptions.luma`, whatever the provider is named. This
 //! module is the one place that spells the key.
 
-use aimux_core::shared::{JsonObject, SharedProviderOptions};
+use aimux_provider::shared::{JsonObject, SharedProviderOptions};
 
 /// The providerOptions key.
 pub(crate) const NAMESPACE: &str = "luma";
@@ -80,7 +80,7 @@ fn weight<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<f6
 /// not match the schema, with the serde error as its cause.
 pub(crate) fn validate(
     provider_options: Option<&SharedProviderOptions>,
-) -> Result<(), aimux_core::AiMuxError> {
+) -> Result<(), aimux_provider::AiMuxError> {
     aimux_provider_utils::parse_provider_options::<LumaImageOptions>(NAMESPACE, provider_options)?;
     Ok(())
 }

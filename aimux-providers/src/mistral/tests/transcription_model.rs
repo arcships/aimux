@@ -18,9 +18,11 @@ use serde_json::{Value, json};
 
 use crate::mistral::{MistralProvider, MistralProviderSettings, create_mistral};
 use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
-use aimux_core::error::AiMuxError;
-use aimux_core::provider::Provider;
-use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions, TranscriptionModel};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::provider::Provider;
+use aimux_provider::transcription_model::{
+    AudioInput, TranscriptionCallOptions, TranscriptionModel,
+};
 
 const MODEL_ID: &str = "voxtral-mini-latest";
 const URL: &str = "https://api.mistral.ai/v1/audio/transcriptions";
@@ -96,7 +98,7 @@ fn options(audio: AudioInput, media_type: &str) -> TranscriptionCallOptions {
 fn wav(provider_options: Option<Value>) -> TranscriptionCallOptions {
     let mut options = options(AudioInput::Binary(vec![0, 1, 2, 3, 4]), "audio/wav");
     options.provider_options = provider_options
-        .map(|value| aimux_core::shared::provider_namespace("mistral", value).unwrap());
+        .map(|value| aimux_provider::shared::provider_namespace("mistral", value).unwrap());
     options
 }
 
@@ -279,7 +281,7 @@ mod do_generate {
             },
         );
         let mut call = wav(None);
-        call.abort_signal = Some(aimux_core::AbortSignal::new());
+        call.abort_signal = Some(aimux_provider::AbortSignal::new());
         call.headers = Some(HashMap::from([(
             "Custom-Request-Header".to_string(),
             "request-header-value".to_string(),

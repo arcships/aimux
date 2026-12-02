@@ -7,7 +7,7 @@ use bytes::Bytes;
 use futures::{StreamExt, stream::BoxStream};
 use serde::de::DeserializeOwned;
 
-use aimux_core::{AiMuxError, ApiCallError, ErrorCause};
+use aimux_provider::{AiMuxError, ApiCallError, ErrorCause};
 
 use crate::extract_response_headers::extract_response_headers;
 use crate::fetch::FetchResponse;
@@ -73,7 +73,7 @@ pub struct ResponseHandlerInput {
     pub url: String,
     pub request_body_values: serde_json::Value,
     pub response: FetchResponse,
-    pub abort_signal: Option<aimux_core::AbortSignal>,
+    pub abort_signal: Option<aimux_provider::AbortSignal>,
     /// Per-request override of the successful-JSON-body size cap, forwarded
     /// from `HttpRequest::max_json_response_bytes`. Only
     /// [`create_json_response_handler`] consults this; other handlers ignore
@@ -253,7 +253,7 @@ fn invalid_json_response_error(
         response_body: Some(String::from_utf8_lossy(body).into_owned()),
         response_headers: Some(headers),
         cause: Some(ErrorCause::source(error)),
-        origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+        origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
         ..ApiCallError::new(
             format!("Invalid JSON response: {error}"),
             url,
@@ -404,7 +404,7 @@ pub fn invalid_response_api_call(
         response_headers: Some(response_headers),
         data: Some(crate::logging::redact_error_context(response_body)),
         cause: Some(ErrorCause::source(error)),
-        origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+        origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
         ..ApiCallError::new(
             error.to_string(),
             crate::http::sanitized_request_url(url),
@@ -453,8 +453,8 @@ fn create_json_error_response_handler_dyn(
             response_body: Some(response_body),
             response_headers: Some(headers.clone()),
             data: parsed_data.map(crate::logging::redact_error_context),
-            is_retryable: aimux_core::error::is_retryable_status(status),
-            origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+            is_retryable: aimux_provider::error::is_retryable_status(status),
+            origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
             ..ApiCallError::new(message, input.url, body_source.materialize())
         }));
         Ok(ResponseHandlerOutput {
@@ -544,7 +544,7 @@ fn raw_event_source_stream(
                 response_headers: Some(headers.clone()),
                 is_retryable: true,
                 cause: Some(ErrorCause::source(&error)),
-                origin: aimux_core::ApiCallErrorOrigin::Transport,
+                origin: aimux_provider::ApiCallErrorOrigin::Transport,
                 ..ApiCallError::new(
                     error.to_string(),
                     body_url.clone(),
@@ -592,7 +592,7 @@ fn raw_event_source_stream(
                         response_headers: Some(stream_headers.clone()),
                         is_retryable: true,
                         cause: Some(ErrorCause::source(error.as_ref())),
-                        origin: aimux_core::ApiCallErrorOrigin::Transport,
+                        origin: aimux_provider::ApiCallErrorOrigin::Transport,
                         ..ApiCallError::new(
                             error.to_string(),
                             stream_url.clone(),
@@ -609,7 +609,7 @@ fn raw_event_source_stream(
                         response_headers: Some(stream_headers.clone()),
                         is_retryable: false,
                         cause: Some(ErrorCause::source(&error)),
-                        origin: aimux_core::ApiCallErrorOrigin::StreamEvent,
+                        origin: aimux_provider::ApiCallErrorOrigin::StreamEvent,
                         ..ApiCallError::new(
                             error.to_string(),
                             stream_url.clone(),
@@ -690,8 +690,8 @@ pub fn create_status_code_error_response_handler() -> ResponseHandler<AiMuxError
             status_code: Some(status),
             response_body: Some(error_body_string(&body, truncated)),
             response_headers: Some(headers.clone()),
-            is_retryable: aimux_core::error::is_retryable_status(status),
-            origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+            is_retryable: aimux_provider::error::is_retryable_status(status),
+            origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
             ..ApiCallError::new(message, input.url, body_source.materialize())
         }));
         Ok(ResponseHandlerOutput {

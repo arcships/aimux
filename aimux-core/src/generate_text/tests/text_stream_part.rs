@@ -1,9 +1,9 @@
 use super::super::text_stream_part::{
     StreamPartPayload, split_stream_part_payload, widen_stream_part,
 };
-use crate::result::{LanguageModelFile, RawToolApprovalRequest};
-use crate::stream_part::StreamPart;
-use crate::tool::RawToolCall;
+use aimux_provider::result::{LanguageModelFile, RawToolApprovalRequest};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::RawToolCall;
 
 #[test]
 fn split_payload_separates_the_payload_variants() {

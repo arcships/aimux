@@ -3,7 +3,7 @@
 use serde::de::{Deserialize, Deserializer, Error as _};
 use serde::{Deserialize as DeriveDeserialize, Serialize};
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 /// `z.never().optional()`: the key must not be present.
 fn never<'de, D: Deserializer<'de>>(_: D) -> Result<Option<()>, D::Error> {
@@ -89,7 +89,7 @@ pub(super) struct SpeechOptions {
 
 pub(super) fn parse_options(
     namespace: super::options::Namespace,
-    provider_options: Option<&aimux_core::shared::SharedProviderOptions>,
+    provider_options: Option<&aimux_provider::shared::SharedProviderOptions>,
 ) -> Result<SpeechOptions, AiMuxError> {
     let Some(options) = namespace.parse::<SpeechOptions>(provider_options)? else {
         return Ok(SpeechOptions {

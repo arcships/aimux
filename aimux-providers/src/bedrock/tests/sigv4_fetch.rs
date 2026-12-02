@@ -38,8 +38,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use url::Url;
 
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-use aimux_core::error::AiMuxError;
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{
     AwsCredentials, Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, HeaderMapOpt,
     ProxyConfig, RequestCredentials, ReqwestFetch, Resolvable, SigV4Fetch, SigV4Signing,
@@ -1070,7 +1070,7 @@ mod bedrock_remaining {
 
     use serial_test::serial;
 
-    use aimux_core::language_model::LanguageModel;
+    use aimux_provider::language_model::LanguageModel;
     use aimux_provider_utils::Resolvable;
 
     use crate::bedrock::{AmazonBedrockProviderSettings, create_amazon_bedrock};
@@ -1159,9 +1159,9 @@ mod bedrock_remaining {
     #[serial]
     #[tokio::test]
     async fn non_chat_models_look_up_the_default_transport_per_request() {
-        use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-        use aimux_core::image_model::{ImageCallOptions, ImageModel};
-        use aimux_core::reranking_model::{
+        use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+        use aimux_provider::image_model::{ImageCallOptions, ImageModel};
+        use aimux_provider::reranking_model::{
             RerankingCallOptions, RerankingDocuments, RerankingModel,
         };
         use aimux_provider_utils::{ProxyConfig, ReqwestFetch, set_default_transport};

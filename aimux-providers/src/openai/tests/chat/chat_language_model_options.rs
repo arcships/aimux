@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 use crate::openai::chat::chat_language_model_options::parse_chat_options;
 

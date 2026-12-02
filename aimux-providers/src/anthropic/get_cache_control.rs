@@ -7,8 +7,8 @@
 //! set on a non-cacheable context such as a thinking block) are dropped with a
 //! `Warning::Unsupported`.
 
-use aimux_core::shared::SharedProviderOptions;
-use aimux_core::types::Warning;
+use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider::types::Warning;
 use serde_json::Value;
 
 use super::language_model_options::{CANONICAL, anthropic_options};

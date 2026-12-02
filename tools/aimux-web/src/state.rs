@@ -9,10 +9,10 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use aimux_core::language_model::LanguageModel;
 use aimux_core::recording::{Recording, RingRecorder, init_recording};
 use aimux_core::session::{SessionStore, init_session_store};
 use aimux_core::trace::{RingTraceStore, TraceLayer, TraceRecord, TraceSink};
+use aimux_provider::language_model::LanguageModel;
 
 /// Bounded side list of `TraceRecord`s for the console UI.
 const TRACE_RECORD_CAP: usize = 4096;

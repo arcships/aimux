@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use aimux_core::options::CallOptions;
+use aimux_provider::options::CallOptions;
 
 use crate::open_responses::{OpenResponsesProviderSettings, create_open_responses};
 use crate::test_support::mock_fetch::{Canned, MockFetch};

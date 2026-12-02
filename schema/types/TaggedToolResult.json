@@ -4,7 +4,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "allOf": [
     {
-      "description": "A tool result (the AI SDK's `TypedToolResult`, `ai`\n`generate-text/tool-result.ts:10-42`).\n\naimux has no user-level tool definitions, so upstream's `toolMetadata`\nand `title`, which come from them, are absent. Its `type` tag is written\nby the union that holds it (`content`, the text stream) or, in a result's\n`toolResults`, by [`crate::wire::typed_vec`] ([`TaggedToolResult`]).",
+      "description": "A tool result (the AI SDK's `TypedToolResult`, `ai`\n`generate-text/tool-result.ts:10-42`).\n\naimux has no user-level tool definitions, so upstream's `toolMetadata`\nand `title`, which come from them, are absent. Its `type` tag is written\nby the union that holds it (`content`, the text stream) or, in a result's\n`toolResults`, by [`aimux_provider::wire::typed_vec`] ([`TaggedToolResult`]).",
       "properties": {
         "dynamic": {
           "type": [
@@ -64,5 +64,5 @@
       "type": "object"
     }
   ],
-  "description": "A tool result in a text result's `toolResults`: a [`TypedToolResult`]\nwith its `type` tag, as the AI SDK writes it (`ai`\n`generate-text/tool-result.ts:12`, `generate-text-result.ts:93`).\n\nSchema view of the tag written by [`crate::wire::typed_vec`]."
+  "description": "A tool result in a text result's `toolResults`: a [`TypedToolResult`]\nwith its `type` tag, as the AI SDK writes it (`ai`\n`generate-text/tool-result.ts:12`, `generate-text-result.ts:93`).\n\nSchema view of the tag written by [`aimux_provider::wire::typed_vec`]."
 }

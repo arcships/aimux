@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
 
 use crate::openai_compatible::{
     OpenAICompatibleEmbeddingModel, OpenAICompatibleProvider, OpenAICompatibleProviderSettings,
@@ -366,7 +366,7 @@ mod do_embed {
 // End-to-end subset of the pinned openai-compatible upstream tests.
 
 mod upstream_e2e {
-    use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+    use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
     use serde_json::json;
 
     use crate::openai_compatible::tests::support::*;
@@ -417,7 +417,7 @@ mod upstream_e2e {
 mod provider_options_schema {
     use super::*;
 
-    use aimux_core::AiMuxError;
+    use aimux_provider::AiMuxError;
 
     #[tokio::test]
     async fn a_wrong_type_or_null_fails_with_the_upstream_message() {

@@ -16,17 +16,17 @@ use crate::open_responses::{
     OpenResponsesModel, OpenResponsesProviderSettings, create_open_responses,
 };
 use crate::test_support::mock_fetch::{Canned, MockFetch};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelMessage, LanguageModelPrompt, TextPart, ToolCallPart,
     ToolPart, ToolResultPart, UserPart,
 };
-use aimux_core::options::{CallOptions, LanguageModelV4ToolChoice, ResponseFormat, Tool};
-use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
-use aimux_core::shared::FileData;
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::{FunctionTool, RawToolCall};
-use aimux_core::types::{FinishReasonUnified, ReasoningEffort};
+use aimux_provider::options::{CallOptions, LanguageModelV4ToolChoice, ResponseFormat, Tool};
+use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
+use aimux_provider::shared::FileData;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{FunctionTool, RawToolCall};
+use aimux_provider::types::{FinishReasonUnified, ReasoningEffort};
 use futures::StreamExt;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -1984,8 +1984,8 @@ mod do_generate_tests {
 
     // -- ProviderOptions reasoning tests --
 
-    fn lmstudio_opts(value: Value) -> Option<aimux_core::shared::SharedProviderOptions> {
-        Some(aimux_core::shared::provider_namespace("lmstudio", value).unwrap())
+    fn lmstudio_opts(value: Value) -> Option<aimux_provider::shared::SharedProviderOptions> {
+        Some(aimux_provider::shared::provider_namespace("lmstudio", value).unwrap())
     }
 
     /// partial: `should send reasoning.summary via providerOptions`; full port in src/open_responses/tests/responses/language_model.rs.
@@ -2745,7 +2745,7 @@ async fn an_undetectable_user_file_media_type_fails_before_sending() {
     assert!(
         matches!(
             error,
-            aimux_core::error::AiMuxError::UnsupportedFunctionality(_)
+            aimux_provider::error::AiMuxError::UnsupportedFunctionality(_)
         ),
         "{error:?}"
     );
@@ -2780,7 +2780,7 @@ async fn reference_and_text_user_files_are_unsupported() {
         assert!(
             matches!(
                 &error,
-                aimux_core::error::AiMuxError::UnsupportedFunctionality(f) if f == functionality
+                aimux_provider::error::AiMuxError::UnsupportedFunctionality(f) if f == functionality
             ),
             "{error:?}"
         );
@@ -3071,7 +3071,7 @@ async fn stream_errors_become_error_parts() {
             .iter()
             .find_map(|part| match part {
                 StreamPart::Error {
-                    error: aimux_core::error::AiMuxError::ApiCall(error),
+                    error: aimux_provider::error::AiMuxError::ApiCall(error),
                 } => Some(error),
                 _ => None,
             })
@@ -3225,7 +3225,7 @@ async fn response_errors_report_status_400() {
     let result = make_model(&server, "m")
         .do_generate(&default_options(wiremock_test_prompt()))
         .await;
-    let Err(aimux_core::error::AiMuxError::ApiCall(api_error)) = result else {
+    let Err(aimux_provider::error::AiMuxError::ApiCall(api_error)) = result else {
         panic!("expected an API call error, got {result:?}");
     };
     assert_eq!(api_error.message, "Try again later.");
@@ -3249,7 +3249,7 @@ async fn missing_output_is_an_api_call_error() {
     let result = make_model(&server, "m")
         .do_generate(&default_options(wiremock_test_prompt()))
         .await;
-    let Err(aimux_core::error::AiMuxError::ApiCall(api_error)) = result else {
+    let Err(aimux_provider::error::AiMuxError::ApiCall(api_error)) = result else {
         panic!("expected an API call error, got {result:?}");
     };
     assert_eq!(
@@ -3298,7 +3298,7 @@ async fn missing_output_error_does_not_carry_inline_image_data() {
     let result = make_model(&server, "m")
         .do_generate(&default_options(prompt))
         .await;
-    let Err(aimux_core::error::AiMuxError::ApiCall(api_error)) = result else {
+    let Err(aimux_provider::error::AiMuxError::ApiCall(api_error)) = result else {
         panic!("expected an API call error, got {result:?}");
     };
     assert_eq!(

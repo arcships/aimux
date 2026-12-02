@@ -38,6 +38,11 @@
 #      `openai_compatible::internal`), only from the packages that wrap them,
 #      and never through crate-root vendor re-exports.
 #
+#  12. Workspace crate dependency edges (RFC-0044 §8): `aimux-provider` has
+#      zero `aimux-*` dependencies, no `reqwest`, and no `tokio` network
+#      features; `aimux-core` does not depend on `aimux-providers` and keeps
+#      no `pub use aimux_provider` compatibility re-export facade (L1).
+#
 # Usage: bash scripts/check_provider_boundaries.sh   (exit 1 on any violation)
 
 set -euo pipefail
@@ -483,6 +488,12 @@ for path in sorted(glob.glob(f"{root}/**/*.rs", recursive=True)):
 PY
 )"
 violation 'cross-vendor reference outside crate::<vendor>::internal (or via crate-root re-export)' "$rule11_hits"
+
+# ── Rule 12: workspace crate dependency-edge and L1 invariants (RFC-0044 §8) ─
+require_paths scripts/check_crate_deps.py
+if ! python3 scripts/check_crate_deps.py; then
+    status=1
+fi
 
 if [[ "$status" -eq 0 ]]; then
     echo 'provider boundaries: ok'

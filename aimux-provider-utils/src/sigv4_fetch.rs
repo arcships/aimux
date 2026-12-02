@@ -19,7 +19,7 @@ use hmac::{Hmac, Mac};
 use jiff::{Timestamp, tz::Offset};
 use sha2::{Digest, Sha256};
 
-use aimux_core::SourceError;
+use aimux_provider::SourceError;
 
 use crate::fetch::{
     Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, RequestCredentials,
@@ -1121,7 +1121,7 @@ mod tests {
         let fetch = SigV4Fetch::new(
             capture.clone(),
             Resolvable::from_fn(|| {
-                Err(aimux_core::AiMuxError::LoadSetting {
+                Err(aimux_provider::AiMuxError::LoadSetting {
                     env_var: "AWS_ACCESS_KEY_ID".into(),
                     name: "accessKeyId".into(),
                 })

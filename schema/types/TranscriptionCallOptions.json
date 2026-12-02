@@ -7,7 +7,7 @@
   "properties": {
     "audio": {
       "$ref": "AudioInput.json",
-      "description": "Audio to transcribe: raw bytes, a base64-encoded string, or a URL\nthat [`transcribe`] downloads."
+      "description": "Audio to transcribe: raw bytes, a base64-encoded string, or a URL\nthat `transcribe` downloads."
     },
     "headers": {
       "additionalProperties": {

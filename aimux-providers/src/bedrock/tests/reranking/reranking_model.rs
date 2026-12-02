@@ -18,8 +18,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::reranking_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::reranking_model::{
     RerankingCallOptions, RerankingDocuments, RerankingModel, RerankingResult,
 };
 use aimux_provider_utils::HeaderMapOpt;
@@ -107,7 +107,7 @@ async fn do_rerank(documents: RerankingDocuments) -> (RerankingResult, Seen) {
         .do_rerank(&RerankingCallOptions {
             top_n: Some(2),
             provider_options: Some(
-                aimux_core::shared::provider_namespace(
+                aimux_provider::shared::provider_namespace(
                     "bedrock",
                     json!({
                         "nextToken": "test-token",
@@ -396,7 +396,9 @@ mod do_rerank {
 mod bedrock_upstream_e2e {
     use crate::bedrock::tests::upstream_e2e_support::*;
 
-    use aimux_core::reranking_model::{RerankingCallOptions, RerankingDocuments, RerankingModel};
+    use aimux_provider::reranking_model::{
+        RerankingCallOptions, RerankingDocuments, RerankingModel,
+    };
 
     use crate::test_support::mock_fetch::{Canned, MockFetch};
     use serde_json::json;

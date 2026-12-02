@@ -10,12 +10,12 @@
 //! The one exception is `new Uint8Array(...)`: JSON carries bytes as base64,
 //! so those parts are built as `FileBytes::Binary` in Rust.
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::{
     FilePart, LanguageModelMessage, LanguageModelPrompt, TextPart, UserPart,
 };
-use aimux_core::shared::{FileBytes, FileData};
-use aimux_core::types::Warning;
+use aimux_provider::shared::{FileBytes, FileData};
+use aimux_provider::types::Warning;
 use serde_json::{Value, json};
 
 use crate::xai::options::NAMESPACE;

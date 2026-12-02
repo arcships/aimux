@@ -6,10 +6,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 use aimux_core::generate::{GenerateTextOptions, IncludeOptions, generate_text, stream_text};
+use aimux_core::generate_text::ContentPart;
+use aimux_core::generate_text::TextStreamPart;
 use aimux_core::parse_tool_call::parse_tool_call;
-use aimux_core::result::ContentPart;
-use aimux_core::stream_part::TextStreamPart;
-use aimux_core::tool::RawToolCall;
+use aimux_provider::tool::RawToolCall;
 use aimux_provider_utils::{
     Fetch, FetchError, FetchRequest, FetchResponse, HeaderMapOpt, HttpBody, HttpRequest,
     combine_headers, create_json_response_handler, create_status_code_error_response_handler,

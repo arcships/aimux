@@ -18,7 +18,6 @@ use crate::error::AiMuxError;
 use crate::files_model::Files;
 use crate::image_model::ImageModel;
 use crate::language_model::LanguageModel;
-use crate::model_catalogue::RuntimeModel;
 use crate::reranking_model::RerankingModel;
 use crate::search_model::SearchModel;
 use crate::skills_model::Skills;
@@ -190,6 +189,48 @@ pub trait Provider: Send + Sync {
     }
 }
 
+/// Token / request limits for a model.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelLimits {
+    /// Maximum total context window (input + output), in tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<u64>,
+    /// Maximum output tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<u64>,
+    /// Maximum input tokens (when distinct from `context`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<u64>,
+}
+
+/// A model entry returned by a provider's `/models` endpoint (the sparse,
+/// account-level truth of "what this key can call").
+///
+/// Carries only what the provider's list response declares: always `id`, and
+/// `owned_by`, `created` and the token `limits` when the provider sends them.
+/// Configuration comes from `ModelSpec` (community knowledge); the host
+/// merges the two as needed (RFC-0027). aimux itself does not combine them.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeModel {
+    /// Model identifier, e.g. `"gpt-4o"`.
+    pub id: String,
+    /// `owned_by` field from OpenAI-compatible `/models` responses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owned_by: Option<String>,
+    /// `created` unix timestamp from OpenAI-compatible `/models` responses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<u64>,
+    /// The token limits the provider declared for the model in the same list
+    /// response (OpenRouter's `context_length` and
+    /// `top_provider.max_completion_tokens`, vLLM's `max_model_len`). Absent
+    /// when the provider declared none; never filled from the community
+    /// catalogue or inferred.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<ModelLimits>,
+}
+
 /// Runtime model discovery, implemented by providers that expose a
 /// model-list endpoint (RFC-0027).
 ///
@@ -259,5 +300,22 @@ impl<P: Provider + ?Sized> Provider for &P {
     }
     fn discovery(&self) -> Option<&dyn ProviderDiscovery> {
         (**self).discovery()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_model_construction() {
+        let r = RuntimeModel {
+            id: "gpt-4o".into(),
+            owned_by: Some("openai".into()),
+            created: Some(1715367049),
+            limits: None,
+        };
+        assert_eq!(r.id, "gpt-4o");
+        assert_eq!(r.owned_by.as_deref(), Some("openai"));
     }
 }

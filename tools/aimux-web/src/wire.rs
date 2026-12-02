@@ -5,16 +5,16 @@
 //! DTO declarations live in the `aimux-web` lib. The TypeScript emitter writes
 //! them to `web/src/types/generated/`. Never edit those files by hand.
 
-use aimux_core::ErrorCause;
-use aimux_core::content::{
-    AssistantContentPart, ToolContentPart, ToolResultOutput, ToolResultPart, UserContentPart,
-};
-use aimux_core::error::AiMuxError;
 use aimux_core::generate::GenerateTextOptions;
 use aimux_core::message::{ModelMessage, ModelPrompt};
-use aimux_core::options::ResponseFormat;
 use aimux_core::output::Output;
-use aimux_core::tool::{FunctionTool, Tool};
+use aimux_provider::ErrorCause;
+use aimux_provider::content::{
+    AssistantContentPart, ToolContentPart, ToolResultOutput, ToolResultPart, UserContentPart,
+};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::ResponseFormat;
+use aimux_provider::tool::{FunctionTool, Tool};
 
 pub use aimux_web::{
     WireCallRequest, WireCallResponse, WireContentPart, WireMessage, WireMeta, WireOptions,

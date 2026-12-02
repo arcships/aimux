@@ -4154,7 +4154,7 @@ type FunctionToolInputExample struct {
 }
 
 // A content item a provider returns (V4 `LanguageModelV4Content`). Text
-// generation turns it into the core [`ContentPart`].
+// generation turns it into the core `ContentPart`.
 type GenerateContentVariant interface{ isGenerateContent() }
 type GenerateContent struct {
 	Value GenerateContentVariant
@@ -5587,7 +5587,7 @@ type LanguageModelUsageInput struct {
 // src/language-model/v4/language-model-v4-tool-choice.ts:1-5`), carried by
 // [`CallOptions::tool_choice`](crate::options::CallOptions::tool_choice).
 //
-// Always an object tagged by `type`, unlike the user-level [`ToolChoice`].
+// Always an object tagged by `type`, unlike the user-level `ToolChoice`.
 type LanguageModelV4ToolChoiceVariant interface{ isLanguageModelV4ToolChoice() }
 type LanguageModelV4ToolChoice struct {
 	Value LanguageModelV4ToolChoiceVariant
@@ -7688,7 +7688,7 @@ type RawToolApprovalRequest struct {
 
 // Provider-facing tool call before Core parses and validates its input.
 //
-// The wire shape matches [`ToolCall`] field for field, except that `input`
+// The wire shape matches `ToolCall` field for field, except that `input`
 // is the provider's raw argument *text* rather than a parsed value.
 type RawToolCall struct {
 	Dynamic          *bool                                 `json:"dynamic,omitzero"`
@@ -8785,7 +8785,7 @@ func (v *RuntimeDescribeParams) UnmarshalJSON(data []byte) error {
 //
 // Carries only what the provider's list response declares: always `id`, and
 // `owned_by`, `created` and the token `limits` when the provider sends them.
-// Configuration comes from [`ModelSpec`] (community knowledge); the host
+// Configuration comes from `ModelSpec` (community knowledge); the host
 // merges the two as needed (RFC-0027). aimux itself does not combine them.
 type RuntimeModel struct {
 	// `created` unix timestamp from OpenAI-compatible `/models` responses.
@@ -9861,7 +9861,7 @@ type TaggedRawToolCall struct {
 // with its `type` tag, as the AI SDK writes it (`ai`
 // `generate-text/tool-result.ts:12`, `generate-text-result.ts:93`).
 //
-// Schema view of the tag written by [`crate::wire::typed_vec`].
+// Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
 type TaggedToolResult struct {
 	Dynamic *bool `json:"dynamic,omitzero"`
 	// The input of the tool call the result answers; absent for a deferred
@@ -12306,7 +12306,7 @@ type TraceStats struct {
 // Aligned with V4 `TranscriptionModelV4CallOptions`.
 type TranscriptionCallOptions struct {
 	// Audio to transcribe: raw bytes, a base64-encoded string, or a URL
-	// that [`transcribe`] downloads.
+	// that `transcribe` downloads.
 	Audio AudioInput `json:"audio"`
 	// Additional HTTP headers to send with the request.
 	Headers map[string]string `json:"headers,omitzero"`
@@ -12845,7 +12845,7 @@ func (v *TransportProxy) UnmarshalJSON(data []byte) error {
 // A source in a text result's `sources`: a [`Source`] with its `type` tag,
 // the AI SDK's `Source` (`ai` `generate-text/generate-text-result.ts:73`).
 //
-// Schema view of the tag written by [`crate::wire::typed_vec`].
+// Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
 type TypedSourceVariant interface{ isTypedSource() }
 type TypedSource struct {
 	Value TypedSourceVariant
@@ -12942,7 +12942,7 @@ func (v TypedSourceVariantDocument) MarshalJSON() ([]byte, error) {
 // request's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's
 // `TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).
 //
-// Schema view of the tag written by [`crate::wire::typed`].
+// Schema view of the tag written by [`aimux_provider::wire::typed`].
 type TypedToolCall struct {
 	// Whether the tool is dynamic (defined at runtime, e.g. MCP tools).
 	Dynamic *bool `json:"dynamic,omitzero"`
@@ -12970,7 +12970,7 @@ type TypedToolCall struct {
 // request's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's
 // `TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).
 //
-// Schema view of the tag written by [`crate::wire::typed`].
+// Schema view of the tag written by [`aimux_provider::wire::typed`].
 type TypedToolCallInput struct {
 	// Whether the tool is dynamic (defined at runtime, e.g. MCP tools).
 	Dynamic *bool `json:"dynamic,omitzero"`
@@ -13014,7 +13014,7 @@ type TypedToolError struct {
 // aimux has no user-level tool definitions, so upstream's `toolMetadata`
 // and `title`, which come from them, are absent. Its `type` tag is written
 // by the union that holds it (`content`, the text stream) or, in a result's
-// `toolResults`, by [`crate::wire::typed_vec`] ([`TaggedToolResult`]).
+// `toolResults`, by [`aimux_provider::wire::typed_vec`] ([`TaggedToolResult`]).
 type TypedToolResult struct {
 	Dynamic *bool `json:"dynamic,omitzero"`
 	// The input of the tool call the result answers; absent for a deferred

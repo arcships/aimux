@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use aimux_core::error::{AiMuxError, ApiCallError, RetryError, RetryErrorReason};
 use aimux_core::recording::RecordingError;
 use aimux_ops::envelope::{BindingError, ErrorDomain, ErrorEnvelope, OpsError, ProtocolError};
 use aimux_ops::handle::HandleKind;
+use aimux_provider::error::{AiMuxError, ApiCallError, RetryError, RetryErrorReason};
 use serde_json::{Value, json};
 
 fn fixture(name: &str) -> Value {
@@ -328,7 +328,7 @@ fn binding_and_protocol_sources_are_their_cause() {
     assert_eq!(source.to_string(), text);
     let protocol = OpsError::from(ProtocolError::InvalidParams {
         message: "bad".into(),
-        cause: Some(aimux_core::SourceError::new(&error)),
+        cause: Some(aimux_provider::SourceError::new(&error)),
     });
     let source = protocol
         .source()

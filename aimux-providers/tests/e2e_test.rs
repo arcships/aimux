@@ -6,13 +6,15 @@
 //! response fixtures mirror the per-provider wiremock test files
 //! (`google_model_test.rs` / `mistral_model_test.rs` / `cohere_model_test.rs`).
 
-use aimux_core::content::{AssistantContentPart, ToolContentPart, ToolResultOutput};
-use aimux_core::error::AiMuxError;
 use aimux_core::generate::{GenerateTextOptions, IncludeOptions, generate_text, stream_text};
+use aimux_core::generate_text::TextStreamPart;
+use aimux_core::generate_text::ToolCall;
 use aimux_core::message::ModelMessage;
-use aimux_core::stream_part::TextStreamPart;
-use aimux_core::tool::{FunctionTool, Tool, ToolCall, ToolChoice};
-use aimux_core::types::FinishReasonUnified;
+use aimux_core::prompt::ToolChoice;
+use aimux_provider::content::{AssistantContentPart, ToolContentPart, ToolResultOutput};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::tool::{FunctionTool, Tool};
+use aimux_provider::types::FinishReasonUnified;
 use aimux_providers::anthropic::{AnthropicProvider, AnthropicProviderSettings, create_anthropic};
 use aimux_providers::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
 use aimux_providers::{
@@ -179,7 +181,7 @@ async fn e2e_openai_stream_text_ends_at_a_strict_failure() {
     assert!(
         matches!(
             cause,
-            Some(aimux_core::error::ErrorCause::AiMux(error))
+            Some(aimux_provider::error::ErrorCause::AiMux(error))
                 if matches!(**error, AiMuxError::InvalidResponseData { .. })
         ),
         "{cause:?}"

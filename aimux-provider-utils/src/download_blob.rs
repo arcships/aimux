@@ -1,6 +1,6 @@
 //! Download helper aligned with AI SDK `downloadBlob`.
 
-use aimux_core::{AbortSignal, AiMuxError};
+use aimux_provider::{AbortSignal, AiMuxError};
 use bytes::Bytes;
 
 use crate::http::HttpRequest;

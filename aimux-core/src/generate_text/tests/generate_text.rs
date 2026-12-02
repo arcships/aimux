@@ -14,25 +14,28 @@ use futures::Stream;
 use serde_json::Value;
 
 use super::super::*;
-use crate::AbortSignal;
-use crate::error::AiMuxError;
 #[allow(deprecated)]
 use crate::generate_object::generate_object;
-use crate::language_model::LanguageModel;
+use crate::generate_text::ContentPart;
+use crate::generate_text::LanguageModelUsage;
+use crate::generate_text::TextStreamPart;
 use crate::message::ModelMessage;
-use crate::options::CallOptions;
 use crate::output::Output;
 use crate::parse_tool_call::ToolCallRepair;
-use crate::result::GenerateResult;
-use crate::result::{ContentPart, GenerateContent, StreamResult};
-use crate::shared::RequestInfo;
-use crate::shared::ResponseInfo;
-use crate::stream_part::{StreamPart, TextStreamPart};
 use crate::test_support::ScriptedModel;
-use crate::tool::RawToolCall;
-use crate::tool::{Tool, ToolResult};
-use crate::types::{FinishReason, InputTokenUsage, OutputTokenUsage, Usage};
-use crate::types::{FinishReasonUnified, LanguageModelUsage, Warning};
+use aimux_provider::AbortSignal;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::GenerateResult;
+use aimux_provider::result::{GenerateContent, StreamResult};
+use aimux_provider::shared::RequestInfo;
+use aimux_provider::shared::ResponseInfo;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::RawToolCall;
+use aimux_provider::tool::{Tool, ToolResult};
+use aimux_provider::types::{FinishReason, InputTokenUsage, OutputTokenUsage, Usage};
+use aimux_provider::types::{FinishReasonUnified, Warning};
 
 pub(super) fn usage(input: u32, cache_read: u32, output: u32, reasoning: u32) -> Usage {
     Usage {
@@ -72,7 +75,7 @@ pub(super) fn text_stream(
             }],
         }),
         Ok(StreamPart::ResponseMetadata(
-            crate::types::ResponseMetadata {
+            aimux_provider::types::ResponseMetadata {
                 id: Some("resp-1".into()),
                 timestamp: Some("2026-01-01T00:00:00.000Z".parse().unwrap()),
                 model_id: Some("mock-model-2026".into()),
@@ -310,7 +313,7 @@ async fn generate_text_derives_its_result_from_the_step() {
     ));
     let options = GenerateTextOptions {
         tools: Some(
-            vec![Tool::Function(crate::tool::FunctionTool::new(
+            vec![Tool::Function(aimux_provider::tool::FunctionTool::new(
                 "weather",
                 json!({
                     "type": "object",
@@ -724,7 +727,7 @@ async fn an_empty_text_delta_is_forwarded_only_with_provider_metadata() {
 async fn missing_part_stream(delta: StreamPart) -> Vec<TextStreamPart> {
     let model = ScriptedModel::streaming(vec![
         Ok(StreamPart::ResponseMetadata(
-            crate::types::ResponseMetadata {
+            aimux_provider::types::ResponseMetadata {
                 id: Some("id-0".into()),
                 timestamp: Some("1970-01-01T00:00:00.000Z".parse().unwrap()),
                 model_id: Some("mock-model-id".into()),
@@ -822,8 +825,9 @@ async fn generate_text_rejects_a_tool_result_without_its_call() {
         }
     };
     let code_execution = |supports_deferred_results| {
-        Tool::Provider(crate::tool::ProviderTool {
-            id: crate::types::NamespacedKind::new("anthropic.code_execution_20250825").unwrap(),
+        Tool::Provider(aimux_provider::tool::ProviderTool {
+            id: aimux_provider::types::NamespacedKind::new("anthropic.code_execution_20250825")
+                .unwrap(),
             name: "code_execution".into(),
             args: serde_json::Map::new(),
             supports_deferred_results,
@@ -1108,13 +1112,13 @@ async fn a_consumed_stream_keeps_an_invalid_calls_tool_error_in_place() {
     else {
         panic!("{:#?}", step.response.messages)
     };
-    let [crate::content::ToolContentPart::ToolResult(result)] = &content[..] else {
+    let [aimux_provider::content::ToolContentPart::ToolResult(result)] = &content[..] else {
         panic!("{content:#?}")
     };
     assert_eq!(result.tool_call_id, "call-1");
     assert!(matches!(
         result.output,
-        crate::content::ToolResultOutput::ErrorText { .. }
+        aimux_provider::content::ToolResultOutput::ErrorText { .. }
     ));
 }
 
@@ -1308,7 +1312,7 @@ async fn a_preliminary_tool_result_stays_out_of_the_step_content() {
 async fn generated_and_streamed_output_replay_the_same_messages() {
     let generated_model = ScriptedModel::generating(generated(
         vec![
-            GenerateContent::Reasoning(crate::result::ReasoningOutput {
+            GenerateContent::Reasoning(aimux_provider::result::ReasoningOutput {
                 text: "think".into(),
                 provider_metadata: None,
             }),
@@ -1382,7 +1386,7 @@ async fn generated_and_streamed_output_replay_the_same_messages() {
 /// records the prompt of each call.
 struct UrlModel {
     inner: ScriptedModel,
-    prompts: Mutex<Vec<crate::language_model_message::LanguageModelPrompt>>,
+    prompts: Mutex<Vec<aimux_provider::language_model_message::LanguageModelPrompt>>,
 }
 
 #[async_trait]
@@ -1405,8 +1409,8 @@ impl LanguageModel for UrlModel {
         self.inner.do_stream(options).await
     }
 
-    async fn supported_urls(&self) -> crate::language_model::SupportedUrls {
-        crate::language_model::SupportedUrls(HashMap::from([(
+    async fn supported_urls(&self) -> aimux_provider::language_model::SupportedUrls {
+        aimux_provider::language_model::SupportedUrls(HashMap::from([(
             "image/*".to_owned(),
             vec![regex::Regex::new(r"^https://model\.test/").unwrap()],
         )]))
@@ -1424,20 +1428,21 @@ fn url_prompt() -> Vec<ModelMessage> {
 }
 
 /// What the model received for the two URLs of [`url_prompt`].
-fn sent_files(model: &UrlModel) -> Vec<crate::shared::FileData> {
+fn sent_files(model: &UrlModel) -> Vec<aimux_provider::shared::FileData> {
     let prompts = model.prompts.lock().unwrap();
     let [prompt] = &prompts[..] else {
         panic!("one model call: {prompts:?}")
     };
-    let [crate::language_model_message::LanguageModelMessage::User { content, .. }] = &prompt[..]
+    let [aimux_provider::language_model_message::LanguageModelMessage::User { content, .. }] =
+        &prompt[..]
     else {
         panic!("one user message: {prompt:?}")
     };
     content
         .iter()
         .map(|part| match part {
-            crate::language_model_message::UserPart::File(file) => file.data.clone(),
-            crate::language_model_message::UserPart::Text(_) => panic!("file parts only"),
+            aimux_provider::language_model_message::UserPart::File(file) => file.data.clone(),
+            aimux_provider::language_model_message::UserPart::Text(_) => panic!("file parts only"),
         })
         .collect()
 }
@@ -1445,32 +1450,36 @@ fn sent_files(model: &UrlModel) -> Vec<crate::shared::FileData> {
 /// A prompt download that records its requests and downloads every URL the
 /// model does not fetch itself.
 fn recording_prompt_download(
-    requests: std::sync::Arc<Mutex<Vec<crate::download::PlannedDownload>>>,
-) -> crate::download::DownloadFunction {
-    crate::download::DownloadFunction::new(move |planned: Vec<crate::download::PlannedDownload>| {
-        requests.lock().unwrap().extend(planned.clone());
-        async move {
-            Ok(planned
-                .into_iter()
-                .map(|planned| {
-                    (!planned.is_url_supported_by_model).then(|| crate::download::DownloadedFile {
-                        data: vec![1, 2, 3],
-                        media_type: None,
+    requests: std::sync::Arc<Mutex<Vec<aimux_provider::download::PlannedDownload>>>,
+) -> aimux_provider::download::DownloadFunction {
+    aimux_provider::download::DownloadFunction::new(
+        move |planned: Vec<aimux_provider::download::PlannedDownload>| {
+            requests.lock().unwrap().extend(planned.clone());
+            async move {
+                Ok(planned
+                    .into_iter()
+                    .map(|planned| {
+                        (!planned.is_url_supported_by_model).then(|| {
+                            aimux_provider::download::DownloadedFile {
+                                data: vec![1, 2, 3],
+                                media_type: None,
+                            }
+                        })
                     })
-                })
-                .collect())
-        }
-    })
+                    .collect())
+            }
+        },
+    )
 }
 
-fn expected_files() -> Vec<crate::shared::FileData> {
+fn expected_files() -> Vec<aimux_provider::shared::FileData> {
     vec![
-        crate::shared::FileData::Url {
+        aimux_provider::shared::FileData::Url {
             url: "https://model.test/a.png".into(),
             original_url: None,
         },
-        crate::shared::FileData::Data {
-            data: crate::shared::FileBytes::Binary(vec![1, 2, 3]),
+        aimux_provider::shared::FileData::Data {
+            data: aimux_provider::shared::FileBytes::Binary(vec![1, 2, 3]),
         },
     ]
 }
@@ -1496,11 +1505,11 @@ async fn generate_text_downloads_the_urls_the_model_does_not_fetch() {
     assert_eq!(
         *requests.lock().unwrap(),
         [
-            crate::download::PlannedDownload {
+            aimux_provider::download::PlannedDownload {
                 url: "https://model.test/a.png".into(),
                 is_url_supported_by_model: true,
             },
-            crate::download::PlannedDownload {
+            aimux_provider::download::PlannedDownload {
                 url: "https://cdn.test/b.png".into(),
                 is_url_supported_by_model: false,
             },
@@ -1802,10 +1811,10 @@ impl LanguageModel for TrackingModel {
         "mock-model"
     }
 
-    async fn supported_urls(&self) -> crate::language_model::SupportedUrls {
+    async fn supported_urls(&self) -> aimux_provider::language_model::SupportedUrls {
         self.supported_urls_calls
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        crate::language_model::SupportedUrls(HashMap::new())
+        aimux_provider::language_model::SupportedUrls(HashMap::new())
     }
 
     async fn do_generate(&self, _options: &CallOptions) -> Result<GenerateResult, AiMuxError> {
@@ -1835,7 +1844,7 @@ impl LanguageModel for TrackingModel {
 }
 
 fn weather_tool() -> Tool {
-    Tool::Function(crate::tool::FunctionTool::new(
+    Tool::Function(aimux_provider::tool::FunctionTool::new(
         "weather",
         json!({
             "type": "object",
@@ -2011,7 +2020,7 @@ async fn pre_start_abort_cancels_before_polling_the_model() {
 
     let replay_err = generate_text_from_language_model_prompt(
         &gen_model,
-        vec![crate::language_model_message::LanguageModelMessage::user_text("hi")],
+        vec![aimux_provider::language_model_message::LanguageModelMessage::user_text("hi")],
         vec![ModelMessage::user("hi")],
         GenerateTextOptions {
             abort_signal: Some(pre_aborted),
@@ -2302,14 +2311,14 @@ async fn hung_repair_respects_operation_timeout_in_generate_and_stream() {
 
     for (timeout_config, expected_message) in [
         (
-            crate::options::TimeoutConfiguration {
+            aimux_provider::options::TimeoutConfiguration {
                 total_ms: Some(10),
                 ..Default::default()
             },
             "Total timeout of 10ms exceeded",
         ),
         (
-            crate::options::TimeoutConfiguration {
+            aimux_provider::options::TimeoutConfiguration {
                 step_ms: Some(10),
                 ..Default::default()
             },
@@ -2445,11 +2454,11 @@ async fn consumer_polling_after_deadline_delivers_sync_tool_call_but_times_out_h
     use std::sync::atomic::Ordering;
 
     for timeout_config in [
-        crate::options::TimeoutConfiguration {
+        aimux_provider::options::TimeoutConfiguration {
             total_ms: Some(10),
             ..Default::default()
         },
-        crate::options::TimeoutConfiguration {
+        aimux_provider::options::TimeoutConfiguration {
             step_ms: Some(10),
             ..Default::default()
         },

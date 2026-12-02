@@ -1,10 +1,10 @@
 //! Dispatch, ownership and error projection invariants, with no provider I/O.
-use aimux_core::error::ApiCallError;
-use aimux_core::{AbortSignal, AiMuxError};
 use aimux_ops::dispatch::{CallFuture, Ctx, Dispatcher, EventStream, Handler, Params, Target};
 use aimux_ops::envelope::{BindingError, OpsError, ProtocolError};
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
 use aimux_ops::op::{Cancellation, OpDescriptor, OpMode, RequestBytePolicy, Scope};
+use aimux_provider::error::ApiCallError;
+use aimux_provider::{AbortSignal, AiMuxError};
 use futures::StreamExt;
 use serde_json::{Value, json};
 use std::sync::{

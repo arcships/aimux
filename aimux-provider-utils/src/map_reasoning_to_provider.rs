@@ -3,7 +3,7 @@
 //!
 //! `isCustomReasoning` is `ReasoningEffort::is_custom` in `aimux-core`.
 
-use aimux_core::types::{ReasoningEffort, Warning};
+use aimux_provider::types::{ReasoningEffort, Warning};
 
 /// The AI SDK's `DEFAULT_REASONING_BUDGET_PERCENTAGES`: the share of the max
 /// output tokens each reasoning level gets as a budget.

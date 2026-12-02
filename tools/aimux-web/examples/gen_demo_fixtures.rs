@@ -9,12 +9,12 @@
 //!
 //! The rest only enrich the Traces / Sessions listing.
 
-use aimux_core::language_model_message::{AssistantPart, LanguageModelMessage, TextPart};
-use aimux_core::options::CallOptions;
 use aimux_core::recording::{
     HttpExchange, HttpRecord, InputRecord, OutcomeRecord, OutcomeStatus, ProviderRecord, Recording,
     ResponseRecord, TimingRecord,
 };
+use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage, TextPart};
+use aimux_provider::options::CallOptions;
 
 const AGENT_SYSTEM: &str =
     "You are a helpful assistant. Always use the calculator tool for arithmetic, then answer.";

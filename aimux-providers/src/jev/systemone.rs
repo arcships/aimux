@@ -5,8 +5,8 @@
 //! ordered list, and `noul` for Boolean.
 use std::collections::HashMap;
 
-use aimux_core::AiMuxError;
-use aimux_core::decision_model::*;
+use aimux_provider::AiMuxError;
+use aimux_provider::decision_model::*;
 use indexmap::IndexMap;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};

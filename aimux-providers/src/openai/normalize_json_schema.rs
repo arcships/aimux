@@ -1,7 +1,7 @@
 //! Normalization of a JSON schema for OpenAI strict mode (normalize-openai-json-schema.ts).
 
-use aimux_core::error::AiMuxError;
-use aimux_core::types::Warning;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::types::Warning;
 use serde_json::Value;
 
 /// Apply the upstream structured-output compatibility rules only at schema positions.

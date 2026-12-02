@@ -1,6 +1,6 @@
 //! Provider options of the OpenAI transcription model (openai-transcription-model-options.ts).
 
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider_utils::optional_field;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -232,7 +232,7 @@ fn non_negative_int<'de, D: Deserializer<'de>>(
 /// does not match the schema, with the serde error as its cause.
 pub(crate) fn parse_openai_options(
     provider_options: Option<&SharedProviderOptions>,
-) -> Result<OpenAITranscriptionOptions, aimux_core::AiMuxError> {
+) -> Result<OpenAITranscriptionOptions, aimux_provider::AiMuxError> {
     Ok(
         aimux_provider_utils::parse_provider_options("openai", provider_options)?
             .unwrap_or_default(),

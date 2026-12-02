@@ -25,7 +25,7 @@
 //! integrator performs the device-code login, persists tokens, and orchestrates
 //! refresh. The library exposes [`codex_refresh`] as a stateless protocol
 //! helper and maps subscription-channel 401 responses to
-//! [`AiMuxError::TokenExpired`](aimux_core::error::AiMuxError::TokenExpired)
+//! [`AiMuxError::TokenExpired`](aimux_provider::error::AiMuxError::TokenExpired)
 //! so the integrator can refresh and rebuild the provider.
 //!
 //! Image models ([`CodexProvider::image`], [`CodexImageModel`]) are served on

@@ -1,6 +1,6 @@
 //! `map-xai-responses-finish-reason.ts`.
 
-use aimux_core::types::FinishReasonUnified;
+use aimux_provider::types::FinishReasonUnified;
 
 #[must_use]
 pub fn map_xai_responses_finish_reason(s: &str) -> FinishReasonUnified {

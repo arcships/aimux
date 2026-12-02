@@ -1,6 +1,6 @@
-use aimux_core::error::AiMuxError;
-use aimux_core::options::LanguageModelV4ToolChoice;
-use aimux_core::tool::Tool;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::LanguageModelV4ToolChoice;
+use aimux_provider::tool::Tool;
 use serde_json::{Value, json};
 
 use crate::openai::responses::responses_prepare_tools::prepare_responses_tools_for;

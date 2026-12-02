@@ -1,6 +1,6 @@
 //! API key and setting loading (from a parameter or an environment variable).
 
-use aimux_core::AiMuxError;
+use aimux_provider::AiMuxError;
 
 /// Load an API key from the given value or environment variable.
 ///

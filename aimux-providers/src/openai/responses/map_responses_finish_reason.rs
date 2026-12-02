@@ -1,6 +1,6 @@
 //! Map a Responses finish reason to the core finish reason (map-openai-responses-finish-reason.ts).
 
-use aimux_core::types::{FinishReason, FinishReasonUnified};
+use aimux_provider::types::{FinishReason, FinishReasonUnified};
 
 /// Map a Responses API finish reason into the unified `FinishReason`.
 ///

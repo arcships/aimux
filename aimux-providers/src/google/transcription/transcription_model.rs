@@ -18,8 +18,8 @@ use super::transcription_model_options::{TranscriptionOptions, parse_offset_seco
 use crate::google::get_realtime_base_url::live_web_socket_url;
 use crate::google::options::google_metadata;
 use crate::shared::{EndpointConfig, audio_input_to_base64};
-use aimux_core::error::AiMuxError;
-use aimux_core::transcription_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::transcription_model::{
     TranscriptionCallOptions, TranscriptionModel, TranscriptionResponse, TranscriptionResult,
     TranscriptionSegment, TranscriptionStreamOptions, TranscriptionStreamResult,
 };
@@ -111,7 +111,7 @@ impl TranscriptionModel for GoogleTranscriptionModel {
                 self.model_id
             )));
         }
-        let timestamp = aimux_core::Timestamp::now();
+        let timestamp = aimux_provider::Timestamp::now();
         let parsed = TranscriptionOptions::parse(
             crate::google::options::Namespace::Google,
             options.provider_options.as_ref(),
@@ -220,7 +220,7 @@ impl GoogleTranscriptionModel {
         &self,
         options: TranscriptionStreamOptions,
     ) -> Result<TranscriptionStreamResult, AiMuxError> {
-        use aimux_core::transcription_model::TranscriptionRequest;
+        use aimux_provider::transcription_model::TranscriptionRequest;
         use aimux_provider_utils::ws::{WebSocketRequest, ws_connect};
 
         let parsed = TranscriptionOptions::parse(
@@ -277,7 +277,7 @@ impl GoogleTranscriptionModel {
                 body: Some(setup.to_string()),
             }),
             response: Some(TranscriptionResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
                 ..Default::default()
             }),
@@ -325,18 +325,21 @@ fn closed_before_finishing(label: &str, frame: Option<(u16, String)>) -> AiMuxEr
 pub(crate) fn live_stream(
     mut socket: aimux_provider_utils::ws::WsConnection,
     audio: std::pin::Pin<
-        Box<dyn futures::Stream<Item = aimux_core::transcription_model::AudioChunk> + Send>,
+        Box<dyn futures::Stream<Item = aimux_provider::transcription_model::AudioChunk> + Send>,
     >,
     include_raw: bool,
     label: &'static str,
 ) -> std::pin::Pin<
     Box<
         dyn futures::Stream<
-                Item = Result<aimux_core::transcription_model::TranscriptionStreamPart, AiMuxError>,
+                Item = Result<
+                    aimux_provider::transcription_model::TranscriptionStreamPart,
+                    AiMuxError,
+                >,
             > + Send,
     >,
 > {
-    use aimux_core::transcription_model::{AudioChunk, TranscriptionStreamPart};
+    use aimux_provider::transcription_model::{AudioChunk, TranscriptionStreamPart};
     use aimux_provider_utils::ws::WsMessage;
     use futures::StreamExt;
     use std::time::Duration;

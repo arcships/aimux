@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::reranking_model::{RerankingCallOptions, RerankingDocuments, RerankingModel};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::reranking_model::{RerankingCallOptions, RerankingDocuments, RerankingModel};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{JinaAiProvider, JinaAiProviderSettings, create_jina_ai};
 
@@ -239,7 +239,7 @@ async fn object_documents_are_stringified_with_warning() {
     let warnings = result.warnings.expect("warnings");
     assert_eq!(warnings.len(), 1);
     match &warnings[0] {
-        aimux_core::types::Warning::Compatibility { feature, details } => {
+        aimux_provider::types::Warning::Compatibility { feature, details } => {
             assert_eq!(feature, "object documents");
             assert_eq!(
                 details.as_deref(),

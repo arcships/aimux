@@ -22,18 +22,18 @@ with tempfile.TemporaryDirectory(prefix="aimux-python-contract-") as folder:
     shutil.copytree(binding, copied, ignore=shutil.ignore_patterns("target", "__pycache__", "Cargo.lock", "*.so"))
     double = root / "ops-double"
     shutil.copytree(binding / "tests/ops-double", double)
-    core = repo / 'aimux-core'
+    provider = repo / 'aimux-provider'
     if os.environ.get('AIMUX_CORE_DOUBLE') == '1':
-        core = root / 'core-double'
-        shutil.copytree(binding / 'tests/core-double', core)
-        shutil.copyfile(repo / 'aimux-core/src/abort_signal.rs', core / 'src/abort_signal.rs')
-        print('BOUNDARY MODE: core error double + real AbortSignal source; real core is unverified.', flush=True)
+        provider = root / 'core-double'
+        shutil.copytree(binding / 'tests/core-double', provider)
+        shutil.copyfile(repo / 'aimux-provider/src/abort_signal.rs', provider / 'src/abort_signal.rs')
+        print('BOUNDARY MODE: provider error double + real AbortSignal source; real provider is unverified.', flush=True)
     manifest = copied / "Cargo.toml"
-    text = manifest.read_text().replace('../../aimux-core', str(core))
+    text = manifest.read_text().replace('../../aimux-provider', str(provider))
     text = text.replace('../../aimux-ops', str(double))
     manifest.write_text(text)
     double_manifest = double / "Cargo.toml"
-    double_manifest.write_text(double_manifest.read_text().replace('../../../../aimux-core', str(core)))
+    double_manifest.write_text(double_manifest.read_text().replace('../../../../aimux-provider', str(provider)))
     pin = copied / "python/aimux/ops.py"
     pin.write_text(pin.read_text().replace(
         next(line for line in pin.read_text().splitlines() if line.startswith("MANIFEST_DIGEST = ")),

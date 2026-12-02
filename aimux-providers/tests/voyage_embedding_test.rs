@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
 use aimux_providers::{VoyageProvider, VoyageProviderSettings, create_voyage};
 
 fn test_provider(api_key: &str, base_url: impl Into<String>) -> VoyageProvider {
@@ -192,7 +192,8 @@ async fn should_pass_input_type_setting() {
     let model = provider.embedding("voyage-3.5");
 
     let provider_options =
-        aimux_core::shared::provider_namespace("voyage", json!({"inputType": "document"})).unwrap();
+        aimux_provider::shared::provider_namespace("voyage", json!({"inputType": "document"}))
+            .unwrap();
     let options = EmbeddingCallOptions {
         values: test_values(),
         abort_signal: None,
@@ -223,7 +224,8 @@ async fn should_pass_output_dimension_setting() {
     let model = provider.embedding("voyage-3.5");
 
     let provider_options =
-        aimux_core::shared::provider_namespace("voyage", json!({"outputDimension": 256})).unwrap();
+        aimux_provider::shared::provider_namespace("voyage", json!({"outputDimension": 256}))
+            .unwrap();
     let options = EmbeddingCallOptions {
         values: test_values(),
         abort_signal: None,

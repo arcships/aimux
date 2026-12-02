@@ -15,16 +15,18 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput, Source, StreamResult};
-use aimux_core::shared::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::{
+    GenerateContent, GenerateResult, ReasoningOutput, Source, StreamResult,
+};
+use aimux_provider::shared::{
     RequestInfo, ResponseInfo, SharedProviderMetadata, StreamResponseInfo, provider_namespace,
 };
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::RawToolCall;
-use aimux_core::types::{FinishReason, FinishReasonUnified, Usage, Warning};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::RawToolCall;
+use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage, Warning};
 use aimux_provider_utils::{Transformer, generate_id, pipe_through};
 use async_trait::async_trait;
 use futures::future::BoxFuture;
@@ -577,7 +579,7 @@ impl LanguageModel for OpenAICompatibleChatModel {
         let chat = &self.config.chat;
         let usage = chat.convert_usage(raw.get("usage"));
 
-        let mut metadata = aimux_core::shared::SharedProviderMetadata::new();
+        let mut metadata = aimux_provider::shared::SharedProviderMetadata::new();
         metadata.insert(metadata_key.clone(), Map::new());
         if let Some(extractor) = &chat.metadata_extractor
             && let Some(extra) = extractor.extract_metadata(&raw)
@@ -1004,7 +1006,7 @@ impl Transformer for OpenAICompatibleChatStream {
         }
         self.tool_calls.finish(controller);
 
-        let mut metadata = aimux_core::shared::SharedProviderMetadata::new();
+        let mut metadata = aimux_provider::shared::SharedProviderMetadata::new();
         metadata.insert(self.metadata_key.clone(), Map::new());
         if let Some(extractor) = &self.metadata_extractor
             && let Some(extra) = extractor.build_metadata()

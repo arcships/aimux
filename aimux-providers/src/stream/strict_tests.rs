@@ -3,12 +3,12 @@
 
 use futures::StreamExt;
 
-use aimux_core::error::{AiMuxError, ErrorCause};
-use aimux_core::options::CallOptions;
-use aimux_core::result::StreamResult;
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::RawToolCall;
-use aimux_core::types::{FinishReason, FinishReasonUnified, Usage};
+use aimux_provider::error::{AiMuxError, ErrorCause};
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::StreamResult;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::RawToolCall;
+use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage};
 
 use super::strict_guard;
 

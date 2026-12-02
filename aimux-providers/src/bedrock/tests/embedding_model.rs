@@ -17,9 +17,9 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider_utils::{FetchFunction, HeaderMapOpt};
 
 use crate::bedrock::{AmazonBedrockEmbeddingModelFamily, BedrockEmbeddingModel};
@@ -127,7 +127,7 @@ fn options(values: &[&str]) -> EmbeddingCallOptions {
 }
 
 fn provider_options(namespace: &str, options: Value) -> SharedProviderOptions {
-    aimux_core::shared::provider_namespace(namespace, options).expect("options are an object")
+    aimux_provider::shared::provider_namespace(namespace, options).expect("options are an object")
 }
 
 mod do_embed {
@@ -527,8 +527,8 @@ mod bedrock_embedding {
     use crate::bedrock::{
         AmazonBedrockProvider, AmazonBedrockProviderSettings, create_amazon_bedrock,
     };
-    use aimux_core::embedding_model::EmbeddingCallOptions;
-    use aimux_core::provider::Provider;
+    use aimux_provider::embedding_model::EmbeddingCallOptions;
+    use aimux_provider::provider::Provider;
     use serde_json::{Value, json};
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -835,7 +835,7 @@ mod bedrock_embedding {
 mod bedrock_upstream_e2e {
     use crate::bedrock::tests::upstream_e2e_support::*;
 
-    use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+    use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
 
     use crate::test_support::mock_fetch::{Canned, MockFetch};
     use serde_json::json;

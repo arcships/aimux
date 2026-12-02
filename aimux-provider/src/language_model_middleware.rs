@@ -73,5 +73,3 @@ pub trait LanguageModelMiddleware: Send + Sync {
         do_stream().await
     }
 }
-
-pub use crate::middleware::wrap_language_model;

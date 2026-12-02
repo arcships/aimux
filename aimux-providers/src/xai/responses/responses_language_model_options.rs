@@ -1,7 +1,7 @@
 //! The `providerOptions.xai` checks of `xai-responses-language-model-options.ts`.
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 use serde_json::Value;
 
 pub(super) fn xai_option(options: &Option<SharedProviderOptions>, key: &str) -> Option<Value> {

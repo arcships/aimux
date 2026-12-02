@@ -2,14 +2,14 @@
 //! an injected transport. No network or API credential is needed.
 use std::sync::Arc;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
-use aimux_core::result::{GenerateContent, Source};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::{RawToolCall, ToolResult};
-use aimux_core::types::ProviderMetadata;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateContent, Source};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{RawToolCall, ToolResult};
+use aimux_provider::types::ProviderMetadata;
 use futures::StreamExt;
 use serde_json::{Value, json};
 

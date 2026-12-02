@@ -193,7 +193,7 @@ struct ReplayPlannedCall {
 #[schemars(extend("x-aimux-codec" = "ordered-untagged"))]
 pub enum ReplayLiveResult {
     Language(aimux_core::generate::GenerateTextResult),
-    Decision(aimux_core::decision_model::DecideResult),
+    Decision(aimux_core::decide::DecideResult),
 }
 
 fn invalid(message: impl Into<String>) -> OpsError {
@@ -249,7 +249,7 @@ fn capabilities(_ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_>
     Box::pin(async move {
         let _: EmptyParams = decode(params)?;
         let _session = session(target)?;
-        Err(aimux_core::AiMuxError::UnsupportedFunctionality(
+        Err(aimux_provider::AiMuxError::UnsupportedFunctionality(
             "replay transport capabilities (Fetch/WebSocket/Download) are Future (G-c)".into(),
         )
         .into())

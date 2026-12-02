@@ -4,7 +4,7 @@ name = "aimux-ops"
 version = "0.0.0"
 edition = "2024"
 [dependencies]
-aimux-core = { path = "../../../../aimux-core" }
+aimux-provider = { path = "../../../../aimux-provider" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 futures = "0.3"

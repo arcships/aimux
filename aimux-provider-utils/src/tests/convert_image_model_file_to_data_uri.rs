@@ -3,7 +3,7 @@
 //! (@ai-sdk/provider-utils).
 
 use crate::convert_image_model_file_to_data_uri;
-use aimux_core::image_model::{ImageFile, ImageFileData};
+use aimux_provider::image_model::{ImageFile, ImageFileData};
 
 fn file(media_type: &str, data: ImageFileData) -> ImageFile {
     ImageFile::File {

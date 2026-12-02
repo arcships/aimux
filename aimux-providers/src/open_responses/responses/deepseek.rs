@@ -2,14 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::CallOptions;
-use aimux_core::result::Source;
-use aimux_core::shared::provider_namespace;
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::{RawToolCall, Tool, ToolResult};
-use aimux_core::types::ProviderMetadata;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::Source;
+use aimux_provider::shared::provider_namespace;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{RawToolCall, Tool, ToolResult};
+use aimux_provider::types::ProviderMetadata;
 use serde_json::{Value, json};
 
 use super::convert_to_input::convert_to_open_responses_input_with_namespace;

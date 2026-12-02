@@ -5,7 +5,7 @@ use crate::openai_compatible::internal::{
     CompatibleBodyRewrite, OpenAICompatibleProvider, OpenAICompatibleProviderSettings, build,
 };
 use crate::vertex::partner_provider::{VertexMaasProviderSettings, partner_parts};
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use std::sync::OnceLock;
 
 /// Create a Vertex AI MaaS (Model as a Service) provider: partner and open

@@ -16,19 +16,19 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::decision_model::DecisionModel;
-use crate::embedding_model::EmbeddingModel;
-use crate::error::AiMuxError;
-use crate::files_model::Files;
-use crate::image_model::ImageModel;
-use crate::language_model::LanguageModel;
-use crate::provider::{Provider, ProviderDiscovery};
-use crate::reranking_model::RerankingModel;
-use crate::search_model::SearchModel;
-use crate::skills_model::Skills;
-use crate::speech_model::SpeechModel;
-use crate::transcription_model::TranscriptionModel;
-use crate::video_model::VideoModel;
+use aimux_provider::decision_model::DecisionModel;
+use aimux_provider::embedding_model::EmbeddingModel;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::files_model::Files;
+use aimux_provider::image_model::ImageModel;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::provider::{Provider, ProviderDiscovery};
+use aimux_provider::reranking_model::RerankingModel;
+use aimux_provider::search_model::SearchModel;
+use aimux_provider::skills_model::Skills;
+use aimux_provider::speech_model::SpeechModel;
+use aimux_provider::transcription_model::TranscriptionModel;
+use aimux_provider::video_model::VideoModel;
 
 /// Options of [`custom_provider`]; every field is optional.
 #[derive(Default)]
@@ -57,7 +57,7 @@ pub struct CustomProviderOptions {
 pub struct CustomProvider {
     options: CustomProviderOptions,
     language_api_models:
-        HashMap<crate::provider::LanguageApi, HashMap<String, Arc<dyn LanguageModel>>>,
+        HashMap<aimux_provider::provider::LanguageApi, HashMap<String, Arc<dyn LanguageModel>>>,
 }
 
 /// Create a custom provider from alias tables and an optional fallback.
@@ -70,13 +70,13 @@ pub fn custom_provider(options: CustomProviderOptions) -> CustomProvider {
 }
 
 impl CustomProvider {
-    /// Register explicit models for a [`LanguageApi`](crate::provider::LanguageApi)
+    /// Register explicit models for a [`LanguageApi`](aimux_provider::provider::LanguageApi)
     /// constructor (no-op when `models` is empty), without falling back to
     /// `fallback_provider`.
     #[must_use]
     pub fn with_language_api_models(
         mut self,
-        api: crate::provider::LanguageApi,
+        api: aimux_provider::provider::LanguageApi,
         models: HashMap<String, Arc<dyn LanguageModel>>,
     ) -> Self {
         if !models.is_empty() {
@@ -88,12 +88,12 @@ impl CustomProvider {
         self
     }
 
-    /// Register one explicit model for a [`LanguageApi`](crate::provider::LanguageApi)
+    /// Register one explicit model for a [`LanguageApi`](aimux_provider::provider::LanguageApi)
     /// constructor without falling back to `fallback_provider`.
     #[must_use]
     pub fn with_language_api_model(
         mut self,
-        api: crate::provider::LanguageApi,
+        api: aimux_provider::provider::LanguageApi,
         id: impl Into<String>,
         model: Arc<dyn LanguageModel>,
     ) -> Self {
@@ -210,7 +210,7 @@ impl Provider for CustomProvider {
 
     fn language_model_with_api(
         &self,
-        api: crate::provider::LanguageApi,
+        api: aimux_provider::provider::LanguageApi,
         id: &str,
     ) -> Option<Result<Arc<dyn LanguageModel>, AiMuxError>> {
         let models = self.language_api_models.get(&api)?;

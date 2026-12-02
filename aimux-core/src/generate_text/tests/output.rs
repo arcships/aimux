@@ -1,8 +1,8 @@
 use serde_json::json;
 
 use super::super::output::*;
-use crate::error::{AiMuxError, ErrorCause};
-use crate::options::ResponseFormat;
+use aimux_provider::error::{AiMuxError, ErrorCause};
+use aimux_provider::options::ResponseFormat;
 
 fn object_output() -> Output {
     Output::Object {

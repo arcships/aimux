@@ -4,18 +4,20 @@
 //! format (not OpenAI-compatible) and streams named SSE events
 //! (`event: type\ndata: json`).
 
-use aimux_core::tool::RawToolCall;
+use aimux_provider::tool::RawToolCall;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput, Source, StreamResult};
-use aimux_core::shared::SharedProviderOptions;
-use aimux_core::stream_part::StreamPart;
-use aimux_core::types::{FinishReason, ReasoningEffort, ResponseMetadata, Usage, Warning};
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::{
+    GenerateContent, GenerateResult, ReasoningOutput, Source, StreamResult,
+};
+use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReason, ReasoningEffort, ResponseMetadata, Usage, Warning};
 
 use aimux_provider_utils::{Transformer, pipe_through};
 
@@ -207,14 +209,14 @@ impl LanguageModel for CohereModel {
             usage,
             warnings: body_result.warnings,
             provider_metadata: None,
-            response: Some(aimux_core::shared::ResponseInfo {
+            response: Some(aimux_provider::shared::ResponseInfo {
                 id: data.generation_id,
                 timestamp: None,
                 model_id: None,
                 headers: Some(response_headers),
                 body: resp.raw_value,
             }),
-            request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
+            request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
         })
     }
 
@@ -250,8 +252,8 @@ impl LanguageModel for CohereModel {
         Ok(crate::stream::strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
-                request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
-                response: Some(aimux_core::shared::StreamResponseInfo {
+                request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
+                response: Some(aimux_provider::shared::StreamResponseInfo {
                     headers: Some(response_headers),
                     body: None,
                 }),

@@ -5,13 +5,13 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use aimux_core::files_model::{Files, UploadFileCallOptions, UploadFileResult};
-use aimux_core::provider::Provider;
-use aimux_core::{AbortSignal, AiMuxError};
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::{BindingError, OpsError};
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
 use aimux_ops::op::{Cancellation, RequestBytePolicy};
+use aimux_provider::files_model::{Files, UploadFileCallOptions, UploadFileResult};
+use aimux_provider::provider::Provider;
+use aimux_provider::{AbortSignal, AiMuxError};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
@@ -60,7 +60,7 @@ impl Files for MockFiles {
                     warnings: vec![],
                 }),
                 Reply::RetryableError => {
-                    let mut error = aimux_core::error::ApiCallError::new(
+                    let mut error = aimux_provider::error::ApiCallError::new(
                         "upload failed",
                         "https://example.invalid/upload",
                         json!({"data":"redacted"}),
@@ -89,19 +89,19 @@ impl Provider for MockProvider {
     fn language_model(
         &self,
         _: &str,
-    ) -> Result<Arc<dyn aimux_core::language_model::LanguageModel>, AiMuxError> {
+    ) -> Result<Arc<dyn aimux_provider::language_model::LanguageModel>, AiMuxError> {
         Err(AiMuxError::UnsupportedFunctionality("language".into()))
     }
     fn embedding_model(
         &self,
         _: &str,
-    ) -> Result<Arc<dyn aimux_core::embedding_model::EmbeddingModel>, AiMuxError> {
+    ) -> Result<Arc<dyn aimux_provider::embedding_model::EmbeddingModel>, AiMuxError> {
         Err(AiMuxError::UnsupportedFunctionality("embedding".into()))
     }
     fn image_model(
         &self,
         _: &str,
-    ) -> Result<Arc<dyn aimux_core::image_model::ImageModel>, AiMuxError> {
+    ) -> Result<Arc<dyn aimux_provider::image_model::ImageModel>, AiMuxError> {
         Err(AiMuxError::UnsupportedFunctionality("image".into()))
     }
     fn files(&self) -> Option<Arc<dyn Files>> {
@@ -447,7 +447,7 @@ fn files_descriptors_use_concrete_types_and_abort_metadata() {
     );
     assert_eq!(
         (upload.result_type.id)().into_owned(),
-        "aimux_core::files_model::UploadFileResult"
+        "aimux_provider::files_model::UploadFileResult"
     );
     assert_eq!(upload.cancellation, Cancellation::Abort);
     assert_eq!(

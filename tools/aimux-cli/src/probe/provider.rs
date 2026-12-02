@@ -86,7 +86,7 @@ fn build_model(
     api_key: String,
     model_id: &str,
     base_url: Option<&str>,
-) -> anyhow::Result<Arc<dyn aimux_core::language_model::LanguageModel>> {
+) -> anyhow::Result<Arc<dyn aimux_provider::language_model::LanguageModel>> {
     let provider = aimux_providers::create_provider(
         provider,
         aimux_providers::PresetSettings {

@@ -2,10 +2,10 @@
 //! lossy decoder): a terminal byte error must stay terminal through the
 //! response handler and provider, without a successful finish or tool flush.
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::options::CallOptions;
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::stream_part::StreamPart;
 use aimux_providers::{OpenAIProviderSettings, create_openai};
 use futures::StreamExt;
 use serde_json::{Value, json};

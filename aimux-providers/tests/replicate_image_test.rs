@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{ReplicateProviderSettings, create_replicate};
 
@@ -86,7 +86,7 @@ async fn should_pass_aspect_ratio() {
         .image("black-forest-labs/flux-schnell");
     let mut opts = options(PROMPT);
     opts.n = 1;
-    opts.aspect_ratio = Some(aimux_core::shared::AspectRatio::new(16, 9));
+    opts.aspect_ratio = Some(aimux_provider::shared::AspectRatio::new(16, 9));
     model.do_generate(&opts).await.unwrap();
     let reqs = server.received_requests().await.unwrap();
     let body: Value = serde_json::from_slice(&reqs[0].body).unwrap();
@@ -158,8 +158,11 @@ async fn should_use_custom_wait_time() {
     let mut opts = options(PROMPT);
     opts.n = 1;
     opts.provider_options.extend(
-        aimux_core::shared::provider_namespace("replicate", json!({ "maxWaitTimeInSeconds": 30 }))
-            .unwrap(),
+        aimux_provider::shared::provider_namespace(
+            "replicate",
+            json!({ "maxWaitTimeInSeconds": 30 }),
+        )
+        .unwrap(),
     );
     model.do_generate(&opts).await.unwrap();
     let reqs = server.received_requests().await.unwrap();

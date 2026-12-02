@@ -6,11 +6,11 @@
 //! cross-language contract: a field rename, a variant rename or a shape change
 //! breaks every binding, so it must break this test first.
 
-use aimux_core::error::{SourceError, ToolChoiceViolationError};
-use aimux_core::result::GenerateContent;
-use aimux_core::tool::LanguageModelV4ToolChoice;
-use aimux_core::types::FinishReasonUnified;
-use aimux_core::{AiMuxError, ApiCallError, RetryError, RetryErrorReason};
+use aimux_provider::error::{SourceError, ToolChoiceViolationError};
+use aimux_provider::result::GenerateContent;
+use aimux_provider::tool::LanguageModelV4ToolChoice;
+use aimux_provider::types::FinishReasonUnified;
+use aimux_provider::{AiMuxError, ApiCallError, RetryError, RetryErrorReason};
 
 fn api_error(message: &str) -> ApiCallError {
     ApiCallError::new(message, "https://example.test/v1", serde_json::json!({}))

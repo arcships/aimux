@@ -4,11 +4,11 @@ use async_trait::async_trait;
 use futures::StreamExt;
 use serde_json::Value;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::options::CallOptions;
-use aimux_core::result::{GenerateResult, StreamResult};
-use aimux_core::types::{FinishReason, FinishReasonUnified, Warning};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider::types::{FinishReason, FinishReasonUnified, Warning};
 
 use crate::openai::internal::{
     OpenAIModelConfig, OpenAIResponsesModel, ResponsesNamespace,
@@ -246,8 +246,8 @@ impl CodexModel {
         Ok(crate::stream::strict_guard(
             StreamResult {
                 stream,
-                request: Some(aimux_core::shared::RequestInfo { body: Some(body) }),
-                response: Some(aimux_core::shared::StreamResponseInfo {
+                request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
+                response: Some(aimux_provider::shared::StreamResponseInfo {
                     headers: Some(response_headers),
                     body: None,
                 }),
@@ -306,10 +306,10 @@ mod tests {
     // 200 status, the event as response body and data.
     #[tokio::test]
     async fn subscription_response_failed_becomes_an_api_call_error() {
-        use aimux_core::error::AiMuxError;
-        use aimux_core::language_model::LanguageModel;
-        use aimux_core::language_model_message::LanguageModelMessage;
-        use aimux_core::options::CallOptions;
+        use aimux_provider::error::AiMuxError;
+        use aimux_provider::language_model::LanguageModel;
+        use aimux_provider::language_model_message::LanguageModelMessage;
+        use aimux_provider::options::CallOptions;
         use aimux_provider_utils::Resolvable;
         use serde_json::json;
 
@@ -357,10 +357,10 @@ mod tests {
     // is not an error, as in the stream: the result finishes with `error`.
     #[tokio::test]
     async fn subscription_response_failed_with_a_null_error_finishes_with_error() {
-        use aimux_core::language_model::LanguageModel;
-        use aimux_core::language_model_message::LanguageModelMessage;
-        use aimux_core::options::CallOptions;
-        use aimux_core::types::FinishReasonUnified;
+        use aimux_provider::language_model::LanguageModel;
+        use aimux_provider::language_model_message::LanguageModelMessage;
+        use aimux_provider::options::CallOptions;
+        use aimux_provider::types::FinishReasonUnified;
         use aimux_provider_utils::Resolvable;
         use serde_json::json;
 

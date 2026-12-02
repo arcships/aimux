@@ -33,11 +33,11 @@
 use std::sync::Arc;
 
 use crate::deepseek::{DeepSeekProvider, DeepSeekProviderSettings, create_deepseek};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::StreamResult;
-use aimux_core::tool::{FunctionTool, Tool};
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::StreamResult;
+use aimux_provider::tool::{FunctionTool, Tool};
 use futures::StreamExt;
 use serde_json::{Value, json};
 
@@ -1573,7 +1573,7 @@ async fn top_level_reasoning_provider_default_sends_neither_thinking_nor_effort(
 
 #[tokio::test]
 async fn tool_call_should_send_the_tool_choice() {
-    use aimux_core::options::LanguageModelV4ToolChoice;
+    use aimux_provider::options::LanguageModelV4ToolChoice;
     let mut options = tool_options();
     options.tool_choice = Some(LanguageModelV4ToolChoice::Tool {
         tool_name: "weather".to_string(),
@@ -1591,7 +1591,7 @@ async fn tool_call_should_send_the_tool_choice() {
 
 #[tokio::test]
 async fn tool_call_should_warn_about_provider_defined_tools() {
-    use aimux_core::tool::ProviderTool;
+    use aimux_provider::tool::ProviderTool;
     let mut options = options();
     options.tools = Some(
         vec![Tool::Provider(ProviderTool {

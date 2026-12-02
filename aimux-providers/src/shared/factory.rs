@@ -1,6 +1,6 @@
 //! Standard vendor settings, factory constructors, and singleton helpers.
 
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{
     AuthScheme, Credential, FetchFunction, HeaderMapOpt, ProviderHeaders, Resolvable,
     validate_base_url,
@@ -161,12 +161,12 @@ macro_rules! define_vendor_provider {
         /// # Errors
         ///
         /// Returns
-        /// [`AiMuxError::invalid_argument`](::aimux_core::error::AiMuxError::invalid_argument)
+        /// [`AiMuxError::invalid_argument`](::aimux_provider::error::AiMuxError::invalid_argument)
         /// when `base_url` is not an `http(s)` URL with a host. That is the only
         /// way this fails: the key is loaded per request, not here.
         pub fn $create_fn(
             settings: $Settings,
-        ) -> ::std::result::Result<$Provider, ::aimux_core::error::AiMuxError> {
+        ) -> ::std::result::Result<$Provider, ::aimux_provider::error::AiMuxError> {
             let parts = crate::shared::build_vendor_parts(
                 settings.base_url,
                 settings.api_key,

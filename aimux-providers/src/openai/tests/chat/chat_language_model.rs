@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::options::CallOptions;
-use aimux_core::result::{GenerateResult, StreamResult};
-use aimux_core::stream_part::StreamPart;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider::stream_part::StreamPart;
 use futures::StreamExt;
 use serde_json::{Map, Value, json};
 
@@ -1998,7 +1998,10 @@ mod do_stream {
             panic!("expected an API call error, got {:?}", result.map(|_| ()));
         };
         assert_eq!(http.status_code, Some(429));
-        assert_eq!(http.origin, aimux_core::ApiCallErrorOrigin::HttpResponse);
+        assert_eq!(
+            http.origin,
+            aimux_provider::ApiCallErrorOrigin::HttpResponse
+        );
 
         let chunks = done(data(&[
             r#"{"id":"x","choices":[{"index":0,"delta":{"content":"hello"},"finish_reason":null}]}"#,
@@ -2016,7 +2019,10 @@ mod do_stream {
             })
             .expect("an error part");
         assert_eq!(frame.status_code, Some(429));
-        assert_eq!(frame.origin, aimux_core::ApiCallErrorOrigin::StreamEvent);
+        assert_eq!(
+            frame.origin,
+            aimux_provider::ApiCallErrorOrigin::StreamEvent
+        );
     }
 
     /// Strict stream mode (#403): a reply that ends without a
@@ -2082,7 +2088,7 @@ mod do_stream {
             matches!(
                 &parts[n - 1],
                 Ok(StreamPart::Finish { finish_reason, .. })
-                    if finish_reason.unified == aimux_core::types::FinishReasonUnified::ToolCalls
+                    if finish_reason.unified == aimux_provider::types::FinishReasonUnified::ToolCalls
             ),
             "{parts:?}"
         );
@@ -2576,7 +2582,7 @@ mod do_stream {
         assert_eq!(parts, expected);
     }
 
-    async fn early_error(chunk: &str) -> Box<aimux_core::ApiCallError> {
+    async fn early_error(chunk: &str) -> Box<aimux_provider::ApiCallError> {
         let (result, _) = stream_result(
             "gpt-3.5-turbo",
             stream_chunks(&sse(&[chunk.to_string()])),
@@ -3121,7 +3127,7 @@ mod older_stream {
     use crate::stream::testing::run;
 
     use crate::openai::chat::chat_language_model::*;
-    use aimux_core::error::AiMuxError;
+    use aimux_provider::error::AiMuxError;
     use serde_json::Value;
 
     fn delta(delta: Value) -> Result<String, AiMuxError> {
@@ -3245,8 +3251,9 @@ mod older_stream {
 async fn generate_retains_raw_usage_and_request_when_response_body_is_omitted() {
     use aimux_core::generate::{GenerateTextOptions, IncludeOptions, generate_text};
 
-    use aimux_core::language_model_middleware::{LanguageModelMiddleware, wrap_language_model};
-    use aimux_core::result::{GenerateResult, StreamResult};
+    use aimux_core::middleware::wrap_language_model;
+    use aimux_provider::language_model_middleware::LanguageModelMiddleware;
+    use aimux_provider::result::{GenerateResult, StreamResult};
     use futures::future::BoxFuture;
 
     struct ObserveBodies(bool);

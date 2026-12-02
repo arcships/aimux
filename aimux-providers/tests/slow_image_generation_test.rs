@@ -15,9 +15,10 @@ use reqwest::StatusCode;
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderValue};
 use serde_json::json;
 
-use aimux_core::AiMuxError;
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs, generate_image};
-use aimux_core::options::TimeoutConfiguration;
+use aimux_core::generate_image::generate_image;
+use aimux_provider::AiMuxError;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
+use aimux_provider::options::TimeoutConfiguration;
 use aimux_provider_utils::{Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse};
 use aimux_providers::openai::{OpenAIProviderSettings, create_openai};
 use aimux_providers::openai_compatible::{

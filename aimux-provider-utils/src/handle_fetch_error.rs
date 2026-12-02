@@ -1,6 +1,6 @@
 //! Fetch error normalization.
 
-use aimux_core::{AiMuxError, ApiCallError, ErrorCause};
+use aimux_provider::{AiMuxError, ApiCallError, ErrorCause};
 
 use crate::fetch::FetchError;
 
@@ -18,7 +18,7 @@ pub fn handle_fetch_error(
             // Sending failed before a response could be handled; a redirect
             // the exchange refused to follow already says `HttpResponse`.
             if detail.origin.is_unknown() {
-                detail.origin = aimux_core::ApiCallErrorOrigin::Transport;
+                detail.origin = aimux_provider::ApiCallErrorOrigin::Transport;
             }
             AiMuxError::ApiCall(detail)
         }
@@ -43,7 +43,7 @@ pub(crate) fn fetch_error_to_ai_mux_error(
         other => AiMuxError::ApiCall(Box::new(ApiCallError {
             is_retryable: other.is_retryable(),
             cause: Some(ErrorCause::source(&other)),
-            origin: aimux_core::ApiCallErrorOrigin::Transport,
+            origin: aimux_provider::ApiCallErrorOrigin::Transport,
             ..ApiCallError::new(other.to_string(), url, request_body_values.clone())
         })),
     }

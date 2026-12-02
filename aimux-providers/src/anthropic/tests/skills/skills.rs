@@ -5,9 +5,9 @@ use std::sync::Arc;
 use base64::Engine as _;
 use serde_json::{Value, json};
 
-use aimux_core::files_model::UploadFileData;
-use aimux_core::shared::FileBytes;
-use aimux_core::skills_model::{SkillFile, Skills, UploadSkillCallOptions};
+use aimux_provider::files_model::UploadFileData;
+use aimux_provider::shared::FileBytes;
+use aimux_provider::skills_model::{SkillFile, Skills, UploadSkillCallOptions};
 
 use crate::anthropic::language_model_options::CANONICAL;
 use crate::anthropic::{AnthropicProvider, AnthropicProviderSettings, create_anthropic};

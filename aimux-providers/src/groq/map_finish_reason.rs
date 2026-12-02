@@ -1,6 +1,6 @@
 //! Mirrors `map-groq-finish-reason.ts`.
 
-use aimux_core::types::FinishReasonUnified;
+use aimux_provider::types::FinishReasonUnified;
 
 /// Map Groq's `finish_reason` to the unified finish reason.
 pub(crate) fn map_groq_finish_reason(finish_reason: Option<&str>) -> FinishReasonUnified {

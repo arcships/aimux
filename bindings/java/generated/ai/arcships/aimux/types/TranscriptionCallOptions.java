@@ -18,7 +18,7 @@ import java.util.*;
 public final class TranscriptionCallOptions {
     /**
      * Audio to transcribe: raw bytes, a base64-encoded string, or a URL
-     * that [`transcribe`] downloads.
+     * that `transcribe` downloads.
      */
     @JsonProperty("audio")
     private final AudioInput audio;

@@ -32,8 +32,8 @@ use std::sync::{Arc, OnceLock};
 use serde::Deserialize;
 use serde_json::Value;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::types::Usage;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::types::Usage;
 use aimux_provider_utils::{FetchFunction, HeaderMapOpt, Resolvable, validate_base_url};
 
 use crate::openai_compatible::internal::{

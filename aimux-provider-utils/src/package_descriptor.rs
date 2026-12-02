@@ -1,6 +1,6 @@
 //! Static, secret-free package descriptors and `{ "env": ... }` references.
 
-pub use aimux_core::provider::LanguageApi;
+pub use aimux_provider::provider::LanguageApi;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use futures::FutureExt;
 use futures::future::{BoxFuture, Shared};
 
-use aimux_core::AiMuxError;
+use aimux_provider::AiMuxError;
 
 /// A value of `T`, or a way to obtain one when a request is made.
 ///

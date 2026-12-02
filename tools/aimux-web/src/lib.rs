@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use aimux_core::content::ToolResultOutput;
+use aimux_provider::content::ToolResultOutput;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

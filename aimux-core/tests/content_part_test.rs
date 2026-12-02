@@ -3,16 +3,15 @@
 //! `convert-language-model-content.ts`, replayed by
 //! `to-response-messages.ts`.
 
-use aimux_core::content::{AssistantContentPart, ToolContentPart, ToolResultOutput};
 use aimux_core::generate::{GenerateTextOptions, generate_text};
+use aimux_core::generate_text::{ContentPart, TypedToolError, TypedToolResult};
 use aimux_core::message::{ModelMessage, ModelPrompt};
-use aimux_core::result::{
-    ContentPart, GenerateContent, LanguageModelFile, TypedToolError, TypedToolResult,
-};
-use aimux_core::shared::{FileBytes, GeneratedFileData};
 use aimux_core::test_support::ScriptedModel;
-use aimux_core::tool::{FunctionTool, ProviderTool, RawToolCall, Tool, ToolResult};
-use aimux_core::types::{FinishReason, FinishReasonUnified, NamespacedKind};
+use aimux_provider::content::{AssistantContentPart, ToolContentPart, ToolResultOutput};
+use aimux_provider::result::{GenerateContent, LanguageModelFile};
+use aimux_provider::shared::{FileBytes, GeneratedFileData};
+use aimux_provider::tool::{FunctionTool, ProviderTool, RawToolCall, Tool, ToolResult};
+use aimux_provider::types::{FinishReason, FinishReasonUnified, NamespacedKind};
 use serde_json::{Value, json};
 
 fn call(id: &str, name: &str, input: &str, provider_executed: bool) -> GenerateContent {

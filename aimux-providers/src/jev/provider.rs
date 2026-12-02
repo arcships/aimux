@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use aimux_core::decision_model::DecisionModel;
-use aimux_core::{AiMuxError, Provider};
+use aimux_provider::decision_model::DecisionModel;
+use aimux_provider::{AiMuxError, Provider};
 use aimux_provider_utils::load_api_key;
 
 use crate::decision::DecisionProbabilitySource;

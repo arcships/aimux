@@ -29,11 +29,11 @@ use crate::vertex::provider_base::{Publisher, Resolver};
 use crate::vertex::{
     GoogleAuthOptions, VertexProvider, VertexProviderSettings, create_google_vertex,
 };
-use aimux_core::AiMuxError;
-use aimux_core::embedding_model::EmbeddingModel;
-use aimux_core::image_model::ImageModel;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::provider::Provider;
+use aimux_provider::AiMuxError;
+use aimux_provider::embedding_model::EmbeddingModel;
+use aimux_provider::image_model::ImageModel;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::provider::Provider;
 use aimux_provider_utils::{Credential, ProviderHeaders};
 use aimux_provider_utils::{FetchFunction, HeaderMapOpt, Resolvable};
 use std::sync::{Arc, OnceLock};
@@ -126,11 +126,11 @@ impl Provider for VertexAnthropicProvider {
 
     fn language_model_with_api(
         &self,
-        api: aimux_core::LanguageApi,
+        api: aimux_provider::LanguageApi,
         model_id: &str,
     ) -> Option<Result<Arc<dyn LanguageModel>, AiMuxError>> {
         match api {
-            aimux_core::LanguageApi::Messages | aimux_core::LanguageApi::Chat => {
+            aimux_provider::LanguageApi::Messages | aimux_provider::LanguageApi::Chat => {
                 Some(Ok(self.call(model_id)))
             }
             _ => None,

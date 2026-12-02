@@ -11,8 +11,7 @@ use serial_test::serial;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::model_catalogue::RuntimeModel;
-use aimux_core::provider::ProviderDiscovery;
+use aimux_provider::provider::{ModelLimits, ProviderDiscovery, RuntimeModel};
 use aimux_providers::catalogue;
 use aimux_providers::openai::{OpenAIProviderSettings, create_openai};
 use aimux_providers::{PresetSettings, create_provider};
@@ -178,7 +177,7 @@ async fn list_models_malformed_response() {
     let err = provider.list_models().await.unwrap_err();
     assert!(matches!(
         err,
-        aimux_core::AiMuxError::ApiCall(ref detail)
+        aimux_provider::AiMuxError::ApiCall(ref detail)
             if detail.status_code == Some(200)
                 && detail.message.starts_with("Invalid JSON response:")
     ));
@@ -349,7 +348,7 @@ fn catalogue_normalize_and_lookup() {
 #[test]
 fn parse_anya2a_missing_providers_key() {
     let err = catalogue::parse_anya2a_all(&serde_json::json!({"updated_at":"0"})).unwrap_err();
-    assert!(matches!(err, aimux_core::AiMuxError::JsonParse { .. }));
+    assert!(matches!(err, aimux_provider::AiMuxError::JsonParse { .. }));
 }
 
 #[tokio::test]

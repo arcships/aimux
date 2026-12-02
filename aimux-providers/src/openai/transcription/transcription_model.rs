@@ -17,10 +17,10 @@
 //! (RFC-0028, requires the `realtime` feature) is realtime-models-only — the
 //! inverse gating.
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::Warning;
-use aimux_core::transcription_model::{
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::Warning;
+use aimux_provider::transcription_model::{
     AudioInput, TranscriptionCallOptions, TranscriptionModel, TranscriptionRequest,
     TranscriptionResponse, TranscriptionResult, TranscriptionSegment,
 };
@@ -298,7 +298,7 @@ impl TranscriptionModel for OpenAITranscriptionModel {
         let provider_metadata = if diarized_segments.is_empty() {
             None
         } else {
-            Some(aimux_core::shared::provider_namespace(
+            Some(aimux_provider::shared::provider_namespace(
                 "openai",
                 serde_json::json!({ "segments": diarized_segments }),
             )?)
@@ -326,7 +326,7 @@ impl TranscriptionModel for OpenAITranscriptionModel {
             Vec::new()
         };
 
-        let timestamp = aimux_core::Timestamp::now();
+        let timestamp = aimux_provider::Timestamp::now();
 
         Ok(TranscriptionResult {
             text: parsed.text,
@@ -349,11 +349,11 @@ impl TranscriptionModel for OpenAITranscriptionModel {
     /// `OpenAITranscriptionModel::stream_transcription`.
     fn do_stream(
         &self,
-        options: aimux_core::transcription_model::TranscriptionStreamOptions,
+        options: aimux_provider::transcription_model::TranscriptionStreamOptions,
     ) -> Option<
         futures::future::BoxFuture<
             '_,
-            Result<aimux_core::transcription_model::TranscriptionStreamResult, AiMuxError>,
+            Result<aimux_provider::transcription_model::TranscriptionStreamResult, AiMuxError>,
         >,
     > {
         Some(Box::pin(self.stream_transcription(options)))
@@ -401,9 +401,9 @@ impl OpenAITranscriptionModel {
     #[cfg(feature = "realtime")]
     async fn stream_transcription(
         &self,
-        options: aimux_core::transcription_model::TranscriptionStreamOptions,
-    ) -> Result<aimux_core::transcription_model::TranscriptionStreamResult, AiMuxError> {
-        use aimux_core::transcription_model::{
+        options: aimux_provider::transcription_model::TranscriptionStreamOptions,
+    ) -> Result<aimux_provider::transcription_model::TranscriptionStreamResult, AiMuxError> {
+        use aimux_provider::transcription_model::{
             AudioChunk, TranscriptionStreamPart, TranscriptionStreamResult,
         };
         use aimux_provider_utils::ws::{WebSocketRequest, WsMessage, ws_connect};
@@ -587,12 +587,12 @@ impl OpenAITranscriptionModel {
                                 // this is a truncated session — surface it
                                 // rather than ending silently.
                                 yield Err(AiMuxError::ApiCall(Box::new(
-                                    aimux_core::error::ApiCallError::new(
+                                    aimux_provider::error::ApiCallError::new(
                                         "realtime transcription socket closed before completion",
                                         error_url.clone(),
                                         error_request.clone(),
                                     )
-                                    .with_origin(aimux_core::ApiCallErrorOrigin::Transport))));
+                                    .with_origin(aimux_provider::ApiCallErrorOrigin::Transport))));
                                 break;
                             }
                             Some(Err(e)) => {
@@ -654,10 +654,10 @@ impl OpenAITranscriptionModel {
                                             .and_then(|v| v.as_str())
                                             .unwrap_or("realtime transcription error");
                                         yield Err(AiMuxError::ApiCall(Box::new(
-                                            aimux_core::error::ApiCallError {
+                                            aimux_provider::error::ApiCallError {
                                                 response_body: Some(value.to_string()),
-                                                origin: aimux_core::ApiCallErrorOrigin::StreamEvent,
-                                                ..aimux_core::error::ApiCallError::new(
+                                                origin: aimux_provider::ApiCallErrorOrigin::StreamEvent,
+                                                ..aimux_provider::error::ApiCallError::new(
                                                     msg,
                                                     error_url.clone(),
                                                     error_request.clone(),
@@ -684,7 +684,7 @@ impl OpenAITranscriptionModel {
                 body: Some(serde_json::to_string(&session_update).unwrap_or_default()),
             }),
             response: Some(TranscriptionResponse {
-                timestamp: Some(aimux_core::Timestamp::now()),
+                timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(model_id),
                 headers: None,
                 body: None,
@@ -696,8 +696,8 @@ impl OpenAITranscriptionModel {
     #[cfg(not(feature = "realtime"))]
     async fn stream_transcription(
         &self,
-        _options: aimux_core::transcription_model::TranscriptionStreamOptions,
-    ) -> Result<aimux_core::transcription_model::TranscriptionStreamResult, AiMuxError> {
+        _options: aimux_provider::transcription_model::TranscriptionStreamOptions,
+    ) -> Result<aimux_provider::transcription_model::TranscriptionStreamResult, AiMuxError> {
         Err(AiMuxError::UnsupportedFunctionality(
             "transcription streaming requires building aimux-providers with the `realtime` feature"
                 .into(),

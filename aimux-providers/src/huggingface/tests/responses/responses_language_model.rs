@@ -15,12 +15,12 @@
 use std::sync::Arc;
 
 use crate::huggingface::{HuggingFaceProvider, HuggingFaceProviderSettings, create_huggingface};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{
     LanguageModelMessage, LanguageModelPrompt, ToolPart, ToolResultOutput, ToolResultPart,
 };
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::StreamResult;
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::StreamResult;
 use futures::StreamExt;
 use serde_json::{Value, json};
 
@@ -1338,7 +1338,7 @@ mod hugging_face_responses_language_model {
             let model = provider.responses("deepseek-ai/DeepSeek-V3-0324");
 
             let mut options = default_options(test_prompt());
-            let mut po = aimux_core::shared::SharedProviderOptions::new();
+            let mut po = aimux_provider::shared::SharedProviderOptions::new();
             po.insert(
                 "huggingface".to_string(),
                 serde_json::from_value(json!({
@@ -1853,7 +1853,7 @@ async fn should_handle_unsupported_settings_with_warnings() {
         .warnings
         .iter()
         .filter_map(|w| match w {
-            aimux_core::types::Warning::Unsupported { feature, .. } => Some(feature.clone()),
+            aimux_provider::types::Warning::Unsupported { feature, .. } => Some(feature.clone()),
             _ => None,
         })
         .collect();
@@ -2353,7 +2353,7 @@ async fn should_warn_about_tool_messages() {
         .warnings
         .iter()
         .filter_map(|w| match w {
-            aimux_core::types::Warning::Unsupported { feature, .. } => Some(feature.clone()),
+            aimux_provider::types::Warning::Unsupported { feature, .. } => Some(feature.clone()),
             _ => None,
         })
         .collect();
@@ -2708,7 +2708,7 @@ async fn should_handle_reasoning_content_in_responses() {
             assert_eq!(
                 provider_metadata.as_ref(),
                 Some(
-                    &aimux_core::shared::provider_namespace(
+                    &aimux_provider::shared::provider_namespace(
                         "huggingface",
                         json!({ "itemId": "reasoning_1" })
                     )
@@ -2800,7 +2800,7 @@ async fn should_stream_reasoning_content() {
             assert_eq!(
                 provider_metadata.as_ref(),
                 Some(
-                    &aimux_core::shared::provider_namespace(
+                    &aimux_provider::shared::provider_namespace(
                         "huggingface",
                         json!({ "itemId": "reasoning_stream" })
                     )

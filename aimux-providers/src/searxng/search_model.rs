@@ -1,8 +1,10 @@
 use async_trait::async_trait;
 use serde::Deserialize;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::search_model::{SearchCallOptions, SearchModel, SearchResult, SearchResultItem};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::search_model::{
+    SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
+};
 
 use crate::shared::{EndpointConfig, get_query_search};
 

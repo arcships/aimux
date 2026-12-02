@@ -13,17 +13,17 @@ use super::text_stream_part::TextStreamPart;
 use super::to_response_messages::{ResponseMessageBuilder, ResponseMessages};
 use super::tool_call::ToolCall;
 use super::usage::as_language_model_usage;
-use crate::AbortSignal;
-use crate::error::AiMuxError;
-use crate::language_model::LanguageModel;
-use crate::result::{GenerateContent, GenerateResult, LanguageModelFile};
-use crate::tool::{Tool, ToolResult};
 use crate::util::timeout;
+use aimux_provider::AbortSignal;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::result::{GenerateContent, GenerateResult, LanguageModelFile};
+use aimux_provider::tool::{Tool, ToolResult};
 
 pub(super) fn response_metadata_defaults(
-    mut metadata: crate::types::ResponseMetadata,
+    mut metadata: aimux_provider::types::ResponseMetadata,
     model_id: &str,
-) -> crate::types::ResponseMetadata {
+) -> aimux_provider::types::ResponseMetadata {
     metadata.id.get_or_insert_with(|| {
         use rand::Rng;
         rand::thread_rng()
@@ -34,7 +34,7 @@ pub(super) fn response_metadata_defaults(
     });
     metadata
         .timestamp
-        .get_or_insert_with(crate::timestamp::Timestamp::now);
+        .get_or_insert_with(aimux_provider::timestamp::Timestamp::now);
     metadata.model_id.get_or_insert_with(|| model_id.to_owned());
     metadata
 }
@@ -246,7 +246,7 @@ pub(super) fn build_generated_step(
     }
     let response = response.unwrap_or_default();
     let metadata = response_metadata_defaults(
-        crate::types::ResponseMetadata {
+        aimux_provider::types::ResponseMetadata {
             id: response.id,
             timestamp: response.timestamp,
             model_id: response.model_id,
@@ -273,7 +273,7 @@ pub(super) fn build_generated_step(
             id: metadata.id.unwrap_or_default(),
             timestamp: metadata
                 .timestamp
-                .unwrap_or_else(crate::timestamp::Timestamp::now),
+                .unwrap_or_else(aimux_provider::timestamp::Timestamp::now),
             model_id: metadata.model_id.unwrap_or_default(),
             headers: response.headers,
             body: response.body.filter(|_| include.response_body()),
@@ -288,9 +288,9 @@ pub(super) fn build_generated_step(
 /// some tool call, a `tool` choice a call to that tool. Every parsed call
 /// counts, invalid ones too.
 pub(super) fn tool_choice_violation<'a>(
-    tool_choice: Option<&crate::tool::LanguageModelV4ToolChoice>,
+    tool_choice: Option<&aimux_provider::tool::LanguageModelV4ToolChoice>,
     tool_names: impl IntoIterator<Item = &'a str>,
-    finish_reason: crate::types::FinishReasonUnified,
+    finish_reason: aimux_provider::types::FinishReasonUnified,
     model: &dyn LanguageModel,
     content: impl FnOnce() -> Vec<GenerateContent>,
 ) -> Option<AiMuxError> {
@@ -305,14 +305,14 @@ pub(super) fn tool_choice_violation<'a>(
 }
 
 pub(super) fn tool_choice_violation_error<'a>(
-    tool_choice: Option<&crate::tool::LanguageModelV4ToolChoice>,
+    tool_choice: Option<&aimux_provider::tool::LanguageModelV4ToolChoice>,
     tool_names: impl IntoIterator<Item = &'a str>,
-    finish_reason: crate::types::FinishReasonUnified,
+    finish_reason: aimux_provider::types::FinishReasonUnified,
     provider: &str,
     model_id: &str,
     content: impl FnOnce() -> Vec<GenerateContent>,
 ) -> Option<AiMuxError> {
-    use crate::tool::LanguageModelV4ToolChoice as Choice;
+    use aimux_provider::tool::LanguageModelV4ToolChoice as Choice;
     let tool_choice = tool_choice?;
     let satisfied = match tool_choice {
         Choice::Required => tool_names.into_iter().next().is_some(),
@@ -320,7 +320,7 @@ pub(super) fn tool_choice_violation_error<'a>(
         Choice::Auto | Choice::None => return None,
     };
     (!satisfied).then(|| {
-        AiMuxError::ToolChoiceViolation(Box::new(crate::error::ToolChoiceViolationError {
+        AiMuxError::ToolChoiceViolation(Box::new(aimux_provider::error::ToolChoiceViolationError {
             tool_choice: tool_choice.clone(),
             finish_reason,
             provider: provider.to_owned(),

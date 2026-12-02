@@ -11,9 +11,10 @@
 //! - the core DTO (`ToolCall`) survives Rust -> JSON -> Rust with its value
 //!   equal under JSON semantics.
 
-use aimux_core::error::AiMuxError;
+use aimux_core::generate_text::ToolCall;
 use aimux_core::parse_tool_call::parse_tool_call;
-use aimux_core::tool::{FunctionTool, RawToolCall, Tool, ToolCall};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::tool::{FunctionTool, RawToolCall, Tool};
 use serde_json::{Value, json};
 
 const FIXTURE: &str = include_str!("../../fixtures/v4/tool-input-vectors.json");

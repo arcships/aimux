@@ -11,10 +11,10 @@ use async_trait::async_trait;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
 
-use aimux_core::embedding_model::{
+use aimux_provider::embedding_model::{
     EmbeddingCallOptions, EmbeddingModel, EmbeddingResponse, EmbeddingResult,
 };
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 use super::options::GOOGLE;
 use crate::shared::EndpointConfig;

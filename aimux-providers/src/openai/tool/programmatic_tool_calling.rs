@@ -1,6 +1,6 @@
 //! The programmatic tool calling provider tool and its arguments (tool/programmatic-tool-calling.ts).
 
-use aimux_core::tool::ProviderTool;
+use aimux_provider::tool::ProviderTool;
 
 use crate::openai::tools::openai_id;
 

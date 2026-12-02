@@ -1,18 +1,18 @@
 //! The DeepSeek chat language model (`deepseek-chat-language-model.ts`).
 
-use aimux_core::tool::RawToolCall;
+use aimux_provider::tool::RawToolCall;
 use std::collections::{BTreeMap, HashMap};
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::options::{CallOptions, ResponseFormat};
-use aimux_core::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
-use aimux_core::shared::{RequestInfo, ResponseInfo, StreamResponseInfo, provider_namespace};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::types::{FinishReason, ReasoningEffort, Warning};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::options::{CallOptions, ResponseFormat};
+use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
+use aimux_provider::shared::{RequestInfo, ResponseInfo, StreamResponseInfo, provider_namespace};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::types::{FinishReason, ReasoningEffort, Warning};
 use aimux_provider_utils::{Transformer, generate_id, pipe_through};
 
 use super::chat_api_types::{ChatChunk, ChatResponse};

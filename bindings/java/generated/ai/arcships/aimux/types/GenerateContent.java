@@ -9,7 +9,7 @@ import java.util.*;
 
 /**
  * A content item a provider returns (V4 `LanguageModelV4Content`). Text
- * generation turns it into the core [`ContentPart`].
+ * generation turns it into the core `ContentPart`.
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "type")
 // clang-format off

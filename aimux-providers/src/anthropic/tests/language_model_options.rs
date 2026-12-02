@@ -7,8 +7,8 @@
 
 use serde_json::{Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::SharedProviderOptions;
 
 use crate::anthropic::language_model_options::{
     parse_anthropic_namespaces, parse_anthropic_options,

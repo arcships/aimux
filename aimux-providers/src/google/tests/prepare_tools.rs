@@ -6,8 +6,8 @@
 
 use serde_json::{Value, json};
 
-use aimux_core::options::CallOptions;
-use aimux_core::tool::{LanguageModelV4ToolChoice, Tool};
+use aimux_provider::options::CallOptions;
+use aimux_provider::tool::{LanguageModelV4ToolChoice, Tool};
 
 use crate::google::language_model::build_request_body_with_warnings_for_namespace;
 use crate::google::options::Namespace;

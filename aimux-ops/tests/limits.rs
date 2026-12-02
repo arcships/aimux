@@ -1,11 +1,11 @@
 use std::time::Duration;
 
-use aimux_core::AbortSignal;
 use aimux_ops::envelope::{OpsError, ProtocolError};
 use aimux_ops::limits::{
     AUDIO_INPUT_ITEMS, ITEM_BYTES, OUTPUT_ITEMS, QUEUE_BYTES, QueueEvent, QueueLimits, QueueStatus,
     bounded_queue,
 };
+use aimux_provider::AbortSignal;
 use futures::poll;
 use tokio::time::timeout;
 
@@ -158,7 +158,9 @@ async fn abort_interrupts_both_kinds_of_capacity_wait() {
         abort.abort();
         assert!(matches!(
             timeout(Duration::from_secs(1), waiting).await.unwrap(),
-            Err(OpsError::AiMux(aimux_core::error::AiMuxError::Aborted(_)))
+            Err(OpsError::AiMux(aimux_provider::error::AiMuxError::Aborted(
+                _
+            )))
         ));
         assert!(tx.finish("cancelled"));
         assert_eq!(rx.recv().await, Some(QueueEvent::Data(vec![1])));
@@ -173,7 +175,9 @@ async fn already_aborted_send_does_not_take_free_capacity() {
     abort.abort();
     assert!(matches!(
         tx.send(vec![1], Some(&abort)).await,
-        Err(OpsError::AiMux(aimux_core::error::AiMuxError::Aborted(_)))
+        Err(OpsError::AiMux(aimux_provider::error::AiMuxError::Aborted(
+            _
+        )))
     ));
     tx.send(vec![2], None).await.unwrap();
     assert_eq!(rx.recv().await, Some(QueueEvent::Data(vec![2])));

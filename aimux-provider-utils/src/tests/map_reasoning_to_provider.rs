@@ -5,7 +5,7 @@
 //! entries and the `max` budget case are not ported. `isCustomReasoning` is
 //! `ReasoningEffort::is_custom` in `aimux-core`, over an optional level.
 
-use aimux_core::types::{ReasoningEffort, Warning};
+use aimux_provider::types::{ReasoningEffort, Warning};
 
 use crate::{
     DEFAULT_MIN_REASONING_BUDGET, DEFAULT_REASONING_BUDGET_PERCENTAGES,

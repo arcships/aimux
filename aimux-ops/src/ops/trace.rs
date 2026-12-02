@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use aimux_core::error::{AiMuxError, SourceError};
 use aimux_core::trace::store::{DEFAULT_RING_CAPACITY, DEFAULT_SCOPE_CAP, TraceAuditMode};
 use aimux_core::trace::{RingTraceStore, TraceFilter};
+use aimux_provider::error::{AiMuxError, SourceError};
 use serde::Deserialize;
 
 use crate::dispatch::serialize_result as result;

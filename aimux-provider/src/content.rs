@@ -1,4 +1,4 @@
-//! User-facing message content: the parts a [`ModelMessage`] holds.
+//! User-facing message content: the parts a `ModelMessage` holds.
 //!
 //! The AI SDK's `@ai-sdk/provider-utils` content parts
 //! (`types/content-part.ts`, `tool-approval-request.ts`,
@@ -10,8 +10,6 @@
 //!
 //! The JSON is the AI SDK's: kebab-case `type` tags, camelCase fields, and
 //! one `file` part whose `data` is upstream's `FilePart.data` ([`FilePartData`]).
-//!
-//! [`ModelMessage`]: crate::message::ModelMessage
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

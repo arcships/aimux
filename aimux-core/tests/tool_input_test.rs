@@ -3,12 +3,12 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use aimux_core::error::AiMuxError;
 use aimux_core::parse_tool_call::{
     RepairToolCall, ToolCallRepair, ToolCallRepairContext, ToolCallRepairReply,
     apply_tool_call_repair, parse_tool_call,
 };
-use aimux_core::tool::{FunctionTool, RawToolCall, Tool};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::tool::{FunctionTool, RawToolCall, Tool};
 use serde_json::json;
 
 fn weather_tool() -> Tool {

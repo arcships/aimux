@@ -5,10 +5,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::generate_text::tool_call::{ToolCall, TypedToolCall};
 #[cfg(doc)]
-use crate::result::GenerateContent;
-use crate::result::{ReasoningOutput, Source};
-use crate::shared::FileBytes;
-use crate::types::{NamespacedKind, ProviderMetadata};
+use aimux_provider::result::GenerateContent;
+use aimux_provider::result::{ReasoningOutput, Source};
+use aimux_provider::shared::FileBytes;
+use aimux_provider::types::{NamespacedKind, ProviderMetadata};
 
 /// A part of the content text generation returns: the AI SDK's core
 /// `ContentPart` (`ai` `generate-text/content-part.ts:12-33`), eleven kinds,
@@ -69,7 +69,7 @@ pub enum ContentPart {
 /// aimux has no user-level tool definitions, so upstream's `toolMetadata`
 /// and `title`, which come from them, are absent. Its `type` tag is written
 /// by the union that holds it (`content`, the text stream) or, in a result's
-/// `toolResults`, by [`crate::wire::typed_vec`] ([`TaggedToolResult`]).
+/// `toolResults`, by [`aimux_provider::wire::typed_vec`] ([`TaggedToolResult`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TypedToolResult {
@@ -90,7 +90,7 @@ pub struct TypedToolResult {
     pub preliminary: Option<bool>,
 }
 
-impl crate::wire::TypeTag for TypedToolResult {
+impl aimux_provider::wire::TypeTag for TypedToolResult {
     const TYPE: &'static str = "tool-result";
 }
 
@@ -98,10 +98,10 @@ impl crate::wire::TypeTag for TypedToolResult {
 /// with its `type` tag, as the AI SDK writes it (`ai`
 /// `generate-text/tool-result.ts:12`, `generate-text-result.ts:93`).
 ///
-/// Schema view of the tag written by [`crate::wire::typed_vec`].
+/// Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
 #[derive(JsonSchema)]
 #[allow(dead_code)]
-#[schemars(schema_with = "crate::wire::tagged_schema::<TypedToolResult>")]
+#[schemars(schema_with = "aimux_provider::wire::tagged_schema::<TypedToolResult>")]
 pub struct TaggedToolResult {
     #[schemars(rename = "type", with = "String", extend("const" = "tool-result"))]
     tag: (),
@@ -138,7 +138,7 @@ pub struct ToolApprovalResponseOutput {
     pub approval_id: String,
     /// The answered call, with its `type` tag (`TypedToolCall`,
     /// `tool-approval-response-output.ts:18`).
-    #[serde(with = "crate::wire::typed")]
+    #[serde(with = "aimux_provider::wire::typed")]
     #[schemars(with = "TypedToolCall", extend("x-aimux-codec" = "tagged"))]
     pub tool_call: ToolCall,
     pub approved: bool,
@@ -168,7 +168,7 @@ pub struct ToolApprovalRequestOutput {
     pub approval_id: String,
     /// The call to approve, with its `type` tag (`ai`
     /// `generate-text/tool-approval-request-output.ts:20`).
-    #[serde(with = "crate::wire::typed")]
+    #[serde(with = "aimux_provider::wire::typed")]
     #[schemars(with = "TypedToolCall", extend("x-aimux-codec" = "tagged"))]
     pub tool_call: ToolCall,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -190,10 +190,10 @@ pub struct ToolApprovalRequestOutput {
 /// A source in a text result's `sources`: a [`Source`] with its `type` tag,
 /// the AI SDK's `Source` (`ai` `generate-text/generate-text-result.ts:73`).
 ///
-/// Schema view of the tag written by [`crate::wire::typed_vec`].
+/// Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
 #[derive(JsonSchema)]
 #[allow(dead_code)]
-#[schemars(schema_with = "crate::wire::tagged_schema::<Source>")]
+#[schemars(schema_with = "aimux_provider::wire::tagged_schema::<Source>")]
 pub struct TypedSource {
     #[schemars(rename = "type", with = "String", extend("const" = "source"))]
     tag: (),
@@ -225,7 +225,9 @@ impl GeneratedFile {
     pub fn base64(&self) -> std::borrow::Cow<'_, str> {
         match &self.data {
             FileBytes::Base64(text) => std::borrow::Cow::Borrowed(text),
-            FileBytes::Binary(bytes) => std::borrow::Cow::Owned(crate::wire::encode_base64(bytes)),
+            FileBytes::Binary(bytes) => {
+                std::borrow::Cow::Owned(aimux_provider::wire::encode_base64(bytes))
+            }
         }
     }
 
@@ -238,7 +240,7 @@ impl GeneratedFile {
         match &self.data {
             FileBytes::Binary(bytes) => Ok(std::borrow::Cow::Borrowed(bytes)),
             FileBytes::Base64(text) => {
-                crate::wire::decode_base64(text).map(std::borrow::Cow::Owned)
+                aimux_provider::wire::decode_base64(text).map(std::borrow::Cow::Owned)
             }
         }
     }

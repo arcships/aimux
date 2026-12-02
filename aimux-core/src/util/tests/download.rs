@@ -1,10 +1,10 @@
 use std::sync::{Arc, Mutex};
 
 use super::super::download::{create_default_download_function, create_download, transport_error};
-use crate::download::{
+use aimux_provider::download::{
     Download, DownloadFunction, DownloadRequest, DownloadedFile, PlannedDownload,
 };
-use crate::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 
 #[tokio::test]
 async fn a_transport_failure_keeps_the_signed_query_out_of_message_and_cause() {

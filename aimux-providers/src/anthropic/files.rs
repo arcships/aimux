@@ -8,8 +8,8 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::json;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::files_model::{Files, UploadFileCallOptions, UploadFileResult};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::files_model::{Files, UploadFileCallOptions, UploadFileResult};
 
 use aimux_provider_utils::HttpBody;
 
@@ -120,7 +120,7 @@ impl Files for AnthropicFiles {
             metadata.insert("downloadable".to_string(), json!(downloadable));
         }
 
-        let mut provider_ref = aimux_core::shared::SharedProviderReference::new();
+        let mut provider_ref = aimux_provider::shared::SharedProviderReference::new();
         provider_ref.insert(CANONICAL.to_string(), data.id);
 
         let result_media_type = data

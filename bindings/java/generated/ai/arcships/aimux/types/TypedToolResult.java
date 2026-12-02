@@ -14,7 +14,7 @@ import java.util.*;
  * aimux has no user-level tool definitions, so upstream's `toolMetadata`
  * and `title`, which come from them, are absent. Its `type` tag is written
  * by the union that holds it (`content`, the text stream) or, in a result's
- * `toolResults`, by [`crate::wire::typed_vec`] ([`TaggedToolResult`]).
+ * `toolResults`, by [`aimux_provider::wire::typed_vec`] ([`TaggedToolResult`]).
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)

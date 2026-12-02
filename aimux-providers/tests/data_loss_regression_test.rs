@@ -22,8 +22,8 @@
 //!   against re-reads of the cassette (a re-read would pass even if both the
 //!   producer and the assertion regressed together).
 
-use aimux_core::tool::RawToolCall;
-use aimux_core::tool::ToolResult;
+use aimux_provider::tool::RawToolCall;
+use aimux_provider::tool::ToolResult;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
@@ -33,16 +33,16 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path as path_matcher, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
-use aimux_core::options::CallOptions;
-use aimux_core::result::{
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::{
     GenerateContent, LanguageModelFile, ReasoningOutput, Source, StreamResult,
 };
-use aimux_core::shared::{FileBytes, GeneratedFileData};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::{ProviderTool, Tool};
-use aimux_core::types::ProviderMetadata;
+use aimux_provider::shared::{FileBytes, GeneratedFileData};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::{ProviderTool, Tool};
+use aimux_provider::types::ProviderMetadata;
 
 use aimux_provider_utils::Resolvable;
 use aimux_providers::anthropic::AnthropicMessagesModel;
@@ -141,7 +141,7 @@ fn opts() -> CallOptions {
 fn opts_with_tools(tools: Vec<Tool>) -> CallOptions {
     let mut o = opts();
     o.tools = Some(tools.into());
-    o.tool_choice = Some(aimux_core::tool::LanguageModelV4ToolChoice::Auto);
+    o.tool_choice = Some(aimux_provider::tool::LanguageModelV4ToolChoice::Auto);
     o
 }
 
@@ -888,7 +888,7 @@ async fn finding_2_anthropic_web_search_result_mapped_and_sources_emitted() {
         assert_eq!(
             by_url.get(url).copied(),
             Some(
-                &aimux_core::shared::provider_namespace(
+                &aimux_provider::shared::provider_namespace(
                     "anthropic",
                     json!({ "pageAge": expected_page_age })
                 )

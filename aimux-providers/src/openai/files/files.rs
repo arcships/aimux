@@ -4,8 +4,8 @@
 //! Aligned with Vercel AI SDK `OpenAIFiles`
 //! (`reference/ai/packages/openai/src/files/openai-files.ts`).
 
-use aimux_core::error::AiMuxError;
-use aimux_core::files_model::{Files, UploadFileCallOptions, UploadFileResult};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::files_model::{Files, UploadFileCallOptions, UploadFileResult};
 use aimux_provider_utils::HttpBody;
 use async_trait::async_trait;
 use serde_json::json;
@@ -108,7 +108,7 @@ impl Files for OpenAIFiles {
             metadata.insert("expiresAt".to_string(), json!(expires_at));
         }
 
-        let mut provider_ref = aimux_core::shared::SharedProviderReference::new();
+        let mut provider_ref = aimux_provider::shared::SharedProviderReference::new();
         provider_ref.insert("openai".to_string(), data.id);
 
         // Filename: prefer response filename, fall back to options filename.
@@ -118,7 +118,7 @@ impl Files for OpenAIFiles {
             provider_reference: provider_ref,
             media_type: Some(options.media_type.clone()),
             filename: result_filename,
-            provider_metadata: Some(aimux_core::shared::NamespaceMap::from([(
+            provider_metadata: Some(aimux_provider::shared::NamespaceMap::from([(
                 "openai".to_string(),
                 metadata,
             )])),

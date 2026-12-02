@@ -2,7 +2,7 @@
 //! (`map-openai-compatible-finish-reason.ts`; the completion package's copy is
 //! the same function).
 
-use aimux_core::types::{FinishReason, FinishReasonUnified};
+use aimux_provider::types::{FinishReason, FinishReasonUnified};
 
 /// Map an OpenAI finish reason string to the unified one, keeping the raw.
 #[must_use]

@@ -3,9 +3,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::super::retry::*;
-use crate::AbortSignal;
-use crate::ApiCallError;
-use crate::error::{AiMuxError, RetryError, RetryErrorReason};
+use aimux_provider::AbortSignal;
+use aimux_provider::ApiCallError;
+use aimux_provider::error::{AiMuxError, RetryError, RetryErrorReason};
 
 fn api_error(retryable: bool) -> AiMuxError {
     AiMuxError::ApiCall(Box::new(ApiCallError {

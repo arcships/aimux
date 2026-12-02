@@ -5,8 +5,8 @@ use serde_json::{Map, Value, json};
 
 use crate::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
 use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
-use aimux_core::image_model::{ImageCallOptions, ImageFile, ImageFileData, ImageModel};
-use aimux_core::shared::{AspectRatio, SharedProviderOptions, Size};
+use aimux_provider::image_model::{ImageCallOptions, ImageFile, ImageFileData, ImageModel};
+use aimux_provider::shared::{AspectRatio, SharedProviderOptions, Size};
 
 const PROMPT: &str = "A cute baby sea otter";
 const BASE_URL: &str = "https://api.openai.com/v1";
@@ -709,9 +709,9 @@ mod older_image {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::openai::{OpenAIProviderSettings, create_openai};
-    use aimux_core::image_model::{ImageCallOptions, ImageFile, ImageFileData, ImageOutputs};
-    use aimux_core::provider::Provider;
-    use aimux_core::shared::{AspectRatio, Size};
+    use aimux_provider::image_model::{ImageCallOptions, ImageFile, ImageFileData, ImageOutputs};
+    use aimux_provider::provider::Provider;
+    use aimux_provider::shared::{AspectRatio, Size};
 
     // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -878,7 +878,7 @@ mod older_image {
             assert_eq!(result.warnings.len(), 2);
             // aspectRatio warning
             match &result.warnings[0] {
-                aimux_core::types::Warning::Unsupported { feature, details } => {
+                aimux_provider::types::Warning::Unsupported { feature, details } => {
                     assert_eq!(feature, "aspectRatio");
                     assert_eq!(
                         details.as_deref(),
@@ -889,7 +889,7 @@ mod older_image {
             }
             // seed warning
             match &result.warnings[1] {
-                aimux_core::types::Warning::Unsupported { feature, .. } => {
+                aimux_provider::types::Warning::Unsupported { feature, .. } => {
                     assert_eq!(feature, "seed");
                 }
                 _ => panic!("expected Unsupported warning for seed"),
@@ -1594,13 +1594,13 @@ mod older_image {
 
         assert_eq!(result.warnings.len(), 2);
         match &result.warnings[0] {
-            aimux_core::types::Warning::Unsupported { feature, .. } => {
+            aimux_provider::types::Warning::Unsupported { feature, .. } => {
                 assert_eq!(feature, "aspectRatio");
             }
             _ => panic!("expected Unsupported warning for aspectRatio"),
         }
         match &result.warnings[1] {
-            aimux_core::types::Warning::Unsupported { feature, .. } => {
+            aimux_provider::types::Warning::Unsupported { feature, .. } => {
                 assert_eq!(feature, "seed");
             }
             _ => panic!("expected Unsupported warning for seed"),
@@ -1612,7 +1612,7 @@ mod older_image {
     /// `dall-e-3` `false`, anything else unknown.
     #[test]
     fn image_input_capabilities_follow_the_model_id() {
-        use aimux_core::image_model::ImageModel;
+        use aimux_provider::image_model::ImageModel;
         let provider = create_openai(OpenAIProviderSettings {
             api_key: Some("test-api-key".into()),
             base_url: Some("https://example.test/v1".into()),
@@ -1640,7 +1640,7 @@ mod older_image {
 /// schema fails with the upstream message before anything is sent.
 mod provider_options_schema {
     use super::*;
-    use aimux_core::error::AiMuxError;
+    use aimux_provider::error::AiMuxError;
 
     #[tokio::test]
     async fn a_value_outside_the_schema_fails_before_sending() {

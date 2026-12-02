@@ -3,9 +3,9 @@
 //! The Rust `prepare_responses_tools` is synchronous, so the upstream `await`
 //! has no counterpart here.
 
-use aimux_core::options::LanguageModelV4ToolChoice;
-use aimux_core::tool::{FunctionTool, ProviderTool, Tool};
-use aimux_core::types::Warning;
+use aimux_provider::options::LanguageModelV4ToolChoice;
+use aimux_provider::tool::{FunctionTool, ProviderTool, Tool};
+use aimux_provider::types::Warning;
 use serde_json::{Value, json};
 
 use crate::xai::responses::{PreparedResponsesTools, prepare_responses_tools};

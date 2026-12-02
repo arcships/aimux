@@ -3,7 +3,7 @@
 use bytes::Bytes;
 use futures::StreamExt;
 
-use aimux_core::{AiMuxError, ApiCallError, ErrorCause};
+use aimux_provider::{AiMuxError, ApiCallError, ErrorCause};
 
 use crate::fetch::FetchResponse;
 
@@ -30,7 +30,7 @@ pub async fn read_response_with_size_limit(
     url: &str,
     request_body_values: &serde_json::Value,
     max_bytes: usize,
-    abort_signal: Option<&aimux_core::AbortSignal>,
+    abort_signal: Option<&aimux_provider::AbortSignal>,
 ) -> Result<Bytes, AiMuxError> {
     read_response_with_size_limit_lazy(
         response,
@@ -54,7 +54,7 @@ pub async fn read_response_with_size_limit_lazy(
     url: &str,
     request_body_values: impl FnOnce() -> serde_json::Value,
     max_bytes: usize,
-    abort_signal: Option<&aimux_core::AbortSignal>,
+    abort_signal: Option<&aimux_provider::AbortSignal>,
 ) -> Result<Bytes, AiMuxError> {
     let status = response.status().as_u16();
     // The header map is only read by the error branches; the success path
@@ -66,8 +66,8 @@ pub async fn read_response_with_size_limit_lazy(
         return Err(AiMuxError::ApiCall(Box::new(ApiCallError {
             status_code: Some(status),
             response_headers: Some(extract_headers(response.headers())),
-            is_retryable: aimux_core::error::is_retryable_status(status),
-            origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+            is_retryable: aimux_provider::error::is_retryable_status(status),
+            origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
             ..ApiCallError::new(
                 format!("Response exceeded maximum size of {max_bytes} bytes"),
                 url,
@@ -103,7 +103,7 @@ pub async fn read_response_with_size_limit_lazy(
                     response_headers: Some(extract_headers(&headers)),
                     is_retryable: true,
                     cause: Some(ErrorCause::source(&error)),
-                    origin: aimux_core::ApiCallErrorOrigin::Transport,
+                    origin: aimux_provider::ApiCallErrorOrigin::Transport,
                     ..ApiCallError::new(
                         format!("Failed to read response body: {error}"),
                         url,
@@ -116,8 +116,8 @@ pub async fn read_response_with_size_limit_lazy(
             return Err(AiMuxError::ApiCall(Box::new(ApiCallError {
                 status_code: Some(status),
                 response_headers: Some(extract_headers(&headers)),
-                is_retryable: aimux_core::error::is_retryable_status(status),
-                origin: aimux_core::ApiCallErrorOrigin::HttpResponse,
+                is_retryable: aimux_provider::error::is_retryable_status(status),
+                origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                 ..ApiCallError::new(
                     format!("Response exceeded maximum size of {max_bytes} bytes"),
                     url,
@@ -143,7 +143,7 @@ pub async fn read_response_with_size_limit_lazy(
 pub(crate) async fn read_error_body_truncated(
     response: FetchResponse,
     max_bytes: usize,
-    abort_signal: Option<&aimux_core::AbortSignal>,
+    abort_signal: Option<&aimux_provider::AbortSignal>,
 ) -> Result<(Vec<u8>, bool), AiMuxError> {
     let mut stream = response.bytes_stream();
     let mut bytes = Vec::new();

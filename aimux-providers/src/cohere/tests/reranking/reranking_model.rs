@@ -14,10 +14,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::cohere::{CohereProvider, CohereProviderSettings, create_cohere};
-use aimux_core::reranking_model::{
+use aimux_provider::reranking_model::{
     RerankingCallOptions, RerankingDocuments, RerankingModel, RerankingResult,
 };
-use aimux_core::shared::{SharedProviderOptions, Warning};
+use aimux_provider::shared::{SharedProviderOptions, Warning};
 use serde_json::{Value, json};
 
 use crate::test_support::mock_fetch::{Canned, MockFetch};
@@ -244,7 +244,7 @@ mod do_rerank {
 /// sent.
 mod provider_options_schema {
     use super::*;
-    use aimux_core::error::AiMuxError;
+    use aimux_provider::error::AiMuxError;
 
     #[tokio::test]
     async fn a_value_outside_the_schema_fails_before_sending() {

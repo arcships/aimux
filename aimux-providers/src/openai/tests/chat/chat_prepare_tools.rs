@@ -3,7 +3,7 @@
 //! for provider tools and writes `tools` / `tool_choice`. The result is read
 //! back as `{ tools, toolChoice, toolWarnings }` (absent keys = `undefined`).
 
-use aimux_core::options::CallOptions;
+use aimux_provider::options::CallOptions;
 use serde_json::{Map, Value, json};
 
 use crate::openai::chat::chat_language_model::build_request_body_with_warnings;

@@ -6,13 +6,13 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use aimux_core::error::ApiCallError;
-use aimux_core::{AbortSignal, AiMuxError};
 use aimux_ops::dispatch::{Ctx, Dispatcher, EventStream, Handler, Target, serialize_events};
 use aimux_ops::envelope::{OpsError, ProtocolError};
 use aimux_ops::handle::{HandleId, HandleRegistry, Owner};
 use aimux_ops::limits::{QueueEvent, QueueLimits, bounded_queue, check_wire_item};
 use aimux_ops::op::{Cancellation, OpDescriptor, OpMode, RequestBytePolicy, Scope};
+use aimux_provider::error::ApiCallError;
+use aimux_provider::{AbortSignal, AiMuxError};
 use futures::{Stream, StreamExt};
 use serde::{Serialize, Serializer};
 use serde_json::Value;

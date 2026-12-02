@@ -15,6 +15,7 @@ the [API overview](../API.md).
 
 ```rust
 use aimux_core::prelude::*;
+use aimux_provider::prelude::*;
 use aimux_providers::{OpenAIProviderSettings, create_openai};
 
 #[tokio::main]
@@ -132,7 +133,7 @@ let result = generate_text(
         max_output_tokens: Some(100),
         temperature: Some(0.7),
         max_retries: Some(0), // disable retries for this call
-        timeout: Some(aimux_core::options::TimeoutConfiguration {
+        timeout: Some(aimux_provider::options::TimeoutConfiguration {
             total_ms: Some(30_000),
             first_chunk_ms: Some(5_000),
             chunk_ms: Some(2_000),
@@ -146,7 +147,7 @@ Cancellation — set the runtime `abort_signal` handle (never crosses the JSON
 boundary; FFI bindings cannot set it):
 
 ```rust
-let signal = aimux_core::AbortSignal::new();
+let signal = aimux_provider::AbortSignal::new();
 let opts = GenerateTextOptions {
     abort_signal: Some(signal.clone()),
     ..Default::default()
@@ -159,7 +160,7 @@ let result = task.await.unwrap()?;
 File URLs in the prompt — user `FileUrl` parts and `file` items of tool
 outputs — are downloaded before the model call unless the model's
 `supported_urls()` covers them, as the AI SDK's `generateText` does. Set
-`download` (a `aimux_core::download::DownloadFunction`, the AI SDK's
+`download` (a `aimux_provider::download::DownloadFunction`, the AI SDK's
 `experimental_download`) to choose per URL; it receives every URL with
 `is_url_supported_by_model` and returns the downloaded file or `None` to
 send the URL. The default downloads with the guarded download.
@@ -202,7 +203,7 @@ Tool definitions are language-agnostic data descriptions (JSON Schema) that requ
 ### Defining Tools
 
 ```rust
-use aimux_core::tool::FunctionTool;
+use aimux_provider::tool::FunctionTool;
 use serde_json::json;
 
 let tool = FunctionTool::new("get_weather", json!({
@@ -246,7 +247,8 @@ let result = generate_text(&model, messages, opts).await?;
 Converts text into a vector representation.
 
 ```rust
-use aimux_core::embedding_model::{EmbeddingCallOptions, embed};
+use aimux_core::embed::embed;
+use aimux_provider::embedding_model::EmbeddingCallOptions;
 
 let model = provider.embedding("text-embedding-3-small");
 let opts = EmbeddingCallOptions::new("hello");
@@ -259,7 +261,8 @@ let result = embed(&model, opts).await?;
 Converts text into speech audio.
 
 ```rust
-use aimux_core::speech_model::{SpeechCallOptions, generate_speech};
+use aimux_core::generate_speech::generate_speech;
+use aimux_provider::speech_model::SpeechCallOptions;
 
 let model = provider.speech("tts-1");
 let opts = SpeechCallOptions::new("Hello world!");
@@ -272,7 +275,8 @@ let result = generate_speech(&model, opts).await?;
 Converts audio into text (non-streaming).
 
 ```rust
-use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions, transcribe};
+use aimux_core::transcribe::transcribe;
+use aimux_provider::transcription_model::{AudioInput, TranscriptionCallOptions};
 
 let model = provider.transcription("whisper-1");
 let opts = TranscriptionCallOptions::new(
@@ -285,14 +289,15 @@ let result = transcribe(&model, opts).await?;
 
 `AudioInput::Url(url)` is downloaded by `transcribe` before the model call,
 as the AI SDK's `transcribe` does. `opts.download` replaces the transport
-(an `aimux_core::download::Download`); the default is
+(an `aimux_provider::download::Download`); the default is
 `create_download(None)`, the guarded download (public HTTP(S) URLs only,
 2 GiB limit).
 
 ## Image Generation
 
 ```rust
-use aimux_core::image_model::{ImageCallOptions, generate_image};
+use aimux_core::generate_image::generate_image;
+use aimux_provider::image_model::ImageCallOptions;
 
 let model = provider.image("dall-e-3");
 let opts = ImageCallOptions { prompt: Some("A cute sea otter".into()), n: 1, .. };
@@ -307,7 +312,8 @@ SDK's `generateVideo` does, with `opts.download` (default: the guarded
 download), so the result holds the video's bytes.
 
 ```rust
-use aimux_core::video_model::{VideoCallOptions, generate_video};
+use aimux_core::generate_video::generate_video;
+use aimux_provider::video_model::VideoCallOptions;
 
 let model = provider.video("veo-3.0");
 let opts = VideoCallOptions { prompt: Some("A cat".into()), n: 1, .. };
@@ -320,7 +326,8 @@ let result = generate_video(&model, opts).await?;
 Reorders a document list by relevance.
 
 ```rust
-use aimux_core::reranking_model::{RerankingCallOptions, RerankingDocuments, rerank};
+use aimux_core::rerank::rerank;
+use aimux_provider::reranking_model::{RerankingCallOptions, RerankingDocuments};
 
 let model = provider.reranking("rerank-v3.0");
 let opts = RerankingCallOptions::new("What is Rust?", docs);
@@ -333,7 +340,8 @@ let result = rerank(&model, opts).await?;
 Calls a search provider to obtain results.
 
 ```rust
-use aimux_core::search_model::{SearchCallOptions, search};
+use aimux_core::search::search;
+use aimux_provider::search_model::SearchCallOptions;
 
 let model = aimux_providers::tavily().search_model();
 let opts = SearchCallOptions::new("What is Rust?");
@@ -363,8 +371,8 @@ let model = provider.search_model();
 Uploads a file to the provider and returns a file ID.
 
 ```rust
-use aimux_core::files_model::{Files, UploadFileCallOptions, UploadFileData};
-use aimux_core::shared::FileBytes;
+use aimux_provider::files_model::{Files, UploadFileCallOptions, UploadFileData};
+use aimux_provider::shared::FileBytes;
 
 let files = provider.files();
 let opts = UploadFileCallOptions::new(
@@ -403,35 +411,36 @@ optional model methods return `Option<Result<…>>`, and `files()` returns
 
 ## Types
 
-Rust types are the canonical definitions — one module per feature in
-`aimux-core/src/`, re-exported through `aimux_core::prelude`:
+Rust types are split across two crates: V4 provider specification types live in
+`aimux-provider/src/` (`aimux_provider::prelude`), and call-layer types live in
+`aimux-core/src/` (`aimux_core::prelude`):
 
-| Module | Key types |
+| Crate / Module | Key types |
 |------|------|
-| `generate` | `generate_text` / `stream_text` functions, `GenerateTextResult`, `StreamTextResult` |
-| `step_result` | `StepResult`, `StepResponse`, `StepResultPerformance` |
-| `output` | `Output` (the `output` option: Text / Object / Array / Choice / Json) |
-| `language_model` | `LanguageModel` |
-| `result` | `GenerateResult` (provider result), `ContentPart` (the core content part), `TypedToolResult`, `TypedToolError`, `Source`, `GeneratedFile` |
-| `stream_part` | `StreamPart` (provider stream), `TextStreamPart` (the AI SDK's full stream) |
-| `types` | `LanguageModelUsage`, `Usage`, `FinishReasonUnified`, `Warning` |
-| `options` | `GenerateTextOptions`, `CallOptions`, `ResponseFormat`, `ToolChoice`, `ReasoningEffort` |
-| `message` / `language_model_message` | `ModelMessage` (by role: `System` / `User` / `Assistant` / `Tool`), `UserContent`, `AssistantContent`, `ToolContent`, `ModelPrompt` |
-| `content` | `UserContentPart`, `AssistantContentPart`, `ToolContentPart`, `ToolResultPart`, `ToolResultOutput` |
-| `tool` | `Tool`, `FunctionTool`, `ProviderTool`, `ToolCall`, `ToolResult` |
-| `types` | `Usage`, `TokenUsage`, `FinishReason`, `ResponseMetadata`, `Warning` |
-| `shared` | `FileBytes`, `FileData`, `Size`, `AspectRatio`, `ResponseInfo` |
-| `abort_signal` | `AbortSignal` |
-| `download` | `Download`, `DownloadFunction`, `create_download`, `create_default_download_function` |
-| `embedding_model` | `EmbeddingModel`, `EmbeddingCallOptions`, `EmbeddingResult` |
-| `speech_model` | `SpeechModel`, `SpeechCallOptions`, `SpeechResult` |
-| `transcription_model` | `TranscriptionModel`, `TranscriptionCallOptions`, `TranscriptionResult`, `AudioInput` |
-| `image_model` | `ImageModel`, `ImageCallOptions`, `ImageResult`, `ImageOutputs` |
-| `video_model` | `VideoModel`, `VideoCallOptions`, `VideoResult` |
-| `reranking_model` | `RerankingModel`, `RerankingCallOptions`, `RerankingResult` |
-| `search_model` | `SearchModel`, `SearchCallOptions`, `SearchResult` |
-| `files_model` | `Files`, `UploadFileCallOptions`, `UploadFileResult` |
-| `error` | `AiMuxError` |
+| `aimux_core::generate_text` | `generate_text` / `stream_text`, `GenerateTextOptions`, `GenerateTextResult`, `StreamTextResult`, `ContentPart`, `TextStreamPart`, `StepResult`, `Output` |
+| `aimux_core::message` | `ModelMessage` (by role: `System` / `User` / `Assistant` / `Tool`), `UserContent`, `AssistantContent`, `ToolContent`, `ModelPrompt` |
+| `aimux_core::prompt` | `ToolChoice`, `prepare_tool_choice` |
+| `aimux_core::util::download` | `create_download`, `create_default_download_function` |
+| `aimux_provider::language_model` | `LanguageModel` |
+| `aimux_provider::result` | `GenerateResult` (provider result), `GenerateContent` |
+| `aimux_provider::stream_part` | `StreamPart` (provider stream) |
+| `aimux_provider::types` | `Usage`, `LanguageModelUsage`, `TokenUsage`, `FinishReason`, `FinishReasonUnified`, `ResponseMetadata`, `Warning` |
+| `aimux_provider::options` | `CallOptions`, `ResponseFormat`, `TimeoutConfiguration` |
+| `aimux_provider::language_model_message` | `LanguageModelMessage`, `LanguageModelPrompt` |
+| `aimux_provider::content` | `UserContentPart`, `AssistantContentPart`, `ToolContentPart`, `ToolResultPart`, `ToolResultOutput` |
+| `aimux_provider::tool` | `Tool`, `FunctionTool`, `ProviderTool`, `ToolCall`, `ToolResult` |
+| `aimux_provider::shared` | `FileBytes`, `FileData`, `Size`, `AspectRatio`, `ResponseInfo` |
+| `aimux_provider::abort_signal` | `AbortSignal` |
+| `aimux_provider::download` | `Download`, `DownloadFunction` |
+| `aimux_provider::embedding_model` | `EmbeddingModel`, `EmbeddingCallOptions`, `EmbeddingResult` |
+| `aimux_provider::speech_model` | `SpeechModel`, `SpeechCallOptions`, `SpeechResult` |
+| `aimux_provider::transcription_model` | `TranscriptionModel`, `TranscriptionCallOptions`, `TranscriptionResult`, `AudioInput` |
+| `aimux_provider::image_model` | `ImageModel`, `ImageCallOptions`, `ImageResult`, `ImageOutputs` |
+| `aimux_provider::video_model` | `VideoModel`, `VideoCallOptions`, `VideoResult` |
+| `aimux_provider::reranking_model` | `RerankingModel`, `RerankingCallOptions`, `RerankingResult` |
+| `aimux_provider::search_model` | `SearchModel`, `SearchCallOptions`, `SearchResult` |
+| `aimux_provider::files_model` | `Files`, `UploadFileCallOptions`, `UploadFileResult` |
+| `aimux_provider::error` | `AiMuxError` |
 
 ## Logging (RFC-0014)
 

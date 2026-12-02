@@ -2,17 +2,17 @@ use indexmap::IndexMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::AbortSignal;
-use crate::decision_model::{
+use crate::util::{retry, timeout};
+use aimux_provider::AbortSignal;
+use aimux_provider::decision_model::{
     DecisionAnswer, DecisionCallOptions, DecisionInput, DecisionModel, DecisionQuestions,
     DecisionRounding, unsupported_question_type_error, validate_decision_answers,
     validate_decision_input,
 };
-use crate::error::AiMuxError;
-use crate::shared::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::{
     ResponseInfo, SharedHeaders, SharedProviderMetadata, SharedProviderOptions, Warning,
 };
-use crate::util::{retry, timeout};
 
 /// Options of [`decide`]: the call options plus the operation settings
 /// (`ai@7.0.128 src/decide/decide.ts:53-61`).
@@ -26,7 +26,7 @@ pub struct DecideOptions {
     pub max_retries: Option<u32>,
     /// Operation deadline (aimux extension).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timeout: Option<crate::options::TimeoutConfiguration>,
+    pub timeout: Option<aimux_provider::options::TimeoutConfiguration>,
     #[serde(skip)]
     pub abort_signal: Option<AbortSignal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -180,7 +180,7 @@ pub async fn decide(
             let mut response = result.response.unwrap_or_default();
             response
                 .timestamp
-                .get_or_insert_with(crate::timestamp::Timestamp::now);
+                .get_or_insert_with(aimux_provider::timestamp::Timestamp::now);
             response
                 .model_id
                 .get_or_insert_with(|| model.model_id().to_owned());

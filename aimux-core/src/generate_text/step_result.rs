@@ -17,13 +17,15 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::content::AssistantContentPart;
+use crate::generate_text::LanguageModelUsage;
+use crate::generate_text::ToolCall;
+use crate::generate_text::{ContentPart, GeneratedFile, ReasoningPart, TypedToolResult};
 use crate::message::ModelMessage;
-use crate::result::{ContentPart, GeneratedFile, ReasoningPart, Source, TypedToolResult};
-use crate::shared::{RequestInfo, SharedHeaders};
-use crate::timestamp::Timestamp;
-use crate::tool::ToolCall;
-use crate::types::{FinishReasonUnified, LanguageModelUsage, ProviderMetadata, Warning};
+use aimux_provider::content::AssistantContentPart;
+use aimux_provider::result::Source;
+use aimux_provider::shared::{RequestInfo, SharedHeaders};
+use aimux_provider::timestamp::Timestamp;
+use aimux_provider::types::{FinishReasonUnified, ProviderMetadata, Warning};
 
 /// The model that ran a step (`StepResult.model`, `step-result.ts:155-161`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -187,7 +189,7 @@ pub struct StepResponse {
     /// `null` is kept apart from a missing body.
     #[serde(
         default,
-        deserialize_with = "crate::wire::present",
+        deserialize_with = "aimux_provider::wire::present",
         skip_serializing_if = "Option::is_none"
     )]
     #[schemars(extend("x-aimux-codec" = "presence"))]
@@ -276,7 +278,7 @@ impl StepResult {
                 },
                 // `data: part.file.base64` (`reasoning-output.ts:71-78`).
                 ReasoningPart::File(file) => AssistantContentPart::ReasoningFile {
-                    data: crate::content::ReasoningFilePartData::String(
+                    data: aimux_provider::content::ReasoningFilePartData::String(
                         file.file.base64().into_owned(),
                     ),
                     media_type: file.file.media_type,

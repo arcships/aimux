@@ -8,17 +8,18 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::content::{
+use crate::generate_text::{
+    ContentPart, GeneratedFileOutput, ToolApprovalRequestOutput, ToolApprovalResponseOutput,
+    TypedToolError, TypedToolResult,
+};
+use crate::message::ModelMessage;
+use aimux_provider::content::{
     AssistantContentPart, FilePartData, ReasoningFilePartData, ToolContentPart, ToolResultOutput,
     ToolResultPart,
 };
-use crate::message::ModelMessage;
-use crate::result::{
-    ContentPart, GeneratedFileOutput, ReasoningOutput, Source, ToolApprovalRequestOutput,
-    ToolApprovalResponseOutput, TypedToolError, TypedToolResult,
-};
-use crate::shared::SharedProviderMetadata;
-use crate::types::NamespacedKind;
+use aimux_provider::result::{ReasoningOutput, Source};
+use aimux_provider::shared::SharedProviderMetadata;
+use aimux_provider::types::NamespacedKind;
 
 /// Match the AI SDK's response-message safety rule for invalid tool calls:
 /// malformed primitive input must not be replayed as a prompt tool-call input.
@@ -173,7 +174,7 @@ impl ResponseMessageBuilder {
             .push(ContentPart::ToolApprovalRequest(approval.clone()));
     }
 
-    pub fn tool_call(&mut self, call: &crate::tool::ToolCall) {
+    pub fn tool_call(&mut self, call: &crate::generate_text::ToolCall) {
         self.content.push(ContentPart::ToolCall(call.clone()));
     }
 
@@ -181,7 +182,7 @@ impl ResponseMessageBuilder {
     /// the provider marks it as one, with the input of the call it answers
     /// (`convert-language-model-content.ts:87-176`). A result with no call
     /// in this response is a deferred result and has no input.
-    pub fn tool_result(&mut self, result: crate::tool::ToolResult) {
+    pub fn tool_result(&mut self, result: aimux_provider::tool::ToolResult) {
         if result.preliminary == Some(true) {
             return;
         }

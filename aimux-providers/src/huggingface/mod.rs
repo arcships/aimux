@@ -9,7 +9,7 @@
 //! The AI SDK's package serves the Responses API only
 //! ([`responses::HuggingFaceResponsesModel`], the lightest Responses
 //! implementation: function tools only, no built-in tools), and
-//! [`language_model`](aimux_core::provider::Provider::language_model) returns it. There is no Chat
+//! [`language_model`](aimux_provider::provider::Provider::language_model) returns it. There is no Chat
 //! Completions model in this package; the router's OpenAI-compatible endpoint
 //! is reachable through `create_openai_compatible` with
 //! `https://router.huggingface.co/v1`.

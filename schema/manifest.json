@@ -1,6 +1,6 @@
 {
   "abiVersion": 65536,
-  "digest": "b33b23e28de58dfa60de3bae30756e0fc0df97b32d23532148cf40ae3fb2d2ee",
+  "digest": "9b6b19a97f68ebcdfc21372c1b4351449e2c4068e506e288abcd21848f605e2b",
   "errorCodes": [
     {
       "aliases": [],
@@ -271,7 +271,7 @@
     "SessionStore",
     "ReplaySession"
   ],
-  "inputHash": "b33b23e28de58dfa60de3bae30756e0fc0df97b32d23532148cf40ae3fb2d2ee",
+  "inputHash": "9b6b19a97f68ebcdfc21372c1b4351449e2c4068e506e288abcd21848f605e2b",
   "manifestRevision": "1",
   "ops": [
     {
@@ -290,7 +290,7 @@
       "sideEffects": true,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_core::abort_signal::AbortSignal::new"
+        "aimux_provider::abort_signal::AbortSignal::new"
       ],
       "terminalType": null
     },
@@ -312,7 +312,7 @@
       "sideEffects": true,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_core::abort_signal::AbortSignal::abort"
+        "aimux_provider::abort_signal::AbortSignal::abort"
       ],
       "terminalType": null
     },
@@ -462,7 +462,7 @@
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
         "aimux_decision_capabilities",
-        "aimux_core::decision_model::decision_model_properties"
+        "aimux_provider::decision_model::decision_model_properties"
       ],
       "terminalType": null
     },
@@ -495,7 +495,7 @@
       "sourceSymbolInventory": [
         "aimux_decide",
         "aimux_decide_with_abort",
-        "aimux_core::decision_model::decide"
+        "aimux_core::decide::decide"
       ],
       "terminalType": null
     },
@@ -507,10 +507,10 @@
       "mode": "call",
       "name": "embedding.embed",
       "requestBytePolicy": "json",
-      "requestType": "aimux_core::embedding_model::EmbeddingCallOptions",
+      "requestType": "aimux_provider::embedding_model::EmbeddingCallOptions",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::embedding_model::EmbeddingResult",
+      "resultType": "aimux_provider::embedding_model::EmbeddingResult",
       "retryOwner": "core",
       "runtimeHandleFields": [
         [
@@ -525,7 +525,7 @@
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
         "aimux_embed",
-        "aimux_core::embedding_model::embed"
+        "aimux_core::embed::embed"
       ],
       "terminalType": null
     },
@@ -537,10 +537,10 @@
       "mode": "call",
       "name": "embedding.embedMany",
       "requestBytePolicy": "json",
-      "requestType": "aimux_core::embedding_model::EmbeddingCallOptions",
+      "requestType": "aimux_provider::embedding_model::EmbeddingCallOptions",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::embedding_model::EmbeddingResult",
+      "resultType": "aimux_provider::embedding_model::EmbeddingResult",
       "retryOwner": "core",
       "runtimeHandleFields": [
         [
@@ -555,7 +555,7 @@
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
         "aimux_embed",
-        "aimux_core::embedding_model::embed"
+        "aimux_core::embed::embed"
       ],
       "terminalType": null
     },
@@ -572,7 +572,7 @@
         "uploadFile"
       ],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::files_model::UploadFileResult",
+      "resultType": "aimux_provider::files_model::UploadFileResult",
       "retryOwner": "none",
       "runtimeHandleFields": [
         [
@@ -586,7 +586,7 @@
       "sideEffects": true,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_core::files_model::Files::upload_file",
+        "aimux_provider::files_model::Files::upload_file",
         "aimux_ffi::aimux_file_upload"
       ],
       "terminalType": null
@@ -643,10 +643,10 @@
       "mode": "call",
       "name": "image.generate",
       "requestBytePolicy": "jsonWithBase64",
-      "requestType": "aimux_core::image_model::ImageCallOptions",
+      "requestType": "aimux_provider::image_model::ImageCallOptions",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::image_model::ImageResult",
+      "resultType": "aimux_provider::image_model::ImageResult",
       "retryOwner": "core",
       "runtimeHandleFields": [
         [
@@ -661,7 +661,7 @@
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
         "aimux_image_generate",
-        "aimux_core::image_model::generate_image"
+        "aimux_core::generate_image::generate_image"
       ],
       "terminalType": null
     },
@@ -718,7 +718,7 @@
       "sideEffects": false,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_core::language_model::LanguageModel::provider"
+        "aimux_provider::language_model::LanguageModel::provider"
       ],
       "terminalType": null
     },
@@ -777,8 +777,8 @@
       "sideEffects": false,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_core::language_model_middleware::wrap_language_model",
-        "aimux_core::image_model_middleware::wrap_image_model"
+        "aimux_core::middleware::wrap_language_model",
+        "aimux_core::middleware::wrap_image_model"
       ],
       "terminalType": null
     },
@@ -1139,7 +1139,7 @@
       "sideEffects": false,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_core::provider::Provider::files",
+        "aimux_provider::provider::Provider::files",
         "aimux_ffi::aimux_openai_files_new",
         "aimux_ffi::aimux_openai_files_new_with_base"
       ],
@@ -1156,7 +1156,7 @@
       "requestType": "aimux_ops::ops::provider::ProviderInvokeParams",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "[aimux_core::model_catalogue::RuntimeModel]",
+      "resultType": "[aimux_provider::provider::RuntimeModel]",
       "retryOwner": "none",
       "runtimeHandleFields": [
         [
@@ -1170,7 +1170,7 @@
       "sideEffects": false,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_core::provider::ProviderDiscovery::list_models"
+        "aimux_provider::provider::ProviderDiscovery::list_models"
       ],
       "terminalType": null
     },
@@ -1192,7 +1192,7 @@
       "sideEffects": true,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_core::provider::Provider"
+        "aimux_provider::provider::Provider"
       ],
       "terminalType": null
     },
@@ -1620,10 +1620,10 @@
       "mode": "call",
       "name": "reranking.rerank",
       "requestBytePolicy": "json",
-      "requestType": "aimux_core::reranking_model::RerankingCallOptions",
+      "requestType": "aimux_provider::reranking_model::RerankingCallOptions",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::reranking_model::RerankingResult",
+      "resultType": "aimux_provider::reranking_model::RerankingResult",
       "retryOwner": "core",
       "runtimeHandleFields": [
         [
@@ -1638,7 +1638,7 @@
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
         "aimux_rerank",
-        "aimux_core::reranking_model::rerank"
+        "aimux_core::rerank::rerank"
       ],
       "terminalType": null
     },
@@ -1692,10 +1692,10 @@
       "mode": "call",
       "name": "search.search",
       "requestBytePolicy": "json",
-      "requestType": "aimux_core::search_model::SearchCallOptions",
+      "requestType": "aimux_provider::search_model::SearchCallOptions",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::search_model::SearchResult",
+      "resultType": "aimux_provider::search_model::SearchResult",
       "retryOwner": "core",
       "runtimeHandleFields": [
         [
@@ -1710,7 +1710,7 @@
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
         "aimux_search",
-        "aimux_core::search_model::search"
+        "aimux_core::search::search"
       ],
       "terminalType": null
     },
@@ -1809,10 +1809,10 @@
       "mode": "call",
       "name": "speech.generate",
       "requestBytePolicy": "json",
-      "requestType": "aimux_core::speech_model::SpeechCallOptions",
+      "requestType": "aimux_provider::speech_model::SpeechCallOptions",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::speech_model::SpeechResult",
+      "resultType": "aimux_provider::speech_model::SpeechResult",
       "retryOwner": "core",
       "runtimeHandleFields": [
         [
@@ -1827,7 +1827,7 @@
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
         "aimux_speech_generate",
-        "aimux_core::speech_model::generate_speech"
+        "aimux_core::generate_speech::generate_speech"
       ],
       "terminalType": null
     },
@@ -2212,10 +2212,10 @@
       "mode": "call",
       "name": "transcription.generate",
       "requestBytePolicy": "jsonWithBase64",
-      "requestType": "aimux_core::transcription_model::TranscriptionCallOptions",
+      "requestType": "aimux_provider::transcription_model::TranscriptionCallOptions",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::transcription_model::TranscriptionResult",
+      "resultType": "aimux_provider::transcription_model::TranscriptionResult",
       "retryOwner": "core",
       "runtimeHandleFields": [
         [
@@ -2230,7 +2230,7 @@
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
         "aimux_transcription_generate",
-        "aimux_core::transcription_model::transcribe"
+        "aimux_core::transcribe::transcribe"
       ],
       "terminalType": null
     },
@@ -2283,8 +2283,8 @@
       "sourceSymbolInventory": [
         "aimux_provider_utils::fetch::ReqwestFetch::new",
         "aimux_provider_utils::ws::TungsteniteConnector::new",
-        "aimux_core::download::create_download",
-        "aimux_core::download::create_default_download_function"
+        "aimux_core::util::download::create_download",
+        "aimux_core::util::download::create_default_download_function"
       ],
       "terminalType": null
     },
@@ -2296,10 +2296,10 @@
       "mode": "call",
       "name": "video.generate",
       "requestBytePolicy": "jsonWithBase64",
-      "requestType": "aimux_core::video_model::VideoCallOptions",
+      "requestType": "aimux_provider::video_model::VideoCallOptions",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "aimux_core::video_model::VideoResult",
+      "resultType": "aimux_provider::video_model::VideoResult",
       "retryOwner": "core",
       "runtimeHandleFields": [
         [
@@ -2314,7 +2314,7 @@
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
         "aimux_video_generate",
-        "aimux_core::video_model::generate_video"
+        "aimux_core::generate_video::generate_video"
       ],
       "terminalType": null
     }
@@ -4526,7 +4526,7 @@
         "type": "object"
       },
       "GenerateContent": {
-        "description": "A content item a provider returns (V4 `LanguageModelV4Content`). Text\ngeneration turns it into the core [`ContentPart`].",
+        "description": "A content item a provider returns (V4 `LanguageModelV4Content`). Text\ngeneration turns it into the core `ContentPart`.",
         "oneOf": [
           {
             "description": "Generated text.",
@@ -5321,7 +5321,7 @@
         "type": "object"
       },
       "LanguageModelV4ToolChoice": {
-        "description": "How a model call should choose tools: the V4 `LanguageModelV4ToolChoice`\n(`@ai-sdk/provider@4.0.21\nsrc/language-model/v4/language-model-v4-tool-choice.ts:1-5`), carried by\n[`CallOptions::tool_choice`](crate::options::CallOptions::tool_choice).\n\nAlways an object tagged by `type`, unlike the user-level [`ToolChoice`].",
+        "description": "How a model call should choose tools: the V4 `LanguageModelV4ToolChoice`\n(`@ai-sdk/provider@4.0.21\nsrc/language-model/v4/language-model-v4-tool-choice.ts:1-5`), carried by\n[`CallOptions::tool_choice`](crate::options::CallOptions::tool_choice).\n\nAlways an object tagged by `type`, unlike the user-level `ToolChoice`.",
         "oneOf": [
           {
             "description": "The model decides whether to call a tool.",
@@ -7035,7 +7035,7 @@
         "type": "object"
       },
       "RawToolCall": {
-        "description": "Provider-facing tool call before Core parses and validates its input.\n\nThe wire shape matches [`ToolCall`] field for field, except that `input`\nis the provider's raw argument *text* rather than a parsed value.",
+        "description": "Provider-facing tool call before Core parses and validates its input.\n\nThe wire shape matches `ToolCall` field for field, except that `input`\nis the provider's raw argument *text* rather than a parsed value.",
         "properties": {
           "dynamic": {
             "type": [
@@ -7275,7 +7275,7 @@
       "RepairedToolCall": {
         "allOf": [
           {
-            "description": "Provider-facing tool call before Core parses and validates its input.\n\nThe wire shape matches [`ToolCall`] field for field, except that `input`\nis the provider's raw argument *text* rather than a parsed value.",
+            "description": "Provider-facing tool call before Core parses and validates its input.\n\nThe wire shape matches `ToolCall` field for field, except that `input`\nis the provider's raw argument *text* rather than a parsed value.",
             "properties": {
               "dynamic": {
                 "type": [
@@ -9364,7 +9364,7 @@
         "properties": {
           "audio": {
             "$ref": "#/typeDefs/input/AudioInput",
-            "description": "Audio to transcribe: raw bytes, a base64-encoded string, or a URL\nthat [`transcribe`] downloads."
+            "description": "Audio to transcribe: raw bytes, a base64-encoded string, or a URL\nthat `transcribe` downloads."
           },
           "headers": {
             "additionalProperties": {
@@ -9654,7 +9654,7 @@
             "type": "object"
           }
         ],
-        "description": "A tool call outside `content` (a text result's `toolCalls`, an approval\nrequest's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's\n`TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).\n\nSchema view of the tag written by [`crate::wire::typed`]."
+        "description": "A tool call outside `content` (a text result's `toolCalls`, an approval\nrequest's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's\n`TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).\n\nSchema view of the tag written by [`aimux_provider::wire::typed`]."
       },
       "TypedToolError": {
         "description": "A tool error (the AI SDK's `TypedToolError`, `ai`\n`generate-text/tool-error.ts:6-36`). `toolMetadata` and `title` are\nabsent, as on [`TypedToolResult`].",
@@ -9700,7 +9700,7 @@
         "type": "object"
       },
       "TypedToolResult": {
-        "description": "A tool result (the AI SDK's `TypedToolResult`, `ai`\n`generate-text/tool-result.ts:10-42`).\n\naimux has no user-level tool definitions, so upstream's `toolMetadata`\nand `title`, which come from them, are absent. Its `type` tag is written\nby the union that holds it (`content`, the text stream) or, in a result's\n`toolResults`, by [`crate::wire::typed_vec`] ([`TaggedToolResult`]).",
+        "description": "A tool result (the AI SDK's `TypedToolResult`, `ai`\n`generate-text/tool-result.ts:10-42`).\n\naimux has no user-level tool definitions, so upstream's `toolMetadata`\nand `title`, which come from them, are absent. Its `type` tag is written\nby the union that holds it (`content`, the text stream) or, in a result's\n`toolResults`, by [`aimux_provider::wire::typed_vec`] ([`TaggedToolResult`]).",
         "properties": {
           "dynamic": {
             "type": [
@@ -12564,7 +12564,7 @@
         "type": "object"
       },
       "GenerateContent": {
-        "description": "A content item a provider returns (V4 `LanguageModelV4Content`). Text\ngeneration turns it into the core [`ContentPart`].",
+        "description": "A content item a provider returns (V4 `LanguageModelV4Content`). Text\ngeneration turns it into the core `ContentPart`.",
         "oneOf": [
           {
             "description": "Generated text.",
@@ -13713,7 +13713,7 @@
         "type": "object"
       },
       "LanguageModelV4ToolChoice": {
-        "description": "How a model call should choose tools: the V4 `LanguageModelV4ToolChoice`\n(`@ai-sdk/provider@4.0.21\nsrc/language-model/v4/language-model-v4-tool-choice.ts:1-5`), carried by\n[`CallOptions::tool_choice`](crate::options::CallOptions::tool_choice).\n\nAlways an object tagged by `type`, unlike the user-level [`ToolChoice`].",
+        "description": "How a model call should choose tools: the V4 `LanguageModelV4ToolChoice`\n(`@ai-sdk/provider@4.0.21\nsrc/language-model/v4/language-model-v4-tool-choice.ts:1-5`), carried by\n[`CallOptions::tool_choice`](crate::options::CallOptions::tool_choice).\n\nAlways an object tagged by `type`, unlike the user-level `ToolChoice`.",
         "oneOf": [
           {
             "description": "The model decides whether to call a tool.",
@@ -14713,7 +14713,7 @@
         "type": "object"
       },
       "RawToolCall": {
-        "description": "Provider-facing tool call before Core parses and validates its input.\n\nThe wire shape matches [`ToolCall`] field for field, except that `input`\nis the provider's raw argument *text* rather than a parsed value.",
+        "description": "Provider-facing tool call before Core parses and validates its input.\n\nThe wire shape matches `ToolCall` field for field, except that `input`\nis the provider's raw argument *text* rather than a parsed value.",
         "properties": {
           "dynamic": {
             "type": [
@@ -15593,7 +15593,7 @@
         ]
       },
       "RuntimeModel": {
-        "description": "A model entry returned by a provider's `/models` endpoint (the sparse,\naccount-level truth of \"what this key can call\").\n\nCarries only what the provider's list response declares: always `id`, and\n`owned_by`, `created` and the token `limits` when the provider sends them.\nConfiguration comes from [`ModelSpec`] (community knowledge); the host\nmerges the two as needed (RFC-0027). aimux itself does not combine them.",
+        "description": "A model entry returned by a provider's `/models` endpoint (the sparse,\naccount-level truth of \"what this key can call\").\n\nCarries only what the provider's list response declares: always `id`, and\n`owned_by`, `created` and the token `limits` when the provider sends them.\nConfiguration comes from `ModelSpec` (community knowledge); the host\nmerges the two as needed (RFC-0027). aimux itself does not combine them.",
         "properties": {
           "created": {
             "description": "`created` unix timestamp from OpenAI-compatible `/models` responses.",
@@ -16490,7 +16490,7 @@
       "TaggedRawToolCall": {
         "allOf": [
           {
-            "description": "Provider-facing tool call before Core parses and validates its input.\n\nThe wire shape matches [`ToolCall`] field for field, except that `input`\nis the provider's raw argument *text* rather than a parsed value.",
+            "description": "Provider-facing tool call before Core parses and validates its input.\n\nThe wire shape matches `ToolCall` field for field, except that `input`\nis the provider's raw argument *text* rather than a parsed value.",
             "properties": {
               "dynamic": {
                 "type": [
@@ -16548,7 +16548,7 @@
       "TaggedToolResult": {
         "allOf": [
           {
-            "description": "A tool result (the AI SDK's `TypedToolResult`, `ai`\n`generate-text/tool-result.ts:10-42`).\n\naimux has no user-level tool definitions, so upstream's `toolMetadata`\nand `title`, which come from them, are absent. Its `type` tag is written\nby the union that holds it (`content`, the text stream) or, in a result's\n`toolResults`, by [`crate::wire::typed_vec`] ([`TaggedToolResult`]).",
+            "description": "A tool result (the AI SDK's `TypedToolResult`, `ai`\n`generate-text/tool-result.ts:10-42`).\n\naimux has no user-level tool definitions, so upstream's `toolMetadata`\nand `title`, which come from them, are absent. Its `type` tag is written\nby the union that holds it (`content`, the text stream) or, in a result's\n`toolResults`, by [`aimux_provider::wire::typed_vec`] ([`TaggedToolResult`]).",
             "properties": {
               "dynamic": {
                 "type": [
@@ -16608,7 +16608,7 @@
             "type": "object"
           }
         ],
-        "description": "A tool result in a text result's `toolResults`: a [`TypedToolResult`]\nwith its `type` tag, as the AI SDK writes it (`ai`\n`generate-text/tool-result.ts:12`, `generate-text-result.ts:93`).\n\nSchema view of the tag written by [`crate::wire::typed_vec`]."
+        "description": "A tool result in a text result's `toolResults`: a [`TypedToolResult`]\nwith its `type` tag, as the AI SDK writes it (`ai`\n`generate-text/tool-result.ts:12`, `generate-text-result.ts:93`).\n\nSchema view of the tag written by [`aimux_provider::wire::typed_vec`]."
       },
       "TemplateParamDescriptor": {
         "additionalProperties": false,
@@ -19093,7 +19093,7 @@
             "type": "object"
           }
         ],
-        "description": "A source in a text result's `sources`: a [`Source`] with its `type` tag,\nthe AI SDK's `Source` (`ai` `generate-text/generate-text-result.ts:73`).\n\nSchema view of the tag written by [`crate::wire::typed_vec`]."
+        "description": "A source in a text result's `sources`: a [`Source`] with its `type` tag,\nthe AI SDK's `Source` (`ai` `generate-text/generate-text-result.ts:73`).\n\nSchema view of the tag written by [`aimux_provider::wire::typed_vec`]."
       },
       "TypedToolCall": {
         "allOf": [
@@ -19174,7 +19174,7 @@
             "type": "object"
           }
         ],
-        "description": "A tool call outside `content` (a text result's `toolCalls`, an approval\nrequest's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's\n`TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).\n\nSchema view of the tag written by [`crate::wire::typed`]."
+        "description": "A tool call outside `content` (a text result's `toolCalls`, an approval\nrequest's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's\n`TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).\n\nSchema view of the tag written by [`aimux_provider::wire::typed`]."
       },
       "TypedToolError": {
         "description": "A tool error (the AI SDK's `TypedToolError`, `ai`\n`generate-text/tool-error.ts:6-36`). `toolMetadata` and `title` are\nabsent, as on [`TypedToolResult`].",
@@ -19220,7 +19220,7 @@
         "type": "object"
       },
       "TypedToolResult": {
-        "description": "A tool result (the AI SDK's `TypedToolResult`, `ai`\n`generate-text/tool-result.ts:10-42`).\n\naimux has no user-level tool definitions, so upstream's `toolMetadata`\nand `title`, which come from them, are absent. Its `type` tag is written\nby the union that holds it (`content`, the text stream) or, in a result's\n`toolResults`, by [`crate::wire::typed_vec`] ([`TaggedToolResult`]).",
+        "description": "A tool result (the AI SDK's `TypedToolResult`, `ai`\n`generate-text/tool-result.ts:10-42`).\n\naimux has no user-level tool definitions, so upstream's `toolMetadata`\nand `title`, which come from them, are absent. Its `type` tag is written\nby the union that holds it (`content`, the text stream) or, in a result's\n`toolResults`, by [`aimux_provider::wire::typed_vec`] ([`TaggedToolResult`]).",
         "properties": {
           "dynamic": {
             "type": [
@@ -19832,12 +19832,6 @@
           }
         ]
       },
-      "_aimux_core_model_catalogue_RuntimeModel_": {
-        "items": {
-          "$ref": "#/typeDefs/output/RuntimeModel"
-        },
-        "type": "array"
-      },
       "_aimux_core_session_SessionCall_": {
         "items": {
           "$ref": "#/typeDefs/output/SessionCall"
@@ -19862,6 +19856,12 @@
         },
         "type": "array"
       },
+      "_aimux_provider_provider_RuntimeModel_": {
+        "items": {
+          "$ref": "#/typeDefs/output/RuntimeModel"
+        },
+        "type": "array"
+      },
       "_aimux_provider_utils_package_descriptor_PackageDescriptor_": {
         "items": {
           "$ref": "#/typeDefs/output/PackageDescriptor"
@@ -19883,13 +19883,6 @@
       "revision": "1",
       "rustPath": "AnyValue",
       "schemaHash": "1277ba3a7f8d8ac87c32098666e636d643b6b12d05eb3929a9f018bcc4aa124d"
-    },
-    {
-      "id": "[aimux_core::model_catalogue::RuntimeModel]",
-      "output": "_aimux_core_model_catalogue_RuntimeModel_",
-      "revision": "1",
-      "rustPath": "[aimux_core::model_catalogue::RuntimeModel]",
-      "schemaHash": "aa1da3dbae5d9c830298d255a2cd3bf3b539865ec0324018abcbe555f964f086"
     },
     {
       "id": "[aimux_core::session::SessionCall]",
@@ -19920,6 +19913,13 @@
       "schemaHash": "03eb93cd7b38050c6e3be7e47f3c7ac13e617b26f03f03011d58d9d8dfd273aa"
     },
     {
+      "id": "[aimux_provider::provider::RuntimeModel]",
+      "output": "_aimux_provider_provider_RuntimeModel_",
+      "revision": "1",
+      "rustPath": "[aimux_provider::provider::RuntimeModel]",
+      "schemaHash": "c98daaf800fb0cdf38701694d31bc0acade945a66f48eb76beb12c925fa7d53e"
+    },
+    {
       "id": "[aimux_provider_utils::package_descriptor::PackageDescriptor]",
       "output": "_aimux_provider_utils_package_descriptor_PackageDescriptor_",
       "revision": "1",
@@ -19941,27 +19941,6 @@
       "schemaHash": "3b8844d07881f01915a4821f7fd43afa5b3872fcb419e6d8ec573a07bc84bf84"
     },
     {
-      "id": "aimux_core::embedding_model::EmbeddingCallOptions",
-      "input": "EmbeddingCallOptions",
-      "revision": "1",
-      "rustPath": "aimux_core::embedding_model::EmbeddingCallOptions",
-      "schemaHash": "1f6db6e963bb7d969a1cb8da125ba836fe8711635d34902b674033e0aefa934d"
-    },
-    {
-      "id": "aimux_core::embedding_model::EmbeddingResult",
-      "output": "EmbeddingResult",
-      "revision": "1",
-      "rustPath": "aimux_core::embedding_model::EmbeddingResult",
-      "schemaHash": "af3ce0787db6208be114613c78dc02f038cb5dc2f7abcf6a4ade2be79085342e"
-    },
-    {
-      "id": "aimux_core::files_model::UploadFileResult",
-      "output": "UploadFileResult",
-      "revision": "1",
-      "rustPath": "aimux_core::files_model::UploadFileResult",
-      "schemaHash": "0d17fd3dbfa601e45c9fabf62f9bb1e5028591443eafccd4eecacef0dcda0368"
-    },
-    {
       "id": "aimux_core::generate_object::GenerateObjectResult",
       "output": "GenerateObjectResult",
       "revision": "1",
@@ -19980,49 +19959,35 @@
       "output": "TaggedToolResult",
       "revision": "1",
       "rustPath": "aimux_core::generate_text::content_part::TaggedToolResult",
-      "schemaHash": "99b1183218a9bfbbc42adeb61842b98b0f7f6152f3006b41e28610b703869466"
+      "schemaHash": "658b177d8ea68a1d85d710fb2192353abfb6a0b75856af35f34365a9332f765a"
     },
     {
       "id": "aimux_core::generate_text::content_part::TypedSource",
       "output": "TypedSource",
       "revision": "1",
       "rustPath": "aimux_core::generate_text::content_part::TypedSource",
-      "schemaHash": "48ae8f6c85622f90924633b357f86fe87d05836e3729bcf4a27e53a1a785ea91"
+      "schemaHash": "07dd1161348a41425a9cc6e2664d7d53080614740af9a006fd6bc99159574d98"
     },
     {
       "id": "aimux_core::generate_text::generate_text_result::GenerateTextResult",
       "output": "GenerateTextResult",
       "revision": "1",
       "rustPath": "aimux_core::generate_text::generate_text_result::GenerateTextResult",
-      "schemaHash": "ad4f44b1db4667d493096f7e875bf50f2ff8606059d1cf6b7e7e0a2fc38563c7"
+      "schemaHash": "1b8cf2dd895731ce6fa3c01b5c582edc6c99ae50839311107793bf78af824bdf"
     },
     {
       "id": "aimux_core::generate_text::text_stream_part::TextStreamPart",
       "output": "TextStreamPart",
       "revision": "1",
       "rustPath": "aimux_core::generate_text::text_stream_part::TextStreamPart",
-      "schemaHash": "9cf4dcc8daef78c87776f11d6f4b7f876a5859ee1f9d5914028c153a45f6f4e3"
+      "schemaHash": "9c1769a28d9da55b1ce8f667e40fa9dd7dd024f486ceca3849fa209d8bec3db7"
     },
     {
       "id": "aimux_core::generate_text::tool_call::ToolCall",
       "output": "ToolCall",
       "revision": "1",
       "rustPath": "aimux_core::generate_text::tool_call::ToolCall",
-      "schemaHash": "c066320f8e22a68eb439d2ad880d270051e8220dbdc0e54f6fd73fb3d1b59871"
-    },
-    {
-      "id": "aimux_core::image_model::ImageCallOptions",
-      "input": "ImageCallOptions",
-      "revision": "1",
-      "rustPath": "aimux_core::image_model::ImageCallOptions",
-      "schemaHash": "ddacb8970cef4590bcdcc572ced361b181d501d3b474a2d6c50a9c0c02af3eb2"
-    },
-    {
-      "id": "aimux_core::image_model::ImageResult",
-      "output": "ImageResult",
-      "revision": "1",
-      "rustPath": "aimux_core::image_model::ImageResult",
-      "schemaHash": "a9d2d939f3dc153a5b5ebc8083bea1226ff63ff2e54e4e275c9ab2b136b9e880"
+      "schemaHash": "029eb8ef7afe12cd8485ed68c323461da105ba3c20b2e02391119174a732b892"
     },
     {
       "id": "aimux_core::openai_output::ChatCompletion",
@@ -20046,48 +20011,6 @@
       "schemaHash": "56fa358fb2023da68837722ed573e00fc997506403d7c7aa516c586c45b4fd54"
     },
     {
-      "id": "aimux_core::reranking_model::RerankingCallOptions",
-      "input": "RerankingCallOptions",
-      "revision": "1",
-      "rustPath": "aimux_core::reranking_model::RerankingCallOptions",
-      "schemaHash": "c481b6e7c4d5e71ea7db00166ab2952c8a893443f786a61374c7398b4e475e4c"
-    },
-    {
-      "id": "aimux_core::reranking_model::RerankingResult",
-      "output": "RerankingResult",
-      "revision": "1",
-      "rustPath": "aimux_core::reranking_model::RerankingResult",
-      "schemaHash": "d757826963b3ce836e4d76fca8f42455a3a3146c20f3fb74f58cabe465348d01"
-    },
-    {
-      "id": "aimux_core::search_model::SearchCallOptions",
-      "input": "SearchCallOptions",
-      "revision": "1",
-      "rustPath": "aimux_core::search_model::SearchCallOptions",
-      "schemaHash": "3b963a871e6f1858db03b68adc74c5f898d4a2c3c0506e4e359b8d8198d30b22"
-    },
-    {
-      "id": "aimux_core::search_model::SearchResult",
-      "output": "SearchResult",
-      "revision": "1",
-      "rustPath": "aimux_core::search_model::SearchResult",
-      "schemaHash": "61075439fcb4276085a11113195dd13220b710cc0c2199ceefa4ec3d07d0195f"
-    },
-    {
-      "id": "aimux_core::speech_model::SpeechCallOptions",
-      "input": "SpeechCallOptions",
-      "revision": "1",
-      "rustPath": "aimux_core::speech_model::SpeechCallOptions",
-      "schemaHash": "418be167c89bca652fb0a9dd52a1da359c1ecc2b069b9d2a0859ab76a7f7f431"
-    },
-    {
-      "id": "aimux_core::speech_model::SpeechResult",
-      "output": "SpeechResult",
-      "revision": "1",
-      "rustPath": "aimux_core::speech_model::SpeechResult",
-      "schemaHash": "8d32e22e24d7ee19a7c2f6cedaf909b6952aa76d635aa4e568e333ed5b45ce07"
-    },
-    {
       "id": "aimux_core::trace::record::TraceRecord",
       "output": "TraceRecord",
       "revision": "1",
@@ -20102,34 +20025,6 @@
       "schemaHash": "f5f242da28123fec7907b886dc1debfb4099cfa415074db3476f09712a6c34ca"
     },
     {
-      "id": "aimux_core::transcription_model::TranscriptionCallOptions",
-      "input": "TranscriptionCallOptions",
-      "revision": "1",
-      "rustPath": "aimux_core::transcription_model::TranscriptionCallOptions",
-      "schemaHash": "2a5cf741b2362497e51d0f33b275e01a9dcd336c08623c8617062b83f958aa10"
-    },
-    {
-      "id": "aimux_core::transcription_model::TranscriptionResult",
-      "output": "TranscriptionResult",
-      "revision": "1",
-      "rustPath": "aimux_core::transcription_model::TranscriptionResult",
-      "schemaHash": "80f153139ed0a65101df69711f15972bfee3154d5452ee8db11585376f31b5fc"
-    },
-    {
-      "id": "aimux_core::video_model::VideoCallOptions",
-      "input": "VideoCallOptions",
-      "revision": "1",
-      "rustPath": "aimux_core::video_model::VideoCallOptions",
-      "schemaHash": "d474a1301928fac38b4d5f06950a91285fc039a7910b51cda8b6ec84cbde9252"
-    },
-    {
-      "id": "aimux_core::video_model::VideoResult",
-      "output": "VideoResult",
-      "revision": "1",
-      "rustPath": "aimux_core::video_model::VideoResult",
-      "schemaHash": "b6fbefd485c75a364d0230349c85d9e222efad481dfde42d35332cbe14d2e09d"
-    },
-    {
       "id": "aimux_ops::envelope::ErrorEnvelope",
       "output": "ErrorEnvelope",
       "revision": "1",
@@ -20141,7 +20036,7 @@
       "output": "StreamFrame",
       "revision": "1",
       "rustPath": "aimux_ops::frame::StreamFrame",
-      "schemaHash": "ce40166decce7b747c1ce7d8f887c5b820577e682df4568e06653de6d3e0c40c"
+      "schemaHash": "f47ee35bada11f912d8f8c74ab1c93556307b0b0ab4ae23e96ab80b0521e55ed"
     },
     {
       "id": "aimux_ops::handle::HandleId",
@@ -20239,35 +20134,35 @@
       "input": "OpenAiOutputRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::misc::OpenAiOutputRequest",
-      "schemaHash": "d30e30aa75703e1404a202d437e69a6873fd2b515c5ed322ab488363be8d2fb0"
+      "schemaHash": "aff91e1a7070619cf9e711ef782788b521032b1e409cb8c66149e156178df929"
     },
     {
       "id": "aimux_ops::ops::misc::ToolRepairApplyRequest",
       "input": "ToolRepairApplyRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::misc::ToolRepairApplyRequest",
-      "schemaHash": "c1c5f81107f334a94583a4ff4ed394097580bea2f2a66266c11890fe2a3ab3d0"
+      "schemaHash": "0b2e3156dcf9aeea853ccb544b4d4c724ac4358dbf3df5006ab66e532f2842dc"
     },
     {
       "id": "aimux_ops::ops::misc::ToolRepairApplyResultRequest",
       "input": "ToolRepairApplyResultRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::misc::ToolRepairApplyResultRequest",
-      "schemaHash": "649f2b4ff1a2dd0d552e2930b694d7efa3346b2f15a9fb0f14cffd4b6955b508"
+      "schemaHash": "41ae0054c1a5000e2898aa6ccc0dfb6782c9df8abce11258a296c7e05e58c9ef"
     },
     {
       "id": "aimux_ops::ops::misc::ToolRepairContextRequest",
       "input": "ToolRepairContextRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::misc::ToolRepairContextRequest",
-      "schemaHash": "fa4802ac20a2b1b540cb727d798ad2a4c44cad6a8f9ad45281fc91ebb065e65f"
+      "schemaHash": "929fda5a2cb212d09fe45c190b7b6f7ed57cb5f98d5fcb95700db3ada91d044f"
     },
     {
       "id": "aimux_ops::ops::misc::ToolRepairContextResult",
       "output": "ToolRepairContextResult",
       "revision": "1",
       "rustPath": "aimux_ops::ops::misc::ToolRepairContextResult",
-      "schemaHash": "fd8173e6ec40724fa4207e3571e290ac12e4db1fed08a709273e2982a82b504f"
+      "schemaHash": "05e763e9492715e13db37dcb5be310f60a62b26090ba96dc3e01d2915f39f2ef"
     },
     {
       "id": "aimux_ops::ops::operation::EmptyParams",
@@ -20498,7 +20393,7 @@
       "output": "ReplayLiveResult",
       "revision": "1",
       "rustPath": "aimux_ops::ops::replay::ReplayLiveResult",
-      "schemaHash": "9163acd59ee54db1db2213c0756283b8b27e04a52451dfeef314d63efebbc730"
+      "schemaHash": "bca1287b02fea9c084aa54371157129db96193acd2ec53c7de65d15ac1575315"
     },
     {
       "id": "aimux_ops::ops::replay::ReplayPlan",
@@ -20583,6 +20478,111 @@
       "revision": "1",
       "rustPath": "aimux_ops::ops::trace::TraceSessionParams",
       "schemaHash": "3e2300f6c65f6dcd52a016eba648a29abeff3a9d67c3b04a95617aa66832f810"
+    },
+    {
+      "id": "aimux_provider::embedding_model::EmbeddingCallOptions",
+      "input": "EmbeddingCallOptions",
+      "revision": "1",
+      "rustPath": "aimux_provider::embedding_model::EmbeddingCallOptions",
+      "schemaHash": "cfed9672f58d2b09b3fc423991d915561e81cddc1d5b500105596e283f858d05"
+    },
+    {
+      "id": "aimux_provider::embedding_model::EmbeddingResult",
+      "output": "EmbeddingResult",
+      "revision": "1",
+      "rustPath": "aimux_provider::embedding_model::EmbeddingResult",
+      "schemaHash": "a760e3330e5251b1eb811c807f8e56b3705e1e7ef492fd8f6e29c31fd58e15ee"
+    },
+    {
+      "id": "aimux_provider::files_model::UploadFileResult",
+      "output": "UploadFileResult",
+      "revision": "1",
+      "rustPath": "aimux_provider::files_model::UploadFileResult",
+      "schemaHash": "c54ada6460b86c88ef744a6693e6df15d58f70f292cfaa946623a26391c6724a"
+    },
+    {
+      "id": "aimux_provider::image_model::ImageCallOptions",
+      "input": "ImageCallOptions",
+      "revision": "1",
+      "rustPath": "aimux_provider::image_model::ImageCallOptions",
+      "schemaHash": "3120f94168944dbf0ef9619935f464d4b5a3e2362a61676c4ef8d689c4caa284"
+    },
+    {
+      "id": "aimux_provider::image_model::ImageResult",
+      "output": "ImageResult",
+      "revision": "1",
+      "rustPath": "aimux_provider::image_model::ImageResult",
+      "schemaHash": "5262711281b28e7e5f8d074058d69ea0bfff0dfa0a54f18748093782aa085861"
+    },
+    {
+      "id": "aimux_provider::reranking_model::RerankingCallOptions",
+      "input": "RerankingCallOptions",
+      "revision": "1",
+      "rustPath": "aimux_provider::reranking_model::RerankingCallOptions",
+      "schemaHash": "ee11bb79733051a71d4a23ad7f3129c7bd4ebd2f68c80fbce0482c650b11858d"
+    },
+    {
+      "id": "aimux_provider::reranking_model::RerankingResult",
+      "output": "RerankingResult",
+      "revision": "1",
+      "rustPath": "aimux_provider::reranking_model::RerankingResult",
+      "schemaHash": "e65d46f0dfea17f8ee822e3df43aa165781689ce9479af9086788f720deb551b"
+    },
+    {
+      "id": "aimux_provider::search_model::SearchCallOptions",
+      "input": "SearchCallOptions",
+      "revision": "1",
+      "rustPath": "aimux_provider::search_model::SearchCallOptions",
+      "schemaHash": "46fd100b21a60c3956ba468a1509817bf62572368bf553cc972b550a2266ada5"
+    },
+    {
+      "id": "aimux_provider::search_model::SearchResult",
+      "output": "SearchResult",
+      "revision": "1",
+      "rustPath": "aimux_provider::search_model::SearchResult",
+      "schemaHash": "1a9d7c5fe86dda2302cb2ba6ab94fb6d1b1d1f9767194cbe5da52eb082f6970f"
+    },
+    {
+      "id": "aimux_provider::speech_model::SpeechCallOptions",
+      "input": "SpeechCallOptions",
+      "revision": "1",
+      "rustPath": "aimux_provider::speech_model::SpeechCallOptions",
+      "schemaHash": "d64dad95391d2b4c07db3abb30d18fe7dd00c61b9d8a283d09928dba20363c3f"
+    },
+    {
+      "id": "aimux_provider::speech_model::SpeechResult",
+      "output": "SpeechResult",
+      "revision": "1",
+      "rustPath": "aimux_provider::speech_model::SpeechResult",
+      "schemaHash": "61edbc22ba2790e89426dd872b7ce4a326db5bc5174008092ac85b0d10a98f34"
+    },
+    {
+      "id": "aimux_provider::transcription_model::TranscriptionCallOptions",
+      "input": "TranscriptionCallOptions",
+      "revision": "1",
+      "rustPath": "aimux_provider::transcription_model::TranscriptionCallOptions",
+      "schemaHash": "90338c0458d3d2467e2e081baf3a652ffe8b7f71238a0ea431c1f717b5cc7e48"
+    },
+    {
+      "id": "aimux_provider::transcription_model::TranscriptionResult",
+      "output": "TranscriptionResult",
+      "revision": "1",
+      "rustPath": "aimux_provider::transcription_model::TranscriptionResult",
+      "schemaHash": "49ca81096de19384d55aae9b05d06b298d58ba776d810035a57f1ea8adc44a49"
+    },
+    {
+      "id": "aimux_provider::video_model::VideoCallOptions",
+      "input": "VideoCallOptions",
+      "revision": "1",
+      "rustPath": "aimux_provider::video_model::VideoCallOptions",
+      "schemaHash": "b375db4e4f81471560c639b2b1d567938c00315f851d3dfd0ee5fd357d4fd6c1"
+    },
+    {
+      "id": "aimux_provider::video_model::VideoResult",
+      "output": "VideoResult",
+      "revision": "1",
+      "rustPath": "aimux_provider::video_model::VideoResult",
+      "schemaHash": "7a44d19ad043ca656ebac2579b5857b744ebd2193c9ec1b03c1d282f5e2a2fa2"
     },
     {
       "id": "aimux_providers::catalogue::Catalogue",

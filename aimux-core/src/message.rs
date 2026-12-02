@@ -13,8 +13,8 @@ use std::fmt;
 use serde::de::{self, Deserializer, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
 
-use crate::content::{AssistantContentPart, ToolContentPart, UserContentPart};
-use crate::shared::SharedProviderOptions;
+use aimux_provider::content::{AssistantContentPart, ToolContentPart, UserContentPart};
+use aimux_provider::shared::SharedProviderOptions;
 
 /// A single user-facing chat message, a union by role.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

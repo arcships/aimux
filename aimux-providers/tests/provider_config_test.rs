@@ -2,8 +2,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::sync::{Arc, Mutex};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::options::CallOptions;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::CallOptions;
 use aimux_provider_utils::fetch::{Fetch, FetchError, FetchRequest, FetchResponse};
 use aimux_provider_utils::{ModalityKind, PackageKind, StringOrEnv};
 use aimux_providers::{

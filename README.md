@@ -148,7 +148,8 @@ middleware, and telemetry per request).
 
 ```
 aimux/
-├── aimux-core            # Core abstractions: LanguageModel / Provider / Message / StreamPart
+├── aimux-provider        # V4 provider specification traits, call options, prompt/result/stream types, errors
+├── aimux-core            # Call-layer APIs (generate_text / stream_text / embed / ...), registry, middleware, tracing
 ├── aimux-providers       # Provider implementations — registry-backed + typed (docs/api/providers.md)
 ├── aimux-ops             # Shared operation dispatcher, manifest and generated DTOs
 ├── aimux-stream          # SSE parsing
@@ -158,7 +159,7 @@ aimux/
 ```
 
 ```
-           ┌─ native path ──→ aimux-core + aimux-providers (direct Rust types + async)
+           ┌─ native path ──→ aimux-provider + aimux-core + aimux-providers (direct Rust types + async)
 bindings ──┤
            └─ C ABI path  ──→ aimux-ffi (handles + JSON results + owned errors)
 ```
@@ -168,12 +169,13 @@ bindings ──┤
 **Rust** (the core library):
 
 ```bash
-cargo add aimux-core aimux-providers
+cargo add aimux-provider aimux-core aimux-providers
 ```
 
 | Crate | Description | crates.io |
 |-------|-------------|-----------|
-| `aimux-core` | Core abstractions: `LanguageModel` / `Provider` / `Message` / `StreamPart` | [crates.io](https://crates.io/crates/aimux-core) |
+| `aimux-provider` | V4 provider specification traits (`LanguageModel`, `Provider`, `StreamPart`, `AiMuxError`) | [crates.io](https://crates.io/crates/aimux-provider) |
+| `aimux-core` | Call-layer APIs (`generate_text`, `stream_text`, `ModelMessage`, registry, middleware) | [crates.io](https://crates.io/crates/aimux-core) |
 | `aimux-providers` | Provider implementations — [registry-backed + typed](docs/api/providers.md) | [crates.io](https://crates.io/crates/aimux-providers) |
 | `aimux-ops` | Shared operation dispatcher, manifest and generated DTOs | [crates.io](https://crates.io/crates/aimux-ops) |
 | `aimux-stream` | SSE parsing | [crates.io](https://crates.io/crates/aimux-stream) |

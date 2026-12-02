@@ -2,9 +2,9 @@
 
 use std::collections::HashSet;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::provider_namespace;
-use aimux_core::transcription_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::provider_namespace;
+use aimux_provider::transcription_model::{
     TranscriptionCallOptions, TranscriptionResponse, TranscriptionResult, TranscriptionSegment,
 };
 use aimux_provider_utils::{HttpBody, MultipartForm};
@@ -61,7 +61,7 @@ pub(super) async fn do_generate(
     options: &TranscriptionCallOptions,
     mut azure: AzureOptions,
 ) -> Result<TranscriptionResult, AiMuxError> {
-    let timestamp = aimux_core::Timestamp::now();
+    let timestamp = aimux_provider::Timestamp::now();
     let audio = audio_input_to_bytes(&options.audio)?;
     let mut definition = json!({"enhancedMode": {
         "enabled": true,

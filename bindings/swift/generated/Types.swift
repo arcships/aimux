@@ -2923,7 +2923,7 @@ public struct FunctionToolInputExample: Codable, Equatable, Sendable {
 }
 
 /// A content item a provider returns (V4 `LanguageModelV4Content`). Text
-/// generation turns it into the core [`ContentPart`].
+/// generation turns it into the core `ContentPart`.
 public indirect enum GenerateContent: Codable, Equatable, Sendable {
     case text(providerMetadata: [String: [String: JSONValue]]?, text: String)
     case toolCall(dynamic: Bool?, input: String, providerExecuted: Bool?, providerMetadata: [String: [String: JSONValue]]?, toolCallId: String, toolName: String)
@@ -4184,7 +4184,7 @@ public struct LanguageModelUsageInput: Codable, Equatable, Sendable {
 /// src/language-model/v4/language-model-v4-tool-choice.ts:1-5`), carried by
 /// [`CallOptions::tool_choice`](crate::options::CallOptions::tool_choice).
 ///
-/// Always an object tagged by `type`, unlike the user-level [`ToolChoice`].
+/// Always an object tagged by `type`, unlike the user-level `ToolChoice`.
 public indirect enum LanguageModelV4ToolChoice: Codable, Equatable, Sendable {
     case auto
     case none
@@ -6191,7 +6191,7 @@ public struct RawToolApprovalRequest: Codable, Equatable, Sendable {
 
 /// Provider-facing tool call before Core parses and validates its input.
 ///
-/// The wire shape matches [`ToolCall`] field for field, except that `input`
+/// The wire shape matches `ToolCall` field for field, except that `input`
 /// is the provider's raw argument *text* rather than a parsed value.
 public struct RawToolCall: Codable, Equatable, Sendable {
     public var dynamic: Bool?
@@ -7292,7 +7292,7 @@ public struct RuntimeDescribeParams: Codable, Equatable, Sendable {
 ///
 /// Carries only what the provider's list response declares: always `id`, and
 /// `owned_by`, `created` and the token `limits` when the provider sends them.
-/// Configuration comes from [`ModelSpec`] (community knowledge); the host
+/// Configuration comes from `ModelSpec` (community knowledge); the host
 /// merges the two as needed (RFC-0027). aimux itself does not combine them.
 public struct RuntimeModel: Codable, Equatable, Sendable {
     /// `created` unix timestamp from OpenAI-compatible `/models` responses.
@@ -8480,7 +8480,7 @@ public struct TaggedRawToolCall: Codable, Equatable, Sendable {
 /// with its `type` tag, as the AI SDK writes it (`ai`
 /// `generate-text/tool-result.ts:12`, `generate-text-result.ts:93`).
 ///
-/// Schema view of the tag written by [`crate::wire::typed_vec`].
+/// Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
 public struct TaggedToolResult: Codable, Equatable, Sendable {
     public var dynamic: Bool?
     /// The input of the tool call the result answers; absent for a deferred
@@ -10267,7 +10267,7 @@ public struct TraceStats: Codable, Equatable, Sendable {
 /// Aligned with V4 `TranscriptionModelV4CallOptions`.
 public struct TranscriptionCallOptions: Codable, Equatable, Sendable {
     /// Audio to transcribe: raw bytes, a base64-encoded string, or a URL
-    /// that [`transcribe`] downloads.
+    /// that `transcribe` downloads.
     public var audio: AudioInput
     /// Additional HTTP headers to send with the request.
     public var headers: [String: String]?
@@ -10693,7 +10693,7 @@ public struct TransportProxy: Codable, Equatable, Sendable {
 /// A source in a text result's `sources`: a [`Source`] with its `type` tag,
 /// the AI SDK's `Source` (`ai` `generate-text/generate-text-result.ts:73`).
 ///
-/// Schema view of the tag written by [`crate::wire::typed_vec`].
+/// Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
 public indirect enum TypedSource: Codable, Equatable, Sendable {
     /// type: Required value: "source".
     case url(id: String, providerMetadata: [String: [String: JSONValue]]?, title: String?, type: String, url: String)
@@ -10748,7 +10748,7 @@ public indirect enum TypedSource: Codable, Equatable, Sendable {
 /// request's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's
 /// `TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).
 ///
-/// Schema view of the tag written by [`crate::wire::typed`].
+/// Schema view of the tag written by [`aimux_provider::wire::typed`].
 public struct TypedToolCall: Codable, Equatable, Sendable {
     /// Whether the tool is dynamic (defined at runtime, e.g. MCP tools).
     public var dynamic: Bool?
@@ -10823,7 +10823,7 @@ public struct TypedToolCall: Codable, Equatable, Sendable {
 /// request's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's
 /// `TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).
 ///
-/// Schema view of the tag written by [`crate::wire::typed`].
+/// Schema view of the tag written by [`aimux_provider::wire::typed`].
 public struct TypedToolCallInput: Codable, Equatable, Sendable {
     /// Whether the tool is dynamic (defined at runtime, e.g. MCP tools).
     public var dynamic: Bool?
@@ -10924,7 +10924,7 @@ public struct TypedToolError: Codable, Equatable, Sendable {
 /// aimux has no user-level tool definitions, so upstream's `toolMetadata`
 /// and `title`, which come from them, are absent. Its `type` tag is written
 /// by the union that holds it (`content`, the text stream) or, in a result's
-/// `toolResults`, by [`crate::wire::typed_vec`] ([`TaggedToolResult`]).
+/// `toolResults`, by [`aimux_provider::wire::typed_vec`] ([`TaggedToolResult`]).
 public struct TypedToolResult: Codable, Equatable, Sendable {
     public var dynamic: Bool?
     /// The input of the tool call the result answers; absent for a deferred

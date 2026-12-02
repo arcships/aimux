@@ -91,7 +91,7 @@ pub mod envelope {
     }
     #[derive(Debug)]
     pub enum OpsError {
-        AiMux(aimux_core::AiMuxError),
+        AiMux(aimux_provider::AiMuxError),
         Binding(BindingError),
         Protocol(ProtocolError),
         Fixture(ErrorEnvelope),
@@ -216,7 +216,7 @@ pub mod dispatch {
     use futures::{StreamExt, stream::BoxStream};
     pub struct Ctx {
         pub owner: handle::Owner,
-        pub abort: Option<aimux_core::AbortSignal>,
+        pub abort: Option<aimux_provider::AbortSignal>,
     }
     pub struct FrameStream(BoxStream<'static, StreamFrame>);
 

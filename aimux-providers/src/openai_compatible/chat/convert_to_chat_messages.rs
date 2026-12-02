@@ -1,13 +1,13 @@
 //! The prompt to the chat-completions `messages`
 //! (`convert-to-openai-compatible-chat-messages.ts`).
 
-use aimux_core::error::AiMuxError;
-use aimux_core::language_model_message::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::language_model_message::{
     AssistantPart, FilePart, LanguageModelMessage, LanguageModelPrompt, ReasoningPart, TextPart,
     ToolCallPart, ToolPart, ToolResultContent, ToolResultOutput, ToolResultPart, UserPart,
 };
-use aimux_core::shared::{FileBytes, FileData, SharedProviderOptions};
-use aimux_core::types::Warning;
+use aimux_provider::shared::{FileBytes, FileData, SharedProviderOptions};
+use aimux_provider::types::Warning;
 use aimux_provider_utils::{get_top_level_media_type, resolve_full_media_type};
 use serde_json::{Map, Value, json};
 

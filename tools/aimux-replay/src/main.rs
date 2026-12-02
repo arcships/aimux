@@ -19,10 +19,10 @@ use anyhow::{Context, Result, bail};
 use clap::Parser;
 use tokio::runtime::Runtime;
 
-use aimux_core::language_model_message::{AssistantPart, LanguageModelMessage, UserPart};
 use aimux_core::provider_registry::ProviderRegistry;
 use aimux_core::recording::Recording;
 use aimux_core::replay::{ReplayOverrides, replay_with_model};
+use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage, UserPart};
 use aimux_providers::rebuild_provider;
 
 #[derive(Parser)]
@@ -154,7 +154,7 @@ fn run_replay(
                 "--prompt applies to language recordings; decision replay preserves state/questions"
             );
         }
-        let model: std::sync::Arc<dyn aimux_core::DecisionModel> = if mock {
+        let model: std::sync::Arc<dyn aimux_provider::DecisionModel> = if mock {
             std::sync::Arc::new(aimux_core::replay::MockDecisionReplayModel::new(
                 &rec.provider.provider,
                 &rec.provider.model_id,
@@ -188,7 +188,7 @@ fn run_replay(
         );
         return Ok(());
     }
-    let model: std::sync::Arc<dyn aimux_core::LanguageModel> = if mock {
+    let model: std::sync::Arc<dyn aimux_provider::LanguageModel> = if mock {
         std::sync::Arc::new(aimux_core::replay::MockReplayModel::new(
             &rec.provider.provider,
             &rec.provider.model_id,
@@ -272,9 +272,9 @@ mod tests {
     use std::net::TcpListener;
     use std::sync::{Arc, Mutex};
 
-    use aimux_core::Provider;
-    use aimux_core::decision_model::{DecideOptions, decide};
+    use aimux_core::decide::{DecideOptions, decide};
     use aimux_core::recording::{self, RecordingOperation, RingRecorder};
+    use aimux_provider::Provider;
     use aimux_providers::{OpenAIProviderSettings, create_openai};
     use serde_json::Value;
 

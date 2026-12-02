@@ -13,12 +13,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use aimux_core::AiMuxError;
-use aimux_core::ErrorCause;
 use aimux_core::model_catalogue::{
-    CatalogueSource, Modality, ModelCapabilities, ModelCost, ModelLimits, ModelModalities,
-    ModelSpec, ModelType, ReasoningMode, ReasoningSpec, ReasoningVisibility,
+    CatalogueSource, Modality, ModelCapabilities, ModelCost, ModelModalities, ModelSpec, ModelType,
+    ReasoningMode, ReasoningSpec, ReasoningVisibility,
 };
+use aimux_provider::AiMuxError;
+use aimux_provider::ErrorCause;
+use aimux_provider::provider::ModelLimits;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

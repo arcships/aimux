@@ -1,13 +1,13 @@
 //! `convert-to-cohere-chat-prompt.ts`: `LanguageModelPrompt` to the Cohere
 //! `messages` and `documents`.
 
-use aimux_core::AiMuxError;
-use aimux_core::language_model_message::{
+use aimux_provider::AiMuxError;
+use aimux_provider::language_model_message::{
     AssistantPart, LanguageModelMessage, LanguageModelPrompt, TextPart, ToolCallPart, ToolPart,
     ToolResultPart, UserPart,
 };
-use aimux_core::shared::{FileBytes, FileData, SharedProviderOptions};
-use aimux_core::types::Warning;
+use aimux_provider::shared::{FileBytes, FileData, SharedProviderOptions};
+use aimux_provider::types::Warning;
 use aimux_provider_utils::{get_top_level_media_type, resolve_full_media_type};
 use serde_json::{Value, json};
 

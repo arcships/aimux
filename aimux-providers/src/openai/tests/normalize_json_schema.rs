@@ -1,4 +1,4 @@
-use aimux_core::error::AiMuxError;
+use aimux_provider::error::AiMuxError;
 use serde_json::{Value, json};
 
 use crate::openai::normalize_json_schema::normalize_json_schema;

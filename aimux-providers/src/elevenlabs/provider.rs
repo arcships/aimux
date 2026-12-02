@@ -2,13 +2,13 @@
 
 use std::sync::{Arc, OnceLock};
 
-use aimux_core::embedding_model::EmbeddingModel;
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::ImageModel;
-use aimux_core::language_model::LanguageModel;
-use aimux_core::provider::Provider;
-use aimux_core::speech_model::SpeechModel;
-use aimux_core::transcription_model::TranscriptionModel;
+use aimux_provider::embedding_model::EmbeddingModel;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::ImageModel;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::provider::Provider;
+use aimux_provider::speech_model::SpeechModel;
+use aimux_provider::transcription_model::TranscriptionModel;
 use aimux_provider_utils::{
     AuthScheme, Credential, FetchFunction, HeaderMapOpt, ProviderHeaders, Resolvable,
     validate_base_url,

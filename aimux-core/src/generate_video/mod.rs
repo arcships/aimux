@@ -1,11 +1,11 @@
 use std::time::{Duration, Instant};
 
-use crate::AbortSignal;
-use crate::error::AiMuxError;
-use crate::shared::{SharedHeaders, SharedProviderMetadata};
 use crate::util::download::create_download;
 use crate::util::{retry, timeout};
-use crate::video_model::{
+use aimux_provider::AbortSignal;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::{SharedHeaders, SharedProviderMetadata};
+use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoModel, VideoOperationStatus, VideoPollOptions, VideoResult,
 };
 

@@ -1,6 +1,7 @@
 //! Decision calls reuse the existing core operation and its model properties.
 
-use aimux_core::decision_model::{DecideOptions, decide, decision_model_properties};
+use aimux_core::decide::{DecideOptions, decide};
+use aimux_provider::decision_model::decision_model_properties;
 use serde::Deserialize;
 
 use crate::{
@@ -28,7 +29,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         mode: OpMode::Call,
         allowed_handle_kinds: &[HandleKind::Decision],
         request_type: TypeRef::of::<DecisionDecideRequest>(),
-        result_type: TypeRef::of::<aimux_core::decision_model::DecideResult>(),
+        result_type: TypeRef::of::<aimux_core::decide::DecideResult>(),
         event_type: None,
         scope: Scope::Current,
         terminal_type: None,
@@ -42,7 +43,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         source_symbols: &[
             "aimux_decide",
             "aimux_decide_with_abort",
-            "aimux_core::decision_model::decide",
+            "aimux_core::decide::decide",
         ],
     },
     OpDescriptor {
@@ -65,7 +66,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         retry_owner: "none",
         source_symbols: &[
             "aimux_decision_capabilities",
-            "aimux_core::decision_model::decision_model_properties",
+            "aimux_provider::decision_model::decision_model_properties",
         ],
     },
 ];
@@ -81,7 +82,7 @@ pub(crate) fn register(r: &mut Vec<(&'static OpDescriptor, Handler)>) {
 
 fn model(
     target: Target,
-) -> Result<std::sync::Arc<dyn aimux_core::decision_model::DecisionModel>, OpsError> {
+) -> Result<std::sync::Arc<dyn aimux_provider::decision_model::DecisionModel>, OpsError> {
     let Target::Handle(Entry::Decision(model)) = target else {
         return Err(ProtocolError::InvalidState("expected decision target".into()).into());
     };

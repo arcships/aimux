@@ -550,7 +550,7 @@ mod tests {
 
     fn batch_events(
         events: impl Stream<Item = std::result::Result<Value, OpsError>> + Send + 'static,
-        abort: Option<aimux_core::AbortSignal>,
+        abort: Option<aimux_provider::AbortSignal>,
         batches: &mut Batches,
     ) {
         runtime().unwrap().block_on(async {
@@ -627,7 +627,7 @@ mod tests {
 
     #[test]
     fn callback_borrows_frames_rejects_reentry_and_allows_abort() {
-        let signal = Arc::new(aimux_core::AbortSignal::new());
+        let signal = Arc::new(aimux_provider::AbortSignal::new());
         let abort = HandleRegistry::global()
             .insert(Owner::CProcess, Entry::Abort(signal.clone()))
             .ok()
@@ -696,7 +696,7 @@ mod tests {
     struct EchoTranscription;
 
     #[async_trait::async_trait]
-    impl aimux_core::transcription_model::TranscriptionModel for EchoTranscription {
+    impl aimux_provider::transcription_model::TranscriptionModel for EchoTranscription {
         fn provider(&self) -> &str {
             "abi-test"
         }
@@ -705,28 +705,28 @@ mod tests {
         }
         async fn do_generate(
             &self,
-            _: &aimux_core::transcription_model::TranscriptionCallOptions,
+            _: &aimux_provider::transcription_model::TranscriptionCallOptions,
         ) -> std::result::Result<
-            aimux_core::transcription_model::TranscriptionResult,
-            aimux_core::AiMuxError,
+            aimux_provider::transcription_model::TranscriptionResult,
+            aimux_provider::AiMuxError,
         > {
-            Err(aimux_core::AiMuxError::UnsupportedFunctionality(
+            Err(aimux_provider::AiMuxError::UnsupportedFunctionality(
                 "batch".into(),
             ))
         }
         fn do_stream(
             &self,
-            options: aimux_core::transcription_model::TranscriptionStreamOptions,
+            options: aimux_provider::transcription_model::TranscriptionStreamOptions,
         ) -> Option<
             futures::future::BoxFuture<
                 '_,
                 std::result::Result<
-                    aimux_core::transcription_model::TranscriptionStreamResult,
-                    aimux_core::AiMuxError,
+                    aimux_provider::transcription_model::TranscriptionStreamResult,
+                    aimux_provider::AiMuxError,
                 >,
             >,
         > {
-            use aimux_core::transcription_model::{
+            use aimux_provider::transcription_model::{
                 AudioChunk, TranscriptionStreamPart, TranscriptionStreamResult,
             };
             Some(Box::pin(async move {
@@ -757,7 +757,7 @@ mod tests {
                 Entry::Transcription(Arc::new(EchoTranscription)),
             )
             .unwrap();
-        let signal = Arc::new(aimux_core::AbortSignal::new());
+        let signal = Arc::new(aimux_provider::AbortSignal::new());
         let abort = registry
             .insert(Owner::CProcess, Entry::Abort(signal.clone()))
             .unwrap();
@@ -849,7 +849,9 @@ mod tests {
 
     #[test]
     fn message_getter_sanitizes_nul_and_keeps_the_json_envelope_exact() {
-        let error = finish(Err(OpsError::AiMux(aimux_core::AiMuxError::other("a\0b"))));
+        let error = finish(Err(OpsError::AiMux(aimux_provider::AiMuxError::other(
+            "a\0b",
+        ))));
         let message = aimux_error_message(error);
         assert!(!message.is_null());
         assert!(
@@ -876,7 +878,7 @@ mod tests {
         let handle = registry
             .insert(
                 Owner::CProcess,
-                Entry::Abort(Arc::new(aimux_core::AbortSignal::new())),
+                Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())),
             )
             .unwrap();
         aimux_handle_finalizer(handle.0 as usize as *mut c_void);

@@ -16,9 +16,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::{SharedProviderOptions, Warning};
-use aimux_core::speech_model::{AudioData, SpeechCallOptions, SpeechModel, SpeechResult};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::{SharedProviderOptions, Warning};
+use aimux_provider::speech_model::{AudioData, SpeechCallOptions, SpeechModel, SpeechResult};
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};

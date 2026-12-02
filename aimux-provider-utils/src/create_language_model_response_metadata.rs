@@ -1,8 +1,8 @@
 //! Response metadata from the common response fields
 //! (`create-language-model-response-metadata.ts`).
 
-use aimux_core::Timestamp;
-use aimux_core::types::ResponseMetadata;
+use aimux_provider::Timestamp;
+use aimux_provider::types::ResponseMetadata;
 
 /// The response id, the model id and the creation time, given in Unix
 /// seconds, as language model response metadata

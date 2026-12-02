@@ -1,5 +1,5 @@
-use crate::error::AiMuxError;
-use crate::transcription_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::transcription_model::{
     TranscriptionModel, TranscriptionStreamOptions, TranscriptionStreamResult,
 };
 

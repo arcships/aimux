@@ -10,10 +10,10 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::json;
 
-use aimux_core::error::AiMuxError;
 use aimux_core::generate::{GenerateTextOptions, generate_text};
 use aimux_core::message::{ModelMessage, ModelPrompt};
 use aimux_core::trace::{TraceFilter, TraceLayer};
+use aimux_provider::error::AiMuxError;
 
 use crate::api::err_response;
 use crate::model_builder;

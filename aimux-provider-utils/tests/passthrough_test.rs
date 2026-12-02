@@ -14,7 +14,7 @@ use http::{HeaderMap, Method, StatusCode};
 use sha2::{Digest, Sha256};
 use url::Url;
 
-use aimux_core::{AbortSignal, AiMuxError, SourceError};
+use aimux_provider::{AbortSignal, AiMuxError, SourceError};
 use aimux_provider_utils::{
     AuthScheme, AwsCredentials, Credential, Fetch, FetchError, FetchFunction, FetchRequest,
     FetchResponse, NativeContext, NativeEndpoint, NativeError, NativeExchangeFinished,

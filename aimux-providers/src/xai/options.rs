@@ -4,9 +4,9 @@
 //! under `xai`, whatever the provider is named. This module is the one place
 //! that spells the key.
 
-use aimux_core::error::AiMuxError;
-use aimux_core::shared::{JsonObject, SharedProviderOptions, provider_namespace};
-use aimux_core::types::ProviderMetadata;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::{JsonObject, SharedProviderOptions, provider_namespace};
+use aimux_provider::types::ProviderMetadata;
 use serde_json::Value;
 
 /// The providerOptions / providerMetadata key (and the provider-reference key

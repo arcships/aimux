@@ -4,14 +4,14 @@ use std::sync::{Arc, OnceLock};
 
 use futures::future::BoxFuture;
 
-use aimux_core::decision_model::DecisionModel;
-use aimux_core::embedding_model::EmbeddingModel;
-use aimux_core::error::AiMuxError;
-use aimux_core::files_model::Files;
-use aimux_core::image_model::ImageModel;
-use aimux_core::language_model::{LanguageModel, SupportedUrls};
-use aimux_core::model_catalogue::RuntimeModel;
-use aimux_core::provider::{Provider, ProviderDiscovery};
+use aimux_provider::decision_model::DecisionModel;
+use aimux_provider::embedding_model::EmbeddingModel;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::files_model::Files;
+use aimux_provider::image_model::ImageModel;
+use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::provider::RuntimeModel;
+use aimux_provider::provider::{Provider, ProviderDiscovery};
 use aimux_provider_utils::ProviderHeaders;
 use aimux_provider_utils::{
     DecisionLanguageModel, FetchFunction, HeaderMapOpt, Resolvable, validate_base_url,
@@ -309,17 +309,17 @@ impl Provider for AnthropicProvider {
 
     fn language_model_with_api(
         &self,
-        api: aimux_core::LanguageApi,
+        api: aimux_provider::LanguageApi,
         model_id: &str,
     ) -> Option<Result<Arc<dyn LanguageModel>, AiMuxError>> {
         match api {
-            aimux_core::LanguageApi::Messages => Some(Ok(Arc::new(self.messages(model_id)))),
-            aimux_core::LanguageApi::Chat => Some(Ok(Arc::new(self.chat(model_id)))),
+            aimux_provider::LanguageApi::Messages => Some(Ok(Arc::new(self.messages(model_id)))),
+            aimux_provider::LanguageApi::Chat => Some(Ok(Arc::new(self.chat(model_id)))),
             _ => None,
         }
     }
 
-    fn skills(&self) -> Option<Arc<dyn aimux_core::skills_model::Skills>> {
+    fn skills(&self) -> Option<Arc<dyn aimux_provider::skills_model::Skills>> {
         Some(Arc::new(self.skills()))
     }
 }

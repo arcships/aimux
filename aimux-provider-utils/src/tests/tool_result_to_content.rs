@@ -2,9 +2,11 @@
 //! file for it: each chat converter repeats the same `switch`, so these cover
 //! the cases that `switch` handles (`convert-to-openai-chat-messages.ts`).
 
-use aimux_core::language_model_message::{FilePart, TextPart, ToolResultContent, ToolResultOutput};
-use aimux_core::shared::{FileBytes, FileData};
-use aimux_core::types::Warning;
+use aimux_provider::language_model_message::{
+    FilePart, TextPart, ToolResultContent, ToolResultOutput,
+};
+use aimux_provider::shared::{FileBytes, FileData};
+use aimux_provider::types::Warning;
 use serde_json::{Value, json};
 
 use crate::{tool_result_content_value, tool_result_to_content, warn_tool_result_error_flag};

@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 
 use crate::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-use aimux_core::shared::SharedProviderOptions;
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::shared::SharedProviderOptions;
 
 const TEST_VALUES: [&str; 2] = ["sunny day at the beach", "rainy day in the city"];
 const EMBEDDINGS_URL: &str = "https://api.openai.com/v1/embeddings";
@@ -217,8 +217,8 @@ mod older_embedding {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::openai::{OpenAIProviderSettings, create_openai};
-    use aimux_core::embedding_model::EmbeddingCallOptions;
-    use aimux_core::provider::Provider;
+    use aimux_provider::embedding_model::EmbeddingCallOptions;
+    use aimux_provider::provider::Provider;
 
     // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -476,7 +476,8 @@ mod older_embedding {
         let model = provider.embedding_model("text-embedding-3-large").unwrap();
         let mut options = default_options(test_values());
         options.provider_options = Some(
-            aimux_core::shared::provider_namespace("openai", json!({ "dimensions": 64 })).unwrap(),
+            aimux_provider::shared::provider_namespace("openai", json!({ "dimensions": 64 }))
+                .unwrap(),
         );
         model.do_embed(&options).await.expect("should succeed");
 
@@ -582,7 +583,7 @@ async fn invalid_options_fail_with_the_parse_provider_options_message() {
             .await
             .unwrap_err();
         assert!(
-            matches!(&error, aimux_core::AiMuxError::InvalidArgument { message, cause: Some(_) }
+            matches!(&error, aimux_provider::AiMuxError::InvalidArgument { message, cause: Some(_) }
                 if message == "Invalid argument for parameter providerOptions: invalid openai provider options"),
             "{openai}: {error:?}"
         );

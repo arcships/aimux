@@ -26,12 +26,12 @@ use std::sync::Arc;
 
 use serde_json::json;
 
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-use aimux_core::image_model::{ImageCallOptions, ImageModel};
-use aimux_core::language_model_message::{LanguageModelMessage, TextPart, UserPart};
-use aimux_core::options::CallOptions;
-use aimux_core::provider::Provider;
-use aimux_core::reranking_model::{RerankingCallOptions, RerankingDocuments, RerankingModel};
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::image_model::{ImageCallOptions, ImageModel};
+use aimux_provider::language_model_message::{LanguageModelMessage, TextPart, UserPart};
+use aimux_provider::options::CallOptions;
+use aimux_provider::provider::Provider;
+use aimux_provider::reranking_model::{RerankingCallOptions, RerankingDocuments, RerankingModel};
 use aimux_provider_utils::{AwsCredentials, FetchFunction, HeaderMapOpt, Resolvable};
 
 use crate::bedrock::{
@@ -907,7 +907,7 @@ mod bedrock_remaining {
 
     use serial_test::serial;
 
-    use aimux_core::language_model::LanguageModel;
+    use aimux_provider::language_model::LanguageModel;
     use aimux_provider_utils::Resolvable;
 
     use crate::test_support::mock_fetch::{Canned, MockFetch};

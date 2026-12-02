@@ -1,12 +1,12 @@
 use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use crate::test_support::mock_fetch::{Canned, RouteFetch};
 use crate::vertex::{VertexImageModel, VertexProviderSettings, create_google_vertex};
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageFileData, ImageModel, ImageOutputs,
 };
-use aimux_core::provider::Provider;
-use aimux_core::shared::{AspectRatio, SharedProviderOptions, Size};
+use aimux_provider::provider::Provider;
+use aimux_provider::shared::{AspectRatio, SharedProviderOptions, Size};
 use aimux_provider_utils::{HeaderMapOpt, Resolvable};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -292,7 +292,7 @@ mod google_vertex_image_model {
             );
             // aimux cannot inject `currentDate`: the timestamp is asserted to
             // be set, not to equal a fixed date.
-            let before = aimux_core::Timestamp::now();
+            let before = aimux_provider::Timestamp::now();
             let result = model(&server)
                 .do_generate(&ImageCallOptions::new("A beautiful sunset"))
                 .await
@@ -618,10 +618,10 @@ async fn gemini_should_throw_for_mask() {
 trait WarningFeature {
     fn feature(&self) -> &str;
 }
-impl WarningFeature for aimux_core::types::Warning {
+impl WarningFeature for aimux_provider::types::Warning {
     fn feature(&self) -> &str {
         match self {
-            aimux_core::types::Warning::Unsupported { feature, .. } => feature,
+            aimux_provider::types::Warning::Unsupported { feature, .. } => feature,
             _ => "",
         }
     }

@@ -1,11 +1,11 @@
 //! Application default Google credentials and OAuth access-token generation.
 
-use aimux_core::SourceError;
+use aimux_provider::SourceError;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use aimux_core::ErrorCause;
-use aimux_core::error::AiMuxError;
+use aimux_provider::ErrorCause;
+use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{
     FetchFunction, HttpBody, HttpRequest, Resolvable, create_binary_response_handler,
     create_json_response_handler, get_from_api, post_to_api,
@@ -875,7 +875,7 @@ impl GoogleAuth {
         )
         .await?
         .value;
-        let expiry = aimux_core::Timestamp::parse(&response.expire_time).map_err(|_| {
+        let expiry = aimux_provider::Timestamp::parse(&response.expire_time).map_err(|_| {
             const REASON: &str = "expected an RFC 3339 date-time";
             AiMuxError::InvalidResponseData {
                 message: format!("Invalid Google impersonation expiry: {REASON}"),

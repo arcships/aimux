@@ -3,7 +3,7 @@
 //! Sends raw HTTP exchanges directly against a configured provider endpoint
 //! while reusing the provider's authentication headers, transport decorator
 //! (such as [`crate::SigV4Fetch`]), proxy settings, caller cancellation
-//! ([`aimux_core::AbortSignal`]), deadlines, and exchange observer hooks.
+//! ([`aimux_provider::AbortSignal`]), deadlines, and exchange observer hooks.
 //!
 //! # Golden URL prefix & query examples (RFC-0040 §5.1)
 //!
@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use aimux_core::AbortSignal;
+use aimux_provider::AbortSignal;
 use bytes::Bytes;
 use futures::Stream;
 use futures::future::BoxFuture;
@@ -76,8 +76,9 @@ const SIGV4_PROTECTED_PREFIX: &str = "x-amz-";
 
 static NEXT_EXCHANGE_ID: AtomicU64 = AtomicU64::new(1);
 
-type AsyncHeaderResolver =
-    Arc<dyn Fn() -> BoxFuture<'static, Result<HeaderMap, aimux_core::AiMuxError>> + Send + Sync>;
+type AsyncHeaderResolver = Arc<
+    dyn Fn() -> BoxFuture<'static, Result<HeaderMap, aimux_provider::AiMuxError>> + Send + Sync,
+>;
 
 #[derive(Clone)]
 enum EndpointAuth {
@@ -100,7 +101,7 @@ pub enum NativeError {
     InvalidHeader { name: String, message: String },
     /// Credential or header resolution failed.
     #[error("native authentication error: {0}")]
-    Auth(#[source] aimux_core::AiMuxError),
+    Auth(#[source] aimux_provider::AiMuxError),
     /// Transport failure establishing the request or reading the response stream.
     #[error("native transport error: {0}")]
     Transport(#[source] FetchError),
@@ -208,7 +209,7 @@ impl NativeEndpoint {
         resolver: F,
     ) -> Result<Self, NativeError>
     where
-        F: Fn() -> BoxFuture<'static, Result<HeaderMap, aimux_core::AiMuxError>>
+        F: Fn() -> BoxFuture<'static, Result<HeaderMap, aimux_provider::AiMuxError>>
             + Send
             + Sync
             + 'static,
@@ -1248,7 +1249,7 @@ async fn execute_attempt(
     if !is_same_origin(&response.url, target_url) {
         let sanitized_resp_url = sanitize_url(&response.url);
         drop(response);
-        let err = NativeError::Transport(FetchError::Other(aimux_core::SourceError::from(
+        let err = NativeError::Transport(FetchError::Other(aimux_provider::SourceError::from(
             format!("transport returned cross-origin response URL: {sanitized_resp_url}"),
         )));
         finisher.finish(NativeExchangeOutcome::Failed(err.to_string()), false);

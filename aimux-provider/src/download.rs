@@ -8,9 +8,9 @@
 //!   file URLs of the prompt (`util/download/download-function.ts`;
 //!   `prompt/convert-to-language-model-prompt.ts:36-55`).
 //!
-//! An operation given neither uses the guarded download ([`create_download`]):
+//! An operation given neither uses the guarded download (`create_download`):
 //! every hop is validated and its connection pinned to the validated
-//! addresses ([`crate::download_guard`]), and the provider's fetch and
+//! addresses (`download_guard`), and the provider's fetch and
 //! credentials are never used for these URLs. A caller that needs another
 //! transport (offline replay, a proxy, an authenticated store) passes its
 //! own.
@@ -52,7 +52,7 @@ type DownloadCallback =
 
 /// Fetches one URL: the `download` option of `transcribe` and
 /// `generate_video` (ai@7.0.127 `transcribe/transcribe.ts:109-117`,
-/// `generate-video/generate-video.ts:253-261`). [`create_download`] builds
+/// `generate-video/generate-video.ts:253-261`). `create_download` builds
 /// the default one.
 #[derive(Clone)]
 pub struct Download(Arc<DownloadCallback>);
@@ -114,7 +114,7 @@ type DownloadFunctionCallback = dyn Fn(Vec<PlannedDownload>) -> BoxFuture<'stati
 /// It is called once per model call with every file URL of the prompt, in
 /// prompt order, and returns one entry per URL in the same order: the
 /// downloaded file, or `None` to send the URL to the model as it is.
-/// [`create_default_download_function`] builds the default one.
+/// `create_default_download_function` builds the default one.
 #[derive(Clone)]
 pub struct DownloadFunction(Arc<DownloadFunctionCallback>);
 
@@ -156,5 +156,3 @@ impl fmt::Debug for DownloadFunction {
         formatter.write_str("DownloadFunction(<callback>)")
     }
 }
-
-pub use crate::util::download::{create_default_download_function, create_download};

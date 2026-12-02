@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 
 use super::super::{stream_transcribe, transcribe};
-use crate::download::{Download, DownloadRequest, DownloadedFile};
-use crate::error::AiMuxError;
-use crate::transcription_model::{
+use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::transcription_model::{
     AudioInput, InputAudioFormat, TranscriptionCallOptions, TranscriptionModel,
     TranscriptionResponse, TranscriptionResult, TranscriptionStreamOptions,
 };

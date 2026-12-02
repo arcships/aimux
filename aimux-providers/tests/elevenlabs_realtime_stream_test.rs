@@ -19,10 +19,10 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
 
-use aimux_core::AbortSignal;
-use aimux_core::error::AiMuxError;
-use aimux_core::options::TimeoutConfiguration;
-use aimux_core::transcription_model::{
+use aimux_provider::AbortSignal;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::TimeoutConfiguration;
+use aimux_provider::transcription_model::{
     AudioChunk, InputAudioFormat, TranscriptionModel, TranscriptionStreamOptions,
     TranscriptionStreamPart,
 };
@@ -177,7 +177,7 @@ fn stream_options(
 }
 
 async fn collect(
-    result: aimux_core::transcription_model::TranscriptionStreamResult,
+    result: aimux_provider::transcription_model::TranscriptionStreamResult,
 ) -> Vec<Result<TranscriptionStreamPart, AiMuxError>> {
     let mut out = Vec::new();
     let mut stream = result.stream;
@@ -454,8 +454,8 @@ async fn stream_model_gating_is_symmetric() {
     let realtime = realtime_model("http://127.0.0.1:1", "scribe_v2_realtime");
     let error = realtime
         .do_generate(
-            &aimux_core::transcription_model::TranscriptionCallOptions::new(
-                aimux_core::transcription_model::AudioInput::Binary(vec![1]),
+            &aimux_provider::transcription_model::TranscriptionCallOptions::new(
+                aimux_provider::transcription_model::AudioInput::Binary(vec![1]),
                 "audio/pcm",
             ),
         )

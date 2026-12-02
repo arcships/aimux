@@ -4,8 +4,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::error::AiMuxError;
-use crate::types::ProviderMetadata;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::types::ProviderMetadata;
 
 /// A tool call requested by the model.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -38,7 +38,7 @@ pub struct ToolCall {
 
 /// A standalone tool call is the AI SDK's `TypedToolCall`, tagged
 /// `{type: 'tool-call', ...}` (`ai` `generate-text/tool-call.ts:8-14`).
-impl crate::wire::TypeTag for ToolCall {
+impl aimux_provider::wire::TypeTag for ToolCall {
     const TYPE: &'static str = "tool-call";
 }
 
@@ -46,10 +46,10 @@ impl crate::wire::TypeTag for ToolCall {
 /// request's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's
 /// `TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).
 ///
-/// Schema view of the tag written by [`crate::wire::typed`].
+/// Schema view of the tag written by [`aimux_provider::wire::typed`].
 #[derive(JsonSchema)]
 #[allow(dead_code)]
-#[schemars(schema_with = "crate::wire::tagged_schema::<ToolCall>")]
+#[schemars(schema_with = "aimux_provider::wire::tagged_schema::<ToolCall>")]
 pub struct TypedToolCall {
     #[schemars(rename = "type", with = "String", extend("const" = "tool-call"))]
     tag: (),

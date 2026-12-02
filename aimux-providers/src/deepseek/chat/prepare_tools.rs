@@ -2,10 +2,10 @@
 
 use serde_json::{Map, Value, json};
 
-use aimux_core::error::AiMuxError;
-use aimux_core::options::LanguageModelV4ToolChoice;
-use aimux_core::tool::Tool;
-use aimux_core::types::Warning;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::LanguageModelV4ToolChoice;
+use aimux_provider::tool::Tool;
+use aimux_provider::types::Warning;
 
 /// `tools` / `tool_choice` ready for the body, with the warnings raised while
 /// preparing them.

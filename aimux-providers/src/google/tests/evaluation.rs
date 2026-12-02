@@ -11,9 +11,9 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use aimux_core::AbortSignal;
-use aimux_core::decision_model::{DecisionCallOptions, DecisionModel, DecisionQuestionType};
-use aimux_core::provider::Provider;
+use aimux_provider::AbortSignal;
+use aimux_provider::decision_model::{DecisionCallOptions, DecisionModel, DecisionQuestionType};
+use aimux_provider::provider::Provider;
 
 use crate::google::{GoogleProviderSettings, create_google};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
@@ -200,12 +200,12 @@ mod older_evaluation {
     use serde_json::{Value, json};
 
     use crate::google::{GoogleProviderSettings, create_google};
-    use aimux_core::AbortSignal;
-    use aimux_core::decision_model::{
+    use aimux_provider::AbortSignal;
+    use aimux_provider::decision_model::{
         DecisionAnswer, DecisionCallOptions, DecisionModel, DecisionQuestionType,
     };
-    use aimux_core::error::AiMuxError;
-    use aimux_core::provider::Provider;
+    use aimux_provider::error::AiMuxError;
+    use aimux_provider::provider::Provider;
 
     use crate::test_support::mock_fetch::{Canned, MockFetch};
 

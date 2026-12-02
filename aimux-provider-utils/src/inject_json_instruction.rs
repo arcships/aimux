@@ -1,7 +1,7 @@
 //! The JSON instruction providers without native structured output add to
 //! the system prompt (`@ai-sdk/provider-utils` `inject-json-instruction.ts`).
 
-use aimux_core::language_model_message::LanguageModelMessage;
+use aimux_provider::language_model_message::LanguageModelMessage;
 use serde_json::Value;
 
 const DEFAULT_SCHEMA_PREFIX: &str = "JSON schema:";
@@ -75,7 +75,7 @@ mod tests {
     //! `null as any` case is TypeScript-only.
 
     use super::*;
-    use aimux_core::language_model_message::{AssistantPart, TextPart};
+    use aimux_provider::language_model_message::{AssistantPart, TextPart};
     use serde_json::json;
 
     fn basic_schema() -> Value {
@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn into_messages_keeps_the_system_provider_options() {
-        let options: aimux_core::shared::SharedProviderOptions =
+        let options: aimux_provider::shared::SharedProviderOptions =
             serde_json::from_value(json!({"anthropic": {"cacheControl": {"type": "ephemeral"}}}))
                 .unwrap();
         let messages = vec![LanguageModelMessage::System {

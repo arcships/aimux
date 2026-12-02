@@ -17,19 +17,19 @@ use crate::vertex::{
     VertexPartnerProviderSettings, VertexProvider, VertexProviderSettings, create_google_vertex,
     create_google_vertex_anthropic, create_google_vertex_maas, create_google_vertex_xai,
 };
-use aimux_core::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
-use aimux_core::error::AiMuxError;
-use aimux_core::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
-use aimux_core::language_model::LanguageModel;
-use aimux_core::language_model_message::LanguageModelMessage;
-use aimux_core::options::{CallOptions, Tool};
-use aimux_core::result::GenerateContent;
-use aimux_core::shared::{AspectRatio, provider_namespace};
-use aimux_core::stream_part::StreamPart;
-use aimux_core::tool::FunctionTool;
-use aimux_core::transcription_model::{AudioInput, TranscriptionCallOptions};
-use aimux_core::types::FinishReasonUnified;
-use aimux_core::video_model::{VideoCallOptions, VideoData, VideoModel, VideoOperationStatus};
+use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::{CallOptions, Tool};
+use aimux_provider::result::GenerateContent;
+use aimux_provider::shared::{AspectRatio, provider_namespace};
+use aimux_provider::stream_part::StreamPart;
+use aimux_provider::tool::FunctionTool;
+use aimux_provider::transcription_model::{AudioInput, TranscriptionCallOptions};
+use aimux_provider::types::FinishReasonUnified;
+use aimux_provider::video_model::{VideoCallOptions, VideoData, VideoModel, VideoOperationStatus};
 use aimux_provider_utils::{HeaderMapOpt, Resolvable};
 use futures::{FutureExt, StreamExt};
 use serde_json::json;
@@ -861,7 +861,7 @@ async fn xai_sub_provider_builds_on_openai_compatible() {
     let model = provider.chat("xai/grok-4.1-fast-reasoning");
     assert_eq!(model.provider(), "googleVertex.xai.chat");
     let mut options = prompt();
-    options.reasoning = Some(aimux_core::types::ReasoningEffort::High);
+    options.reasoning = Some(aimux_provider::types::ReasoningEffort::High);
     let result = model.do_generate(&options).await.unwrap();
 
     let seen = fetch.seen();
@@ -886,7 +886,7 @@ async fn xai_sub_provider_builds_on_openai_compatible() {
             .is_some_and(|patterns| patterns[0].is_match("https://example.com/a.png"))
     );
     assert!(matches!(
-        aimux_core::provider::Provider::embedding_model(&provider, "e"),
+        aimux_provider::provider::Provider::embedding_model(&provider, "e"),
         Err(AiMuxError::NoSuchModel { .. })
     ));
 }
@@ -1181,7 +1181,7 @@ async fn gemini_stream_numbers_only_text_blocks_and_takes_ids_from_generate_id()
             }
             StreamPart::TextStart { id, .. } => blocks.push(format!("text {id}")),
             StreamPart::ReasoningStart { id, .. } => blocks.push(format!("reasoning {id}")),
-            StreamPart::Source(aimux_core::result::Source::Url { id, .. }) => sources.push(id),
+            StreamPart::Source(aimux_provider::result::Source::Url { id, .. }) => sources.push(id),
             StreamPart::Finish { usage: finish, .. } => usage = Some(finish),
             _ => {}
         }
@@ -1204,7 +1204,7 @@ async fn gemini_keeps_the_request_builder_warnings() {
         "candidates": [{"content": {"parts": [{"text": "ok"}], "role": "model"}, "finishReason": "STOP"}]
     }))]);
     let mut options = prompt();
-    options.reasoning = Some(aimux_core::types::ReasoningEffort::Xhigh);
+    options.reasoning = Some(aimux_provider::types::ReasoningEffort::Xhigh);
     let result = provider(&fetch)
         .chat("gemini-3-pro-preview")
         .do_generate(&options)
@@ -1213,7 +1213,7 @@ async fn gemini_keeps_the_request_builder_warnings() {
     assert!(
         result.warnings.iter().any(|warning| matches!(
             warning,
-            aimux_core::types::Warning::Compatibility { feature, .. } if feature == "reasoning"
+            aimux_provider::types::Warning::Compatibility { feature, .. } if feature == "reasoning"
         )),
         "{:?}",
         result.warnings

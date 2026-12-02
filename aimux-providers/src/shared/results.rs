@@ -4,13 +4,13 @@
 
 use serde_json::Value;
 
-use aimux_core::Timestamp;
-use aimux_core::error::{AiMuxError, ApiCallError, ApiCallErrorOrigin};
-use aimux_core::image_model::ImageResponse;
-use aimux_core::shared::{SharedHeaders, Warning};
-use aimux_core::speech_model::SpeechResponse;
-use aimux_core::transcription_model::TranscriptionResponse;
-use aimux_core::video_model::VideoResponse;
+use aimux_provider::Timestamp;
+use aimux_provider::error::{AiMuxError, ApiCallError, ApiCallErrorOrigin};
+use aimux_provider::image_model::ImageResponse;
+use aimux_provider::shared::{SharedHeaders, Warning};
+use aimux_provider::speech_model::SpeechResponse;
+use aimux_provider::transcription_model::TranscriptionResponse;
+use aimux_provider::video_model::VideoResponse;
 
 /// `Warning::Unsupported` for `feature`, with `details`.
 pub(crate) fn unsupported(feature: &str, details: impl Into<String>) -> Warning {

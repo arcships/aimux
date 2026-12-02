@@ -1,8 +1,8 @@
 //! `tools` / `tool_choice` of the chat body (`openai-compatible-prepare-tools.ts`).
 
-use aimux_core::options::{CallOptions, LanguageModelV4ToolChoice};
-use aimux_core::tool::Tool;
-use aimux_core::types::Warning;
+use aimux_provider::options::{CallOptions, LanguageModelV4ToolChoice};
+use aimux_provider::tool::Tool;
+use aimux_provider::types::Warning;
 use serde_json::{Map, Value, json};
 
 /// `tools` / `tool_choice` ready for the body, with the warnings raised while
@@ -15,7 +15,7 @@ pub(crate) struct PreparedTools {
 }
 
 /// The wire form of a function tool.
-pub(crate) fn function_tool_value(tool: &aimux_core::tool::FunctionTool) -> Value {
+pub(crate) fn function_tool_value(tool: &aimux_provider::tool::FunctionTool) -> Value {
     let mut function = Map::new();
     function.insert("name".into(), json!(tool.name));
     if let Some(description) = &tool.description {

@@ -5335,7 +5335,7 @@ final class FunctionToolInputExample {
 }
 
 /// A content item a provider returns (V4 `LanguageModelV4Content`). Text
-/// generation turns it into the core [`ContentPart`].
+/// generation turns it into the core `ContentPart`.
 sealed class GenerateContent {
   const GenerateContent();
   String get type;
@@ -7441,7 +7441,7 @@ final class LanguageModelUsageInput {
 /// src/language-model/v4/language-model-v4-tool-choice.ts:1-5`), carried by
 /// [`CallOptions::tool_choice`](crate::options::CallOptions::tool_choice).
 ///
-/// Always an object tagged by `type`, unlike the user-level [`ToolChoice`].
+/// Always an object tagged by `type`, unlike the user-level `ToolChoice`.
 sealed class LanguageModelV4ToolChoice {
   const LanguageModelV4ToolChoice();
   String get type;
@@ -10106,7 +10106,7 @@ final class RawToolApprovalRequest {
 
 /// Provider-facing tool call before Core parses and validates its input.
 ///
-/// The wire shape matches [`ToolCall`] field for field, except that `input`
+/// The wire shape matches `ToolCall` field for field, except that `input`
 /// is the provider's raw argument *text* rather than a parsed value.
 final class RawToolCall {
   final bool? dynamic_;
@@ -11666,7 +11666,7 @@ final class RuntimeDescribeParams {
 ///
 /// Carries only what the provider's list response declares: always `id`, and
 /// `owned_by`, `created` and the token `limits` when the provider sends them.
-/// Configuration comes from [`ModelSpec`] (community knowledge); the host
+/// Configuration comes from `ModelSpec` (community knowledge); the host
 /// merges the two as needed (RFC-0027). aimux itself does not combine them.
 final class RuntimeModel {
   /// `created` unix timestamp from OpenAI-compatible `/models` responses.
@@ -13377,7 +13377,7 @@ final class TaggedRawToolCall {
 /// with its `type` tag, as the AI SDK writes it (`ai`
 /// `generate-text/tool-result.ts:12`, `generate-text-result.ts:93`).
 ///
-/// Schema view of the tag written by [`crate::wire::typed_vec`].
+/// Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
 final class TaggedToolResult {
   final bool? dynamic_;
 
@@ -16740,7 +16740,7 @@ final class TraceStats {
 /// Aligned with V4 `TranscriptionModelV4CallOptions`.
 final class TranscriptionCallOptions {
   /// Audio to transcribe: raw bytes, a base64-encoded string, or a URL
-  /// that [`transcribe`] downloads.
+  /// that `transcribe` downloads.
   final AudioInput audio;
 
   /// Additional HTTP headers to send with the request.
@@ -17466,7 +17466,7 @@ final class TransportProxy {
 /// A source in a text result's `sources`: a [`Source`] with its `type` tag,
 /// the AI SDK's `Source` (`ai` `generate-text/generate-text-result.ts:73`).
 ///
-/// Schema view of the tag written by [`crate::wire::typed_vec`].
+/// Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
 sealed class TypedSource {
   const TypedSource();
   String get sourceType;
@@ -17575,7 +17575,7 @@ final class TypedSourceDocument extends TypedSource {
 /// request's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's
 /// `TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).
 ///
-/// Schema view of the tag written by [`crate::wire::typed`].
+/// Schema view of the tag written by [`aimux_provider::wire::typed`].
 final class TypedToolCall {
   /// Whether the tool is dynamic (defined at runtime, e.g. MCP tools).
   final bool? dynamic_;
@@ -17652,7 +17652,7 @@ final class TypedToolCall {
 /// request's `toolCall`): a [`ToolCall`] with its `type` tag, the AI SDK's
 /// `TypedToolCall` (`ai` `generate-text/tool-call.ts:8-14`).
 ///
-/// Schema view of the tag written by [`crate::wire::typed`].
+/// Schema view of the tag written by [`aimux_provider::wire::typed`].
 final class TypedToolCallInput {
   /// Whether the tool is dynamic (defined at runtime, e.g. MCP tools).
   final bool? dynamic_;
@@ -17781,7 +17781,7 @@ final class TypedToolError {
 /// aimux has no user-level tool definitions, so upstream's `toolMetadata`
 /// and `title`, which come from them, are absent. Its `type` tag is written
 /// by the union that holds it (`content`, the text stream) or, in a result's
-/// `toolResults`, by [`crate::wire::typed_vec`] ([`TaggedToolResult`]).
+/// `toolResults`, by [`aimux_provider::wire::typed_vec`] ([`TaggedToolResult`]).
 final class TypedToolResult {
   final bool? dynamic_;
 

@@ -1,8 +1,8 @@
 use futures::StreamExt;
 use serde_json::{Value, json};
 
-use aimux_core::language_model::LanguageModel;
-use aimux_core::options::CallOptions;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::options::CallOptions;
 
 use crate::openai_compatible::{OpenAICompatibleProviderSettings, create_openai_compatible};
 use crate::test_support::mock_fetch::{Canned, MockFetch};

@@ -3,7 +3,7 @@ use std::future::Future;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
 use std::time::{Duration, Instant};
 
-use aimux_core::AbortSignal;
+use aimux_provider::AbortSignal;
 use aimux_ops::dispatch::WireParams;
 use aimux_ops::envelope::{ErrorEnvelope, OpsError, ProtocolError};
 use aimux_ops::frame::{Outcome, WireFrame};
@@ -29,7 +29,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn aborted() -> OpsError {
-    OpsError::AiMux(aimux_core::AiMuxError::Aborted(
+    OpsError::AiMux(aimux_provider::AiMuxError::Aborted(
         "Python operation cancelled".into(),
     ))
 }

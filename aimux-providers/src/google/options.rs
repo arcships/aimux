@@ -6,8 +6,8 @@
 //! metadata under both Vertex keys. Part metadata additionally supports the
 //! cross-provider namespace fallback used by the upstream message converter.
 
-use aimux_core::shared::{JsonObject, SharedProviderOptions, provider_namespace};
-use aimux_core::types::ProviderMetadata;
+use aimux_provider::shared::{JsonObject, SharedProviderOptions, provider_namespace};
+use aimux_provider::types::ProviderMetadata;
 use serde_json::Value;
 
 /// The Gemini API namespace.
@@ -47,7 +47,7 @@ impl Namespace {
     pub(crate) fn parse<T: serde::de::DeserializeOwned>(
         self,
         provider_options: Option<&SharedProviderOptions>,
-    ) -> Result<Option<T>, aimux_core::AiMuxError> {
+    ) -> Result<Option<T>, aimux_provider::AiMuxError> {
         for key in self.read_keys() {
             if let Some(options) =
                 aimux_provider_utils::parse_provider_options(key, provider_options)?
