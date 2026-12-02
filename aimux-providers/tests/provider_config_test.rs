@@ -87,7 +87,7 @@ impl Fetch for CaptureFetch {
 #[test]
 fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
     let descriptors = package_descriptors();
-    assert_eq!(descriptors.len(), 329);
+    assert_eq!(descriptors.len(), 330);
     assert!(descriptors.windows(2).all(|pair| pair[0].id < pair[1].id));
 
     let ids: BTreeSet<&str> = descriptors.iter().map(|d| d.id.as_str()).collect();
