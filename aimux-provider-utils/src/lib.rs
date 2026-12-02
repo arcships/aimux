@@ -23,6 +23,7 @@ pub mod download_guard;
 pub mod extract_response_headers;
 pub mod fetch;
 pub mod fetch_observer;
+pub mod fetch_untrusted_url;
 pub mod generate_id;
 pub mod get_from_api;
 pub mod handle_fetch_error;
@@ -81,6 +82,11 @@ pub use fetch::{
 pub use fetch_observer::{
     FetchErrorKind, FetchExchangeTerminal, FetchObserver, ObservedFetch, ObservedRequest,
     ObservedResponseHead, observe_fetch, observe_leaf,
+};
+pub use fetch_untrusted_url::{
+    DownloadConnectionPolicy, DownloadUserAgentPolicy, MAX_DOWNLOAD_REDIRECTS,
+    UntrustedDownloadError, UntrustedDownloadRequest, UntrustedDownloadResponse,
+    download_untrusted_url,
 };
 pub use generate_id::generate_id;
 pub use get_from_api::get_from_api;

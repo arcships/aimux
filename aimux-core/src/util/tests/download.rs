@@ -1,21 +1,27 @@
 use std::sync::{Arc, Mutex};
 
-use super::super::download::{create_default_download_function, create_download, transport_error};
+use super::super::download::{
+    create_default_download_function, create_download, map_operation_download_error,
+};
 use aimux_provider::download::{
     Download, DownloadFunction, DownloadRequest, DownloadedFile, PlannedDownload,
 };
 use aimux_provider::error::AiMuxError;
+use aimux_provider_utils::{Fetch, FetchRequest, PinnedFetch, UntrustedDownloadError};
 
 #[tokio::test]
 async fn a_transport_failure_keeps_the_signed_query_out_of_message_and_cause() {
-    let error = reqwest::Client::new()
-        .get("http://127.0.0.1:1/file.png?X-Amz-Signature=SECRET")
-        .send()
+    let fetch_error = PinnedFetch::direct(Vec::new())
+        .fetch(FetchRequest::new(
+            http::Method::GET,
+            "http://127.0.0.1:1/file.png?X-Amz-Signature=SECRET"
+                .parse()
+                .unwrap(),
+        ))
         .await
         .unwrap_err();
-    assert!(error.to_string().contains("SECRET"), "{error}");
 
-    let error = transport_error(error);
+    let error = map_operation_download_error(UntrustedDownloadError::Transport(fetch_error));
     let AiMuxError::Other { message, cause } = &error else {
         panic!("{error:?}");
     };
@@ -25,6 +31,47 @@ async fn a_transport_failure_keeps_the_signed_query_out_of_message_and_cause() {
     assert!(
         !json.contains("SECRET") && !json.contains("127.0.0.1"),
         "{json}"
+    );
+}
+
+#[test]
+fn operation_error_mapping_preserves_variants_and_messages() {
+    let status = map_operation_download_error(UntrustedDownloadError::HttpStatus {
+        status: http::StatusCode::NOT_FOUND,
+    });
+    assert!(
+        matches!(&status, AiMuxError::Other { message, cause: None }
+            if message == "download failed with HTTP status 404 Not Found"),
+        "{status:?}"
+    );
+
+    let size =
+        map_operation_download_error(UntrustedDownloadError::SizeLimitExceeded { max_bytes: 1024 });
+    assert!(
+        matches!(&size, AiMuxError::Other { message, cause: None }
+            if message == "download exceeded maximum size of 1024 bytes"),
+        "{size:?}"
+    );
+
+    let redirects = map_operation_download_error(UntrustedDownloadError::TooManyRedirects {
+        status: http::StatusCode::FOUND,
+        max_redirects: 10,
+    });
+    assert!(
+        matches!(&redirects, AiMuxError::Other { message, cause: None }
+            if message == "download exceeded 10 redirects"),
+        "{redirects:?}"
+    );
+
+    let scheme = map_operation_download_error(UntrustedDownloadError::NonHttpRedirectScheme {
+        status: http::StatusCode::FOUND,
+        scheme: "data".into(),
+        sanitized_target: "data:text/plain,forged".into(),
+    });
+    assert!(
+        matches!(&scheme, AiMuxError::InvalidArgument { message, cause: None }
+            if message == "download URL must use HTTP or HTTPS: data:text/plain,forged"),
+        "{scheme:?}"
     );
 }
 

@@ -155,6 +155,20 @@ class CheckCrateDepsTests(unittest.TestCase):
         errors = check_crate_deps.check_metadata(meta)
         self.assertTrue(any("aimux-providers" in e for e in errors), errors)
 
+    def test_rejects_core_depending_on_reqwest(self) -> None:
+        meta = _make_metadata(
+            core_deps=[{"name": "reqwest", "kind": None, "features": []}],
+        )
+        errors = check_crate_deps.check_metadata(meta)
+        self.assertTrue(any("aimux-core" in e and "reqwest" in e for e in errors), errors)
+
+    def test_rejects_core_enabling_tokio_net(self) -> None:
+        meta = _make_metadata(
+            core_deps=[{"name": "tokio", "kind": None, "features": ["sync", "net"]}],
+        )
+        errors = check_crate_deps.check_metadata(meta)
+        self.assertTrue(any("aimux-core" in e and "net" in e for e in errors), errors)
+
     def test_rejects_l1_reexport_in_core_lib_rs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             lib = Path(tmp) / "aimux-core" / "src" / "lib.rs"

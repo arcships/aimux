@@ -180,9 +180,9 @@ async fn a_303_turns_the_hop_into_a_get() {
     assert_eq!(only_request(&foreign).await.method.as_str(), "GET");
 }
 
-/// `MAX_REDIRECTS` (http.rs:28): the request and ten followed hops go out;
-/// the eleventh redirect fails the call with the 3xx status (http.rs:488-489).
-/// The fetch spec allows 20; aimux stops at 10 like the AI SDK's
+/// `MAX_DOWNLOAD_REDIRECTS` (`fetch_untrusted_url.rs`): the request and ten
+/// followed hops go out; the eleventh redirect fails the call with the 3xx
+/// status. The fetch spec allows 20; aimux stops at 10 like the AI SDK's
 /// `MAX_DOWNLOAD_REDIRECTS` (provider-utils@5.0.55
 /// `fetch-with-validated-redirects.ts:10`).
 #[tokio::test]
