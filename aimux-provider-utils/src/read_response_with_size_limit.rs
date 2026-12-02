@@ -5,7 +5,7 @@ use futures::StreamExt;
 
 use aimux_provider::{AiMuxError, ApiCallError, ErrorCause};
 
-use crate::fetch::FetchResponse;
+use crate::fetch::{FetchError, FetchResponse};
 
 /// Default maximum buffered response size for binary downloads (2 GiB,
 /// matching AI SDK).
@@ -42,6 +42,91 @@ pub async fn read_response_with_size_limit(
     .await
 }
 
+pub(crate) enum ReadBodyError {
+    SizeLimitExceeded { max_bytes: usize },
+    Stream(FetchError),
+    Aborted(AiMuxError),
+}
+
+pub(crate) struct ReadBodyFailure {
+    pub(crate) kind: ReadBodyError,
+    pub(crate) status: u16,
+    pub(crate) headers: http::HeaderMap,
+}
+
+/// Shared bounded body reader used by both provider response handlers and
+/// untrusted URL downloads (single size-limit check and chunk loop).
+pub(crate) async fn read_body_with_size_limit(
+    response: FetchResponse,
+    max_bytes: usize,
+    abort_signal: Option<&aimux_provider::AbortSignal>,
+) -> Result<Vec<u8>, Box<ReadBodyFailure>> {
+    let status = response.status().as_u16();
+    if let Some(signal) = abort_signal
+        && signal.is_aborted()
+    {
+        return Err(Box::new(ReadBodyFailure {
+            kind: ReadBodyError::Aborted(AiMuxError::from_abort_signal(signal)),
+            status,
+            headers: response.headers,
+        }));
+    }
+    if let Some(length) = response.content_length()
+        && length > max_bytes as u64
+    {
+        return Err(Box::new(ReadBodyFailure {
+            kind: ReadBodyError::SizeLimitExceeded { max_bytes },
+            status,
+            headers: response.headers,
+        }));
+    }
+
+    let FetchResponse {
+        headers,
+        body: mut stream,
+        ..
+    } = response;
+    let mut bytes = Vec::new();
+    loop {
+        let next = match abort_signal {
+            Some(signal) => tokio::select! {
+                biased;
+                () = signal.cancelled() => {
+                    return Err(Box::new(ReadBodyFailure {
+                        kind: ReadBodyError::Aborted(AiMuxError::from_abort_signal(signal)),
+                        status,
+                        headers,
+                    }));
+                }
+                next = stream.next() => next,
+            },
+            None => stream.next().await,
+        };
+        let Some(chunk) = next else {
+            break;
+        };
+        let chunk = match chunk {
+            Ok(chunk) => chunk,
+            Err(error) => {
+                return Err(Box::new(ReadBodyFailure {
+                    kind: ReadBodyError::Stream(error),
+                    status,
+                    headers,
+                }));
+            }
+        };
+        if chunk.len() > max_bytes.saturating_sub(bytes.len()) {
+            return Err(Box::new(ReadBodyFailure {
+                kind: ReadBodyError::SizeLimitExceeded { max_bytes },
+                status,
+                headers,
+            }));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
 /// Read a response incrementally and lazily construct `request_body_values`
 /// only when an error is returned.
 ///
@@ -56,64 +141,19 @@ pub async fn read_response_with_size_limit_lazy(
     max_bytes: usize,
     abort_signal: Option<&aimux_provider::AbortSignal>,
 ) -> Result<Bytes, AiMuxError> {
-    let status = response.status().as_u16();
-    // The header map is only read by the error branches; the success path
-    // returns the bytes alone.
     let extract_headers = crate::extract_response_headers::extract_response_headers;
-    if let Some(length) = response.content_length()
-        && length > max_bytes as u64
-    {
-        return Err(AiMuxError::ApiCall(Box::new(ApiCallError {
-            status_code: Some(status),
-            response_headers: Some(extract_headers(response.headers())),
-            is_retryable: aimux_provider::error::is_retryable_status(status),
-            origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
-            ..ApiCallError::new(
-                format!("Response exceeded maximum size of {max_bytes} bytes"),
-                url,
-                request_body_values(),
-            )
-        })));
-    }
-
-    let FetchResponse {
-        headers,
-        body: mut stream,
-        ..
-    } = response;
-    let mut bytes = Vec::new();
-    let mut make_body = Some(request_body_values);
-    loop {
-        let next = match abort_signal {
-            Some(signal) => tokio::select! {
-                biased;
-                () = signal.cancelled() => return Err(AiMuxError::from_abort_signal(signal)),
-                next = stream.next() => next,
-            },
-            None => stream.next().await,
-        };
-        let Some(chunk) = next else {
-            break;
-        };
-        let chunk = match chunk {
-            Ok(chunk) => chunk,
-            Err(error) => {
-                return Err(AiMuxError::ApiCall(Box::new(ApiCallError {
-                    status_code: None,
-                    response_headers: Some(extract_headers(&headers)),
-                    is_retryable: true,
-                    cause: Some(ErrorCause::source(&error)),
-                    origin: aimux_provider::ApiCallErrorOrigin::Transport,
-                    ..ApiCallError::new(
-                        format!("Failed to read response body: {error}"),
-                        url,
-                        make_body.take().map(|f| f()).unwrap_or_default(),
-                    )
-                })));
-            }
-        };
-        if bytes.len().saturating_add(chunk.len()) > max_bytes {
-            return Err(AiMuxError::ApiCall(Box::new(ApiCallError {
+    match read_body_with_size_limit(response, max_bytes, abort_signal).await {
+        Ok(bytes) => Ok(Bytes::from(bytes)),
+        Err(failure) => match *failure {
+            ReadBodyFailure {
+                kind: ReadBodyError::Aborted(error),
+                ..
+            } => Err(error),
+            ReadBodyFailure {
+                kind: ReadBodyError::SizeLimitExceeded { max_bytes },
+                status,
+                headers,
+            } => Err(AiMuxError::ApiCall(Box::new(ApiCallError {
                 status_code: Some(status),
                 response_headers: Some(extract_headers(&headers)),
                 is_retryable: aimux_provider::error::is_retryable_status(status),
@@ -121,13 +161,27 @@ pub async fn read_response_with_size_limit_lazy(
                 ..ApiCallError::new(
                     format!("Response exceeded maximum size of {max_bytes} bytes"),
                     url,
-                    make_body.take().map(|f| f()).unwrap_or_default(),
+                    request_body_values(),
                 )
-            })));
-        }
-        bytes.extend_from_slice(&chunk);
+            }))),
+            ReadBodyFailure {
+                kind: ReadBodyError::Stream(error),
+                headers,
+                ..
+            } => Err(AiMuxError::ApiCall(Box::new(ApiCallError {
+                status_code: None,
+                response_headers: Some(extract_headers(&headers)),
+                is_retryable: true,
+                cause: Some(ErrorCause::source(&error)),
+                origin: aimux_provider::ApiCallErrorOrigin::Transport,
+                ..ApiCallError::new(
+                    format!("Failed to read response body: {error}"),
+                    url,
+                    request_body_values(),
+                )
+            }))),
+        },
     }
-    Ok(Bytes::from(bytes))
 }
 
 /// Best-effort read of an error body: keep the first `max_bytes`, mark

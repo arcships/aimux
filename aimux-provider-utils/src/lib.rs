@@ -23,6 +23,7 @@ pub mod download_guard;
 pub mod extract_response_headers;
 pub mod fetch;
 pub mod fetch_observer;
+pub mod fetch_untrusted_url;
 pub mod generate_id;
 pub mod get_from_api;
 pub mod handle_fetch_error;
@@ -82,6 +83,11 @@ pub use fetch_observer::{
     FetchErrorKind, FetchExchangeTerminal, FetchObserver, ObservedFetch, ObservedRequest,
     ObservedResponseHead, observe_fetch, observe_leaf,
 };
+pub use fetch_untrusted_url::{
+    DownloadConnectionPolicy, DownloadUserAgentPolicy, MAX_DOWNLOAD_REDIRECTS,
+    UntrustedDownloadError, UntrustedDownloadRequest, UntrustedDownloadResponse,
+    download_untrusted_url,
+};
 pub use generate_id::generate_id;
 pub use get_from_api::get_from_api;
 pub use headers::{
@@ -122,7 +128,9 @@ pub use post_to_api::{
     post_form_data_to_api, post_json_to_api, post_to_api, post_to_api_with_header_layers,
 };
 pub use provider_headers::{AuthScheme, Credential, ProviderHeaders};
-pub use redaction::{is_sensitive_key, redact_json, sanitize_url, sanitize_url_str};
+pub use redaction::{
+    is_sensitive_key, redact_json, sanitize_location_header, sanitize_url, sanitize_url_str,
+};
 pub use resolvable::Resolvable;
 pub use resolve_provider_reference::resolve_provider_reference;
 pub use response_handler::{
