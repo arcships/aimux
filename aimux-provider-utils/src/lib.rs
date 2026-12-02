@@ -128,7 +128,9 @@ pub use post_to_api::{
     post_form_data_to_api, post_json_to_api, post_to_api, post_to_api_with_header_layers,
 };
 pub use provider_headers::{AuthScheme, Credential, ProviderHeaders};
-pub use redaction::{is_sensitive_key, redact_json, sanitize_url, sanitize_url_str};
+pub use redaction::{
+    is_sensitive_key, redact_json, sanitize_location_header, sanitize_url, sanitize_url_str,
+};
 pub use resolvable::Resolvable;
 pub use resolve_provider_reference::resolve_provider_reference;
 pub use response_handler::{

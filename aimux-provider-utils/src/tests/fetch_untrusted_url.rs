@@ -5,7 +5,7 @@ use std::time::Duration;
 use http::{Method, StatusCode};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use url::Url;
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use aimux_provider::AiMuxError;
@@ -265,16 +265,13 @@ async fn redirect_limit_allows_ten_hops_and_rejects_eleventh() {
     )
     .await
     .unwrap_err();
-    assert!(
-        matches!(
-            err,
-            UntrustedDownloadError::TooManyRedirects {
-                status: StatusCode::FOUND,
-                max_redirects: MAX_DOWNLOAD_REDIRECTS,
-            }
-        ),
-        "{err:?}"
-    );
+    assert!(matches!(
+        err,
+        UntrustedDownloadError::TooManyRedirects {
+            status: StatusCode::FOUND,
+            max_redirects: MAX_DOWNLOAD_REDIRECTS,
+        }
+    ));
     assert_eq!(
         loop_server.received_requests().await.unwrap().len(),
         MAX_DOWNLOAD_REDIRECTS + 1
@@ -330,15 +327,12 @@ async fn non_http_redirect_scheme_and_http_status_and_size_limit_errors() {
     )
     .await
     .unwrap_err();
-    assert!(
-        matches!(
-            status_err,
-            UntrustedDownloadError::HttpStatus {
-                status: StatusCode::NOT_FOUND
-            }
-        ),
-        "{status_err:?}"
-    );
+    assert!(matches!(
+        status_err,
+        UntrustedDownloadError::HttpStatus {
+            status: StatusCode::NOT_FOUND
+        }
+    ));
 
     let cl_size_err = download_untrusted_with_origins(
         direct_req(format!("{}/big", server.uri()), Some(8)),
@@ -348,13 +342,10 @@ async fn non_http_redirect_scheme_and_http_status_and_size_limit_errors() {
     )
     .await
     .unwrap_err();
-    assert!(
-        matches!(
-            cl_size_err,
-            UntrustedDownloadError::SizeLimitExceeded { max_bytes: 8 }
-        ),
-        "{cl_size_err:?}"
-    );
+    assert!(matches!(
+        cl_size_err,
+        UntrustedDownloadError::SizeLimitExceeded { max_bytes: 8 }
+    ));
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -379,19 +370,17 @@ async fn non_http_redirect_scheme_and_http_status_and_size_limit_errors() {
     )
     .await
     .unwrap_err();
-    assert!(
-        matches!(
-            chunk_size_err,
-            UntrustedDownloadError::SizeLimitExceeded { max_bytes: 8 }
-        ),
-        "{chunk_size_err:?}"
-    );
+    assert!(matches!(
+        chunk_size_err,
+        UntrustedDownloadError::SizeLimitExceeded { max_bytes: 8 }
+    ));
 }
 
 #[tokio::test]
 async fn diagnostic_scope_counts_each_redirect_hop_and_preserves_prepare_phase() {
     struct HopRecorder {
         started: Mutex<Vec<(String, ExchangePhase, u32)>>,
+        locations: Mutex<Vec<String>>,
         finished: Mutex<Vec<(u32, FetchExchangeTerminal)>>,
     }
 
@@ -404,7 +393,15 @@ async fn diagnostic_scope_counts_each_redirect_hop_and_preserves_prepare_phase()
             ));
         }
 
-        fn on_response_head(&self, _meta: &ExchangeMeta, _response: ObservedResponseHead<'_>) {}
+        fn on_response_head(&self, _meta: &ExchangeMeta, response: ObservedResponseHead<'_>) {
+            for (k, v) in
+                crate::extract_response_headers::extract_response_header_pairs(response.headers)
+            {
+                if k == "location" {
+                    self.locations.lock().unwrap().push(v);
+                }
+            }
+        }
 
         fn on_exchange_finished(
             &self,
@@ -420,20 +417,25 @@ async fn diagnostic_scope_counts_each_redirect_hop_and_preserves_prepare_phase()
     }
 
     let server = MockServer::start().await;
+    let signed_abs = format!("{}/hop2?X-Amz-Signature=SIG1", server.uri());
     Mock::given(method("GET"))
         .and(path("/hop1"))
-        .respond_with(ResponseTemplate::new(302).insert_header("location", "/hop2"))
+        .respond_with(ResponseTemplate::new(302).insert_header("location", signed_abs.as_str()))
         .expect(1)
         .mount(&server)
         .await;
     Mock::given(method("GET"))
         .and(path("/hop2"))
-        .respond_with(ResponseTemplate::new(302).insert_header("location", "/final"))
+        .and(query_param("X-Amz-Signature", "SIG1"))
+        .respond_with(
+            ResponseTemplate::new(302).insert_header("location", "/final?token=SIG2#frag=SIG3"),
+        )
         .expect(1)
         .mount(&server)
         .await;
     Mock::given(method("GET"))
         .and(path("/final"))
+        .and(query_param("token", "SIG2"))
         .respond_with(ResponseTemplate::new(200).set_body_bytes(b"done".to_vec()))
         .expect(1)
         .mount(&server)
@@ -441,6 +443,7 @@ async fn diagnostic_scope_counts_each_redirect_hop_and_preserves_prepare_phase()
 
     let recorder = Arc::new(HopRecorder {
         started: Mutex::new(Vec::new()),
+        locations: Mutex::new(Vec::new()),
         finished: Mutex::new(Vec::new()),
     });
     let observer: Arc<dyn FetchObserver> = recorder.clone();
@@ -466,6 +469,10 @@ async fn diagnostic_scope_counts_each_redirect_hop_and_preserves_prepare_phase()
             ("prep-dl".into(), ExchangePhase::Prepare, 2),
             ("prep-dl".into(), ExchangePhase::Prepare, 3),
         ]
+    );
+    assert_eq!(
+        *recorder.locations.lock().unwrap(),
+        vec![format!("{}/hop2", server.uri()), "/final".to_owned()]
     );
     let finished = recorder.finished.lock().unwrap().clone();
     assert_eq!(finished.len(), 3);

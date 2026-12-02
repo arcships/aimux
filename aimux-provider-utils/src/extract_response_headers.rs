@@ -11,6 +11,11 @@ pub fn extract_response_header_pairs(headers: &http::HeaderMap) -> Vec<(String, 
         .map(|(name, value)| {
             let value = if crate::redaction::is_sensitive_key(name.as_str()) {
                 "[REDACTED]".to_string()
+            } else if name.as_str().eq_ignore_ascii_case("location") {
+                match value.to_str() {
+                    Ok(raw) => crate::redaction::sanitize_location_header(raw),
+                    Err(_) => "[REDACTED]".to_string(),
+                }
             } else {
                 value.to_str().unwrap_or_default().to_string()
             };

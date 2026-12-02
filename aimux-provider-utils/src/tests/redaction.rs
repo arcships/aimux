@@ -1,4 +1,5 @@
-use crate::redaction::{is_sensitive_key, redact_json, sanitize_url_str};
+use crate::extract_response_headers::extract_response_header_pairs;
+use crate::redaction::{is_sensitive_key, redact_json, sanitize_location_header, sanitize_url_str};
 
 #[test]
 fn sensitive_key_policy_matches_credentials_without_redacting_usage_counters() {
@@ -79,4 +80,95 @@ fn sanitize_url_str_drops_userinfo_and_query() {
         sanitize_url_str("https://user:secret@bad host/v1?key=sk-1"),
         "https://bad host/v1"
     );
+}
+
+#[test]
+fn sanitize_location_header_strips_credentials_query_and_fragment_across_url_forms() {
+    assert_eq!(
+        sanitize_location_header(
+            "https://cdn.example.com/v1/file.bin?X-Amz-Signature=SECRET&token=TOK#frag=SECRET"
+        ),
+        "https://cdn.example.com/v1/file.bin"
+    );
+    assert_eq!(
+        sanitize_location_header(
+            "https://user:secret@cdn.example.com:8443/v1/file.bin?sig=SECRET#top"
+        ),
+        "https://cdn.example.com:8443/v1/file.bin"
+    );
+    assert_eq!(
+        sanitize_location_header(
+            "//user:secret@cdn.example.com/v1/file.bin?X-Amz-Signature=SECRET#frag"
+        ),
+        "//cdn.example.com/v1/file.bin"
+    );
+    assert_eq!(
+        sanitize_location_header("//cdn.example.com/v1/file.bin?sig=SECRET"),
+        "//cdn.example.com/v1/file.bin"
+    );
+    assert_eq!(
+        sanitize_location_header(r"\\user:secret@cdn.example.com/v1/file.bin?sig=SECRET"),
+        "//cdn.example.com/v1/file.bin"
+    );
+    assert_eq!(
+        sanitize_location_header("//user:secret@location-sanitize.invalid/v1/file.bin?sig=SECRET"),
+        "//location-sanitize.invalid/v1/file.bin"
+    );
+    assert_eq!(
+        sanitize_location_header("/path/file.bin?sig=SECRET#frag=SECRET"),
+        "/path/file.bin"
+    );
+    assert_eq!(
+        sanitize_location_header("file.bin?token=SECRET#frag"),
+        "file.bin"
+    );
+    assert_eq!(
+        sanitize_location_header("../nested/file.bin?sig=SECRET"),
+        "../nested/file.bin"
+    );
+    assert_eq!(sanitize_location_header("?sig=SECRET"), "[REDACTED]");
+    assert_eq!(sanitize_location_header("#token=SECRET"), "[REDACTED]");
+    assert_eq!(
+        sanitize_location_header("data:text/plain,SECRET"),
+        "[REDACTED]"
+    );
+    assert_eq!(
+        sanitize_location_header("https://user:secret@bad host/v1?key=SECRET"),
+        "[REDACTED]"
+    );
+    assert_eq!(sanitize_location_header("   "), "");
+}
+
+#[test]
+fn extract_response_header_pairs_sanitizes_location_headers() {
+    let mut headers = http::HeaderMap::new();
+    headers.append(
+        http::header::LOCATION,
+        "https://cdn.example.com/blob?X-Amz-Signature=SECRET#frag"
+            .parse()
+            .unwrap(),
+    );
+    headers.append(
+        http::header::HeaderName::from_static("location"),
+        "/rel/blob?token=SECRET".parse().unwrap(),
+    );
+    headers.append(
+        http::header::LOCATION,
+        http::HeaderValue::from_bytes(b"/bad-\xff?sig=SECRET").unwrap(),
+    );
+    headers.insert(
+        http::header::CONTENT_TYPE,
+        "application/octet-stream".parse().unwrap(),
+    );
+    headers.insert(http::header::SET_COOKIE, "sid=SECRET".parse().unwrap());
+
+    let pairs = extract_response_header_pairs(&headers);
+    assert!(pairs.contains(&("location".into(), "https://cdn.example.com/blob".into())));
+    assert!(pairs.contains(&("location".into(), "/rel/blob".into())));
+    assert!(pairs.contains(&("location".into(), "[REDACTED]".into())));
+    assert!(pairs.contains(&("content-type".into(), "application/octet-stream".into())));
+    assert!(pairs.contains(&("set-cookie".into(), "[REDACTED]".into())));
+    for (_, value) in &pairs {
+        assert!(!value.contains("SECRET"), "leaked secret in {value}");
+    }
 }
