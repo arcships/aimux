@@ -3237,7 +3237,8 @@ async fn a_provider_option_outside_the_schema_fails_before_sending() {
             panic!("stream with {lmstudio} fails");
         };
         for error in [generate_error, stream_error] {
-            let aimux_core::error::AiMuxError::InvalidArgument { message, cause } = &error else {
+            let aimux_provider::error::AiMuxError::InvalidArgument { message, cause } = &error
+            else {
                 panic!("expected InvalidArgument for {lmstudio}, got {error:?}");
             };
             assert_eq!(
