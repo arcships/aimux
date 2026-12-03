@@ -1730,7 +1730,7 @@ mod tests {
             .await
             .unwrap();
         let items = all.as_array().unwrap();
-        assert_eq!(items.len(), 329);
+        assert_eq!(items.len(), 330);
 
         let openai = call(
             owner,
