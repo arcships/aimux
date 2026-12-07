@@ -366,7 +366,8 @@ enum Delta {
     ThoughtSignature {
         signature: String,
     },
-    ArgumentsDelta {
+    #[serde(rename = "arguments_delta")]
+    Arguments {
         arguments: String,
     },
     #[serde(other)]
@@ -555,7 +556,7 @@ impl LanguageModel for GooglePerUserQuotaModel {
                             (Block::Thought(sig), Delta::ThoughtSignature { signature }) => {
                                 sig.push_str(&signature)
                             }
-                            (Block::Call(call), Delta::ArgumentsDelta { arguments }) => {
+                            (Block::Call(call), Delta::Arguments { arguments }) => {
                                 call.input.push_str(&arguments);
                                 yield StreamPart::ToolInputDelta {
                                     id: call.tool_call_id.clone(),
