@@ -58,6 +58,7 @@ async fn sent_authorization(server: &MockServer) -> Option<String> {
 
 fn embed_options() -> EmbeddingCallOptions {
     EmbeddingCallOptions {
+        dimensions: None,
         values: vec!["x".to_string()],
         abort_signal: None,
         provider_options: None,

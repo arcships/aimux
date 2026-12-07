@@ -204,6 +204,7 @@ impl LanguageModel for CohereModel {
         let usage = convert_usage(&data.usage);
 
         Ok(GenerateResult {
+            structured_output_text: None,
             content,
             finish_reason,
             usage,
@@ -598,15 +599,13 @@ pub fn resolve_cohere_thinking(
         return Ok(Some(json!({ "type": "disabled" })));
     }
 
-    let Some(budget) = aimux_provider_utils::map_reasoning_to_provider_budget(
+    let budget = aimux_provider_utils::map_reasoning_to_provider_budget(
         reasoning,
         32768,
         32768,
         aimux_provider_utils::DEFAULT_MIN_REASONING_BUDGET,
         aimux_provider_utils::DEFAULT_REASONING_BUDGET_PERCENTAGES,
         warnings,
-    ) else {
-        return Ok(None);
-    };
+    );
     Ok(Some(json!({ "type": "enabled", "token_budget": budget })))
 }

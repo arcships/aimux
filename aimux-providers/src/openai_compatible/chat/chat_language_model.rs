@@ -595,6 +595,7 @@ impl LanguageModel for OpenAICompatibleChatModel {
         );
 
         Ok(GenerateResult {
+            structured_output_text: None,
             content,
             finish_reason,
             usage,

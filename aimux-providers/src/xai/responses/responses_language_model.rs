@@ -535,6 +535,7 @@ impl LanguageModel for XaiResponsesModel {
         );
 
         Ok(GenerateResult {
+            structured_output_text: None,
             content,
             finish_reason,
             usage,
@@ -1371,16 +1372,16 @@ pub fn build_responses_request_body(
             .unwrap_or(v.to_string())
     });
 
-    if reasoning_effort.is_none() && options.reasoning.is_some_and(ReasoningEffort::is_custom) {
+    if options.reasoning.is_some_and(ReasoningEffort::is_custom) {
         let reasoning = options.reasoning.unwrap();
-        if !supports_reasoning_effort(model_id) {
+        if reasoning_effort.is_none() && !supports_reasoning_effort(model_id) {
             warnings.push(Warning::Unsupported {
                 feature: "reasoning".to_string(),
                 details: Some(format!(
                     "reasoning \"{reasoning}\" is not supported by this model."
                 )),
             });
-        } else if reasoning == ReasoningEffort::None {
+        } else if reasoning == ReasoningEffort::None && reasoning_effort.is_none() {
             reasoning_effort = Some("none".to_string());
         } else {
             reasoning_effort = aimux_provider_utils::map_reasoning_to_provider_effort(
@@ -1399,6 +1400,7 @@ pub fn build_responses_request_body(
                         },
                     ),
                 ],
+                reasoning_effort.as_deref(),
                 &mut warnings,
             )
             .map(str::to_owned);

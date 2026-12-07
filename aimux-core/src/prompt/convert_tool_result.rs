@@ -189,12 +189,22 @@ fn tool_result_content(
                     (
                         inferred.to_owned(),
                         format!(
-                            r#"The "file-url" tool result content part with URL "{given}" is missing a "mediaType". {inference} {deprecation}"#
+                            r#"A "file-url" tool result content part is missing a "mediaType". {inference} {deprecation}"#
                         ),
                     )
                 }
             };
             deprecated(warnings, "file-url", message);
+            if let FileData::Url { url, .. } = &data
+                && let Some(downloaded) = assets.get(url)
+            {
+                return Ok(ToolResultContent::File(downloaded_file_part(
+                    downloaded,
+                    &media_type,
+                    None,
+                    provider_options,
+                )));
+            }
             file(data, &media_type, None, provider_options)
         }
         Item::FileId {
@@ -244,6 +254,16 @@ fn tool_result_content(
                 "image-url",
                 r#"The "image-url" type for tool result content is deprecated. Use the "file" type with mediaType 'image' (or a specific image/* subtype) and { type: 'url', url } instead."#.into(),
             );
+            if let FileData::Url { url, .. } = &data
+                && let Some(downloaded) = assets.get(url)
+            {
+                return Ok(ToolResultContent::File(downloaded_file_part(
+                    downloaded,
+                    "image",
+                    None,
+                    provider_options,
+                )));
+            }
             file(data, "image", None, provider_options)
         }
         Item::ImageFileId {

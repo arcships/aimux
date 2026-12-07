@@ -94,6 +94,9 @@ pub struct VideoFrameImage {
     rename_all_fields = "camelCase"
 )]
 pub enum VideoData {
+    /// The provider completed delivery to caller-managed storage; no URL or
+    /// bytes are available to the SDK.
+    Uploaded { media_type: String },
     /// Video available as a URL (most common).
     Url { url: String, media_type: String },
     /// Video as a base64-encoded string.

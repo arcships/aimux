@@ -185,6 +185,7 @@ impl TranscriptionModel for GroqTranscriptionModel {
         };
 
         Ok(TranscriptionResult {
+            words: None,
             text,
             segments,
             language,

@@ -121,6 +121,7 @@ fn titan_response() -> Canned {
 
 fn options(values: &[&str]) -> EmbeddingCallOptions {
     EmbeddingCallOptions {
+        dimensions: None,
         values: values.iter().map(|value| (*value).to_string()).collect(),
         ..EmbeddingCallOptions::new("")
     }
@@ -333,6 +334,7 @@ mod do_embed {
 
         let result = cohere_v4_model
             .do_embed(&EmbeddingCallOptions {
+                dimensions: None,
                 provider_options: Some(provider_options(
                     "bedrock",
                     json!({ "outputDimension": 256 }),
@@ -378,6 +380,7 @@ mod do_embed {
 
         model_with_headers
             .do_embed(&EmbeddingCallOptions {
+                dimensions: None,
                 headers: Some(HashMap::from([
                     ("options-header".to_string(), "options-value".to_string()),
                     ("shared-header".to_string(), "options-shared".to_string()),
@@ -483,6 +486,7 @@ mod should_support_nova_embeddings {
 
         let result = nova_model(&mock)
             .do_embed(&EmbeddingCallOptions {
+                dimensions: None,
                 provider_options: Some(provider_options(
                     "bedrock",
                     json!({ "embeddingDimension": 256 }),
@@ -554,6 +558,7 @@ mod bedrock_embedding {
 
     fn default_options(values: Vec<String>) -> EmbeddingCallOptions {
         EmbeddingCallOptions {
+            dimensions: None,
             values,
             abort_signal: None,
             provider_options: None,
@@ -890,6 +895,7 @@ mod provider_options_schema {
             );
             let Err(error) = model
                 .do_embed(&EmbeddingCallOptions {
+                    dimensions: None,
                     provider_options: Some(provider_options(namespace, bedrock.clone())),
                     ..options(&["sunny day at the beach"])
                 })
@@ -921,6 +927,7 @@ mod provider_options_schema {
         );
         model
             .do_embed(&EmbeddingCallOptions {
+                dimensions: None,
                 provider_options: Some(provider_options(
                     "amazonBedrock",
                     json!({ "dimensions": 512.0, "normalize": true }),

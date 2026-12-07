@@ -43,6 +43,9 @@ pub(crate) fn request_body(model_id: &str, options: &DecisionCallOptions) -> Val
                 instructions,
                 criteria,
             } => json!({"type": "score", "instructions": instructions, "criteria": criteria}),
+            DecisionQuestion::Box { instructions } => {
+                json!({"type": "box", "instructions": instructions})
+            }
         };
         questions.insert(id.clone(), body);
     }

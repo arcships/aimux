@@ -47,6 +47,7 @@ pub mod provider_headers;
 pub mod read_response_with_size_limit;
 pub mod redaction;
 pub mod resolvable;
+pub mod resolve_provider_options;
 pub mod resolve_provider_reference;
 pub mod response_handler;
 pub mod sigv4_fetch;
@@ -118,7 +119,7 @@ pub use package_descriptor::{
     EnvVarRef, LanguageApi, ModalityKind, PackageAuthKind, PackageDescriptor, PackageKind,
     SettingFieldKind, SettingFieldSpec, StringOrEnv, TemplateParamDescriptor,
 };
-pub use parse_json_event_stream::{SseError, SseEvent, SseStream};
+pub use parse_json_event_stream::{DEFAULT_MAX_EVENT_SIZE, SseError, SseEvent, SseStream};
 pub use parse_provider_options::{
     nullish_positive, optional_field, parse_option_fields, parse_provider_options,
 };
@@ -136,6 +137,9 @@ pub use redaction::{
     is_sensitive_key, redact_json, sanitize_location_header, sanitize_url, sanitize_url_str,
 };
 pub use resolvable::Resolvable;
+pub use resolve_provider_options::{
+    ProviderOptionsResolution, ResolvedProviderOptions, resolve_provider_options,
+};
 pub use resolve_provider_reference::resolve_provider_reference;
 pub use response_handler::{
     ProviderErrorParts, RequestBodySource, ResponseHandler, ResponseHandlerInput,

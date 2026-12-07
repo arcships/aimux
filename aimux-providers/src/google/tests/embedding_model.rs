@@ -64,6 +64,7 @@ fn multimodal_model(mock: &Arc<MockFetch>) -> GoogleEmbeddingModel {
 
 fn embed_options(values: &[&str]) -> EmbeddingCallOptions {
     EmbeddingCallOptions {
+        dimensions: None,
         values: values.iter().map(ToString::to_string).collect(),
         abort_signal: None,
         provider_options: None,
@@ -529,6 +530,7 @@ mod older_embedding {
 
     fn default_options(values: Vec<String>) -> EmbeddingCallOptions {
         EmbeddingCallOptions {
+            dimensions: None,
             values,
             abort_signal: None,
             provider_options: None,
@@ -680,6 +682,7 @@ mod older_embedding {
         );
 
         let options = EmbeddingCallOptions {
+            dimensions: None,
             values: test_values(),
             abort_signal: None,
             provider_options: None,

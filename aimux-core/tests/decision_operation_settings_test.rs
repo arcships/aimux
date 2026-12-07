@@ -38,6 +38,7 @@ impl LanguageModel for MockLanguageModel {
             .unwrap()
             .push(OperationSettings::current());
         Ok(GenerateResult {
+            structured_output_text: None,
             content: vec![GenerateContent::Text {
                 text: r#"{"q0":"c1"}"#.to_owned(),
                 provider_metadata: None,

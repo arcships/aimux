@@ -290,6 +290,7 @@ pub(crate) async fn execute_generate(
         Some(provider_namespace("openai", pm_openai).expect("provider metadata must be an object"));
 
     Ok(GenerateResult {
+        structured_output_text: None,
         content,
         finish_reason,
         usage,

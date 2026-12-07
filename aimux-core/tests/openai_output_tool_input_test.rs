@@ -83,6 +83,7 @@ impl LanguageModel for RawToolModel {
 
     async fn do_generate(&self, _options: &CallOptions) -> Result<GenerateResult, AiMuxError> {
         Ok(GenerateResult {
+            structured_output_text: None,
             content: vec![GenerateContent::ToolCall(RawToolCall {
                 tool_call_id: "call-1".into(),
                 tool_name: self.tool_name.into(),

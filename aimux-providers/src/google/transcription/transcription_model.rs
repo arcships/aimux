@@ -168,6 +168,7 @@ impl TranscriptionModel for GoogleTranscriptionModel {
         }
 
         Ok(TranscriptionResult {
+            words: None,
             text,
             segments,
             language: None,

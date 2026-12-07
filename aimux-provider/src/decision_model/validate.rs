@@ -34,10 +34,10 @@ pub fn validate_decision_input(questions: &DecisionQuestions) -> Result<(), AiMu
                     "choice criteria must be a nonempty option map",
                 ));
             }
-            DecisionQuestion::Score { criteria, .. } if criteria.len() < 2 => {
+            DecisionQuestion::Score { criteria, .. } if criteria.is_empty() => {
                 return Err(invalid_input(
                     &parameter,
-                    "score criteria must contain at least two ordered levels",
+                    "score criteria must contain at least one ordered level",
                 ));
             }
             _ => {}
@@ -115,6 +115,10 @@ pub fn validate_decision_answers(
         ));
     }
     for (id, question) in questions {
+        // A refusal is valid for any question type.
+        if matches!(answers[id], DecisionAnswer::Refusal) {
+            continue;
+        }
         match (question, &answers[id]) {
             (
                 DecisionQuestion::Choice { criteria, .. },
@@ -168,6 +172,17 @@ pub fn validate_decision_answers(
                             "Question \"{id}\" score must equal the probability-weighted mean within the declared rounding precision."
                         )));
                     }
+                }
+            }
+            (DecisionQuestion::Box { .. }, DecisionAnswer::Box { box_ }) => {
+                let edges = [box_.top, box_.bottom, box_.left, box_.right];
+                if !edges.iter().all(|edge| is_probability(*edge))
+                    || box_.left >= box_.right
+                    || box_.top >= box_.bottom
+                {
+                    return Err(invalid_answer(format!(
+                        "Question \"{id}\" must return box edges in [0, 1] with left < right and top < bottom."
+                    )));
                 }
             }
             (DecisionQuestion::Boolean { .. }, DecisionAnswer::Boolean { probability }) => {

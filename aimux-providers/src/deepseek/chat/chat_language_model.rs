@@ -276,6 +276,7 @@ impl DeepSeekChatLanguageModel {
                     (ReasoningEffort::High, "high"),
                     (ReasoningEffort::Xhigh, "max"),
                 ],
+                None,
                 &mut warnings,
             ),
         };
@@ -448,6 +449,7 @@ impl LanguageModel for DeepSeekChatLanguageModel {
         }
 
         Ok(GenerateResult {
+            structured_output_text: None,
             content,
             finish_reason: FinishReason {
                 unified: map_deepseek_finish_reason(choice.finish_reason.as_deref()),

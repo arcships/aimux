@@ -47,7 +47,7 @@ pub async fn transcribe(
             )
             .await?;
             options.audio = AudioInput::Binary(file.data);
-            if let Some(media_type) = file.media_type {
+            if let Some(media_type) = file.media_type.as_deref().and_then(audio_media_type) {
                 options.media_type = media_type;
             }
         }
@@ -59,6 +59,16 @@ pub async fn transcribe(
         timeout,
     )
     .await
+}
+
+/// A downloaded `Content-Type` normalized to a full `audio/<subtype>` type:
+/// parameters are dropped and the value is lowercased. Generic or mislabeled
+/// types (`application/octet-stream`, `binary/octet-stream`, `text/plain`)
+/// return `None` so the media type stays the caller's (`transcribe.ts:305-320`).
+fn audio_media_type(content_type: &str) -> Option<String> {
+    let media_type = content_type.split(';').next()?.trim().to_ascii_lowercase();
+    let (top_level, subtype) = media_type.split_once('/')?;
+    (top_level == "audio" && !subtype.is_empty() && subtype != "*").then_some(media_type)
 }
 
 #[cfg(test)]

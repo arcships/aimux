@@ -1384,6 +1384,7 @@ pub(crate) async fn anthropic_generate_core(
     );
 
     Ok(GenerateResult {
+        structured_output_text: None,
         content,
         finish_reason,
         usage,
@@ -2299,6 +2300,7 @@ fn resolve_anthropic_reasoning_config(
                     },
                 ),
             ],
+            None,
             warnings,
         );
         return Some(ReasoningConfig {
@@ -2314,7 +2316,7 @@ fn resolve_anthropic_reasoning_config(
         aimux_provider_utils::DEFAULT_MIN_REASONING_BUDGET,
         aimux_provider_utils::DEFAULT_REASONING_BUDGET_PERCENTAGES,
         warnings,
-    )?;
+    );
     Some(ReasoningConfig {
         thinking: json!({ "type": "enabled", "budgetTokens": budget_tokens }),
         effort: None,

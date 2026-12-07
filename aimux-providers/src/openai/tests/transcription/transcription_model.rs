@@ -62,6 +62,7 @@ fn options(media_type: &str) -> TranscriptionCallOptions {
 
 fn options_with(media_type: &str, provider_options: Value) -> TranscriptionCallOptions {
     TranscriptionCallOptions {
+        timestamp_granularities: None,
         provider_options: Some(
             serde_json::from_value::<SharedProviderOptions>(provider_options).unwrap(),
         ),
@@ -432,6 +433,7 @@ mod do_generate {
         provider
             .transcription("whisper-1")
             .do_generate(&TranscriptionCallOptions {
+                timestamp_granularities: None,
                 headers: Some(HashMap::from([(
                     "Custom-Request-Header".to_string(),
                     "request-header-value".to_string(),

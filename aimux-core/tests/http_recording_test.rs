@@ -541,6 +541,7 @@ async fn nested_operation_links_parent_call_id_and_avoids_duplicate_recording() 
                     generate_text(child.as_ref(), "inner", GenerateTextOptions::default()).await?;
             }
             Ok(GenerateResult {
+                structured_output_text: None,
                 content: vec![GenerateContent::Text {
                     text: "done".into(),
                     provider_metadata: None,
@@ -758,6 +759,7 @@ async fn prepare_prompt_download_runs_under_prepare_phase_of_operation_scope() {
         }
         async fn do_generate(&self, _: &CallOptions) -> Result<GenerateResult, AiMuxError> {
             Ok(GenerateResult {
+                structured_output_text: None,
                 content: vec![GenerateContent::Text {
                     text: "ok".into(),
                     provider_metadata: None,

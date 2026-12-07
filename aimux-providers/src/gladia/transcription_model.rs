@@ -222,6 +222,7 @@ impl TranscriptionModel for GladiaTranscriptionModel {
         let provider_metadata: Option<SharedProviderMetadata> =
             Some(provider_namespace(NAMESPACE, raw_body.clone())?);
         Ok(TranscriptionResult {
+            words: None,
             text: result.transcription.full_transcript,
             segments,
             language,

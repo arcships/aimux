@@ -133,6 +133,11 @@ pub struct ReasoningOutput {
 pub struct GenerateResult {
     /// Generated content items (text, tool calls, etc.).
     pub content: Vec<GenerateContent>,
+    /// Text to parse for structured JSON output when it differs from the
+    /// concatenation of all text parts in `content`. An empty string is an
+    /// explicit selection and must not fall back to the other text parts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub structured_output_text: Option<String>,
     /// Why generation stopped.
     pub finish_reason: FinishReason,
     /// Token usage.

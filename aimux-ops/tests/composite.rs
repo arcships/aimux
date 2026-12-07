@@ -35,6 +35,7 @@ impl LanguageModel for FailingChild {
             self.0.fetch_add(1, Ordering::SeqCst);
             if self.1 {
                 return Ok(GenerateResult {
+                    structured_output_text: None,
                     content: vec![],
                     finish_reason: aimux_provider::types::FinishReason {
                         unified: aimux_provider::types::FinishReasonUnified::Stop,

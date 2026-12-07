@@ -98,6 +98,7 @@ fn options(questions_value: Value) -> DecisionCallOptions {
 
 fn generate_result(text: &str) -> GenerateResult {
     GenerateResult {
+        structured_output_text: None,
         content: vec![GenerateContent::Text {
             text: text.to_string(),
             provider_metadata: None,
@@ -204,6 +205,91 @@ async fn maps_exact_labels_and_fractional_scores() {
         }
     );
     assert_eq!(mock.calls.lock().unwrap().len(), 1);
+}
+
+/// upstream: decision-language-model.test.ts › accepts exact choice labels when an internal option code is not returned
+#[tokio::test]
+async fn accepts_exact_choice_labels() {
+    let (model, _) = setup(r#"{"q1":1.25,"q0":"Needs review"}"#);
+    let result = model.do_decide(&options(base_questions())).await.unwrap();
+    assert_eq!(
+        result.answers["category"],
+        DecisionAnswer::Choice {
+            choice: "Needs review".into(),
+            probabilities: None,
+        }
+    );
+    assert_eq!(
+        result.answers["severity"],
+        DecisionAnswer::Score {
+            score: 1.25,
+            probabilities: None,
+        }
+    );
+}
+
+/// upstream: decision-language-model.test.ts › prefers internal option codes over identical choice labels
+#[tokio::test]
+async fn prefers_internal_option_codes_over_identical_choice_labels() {
+    let (model, _) = setup(r#"{"q0":"c1"}"#);
+    let opts = DecisionCallOptions {
+        questions: questions(json!({
+            "category": {
+                "type": "choice",
+                "criteria": { "c1": "first label", "other": "second label" }
+            }
+        })),
+        ..options(json!({}))
+    };
+    let result = model.do_decide(&opts).await.unwrap();
+    assert_eq!(
+        result.answers["category"],
+        DecisionAnswer::Choice {
+            choice: "other".into(),
+            probabilities: None,
+        }
+    );
+}
+
+/// upstream: decision-language-model.test.ts › forwards maxOutputTokens to the language model
+#[tokio::test]
+async fn forwards_max_output_tokens() {
+    for max_output_tokens in [None, Some(1), Some(512)] {
+        let (model, mock) = setup(DEFAULT_TEXT);
+        let opts = DecisionCallOptions {
+            max_output_tokens,
+            ..options(base_questions())
+        };
+        model.do_decide(&opts).await.unwrap();
+        let calls = mock.calls.lock().unwrap();
+        assert_eq!(calls[0].max_output_tokens, max_output_tokens);
+    }
+}
+
+/// upstream: decision-language-model.test.ts › forwards reasoning and defaults to none when omitted
+#[tokio::test]
+async fn forwards_reasoning_and_defaults_to_none_when_omitted() {
+    for reasoning in [
+        None,
+        Some(aimux_provider::types::ReasoningEffort::ProviderDefault),
+        Some(aimux_provider::types::ReasoningEffort::None),
+        Some(aimux_provider::types::ReasoningEffort::Minimal),
+        Some(aimux_provider::types::ReasoningEffort::Max),
+    ] {
+        let (model, mock) = setup(DEFAULT_TEXT);
+        let opts = DecisionCallOptions {
+            reasoning,
+            max_output_tokens: Some(512),
+            ..options(base_questions())
+        };
+        model.do_decide(&opts).await.unwrap();
+        let calls = mock.calls.lock().unwrap();
+        assert_eq!(
+            calls[0].reasoning,
+            Some(reasoning.unwrap_or(aimux_provider::types::ReasoningEffort::None))
+        );
+        assert_eq!(calls[0].max_output_tokens, Some(512));
+    }
 }
 
 /// TS: uses a portable flat schema with required fields and internal option codes
@@ -447,7 +533,6 @@ async fn rejects_malformed_decision_output() {
         r#"{"q0":"C1","q1":1}"#,
         r#"{"q0":"c01","q1":1}"#,
         r#"{"q0":"c3","q1":1}"#,
-        r#"{"q0":"Needs review","q1":1}"#,
         r#"{"q0":1,"q1":1}"#,
         r#"{"q0":"c1","q1":"1"}"#,
         r#"{"q0":"c1","q1":-0.01}"#,
@@ -553,7 +638,7 @@ async fn rejects_invalid_rubric_shapes_before_model_io() {
     for invalid in [
         json!({}),
         json!({ "category": { "type": "choice", "instructions": base["category"]["instructions"], "criteria": {} } }),
-        json!({ "severity": { "type": "score", "instructions": base["severity"]["instructions"], "criteria": ["only"] } }),
+        json!({ "severity": { "type": "score", "instructions": base["severity"]["instructions"], "criteria": [] } }),
     ] {
         let (model, mock) = setup(DEFAULT_TEXT);
         let opts = DecisionCallOptions {

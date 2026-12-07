@@ -725,6 +725,7 @@ fn rebuild_generate_result(rec: &Recording) -> Result<GenerateResult, AiMuxError
     let (unified, raw) = parse_finish(raw_finish.as_deref());
 
     Ok(GenerateResult {
+        structured_output_text: None,
         content,
         finish_reason: FinishReason { unified, raw },
         usage: parse_usage(&v)?,
@@ -2075,6 +2076,7 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join(" ");
             Ok(GenerateResult {
+                structured_output_text: None,
                 content: vec![GenerateContent::Text {
                     text,
                     provider_metadata: None,

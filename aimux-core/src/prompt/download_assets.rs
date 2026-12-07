@@ -8,7 +8,7 @@ use aimux_provider::language_model::SupportedUrls;
 use aimux_provider::shared::FileData;
 use aimux_provider_utils::message::{AssistantContent, ModelMessage, UserContent};
 
-use super::file_part_data::convert_file_part_data;
+use super::file_part_data::{convert_file_part_data, media_type_from_url, normalized_url};
 
 /// The files downloaded for a prompt's URLs, by URL.
 pub(crate) type DownloadedAssets = HashMap<String, DownloadedFile>;
@@ -26,7 +26,8 @@ pub(crate) fn may_need_downloads(messages: &[ModelMessage]) -> bool {
                 user::ToolResultContentPart::File {
                     data: FileData::Url { .. },
                     ..
-                }
+                } | user::ToolResultContentPart::FileUrl { .. }
+                    | user::ToolResultContentPart::ImageUrl { .. }
             )
         }))
     }
@@ -53,13 +54,12 @@ pub(crate) fn may_need_downloads(messages: &[ModelMessage]) -> bool {
 /// Download the prompt's file URLs, the AI SDK's `downloadAssets`
 /// (`ai` `prompt/convert-to-language-model-prompt.ts:444-540`).
 ///
-/// It plans the URL of every user `file` part and of every `file` item of
-/// a `content` tool output (in tool and assistant messages), in prompt
-/// order, marks the URLs the model fetches itself (`supported_urls`), and
-/// calls `download` once with all of them. As upstream, assistant file parts
-/// and the deprecated `file-url` / `image-url` tool output items are not
-/// downloaded. Neither is a `data:` URL, which upstream turns into inline
-/// data before planning and aimux sends as it is.
+/// It plans the URL of every user `file` part and of every `file`,
+/// `file-url` or `image-url` item of a `content` tool output (in tool and
+/// assistant messages), in prompt order, marks the URLs the model fetches
+/// itself (`supported_urls`), and calls `download` once with all of them.
+/// Assistant file parts are not downloaded. Nor is a `data:` URL, which
+/// upstream turns into inline data before planning and aimux sends as it is.
 ///
 /// # Errors
 ///
@@ -70,16 +70,32 @@ pub(crate) async fn download_assets(
     supported_urls: &SupportedUrls,
 ) -> Result<DownloadedAssets, AiMuxError> {
     fn plan_output(output: &user::ToolResultOutput, plan: &mut impl FnMut(&str, &str)) {
-        if let user::ToolResultOutput::Content { value } = output {
-            for item in value {
-                if let user::ToolResultContentPart::File {
+        let user::ToolResultOutput::Content { value } = output else {
+            return;
+        };
+        for item in value {
+            match item {
+                user::ToolResultContentPart::File {
                     data: FileData::Url { url, .. },
                     media_type,
                     ..
-                } = item
-                {
-                    plan(url, media_type);
+                } => plan(url, media_type),
+                user::ToolResultContentPart::FileUrl {
+                    url, media_type, ..
+                } => {
+                    let media_type = media_type
+                        .as_deref()
+                        .unwrap_or_else(|| media_type_from_url(url));
+                    if let Ok(FileData::Url { url, .. }) = normalized_url(url) {
+                        plan(&url, media_type);
+                    }
                 }
+                user::ToolResultContentPart::ImageUrl { url, .. } => {
+                    if let Ok(FileData::Url { url, .. }) = normalized_url(url) {
+                        plan(&url, "image");
+                    }
+                }
+                _ => {}
             }
         }
     }

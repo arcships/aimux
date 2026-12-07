@@ -171,6 +171,7 @@ pub(super) async fn do_generate(
         }
     }
     Ok(TranscriptionResult {
+        words: None,
         text: parsed
             .combined_phrases
             .into_iter()

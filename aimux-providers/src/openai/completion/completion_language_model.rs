@@ -396,6 +396,7 @@ impl LanguageModel for OpenAICompletionModel {
             .map(parse_finish_reason)
             .unwrap_or(FINISH_OTHER);
         Ok(GenerateResult {
+            structured_output_text: None,
             content: vec![GenerateContent::Text {
                 text: choice.text,
                 provider_metadata: None,

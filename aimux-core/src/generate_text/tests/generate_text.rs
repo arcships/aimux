@@ -122,6 +122,7 @@ pub(super) fn kind(part: &TextStreamPart) -> String {
 
 fn generated(content: Vec<GenerateContent>, reason: FinishReasonUnified) -> GenerateResult {
     GenerateResult {
+        structured_output_text: None,
         content,
         finish_reason: finish(reason, "stop"),
         usage: usage(10, 4, 6, 2),
@@ -2616,4 +2617,75 @@ async fn include_controls_body_echoes_without_removing_metadata() {
             assert_eq!(round_trip.output().unwrap(), "hi");
         }
     }
+}
+
+/// `language-model-v4-stream-part.ts` (`9754014925`): a `ping` keeps the
+/// connection alive and is not content: it is not forwarded, does not start a
+/// step, and does not disturb the text stream.
+#[tokio::test]
+async fn a_ping_is_absorbed_without_becoming_output() {
+    let mut parts = text_stream(&["hel", "lo"], FinishReasonUnified::Stop);
+    parts.insert(2, Ok(StreamPart::Ping));
+    parts.insert(5, Ok(StreamPart::Ping));
+    let model = ScriptedModel::streaming(parts);
+    let result = stream_text(&model, "hi", GenerateTextOptions::default())
+        .await
+        .unwrap();
+    let collected = collect(result).await;
+    assert!(
+        collected
+            .iter()
+            .all(|part| kind(part) != "ping" && kind(part) != "error"),
+        "{collected:#?}"
+    );
+    let text: String = collected
+        .iter()
+        .filter_map(|part| match part {
+            TextStreamPart::TextDelta { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(text, "hello");
+    assert!(matches!(
+        collected.last(),
+        Some(TextStreamPart::Finish {
+            finish_reason: FinishReasonUnified::Stop,
+            ..
+        })
+    ));
+}
+
+/// `language-model-v4-generate-result.ts` (`547534798c`): a JSON output parses
+/// `structuredOutputText` while the step keeps every text part.
+#[tokio::test]
+async fn structured_output_text_is_parsed_for_a_json_output() {
+    let object = Output::Object {
+        schema: json!({
+            "type": "object",
+            "properties": { "a": { "type": "number" } },
+            "required": ["a"],
+        }),
+        name: None,
+        description: None,
+    };
+    let mut result = generated(
+        vec![
+            text_content(r#"draft {"a":1}"#),
+            text_content(r#"final {"a":2}"#),
+        ],
+        FinishReasonUnified::Stop,
+    );
+    result.structured_output_text = Some(r#"{"a":2}"#.into());
+    let model = ScriptedModel::generating(result);
+    let options = GenerateTextOptions {
+        output: Some(object),
+        ..GenerateTextOptions::default()
+    };
+    let generated = generate_text(&model, "hi", options).await.unwrap();
+    assert_eq!(generated.output().unwrap(), &json!({ "a": 2 }));
+    assert_eq!(
+        generated.text(),
+        r#"draft {"a":1}final {"a":2}"#,
+        "the step text is unchanged"
+    );
 }

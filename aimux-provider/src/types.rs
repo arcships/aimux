@@ -24,7 +24,41 @@ pub enum FinishReasonUnified {
     ContentFilter,
     ToolCalls,
     Error,
+    /// The provider stream ended without a completion signal; output may be
+    /// incomplete.
+    Interrupted,
     Other,
+}
+
+impl std::fmt::Display for FinishReasonUnified {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Stop => f.write_str("stop"),
+            Self::Length => f.write_str("length"),
+            Self::ContentFilter => f.write_str("content-filter"),
+            Self::ToolCalls => f.write_str("tool-calls"),
+            Self::Error => f.write_str("error"),
+            Self::Interrupted => f.write_str("interrupted"),
+            Self::Other => f.write_str("other"),
+        }
+    }
+}
+
+impl std::str::FromStr for FinishReasonUnified {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "stop" => Ok(Self::Stop),
+            "length" => Ok(Self::Length),
+            "content-filter" => Ok(Self::ContentFilter),
+            "tool-calls" => Ok(Self::ToolCalls),
+            "error" => Ok(Self::Error),
+            "interrupted" => Ok(Self::Interrupted),
+            "other" => Ok(Self::Other),
+            other => Err(format!("unknown finish reason: {other}")),
+        }
+    }
 }
 
 /// Token usage statistics.
@@ -93,6 +127,8 @@ pub enum ReasoningEffort {
     High,
     /// Extra-high reasoning effort (maps to max on some providers).
     Xhigh,
+    /// Maximum reasoning effort.
+    Max,
 }
 
 impl ReasoningEffort {
@@ -117,6 +153,7 @@ impl std::fmt::Display for ReasoningEffort {
             ReasoningEffort::Medium => write!(f, "medium"),
             ReasoningEffort::High => write!(f, "high"),
             ReasoningEffort::Xhigh => write!(f, "xhigh"),
+            ReasoningEffort::Max => write!(f, "max"),
         }
     }
 }
@@ -132,6 +169,7 @@ impl std::str::FromStr for ReasoningEffort {
             "medium" => Ok(ReasoningEffort::Medium),
             "high" => Ok(ReasoningEffort::High),
             "xhigh" => Ok(ReasoningEffort::Xhigh),
+            "max" => Ok(ReasoningEffort::Max),
             other => Err(format!("unknown reasoning effort: {other}")),
         }
     }

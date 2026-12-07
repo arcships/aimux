@@ -136,7 +136,7 @@ impl RuntimeDecisionModel {
                 DecisionQuestion::Score { criteria, .. } => limits
                     .max_score_levels
                     .is_none_or(|max| criteria.len() <= max),
-                DecisionQuestion::Boolean { .. } => true,
+                DecisionQuestion::Box { .. } | DecisionQuestion::Boolean { .. } => true,
             };
             if !within {
                 return Err(AiMuxError::invalid_argument(format!(
@@ -164,7 +164,7 @@ impl RuntimeDecisionModel {
                     DecisionQuestion::Score { criteria, .. } => {
                         criteria.len() <= if provider == "vllm" { 26 } else { 10 }
                     }
-                    DecisionQuestion::Boolean { .. } => true,
+                    DecisionQuestion::Box { .. } | DecisionQuestion::Boolean { .. } => true,
                 };
                 if !valid || (provider == "vllm" && request.questions.len() > 64) {
                     return Err(AiMuxError::invalid_argument(format!(
@@ -482,6 +482,11 @@ impl RuntimeDecisionModel {
                         .collect();
                     json!({"id":id,"type":"choice","question":instructions,"options":options})
                 }
+                DecisionQuestion::Box { .. } => {
+                    return Err(AiMuxError::invalid_argument(
+                        "SGLang decisions do not support box questions",
+                    ));
+                }
                 DecisionQuestion::Score {
                     instructions,
                     criteria,
@@ -563,6 +568,9 @@ pub(crate) fn result_from_distributions(
                     probability: probabilities[0],
                 }
             }
+            DecisionQuestion::Box { .. } => {
+                return Err(invalid("box questions are not scored"));
+            }
             DecisionQuestion::Choice { criteria, .. } => {
                 if probabilities.len() != criteria.len() {
                     return Err(invalid("choice scoring row has wrong number of candidates"));
@@ -643,6 +651,9 @@ fn sglang_response(
             .get(id)
             .ok_or_else(|| invalid("missing SGLang answer"))?;
         let (kind, labels): (&str, Vec<String>) = match question {
+            DecisionQuestion::Box { .. } => {
+                return Err(invalid("SGLang answers do not support box questions"));
+            }
             DecisionQuestion::Boolean { .. } => ("yes_no", vec!["yes".into(), "no".into()]),
             DecisionQuestion::Choice { criteria, .. } => {
                 ("choice", criteria.keys().cloned().collect())
@@ -691,6 +702,7 @@ fn sglang_response(
                     .as_f64()
                     .ok_or_else(|| invalid("missing SGLang score"))?;
             }
+            DecisionAnswer::Box { .. } | DecisionAnswer::Refusal => {}
             DecisionAnswer::Boolean { .. } => {}
         }
     }
@@ -707,7 +719,7 @@ impl DecisionModel for RuntimeDecisionModel {
         &self.model_id
     }
     fn supported_question_types(&self) -> &[DecisionQuestionType] {
-        DecisionQuestionType::ALL
+        DecisionQuestionType::LANGUAGE_MODEL
     }
     async fn do_decide(&self, request: &DecisionCallOptions) -> Result<DecisionResult, AiMuxError> {
         let mut options = support::options(request, self.provider())?;

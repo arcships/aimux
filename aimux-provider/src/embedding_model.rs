@@ -30,6 +30,11 @@ pub struct EmbeddingCallOptions {
     /// List of text values to generate embeddings for.
     pub values: Vec<String>,
 
+    /// The requested number of dimensions for the output embeddings.
+    /// Support and allowed values depend on the model and provider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dimensions: Option<u32>,
+
     /// Abort signal for cancelling the operation.
     #[serde(skip)]
     pub abort_signal: Option<AbortSignal>,
@@ -57,6 +62,7 @@ impl EmbeddingCallOptions {
     pub fn new(value: impl Into<String>) -> Self {
         Self {
             values: vec![value.into()],
+            dimensions: None,
             abort_signal: None,
             max_retries: None,
             timeout: None,

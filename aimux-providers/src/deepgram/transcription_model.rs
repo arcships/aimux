@@ -148,6 +148,7 @@ impl TranscriptionModel for DeepgramTranscriptionModel {
         let timestamp = aimux_provider::Timestamp::now();
 
         Ok(TranscriptionResult {
+            words: None,
             text,
             segments,
             language,

@@ -59,6 +59,7 @@ impl LanguageModel for Echo {
     async fn do_generate(&self, options: &CallOptions) -> Result<GenerateResult, AiMuxError> {
         self.observe(options);
         Ok(GenerateResult {
+            structured_output_text: None,
             content: vec![GenerateContent::Text {
                 text: "ok".into(),
                 provider_metadata: None,

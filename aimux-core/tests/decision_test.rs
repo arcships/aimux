@@ -192,8 +192,8 @@ async fn invalid_input_is_rejected_before_the_model_is_called() {
             "Invalid argument for parameter questions.team: choice criteria must be a nonempty option map",
         ),
         (
-            json!({"level": {"type": "score", "instructions": "x", "criteria": ["only"]}}),
-            "Invalid argument for parameter questions.level: score criteria must contain at least two ordered levels",
+            json!({"level": {"type": "score", "instructions": "x", "criteria": []}}),
+            "Invalid argument for parameter questions.level: score criteria must contain at least one ordered level",
         ),
     ];
     for (questions, expected) in cases {
@@ -237,6 +237,8 @@ async fn the_model_receives_the_call_options() {
         questions(),
     );
     options.headers = Some([("x-test".to_string(), "1".to_string())].into());
+    options.max_output_tokens = Some(512);
+    options.reasoning = Some(aimux_provider::types::ReasoningEffort::Max);
     options.provider_options = Some(
         [(
             "test".to_string(),
@@ -254,6 +256,26 @@ async fn the_model_receives_the_call_options() {
     );
     assert_eq!(seen[0].headers, options.headers);
     assert_eq!(seen[0].provider_options, options.provider_options);
+    assert_eq!(seen[0].max_output_tokens, Some(512));
+    assert_eq!(
+        seen[0].reasoning,
+        Some(aimux_provider::types::ReasoningEffort::Max)
+    );
+}
+
+/// `decide.ts:80-84`: `maxOutputTokens` must be at least 1.
+#[tokio::test]
+async fn max_output_tokens_must_be_positive() {
+    let model = TestModel::new(|_| Ok(valid()));
+    let mut options = options();
+    options.max_output_tokens = Some(0);
+    let error = decide(&model, options).await.unwrap_err();
+    assert!(
+        matches!(&error, AiMuxError::InvalidArgument { message, .. }
+            if message == "Invalid argument for parameter maxOutputTokens: maxOutputTokens must be >= 1"),
+        "{error:?}"
+    );
+    assert_eq!(model.calls(), 0);
 }
 
 /// `decide.ts:91-94,138-147`: transient failures are retried, twice by
@@ -479,7 +501,7 @@ fn score_questions(levels: usize) -> DecisionQuestions {
     IndexMap::from([(
         "score".to_string(),
         DecisionQuestion::Score {
-            instructions: "score".into(),
+            instructions: Some("score".into()),
             criteria,
         },
     )])

@@ -32,6 +32,7 @@ fn test_values() -> Vec<String> {
 /// `{ values: testValues }`.
 fn embed_options() -> EmbeddingCallOptions {
     EmbeddingCallOptions {
+        dimensions: None,
         values: test_values(),
         ..EmbeddingCallOptions::new("")
     }

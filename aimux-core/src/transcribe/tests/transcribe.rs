@@ -93,6 +93,7 @@ impl TranscriptionModel for RecordingModel {
             .unwrap()
             .push((audio.clone(), options.media_type.clone()));
         Ok(TranscriptionResult {
+            words: None,
             text: "hello".into(),
             segments: Vec::new(),
             language: None,
@@ -133,6 +134,28 @@ async fn a_url_is_downloaded_with_the_injected_download_and_sent_as_data() {
     let result = transcribe(&model, options).await.unwrap();
     assert_eq!(result.text, "hello");
     assert_eq!(*requests.lock().unwrap(), ["https://cdn.test/a.mp3"]);
+    assert_eq!(
+        *model.calls.lock().unwrap(),
+        [(vec![1, 2, 3], "audio/mpeg".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn a_generic_downloaded_content_type_keeps_the_given_media_type() {
+    let model = RecordingModel::default();
+    let (options, _) = url_options(Some("application/octet-stream"));
+    transcribe(&model, options).await.unwrap();
+    assert_eq!(
+        *model.calls.lock().unwrap(),
+        [(vec![1, 2, 3], "audio/wav".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn a_downloaded_audio_content_type_is_normalized() {
+    let model = RecordingModel::default();
+    let (options, _) = url_options(Some("Audio/MPEG; charset=utf-8"));
+    transcribe(&model, options).await.unwrap();
     assert_eq!(
         *model.calls.lock().unwrap(),
         [(vec![1, 2, 3], "audio/mpeg".to_owned())]

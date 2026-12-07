@@ -108,6 +108,7 @@ async fn stream(p: &aimux_providers::bedrock::AmazonBedrockProvider) {
 }
 async fn embedding(p: &aimux_providers::bedrock::AmazonBedrockProvider) {
     let mut options = EmbeddingCallOptions {
+        dimensions: None,
         values: vec!["x".into()],
         abort_signal: None,
         provider_options: None,

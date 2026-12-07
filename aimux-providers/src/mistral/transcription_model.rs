@@ -220,6 +220,7 @@ impl TranscriptionModel for MistralTranscriptionModel {
         });
 
         Ok(TranscriptionResult {
+            words: None,
             text: response.text,
             segments,
             language: response.language,

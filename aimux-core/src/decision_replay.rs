@@ -115,7 +115,7 @@ impl DecisionModel for MockDecisionReplayModel {
     /// live error before replay asks the live model's
     /// `supported_question_types`.
     fn supported_question_types(&self) -> &[DecisionQuestionType] {
-        DecisionQuestionType::ALL
+        DecisionQuestionType::LANGUAGE_MODEL
     }
     async fn do_decide(&self, options: &DecisionCallOptions) -> Result<DecisionResult, AiMuxError> {
         let requested = key(

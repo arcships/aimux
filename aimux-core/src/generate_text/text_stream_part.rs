@@ -195,6 +195,7 @@ pub fn into_text_stream_part(
                 StreamPart::StreamStart { .. }
                 | StreamPart::ResponseMetadata(_)
                 | StreamPart::Finish { .. }
+                | StreamPart::Ping
                 | StreamPart::ToolResult(_) => None,
                 StreamPart::TextDelta { id, delta, provider_metadata } => {
                     Some(TextStreamPart::TextDelta { id, provider_metadata, text: delta })
@@ -254,6 +255,7 @@ pub(super) fn split_stream_part_payload<C, A, R>(
                 StreamPart::File(value) => StreamPartPayload::File(value),
                 StreamPart::ResponseMetadata(meta) => StreamPartPayload::Other(StreamPart::ResponseMetadata(meta)),
                 StreamPart::Source(source) => StreamPartPayload::Other(StreamPart::Source(source)),
+                StreamPart::Ping => StreamPartPayload::Other(StreamPart::Ping),
                 $(StreamPart::$variant { $($field),* } => StreamPartPayload::Other(StreamPart::$variant { $($field),* }),)*
             }
         };

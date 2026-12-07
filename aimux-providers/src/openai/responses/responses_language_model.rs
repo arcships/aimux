@@ -1424,6 +1424,7 @@ pub(crate) fn build_responses_generate_result_with_tools(
         .map(|secs| secs as f64);
 
     Ok(GenerateResult {
+        structured_output_text: None,
         content,
         finish_reason,
         usage,

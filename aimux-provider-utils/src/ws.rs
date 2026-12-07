@@ -468,6 +468,10 @@ async fn connect_through_proxy(
     // rustls CryptoProvider features unify cannot panic on the implicit
     // default.
     let connector = if proxy.target_tls {
+        #[allow(
+            deprecated,
+            reason = "ring is the provider enabled for this build; rustls deprecates its default only for post-quantum support"
+        )]
         let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
         let mut roots = rustls::RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());

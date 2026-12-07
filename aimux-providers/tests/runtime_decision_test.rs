@@ -800,7 +800,7 @@ async fn runtime_limits_are_checked_before_http() {
         many_questions.questions.insert(
             format!("extra{i}"),
             DecisionQuestion::Boolean {
-                instructions: "Urgent?".into(),
+                instructions: Some("Urgent?".into()),
                 criteria: None,
             },
         );

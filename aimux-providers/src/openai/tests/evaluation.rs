@@ -670,7 +670,10 @@ mod older_decision {
             .unwrap();
         assert_eq!(model.model_id(), "deployment-alias");
         assert_eq!(model.provider(), "openai");
-        assert_eq!(model.supported_question_types(), DecisionQuestionType::ALL);
+        assert_eq!(
+            model.supported_question_types(),
+            DecisionQuestionType::LANGUAGE_MODEL
+        );
         assert!(matches!(
             provider.decision_model(" "),
             Some(Err(AiMuxError::InvalidArgument { .. }))

@@ -3,14 +3,15 @@
 //! `redirect: "follow"`, and a hop off the request's origin carries only
 //! `User-Agent`, as `fetchWithValidatedRedirects` does.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use aimux_provider::AiMuxError;
 use aimux_provider_utils::{
-    AwsCredentials, HttpRequest, ProviderErrorParts, Resolvable, SigV4Fetch, SigV4Signing,
-    create_json_error_response_handler, create_json_response_handler, default_fetch,
-    post_json_to_api,
+    AwsCredentials, Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, HttpRequest,
+    ProviderErrorParts, Resolvable, SigV4Fetch, SigV4Signing, create_json_error_response_handler,
+    create_json_response_handler, default_fetch, post_json_to_api,
 };
+use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::json;
 use wiremock::matchers::{method, path};
@@ -211,6 +212,63 @@ async fn an_eleventh_redirect_fails_the_call() {
     );
     assert_eq!(error.status_code, Some(307));
     assert_eq!(provider.received_requests().await.unwrap().len(), 11);
+}
+
+/// A transport that maps the fixture origin onto a local server, so an
+/// `https://` start URL can exercise the redirect guard without TLS.
+struct RewritingFetch {
+    server: String,
+    calls: Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl Fetch for RewritingFetch {
+    async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
+        self.calls.lock().unwrap().push(request.url.to_string());
+        let mut rewritten = request;
+        rewritten.url =
+            url::Url::parse(&format!("{}{}", self.server, rewritten.url.path())).unwrap();
+        default_fetch().fetch(rewritten).await
+    }
+}
+
+/// `fetch-with-validated-redirects.ts` (`f608c056a2`): an HTTPS-to-HTTP
+/// redirect is rejected before the target is requested.
+#[tokio::test]
+async fn an_https_to_http_redirect_is_rejected_before_the_target_is_requested() {
+    let provider = MockServer::start().await;
+    Mock::given(path("/call"))
+        .respond_with(
+            ResponseTemplate::new(302).insert_header("location", "http://plain.example/final"),
+        )
+        .mount(&provider)
+        .await;
+    let rewriting = Arc::new(RewritingFetch {
+        server: provider.uri(),
+        calls: Mutex::new(Vec::new()),
+    });
+    let fetch: FetchFunction = rewriting.clone();
+
+    let result = post_json_to_api(
+        HttpRequest {
+            fetch: Some(fetch),
+            ..credentialed("https://api.example.com/call".into())
+        },
+        json!({ "prompt": "hi" }),
+        create_json_response_handler::<Reply>(),
+        failed(),
+    )
+    .await;
+
+    let Err(AiMuxError::ApiCall(error)) = result else {
+        panic!("an HTTPS downgrade must fail with an API call error");
+    };
+    assert!(error.message.contains("HTTPS to HTTP"), "{}", error.message);
+    assert_eq!(
+        *rewriting.calls.lock().unwrap(),
+        ["https://api.example.com/call"]
+    );
+    assert_eq!(provider.received_requests().await.unwrap().len(), 1);
 }
 
 /// A same-origin hop goes through the signing transport again and is signed

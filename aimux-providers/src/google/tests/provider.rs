@@ -971,6 +971,7 @@ mod older_factory {
             .collect();
         let result = model
             .do_embed(&EmbeddingCallOptions {
+                dimensions: None,
                 values,
                 abort_signal: None,
                 max_retries: None,

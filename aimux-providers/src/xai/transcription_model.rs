@@ -231,6 +231,7 @@ impl TranscriptionModel for XaiTranscriptionModel {
         let response = resp.value;
 
         Ok(TranscriptionResult {
+            words: None,
             text: response.text,
             segments: response
                 .words

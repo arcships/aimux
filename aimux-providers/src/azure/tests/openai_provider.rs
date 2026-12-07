@@ -1045,6 +1045,7 @@ mod embedding {
             provider
                 .embedding("my-embedding")
                 .do_embed(&EmbeddingCallOptions {
+                    dimensions: None,
                     headers: Some(HashMap::from([(
                         "Custom-Request-Header".into(),
                         "request-header-value".into(),

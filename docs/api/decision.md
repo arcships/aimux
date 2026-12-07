@@ -5,7 +5,7 @@
 > See [Upgrading to 0.6](../upgrading-to-0.6.md) for the binding-wide changes.
 
 `decide` 对同一个文本或 JSON state 回答多道 typed questions，结果按问题 ID
-索引。模型契约是 AI SDK 的 `DecisionModelV4`（`@ai-sdk/provider@4.0.22
+索引。模型契约是 AI SDK 的 `DecisionModelV4`（`@ai-sdk/provider@4.0.40
 src/decision-model/v4/`），操作对应 `ai@7.0.128 src/decide/decide.ts`。
 支持 TypeSafe、OpenAI、Cloudflare 和官方本地运行时的原生决策接口，以及
 OpenAI/Google 语言模型的结构化输出适配。
@@ -20,6 +20,8 @@ OpenAI/Google 语言模型的结构化输出适配。
 |---|---|
 | `state` | 字符串、JSON 对象或 JSON 数组；数组仍是一个 state |
 | `questions` | 以问题 ID 为键的对象，插入顺序即问题顺序 |
+| `maxOutputTokens` | 决策调用的最大输出 token 数 |
+| `reasoning` | 模型的 reasoning 级别；语言模型适配器未设置时默认 `none` |
 | `maxRetries` | 瞬时失败的重试次数，缺省 2 |
 | `timeout` | 操作截止时间（aimux 扩展），沿用已有毫秒配置（`{totalMs, ...}`） |
 | `headers` | 额外请求头 |
@@ -30,7 +32,7 @@ OpenAI/Google 语言模型的结构化输出适配。
 provider 命名空间里 aimux 自己解析的参数同样 camelCase（如 `images[].mediaType`、
 `safetyIdentifier`）；原样转发给服务的参数保持服务自己的字段名（如 `keep_alive`）。
 
-三种题型：
+四种题型：
 
 ```json
 {
@@ -39,14 +41,15 @@ provider 命名空间里 aimux 自己解析的参数同样 camelCase（如 `imag
   "team": {"type": "choice", "instructions": "Which team?",
            "criteria": {"billing": "Invoices and refunds", "support": null}},
   "severity": {"type": "score", "instructions": "Rate severity",
-               "criteria": ["minor", "major", "critical"]}
+               "criteria": ["minor", "major", "critical"]},
+  "target": {"type": "box", "instructions": "The cat in the photo"}
 }
 ```
 
 Choice 的 criteria 是选项名到描述的非空对象（`null` 表示无描述），Score 的
-criteria 是至少两级的有序数组，Boolean 的 criteria 可省略，只能描述 `true` /
-`false`。instructions 与各项描述可以是字符串、对象或数组；provider 不支持的形态返回
-UnsupportedFunctionality。
+criteria 是至少一级的有序数组，Boolean 的 criteria 可省略，只能描述 `true` /
+`false`；Box 只有 instructions。instructions 可省略，也可以是字符串、对象或数组；
+provider 不支持的形态返回 UnsupportedFunctionality。
 
 `decide` 依次执行：校验输入（`validate-decision.ts:50-125`）→ 在任何 I/O 前拒绝
 模型不支持的题型 → 按 `maxRetries` 重试 `do_decide` → 重试结束后校验答案 →
@@ -64,7 +67,10 @@ UnsupportedFunctionality。
 答案形态：Boolean `{type:'boolean', probability}` 为 P(true)；Choice
 `{type:'choice', choice, probabilities?}`，choice 是选项名；Score
 `{type:'score', score, probabilities?}`，score 为零起点的小数位置，分布以
-`"0"`、`"1"`… 为键。决策没有部分结果：某题拒答或被跳过时整个调用失败。
+`"0"`、`"1"`… 为键；Box `{type:'box', box:{top,bottom,left,right}}` 的边在
+`[0, 1]` 内且 `left < right`、`top < bottom`。任一题型都可以返回
+`{type:'refusal'}` 表示模型拒答。决策没有部分结果：答案缺失、被 provider 跳过或
+形态不符时整个调用失败。
 
 ## OpenAI 原生 Decisions
 
