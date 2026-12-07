@@ -242,6 +242,23 @@ impl GoogleProvider {
         .with_generate_id(self.generate_id.clone())
     }
 
+    /// Streams stateless Interactions using the caller's Google AI plan quota.
+    /// Pass the registered application identity as `user_agent` and a plan bearer token in each call's Authorization header.
+    /// API keys, billing projects and the provider's other credentials do not participate in this route.
+    #[must_use]
+    pub fn per_user_quota(
+        &self,
+        model_id: &str,
+        user_agent: &str,
+    ) -> super::GooglePerUserQuotaModel {
+        super::GooglePerUserQuotaModel {
+            model: model_id.to_owned(),
+            url: format!("{}/interactions:createPerUserQuota", self.base_url),
+            user_agent: user_agent.to_owned(),
+            fetch: self.fetch.clone(),
+        }
+    }
+
     /// Alias of [`chat`](Self::chat), matching `generativeAI`.
     #[must_use]
     pub fn generative_ai(&self, model_id: &str) -> GoogleModel {
