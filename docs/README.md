@@ -6,6 +6,7 @@ Public documentation for aimux — a unified LLM access layer written in Rust.
 
 | Doc | Contents |
 |-----|----------|
+| [upgrading-to-0.8.md](upgrading-to-0.8.md) | **0.8 migration guide** — crate graph (`aimux-stream` removed, `aimux-provider` added), moved `aimux_core::` spec paths, `DiagnosticScope`, recording-content changes, and the upgrade checklist |
 | [upgrading-to-0.7.md](upgrading-to-0.7.md) | **0.7 migration guide** — Rust `chrono`→`jiff`, shared `tools`, typed Swift/Flutter `cause`, strict `provider.create` settings, and the upgrade checklist |
 | [upgrading-to-0.6.md](upgrading-to-0.6.md) | **0.6 migration guide** — the operations-ABI switch by language |
 | [API.md](API.md) | **API overview** — architecture, language guides, providers, operations, errors |
