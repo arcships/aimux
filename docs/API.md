@@ -1,9 +1,11 @@
 # aimux API Documentation
 
-> **Current release: 0.7.0.** 0.7 breaks the Rust API (`chrono` → `jiff`,
-> shared `tools`, `HttpRequest.kind`) and the Swift / Flutter `cause` type; the
-> operations ABI (ABI 1 / ops 1.0) and public JSON are unchanged since 0.6.
-> Start with the [0.7 upgrade guide](upgrading-to-0.7.md), or the
+> **Current release: 0.8.0.** 0.8 restructures the Rust crate graph
+> (`aimux-stream` removed, `aimux-provider` added, spec layer out of
+> `aimux-core`); the C ABI, bindings, operations ABI (ABI 1 / ops 1.0) and wire
+> protocol are unchanged, apart from the compact text-result JSON (RFC-0049).
+> Start with the [0.8 upgrade guide](upgrading-to-0.8.md), the
+> [0.7 upgrade guide](upgrading-to-0.7.md), or the
 > [0.6 upgrade guide](upgrading-to-0.6.md) if you are coming from 0.5.
 
 aimux is a Rust LLM access layer. Providers are reached through one object-safe
