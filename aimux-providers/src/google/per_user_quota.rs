@@ -1,3 +1,4 @@
+use super::options::GOOGLE;
 use aimux_provider::{
     error::AiMuxError,
     language_model::LanguageModel,
@@ -131,7 +132,7 @@ fn file(part: &FilePart) -> Result<Content<'_>, AiMuxError> {
 fn signature(options: &Option<SharedProviderOptions>) -> Option<&str> {
     options
         .as_ref()?
-        .get("google")?
+        .get(GOOGLE)?
         .get("thoughtSignature")?
         .as_str()
 }
@@ -287,7 +288,7 @@ impl<'a> Request<'a> {
         let thinking_level = options
             .provider_options
             .as_ref()
-            .and_then(|p| p.get("google"))
+            .and_then(|p| p.get(GOOGLE))
             .and_then(|p| p.get("thinkingConfig"))
             .and_then(|p| p.get("thinkingLevel"))
             .and_then(Value::as_str);
@@ -583,7 +584,7 @@ impl LanguageModel for GooglePerUserQuotaModel {
                             Block::Thought(sig) => {
                                 let metadata = (!sig.is_empty()).then(|| {
                                     ProviderMetadata::from_iter([(
-                                        "google".into(),
+                                        GOOGLE.into(),
                                         serde_json::Map::from_iter([(
                                             "thoughtSignature".into(),
                                             Value::String(sig),
