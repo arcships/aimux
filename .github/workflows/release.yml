@@ -243,6 +243,10 @@ jobs:
         working-directory: bindings/python
         shell: bash
         run: |
+          # maturin-action writes dist/ from its container as root on Linux
+          # runners; take ownership back so the checksum manifest below can be
+          # written next to the wheel.
+          if [ "$(uname -s)" = "Linux" ]; then sudo chown -R "$(id -u):$(id -g)" dist; fi
           PY="$(command -v python3 || command -v python)"
           "$PY" -m pip install --quiet twine
           "$PY" -m twine check dist/*.whl
