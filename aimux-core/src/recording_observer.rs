@@ -56,6 +56,14 @@ impl RecorderFetchObserver {
     /// Use [`for_call`](Self::for_call) to record only one `call_id` when the
     /// scope may carry several.
     ///
+    /// A host that calls `LanguageModel::do_stream` directly runs that future
+    /// inside `DiagnosticScope::scope` and, when polling the stream starts new
+    /// requests, wraps the stream with `DiagnosticScope::scope_stream`. The
+    /// observer records transport exchanges only: the host still supplies
+    /// `record_input` and `record_outcome`, closes the call, and flushes the
+    /// recorder. The recording section of the 0.8 upgrade guide shows the full
+    /// direct-call sequence.
+    ///
     /// # Examples
     ///
     /// ```no_run
@@ -86,7 +94,8 @@ impl RecorderFetchObserver {
     /// concurrent calls do not record into each other. This is the per-call
     /// form of [`new`](Self::new) and part of the same transitional adapter;
     /// RFC-0051 C6a moves it to aimux-devtools. Available without the
-    /// `test-support` feature.
+    /// `test-support` feature. See [`new`](Self::new) for the host
+    /// responsibilities around a direct `do_stream` call.
     ///
     /// # Examples
     ///

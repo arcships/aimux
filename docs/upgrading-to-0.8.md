@@ -115,6 +115,79 @@ whose id matches; both are available in default builds, without the
 the fetch with `aimux_provider_utils::observe_fetch` under that
 `DiagnosticScope` instead.
 
+#### Calling `LanguageModel::do_stream` directly
+
+A host that calls `LanguageModel::do_stream` itself, rather than through
+`stream_text`, puts the scope around the future that starts the exchange
+and delivers the call-level events the observer does not see:
+
+```rust
+use std::sync::Arc;
+
+use aimux_core::recording::{
+    JsonlRecorder, OutcomeRecord, OutcomeStatus, Recorder, RecorderFetchObserver,
+};
+use aimux_provider::options::CallOptions;
+use aimux_provider_utils::{DiagnosticScope, FetchObserver};
+use futures::StreamExt;
+
+let call_id = "call-1";
+
+// The observer and the scope must carry the same call id.
+let recorder: Arc<dyn Recorder> = Arc::new(JsonlRecorder::new("recordings"));
+let observer: Arc<dyn FetchObserver> =
+    Arc::new(RecorderFetchObserver::for_call(call_id, recorder.clone()));
+let scope = DiagnosticScope::new(call_id, vec![observer]);
+
+// The host supplies the call-level input; the observer sees HTTP only.
+recorder.record_input(call_id, &options, model.provider(), model.model_id());
+
+// The scope must cover the future that starts the exchange.
+let mut stream = DiagnosticScope::scope(Some(scope.clone()), model.do_stream(&options))
+    .await?
+    .stream;
+
+while let Some(part) = stream.next().await {
+    let _part = part?;
+}
+
+// The host supplies the terminal outcome (finish reason from the stream's
+// `Finish` part), then flushes before reading the file or exiting.
+recorder.record_outcome(
+    call_id,
+    &OutcomeRecord {
+        status: OutcomeStatus::Success,
+        finish_reason: Some("stop".into()),
+        ..OutcomeRecord::default()
+    },
+);
+recorder.flush();
+```
+
+When polling the stream can start new outbound requests (a model that opens
+its HTTP request lazily while the stream is polled, or a stream that polls
+another endpoint), also wrap the stream so every poll runs under the same
+scope:
+
+```rust
+let mut stream = DiagnosticScope::scope_stream(Some(scope), stream);
+```
+
+An HTTP response that is already open does not need this: `ObservedFetch`
+captures the exchange metadata and observers when the request starts, so
+consuming the returned body outside the scope still records the exchange.
+
+`RecorderFetchObserver` records the transport exchanges only. With
+`JsonlRecorder`, a line is written as complete only when the recording has
+the call-level input (`Recorder::record_input`), a terminal outcome
+(`Recorder::record_outcome`), the transport-closed signal, and every
+exchange finalized. The observer sends `record_transport_closed` for the
+call when an exchange finishes; if the call ends without an observed
+exchange, send it yourself. Call `Recorder::flush` (or `try_flush` to
+observe write failures) before reading `recordings.jsonl` or exiting.
+Attaching an observer through a scope is not a complete recording by
+itself.
+
 ### Renamed or reshaped items
 
 | 0.7 | 0.8 |
