@@ -55,6 +55,19 @@ impl RecorderFetchObserver {
     ///
     /// Use [`for_call`](Self::for_call) to record only one `call_id` when the
     /// scope may carry several.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use std::sync::Arc;
+    ///
+    /// use aimux_core::recording::{JsonlRecorder, Recorder, RecorderFetchObserver};
+    /// use aimux_provider_utils::{DiagnosticScope, FetchObserver};
+    ///
+    /// let recorder: Arc<dyn Recorder> = Arc::new(JsonlRecorder::new("recordings"));
+    /// let observer: Arc<dyn FetchObserver> = Arc::new(RecorderFetchObserver::new(recorder));
+    /// let scope = DiagnosticScope::new("call-1", vec![observer]);
+    /// ```
     #[must_use]
     pub fn new(recorder: Arc<dyn Recorder>) -> Self {
         Self {
