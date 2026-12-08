@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `aimux_core::recording::RecorderFetchObserver::new` and
+  `RecorderFetchObserver::for_call` are public and available without the
+  `test-support` feature, so a host that calls a `LanguageModel` directly can
+  construct the schema-2 recording observer and attach it to a
+  `DiagnosticScope` (RFC-0051). The adapter moves to `aimux-devtools` with the
+  RFC-0051 C6a split.
+
 ## [0.8.0] - 2026-12-07
 
 0.8.0 is a **breaking release under pre-1.0 SemVer**: RFC-0044 C0–C4

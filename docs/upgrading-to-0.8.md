@@ -104,10 +104,16 @@ observer list; `DiagnosticScope::child(step, model)` is what router and
 MoA use for sub-calls, and `DiagnosticScope::next_attempt()` advances the
 retry counter. `Recorder` itself, `JsonlRecorder`, `RingRecorder`,
 `init_recording`, `recorder()` and `RecorderFetchObserver` stay in
-`aimux_core::recording`. If you called `RecordingContext::scope_stream`
-to attach recording to a custom `Fetch`, wrap the fetch with
-`aimux_provider_utils::observe_fetch` under a `DiagnosticScope` that
-carries a `RecorderFetchObserver` instead.
+`aimux_core::recording`. `RecorderFetchObserver::new(recorder)` records every
+model call made under the scope, and
+`RecorderFetchObserver::for_call(call_id, recorder)` records only the call
+whose id matches; both are available in default builds, without the
+`test-support` feature. Attach one with
+`DiagnosticScope::new(call_id, vec![observer])` or
+`DiagnosticScope::with_additional_observer`. If you called
+`RecordingContext::scope_stream` to attach recording to a custom `Fetch`, wrap
+the fetch with `aimux_provider_utils::observe_fetch` under that
+`DiagnosticScope` instead.
 
 ### Renamed or reshaped items
 

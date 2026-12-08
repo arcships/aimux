@@ -25,6 +25,15 @@ use self::sse_completion::SseCompletionTracker;
 const RECORD_BODY_CAP: usize = 1 << 20;
 
 /// Adapts any [`Recorder`] into a leaf [`FetchObserver`].
+///
+/// This is the transitional schema-2 recording adapter described by RFC-0051.
+/// Hosts outside the aimux workspace that call `LanguageModel::do_generate`
+/// directly -- rather than going through `generate_text` -- construct one and
+/// attach it to a [`aimux_provider_utils::DiagnosticScope`] so their model HTTP
+/// exchanges reach a [`Recorder`]. The RFC-0051 C6a split moves this adapter
+/// to aimux-devtools; until that lands, both constructors are public and
+/// available without the `test-support` feature so those hosts can record
+/// without enabling a test feature.
 pub struct RecorderFetchObserver {
     recorder: Arc<dyn Recorder>,
     filter_call_id: Option<Arc<str>>,
@@ -32,7 +41,20 @@ pub struct RecorderFetchObserver {
 }
 
 impl RecorderFetchObserver {
-    #[cfg(any(test, feature = "test-support"))]
+    /// Creates an observer that records every model-phase exchange made while
+    /// it is attached to a [`aimux_provider_utils::DiagnosticScope`].
+    ///
+    /// Hosts that call `LanguageModel::do_generate` directly use this when the
+    /// scope covers a single logical call. Attach it with
+    /// [`aimux_provider_utils::DiagnosticScope::new`] or
+    /// [`aimux_provider_utils::DiagnosticScope::with_additional_observer`] and
+    /// the exchanges are written through the schema-2 [`Recorder`] interface.
+    /// Available without the `test-support` feature. RFC-0051 moves this
+    /// transitional adapter to aimux-devtools with the C6a split; until then it
+    /// is the public recording entry point in aimux-core.
+    ///
+    /// Use [`for_call`](Self::for_call) to record only one `call_id` when the
+    /// scope may carry several.
     #[must_use]
     pub fn new(recorder: Arc<dyn Recorder>) -> Self {
         Self {
@@ -42,8 +64,32 @@ impl RecorderFetchObserver {
         }
     }
 
+    /// Creates an observer that records only the model-phase exchanges whose
+    /// [`ExchangeMeta::call_id`] equals `call_id`.
+    ///
+    /// A host that drives `LanguageModel::do_generate` itself and creates a
+    /// [`aimux_provider_utils::DiagnosticScope`] per logical call passes the
+    /// same id here and to [`aimux_provider_utils::DiagnosticScope::new`], so
+    /// concurrent calls do not record into each other. This is the per-call
+    /// form of [`new`](Self::new) and part of the same transitional adapter;
+    /// RFC-0051 C6a moves it to aimux-devtools. Available without the
+    /// `test-support` feature.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use std::sync::Arc;
+    ///
+    /// use aimux_core::recording::{JsonlRecorder, Recorder, RecorderFetchObserver};
+    /// use aimux_provider_utils::{DiagnosticScope, FetchObserver};
+    ///
+    /// let recorder: Arc<dyn Recorder> = Arc::new(JsonlRecorder::new("recordings"));
+    /// let observer: Arc<dyn FetchObserver> =
+    ///     Arc::new(RecorderFetchObserver::for_call("call-1", recorder));
+    /// let scope = DiagnosticScope::new("call-1", vec![observer]);
+    /// ```
     #[must_use]
-    pub(crate) fn for_call(call_id: impl Into<Arc<str>>, recorder: Arc<dyn Recorder>) -> Self {
+    pub fn for_call(call_id: impl Into<Arc<str>>, recorder: Arc<dyn Recorder>) -> Self {
         Self {
             recorder,
             filter_call_id: Some(call_id.into()),
