@@ -2,28 +2,35 @@
 //! (RFC-0051): builds observers from outside the crate with
 //! `RecorderFetchObserver::new` and `RecorderFetchObserver::for_call`, mounts
 //! them in a `DiagnosticScope`, and checks the recorded exchanges.
+//!
+//! The test lives in aimux-ops so it compiles the way an external host does:
+//! aimux-core's own integration tests unify `test-support` on through its
+//! self dev-dependency, so gating the constructors behind that feature has to
+//! fail here.
 
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use aimux_core::recording::{
     JsonlRecorder, OutcomeRecord, OutcomeStatus, Recorder, RecorderFetchObserver, Recording,
 };
+use aimux_provider::LanguageModel;
+use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model_message::LanguageModelMessage;
 use aimux_provider::options::CallOptions;
-use aimux_provider::prelude::{
-    AiMuxError, FinishReason, FinishReasonUnified, GenerateResult, LanguageModel, StreamResult,
-    Usage,
-};
+use aimux_provider::result::{GenerateResult, StreamResult};
+use aimux_provider::types::{FinishReason, FinishReasonUnified};
 use aimux_provider_utils::{
     DiagnosticScope, FetchObserver, HttpRequest, ProviderErrorParts,
     create_json_error_response_handler, create_json_response_handler, post_json_to_api,
 };
 use serde::Deserialize;
 use serde_json::json;
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 
 #[derive(Deserialize)]
 struct Reply {
@@ -31,7 +38,7 @@ struct Reply {
     ok: bool,
 }
 
-fn failed() -> aimux_provider_utils::ResponseHandler<aimux_provider::AiMuxError> {
+fn failed() -> aimux_provider_utils::ResponseHandler<AiMuxError> {
     create_json_error_response_handler(|_| ProviderErrorParts {
         message: "request failed".into(),
         provider_code: None,
@@ -77,7 +84,7 @@ fn finish_call(recorder: &dyn Recorder, call_id: &str) {
     recorder.flush();
 }
 
-fn read_recordings(directory: &std::path::Path, expected: usize) -> Vec<Recording> {
+fn read_recordings(directory: &Path, expected: usize) -> Vec<Recording> {
     let path = directory.join("recordings.jsonl");
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
@@ -98,13 +105,64 @@ fn read_recordings(directory: &std::path::Path, expected: usize) -> Vec<Recordin
     }
 }
 
-/// The smallest host model: a direct `LanguageModel` implementation whose
-/// one HTTP exchange must be recorded through the scope's observer.
+/// A loopback HTTP server that answers every request with `200` and a JSON
+/// body, recording the path it served.
+struct MockEndpoint {
+    uri: String,
+    served: Arc<Mutex<Vec<String>>>,
+}
+
+impl MockEndpoint {
+    async fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let served = Arc::new(Mutex::new(Vec::new()));
+        let recorder = Arc::clone(&served);
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(answer(stream, Arc::clone(&recorder)));
+            }
+        });
+        Self {
+            uri: format!("http://{address}"),
+            served,
+        }
+    }
+
+    fn served_paths(&self) -> Vec<String> {
+        let mut paths = self.served.lock().unwrap().clone();
+        paths.sort();
+        paths
+    }
+}
+
+async fn answer(mut stream: TcpStream, served: Arc<Mutex<Vec<String>>>) {
+    let mut buffer = vec![0_u8; 4096];
+    let read = stream.read(&mut buffer).await.unwrap_or(0);
+    let request = String::from_utf8_lossy(&buffer[..read]);
+    if let Some(path) = request
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+    {
+        served.lock().unwrap().push(path.to_owned());
+    }
+    let body = r#"{"ok":true}"#;
+    let length = body.len();
+    let response = format!(
+        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}"
+    );
+    let _ = stream.write_all(response.as_bytes()).await;
+    let _ = stream.shutdown().await;
+}
+
+/// The smallest host model: a direct `LanguageModel` implementation whose one
+/// HTTP exchange must be recorded through the scope's observer.
 struct MockModel {
     base_url: String,
 }
 
-#[async_trait::async_trait]
+// Spell out the trait's boxed future to avoid an async-trait dependency here.
 impl LanguageModel for MockModel {
     fn provider(&self) -> &str {
         "mock"
@@ -114,51 +172,65 @@ impl LanguageModel for MockModel {
         "mock-model"
     }
 
-    async fn do_generate(&self, _options: &CallOptions) -> Result<GenerateResult, AiMuxError> {
-        let request = request(format!("{}/direct", self.base_url), "call-direct");
-        let _ = post_json_to_api(
-            request,
-            json!({"prompt": "hi"}),
-            create_json_response_handler::<Reply>(),
-            failed(),
-        )
-        .await?;
-        Ok(GenerateResult {
-            content: Vec::new(),
-            finish_reason: FinishReason {
-                unified: FinishReasonUnified::Stop,
-                raw: None,
-            },
-            usage: Usage::default(),
-            warnings: Vec::new(),
-            provider_metadata: None,
-            request: None,
-            response: None,
+    fn do_generate<'a, 'b, 'f>(
+        &'a self,
+        _: &'b CallOptions,
+    ) -> Pin<Box<dyn Future<Output = Result<GenerateResult, AiMuxError>> + Send + 'f>>
+    where
+        'a: 'f,
+        'b: 'f,
+        Self: 'f,
+    {
+        let url = format!("{}/direct", self.base_url);
+        Box::pin(async move {
+            let _ = post_json_to_api(
+                request(url, "call-direct"),
+                json!({"prompt": "hi"}),
+                create_json_response_handler::<Reply>(),
+                failed(),
+            )
+            .await?;
+            Ok(GenerateResult {
+                content: Vec::new(),
+                finish_reason: FinishReason {
+                    unified: FinishReasonUnified::Stop,
+                    raw: None,
+                },
+                usage: Default::default(),
+                warnings: Vec::new(),
+                provider_metadata: None,
+                request: None,
+                response: None,
+            })
         })
     }
 
-    async fn do_stream(&self, _options: &CallOptions) -> Result<StreamResult, AiMuxError> {
-        Err(AiMuxError::invalid_argument(
-            "streaming is not used in this test",
-        ))
+    fn do_stream<'a, 'b, 'f>(
+        &'a self,
+        _: &'b CallOptions,
+    ) -> Pin<Box<dyn Future<Output = Result<StreamResult, AiMuxError>> + Send + 'f>>
+    where
+        'a: 'f,
+        'b: 'f,
+        Self: 'f,
+    {
+        Box::pin(async {
+            Err(AiMuxError::invalid_argument(
+                "streaming is not used in this test",
+            ))
+        })
     }
 }
 
 #[tokio::test]
 async fn new_records_a_direct_model_exchange() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/direct"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"ok": true})))
-        .expect(1)
-        .mount(&server)
-        .await;
+    let server = MockEndpoint::start().await;
 
     let (recorder, directory) = recorder("new");
     let observer: Arc<dyn FetchObserver> = Arc::new(RecorderFetchObserver::new(recorder.clone()));
     let scope = DiagnosticScope::new("call-direct", vec![observer]);
     let model = MockModel {
-        base_url: server.uri(),
+        base_url: server.uri.clone(),
     };
     let options = CallOptions::new(vec![LanguageModelMessage::user_text("hi")]);
 
@@ -176,21 +248,14 @@ async fn new_records_a_direct_model_exchange() {
     assert!(exchange.finalized);
     assert!(exchange.request.url.ends_with("/direct"));
     assert_eq!(exchange.response.as_ref().unwrap().status, 200);
+    assert_eq!(server.served_paths(), ["/direct".to_owned()]);
 
     let _ = std::fs::remove_dir_all(directory);
 }
 
 #[tokio::test]
 async fn for_call_records_only_its_call_id() {
-    let server = MockServer::start().await;
-    for route in ["/ignored", "/call-a", "/call-b"] {
-        Mock::given(method("POST"))
-            .and(path(route))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"ok": true})))
-            .expect(1)
-            .mount(&server)
-            .await;
-    }
+    let server = MockEndpoint::start().await;
 
     let (recorder, directory) = recorder("for-call");
 
@@ -201,7 +266,7 @@ async fn for_call_records_only_its_call_id() {
     DiagnosticScope::scope(
         Some(DiagnosticScope::new("call-b", vec![wrong])),
         post_json_to_api(
-            request(format!("{}/ignored", server.uri()), "call-b"),
+            request(format!("{}/ignored", server.uri), "call-b"),
             json!({"prompt": "hi"}),
             create_json_response_handler::<Reply>(),
             failed(),
@@ -216,7 +281,7 @@ async fn for_call_records_only_its_call_id() {
         DiagnosticScope::scope(
             Some(DiagnosticScope::new(call_id, vec![observer])),
             post_json_to_api(
-                request(format!("{}/{call_id}", server.uri()), call_id),
+                request(format!("{}/{call_id}", server.uri), call_id),
                 json!({"prompt": "hi"}),
                 create_json_response_handler::<Reply>(),
                 failed(),
@@ -251,6 +316,14 @@ async fn for_call_records_only_its_call_id() {
             recording.exchanges[0].request.url
         );
     }
+    assert_eq!(
+        server.served_paths(),
+        [
+            "/call-a".to_owned(),
+            "/call-b".to_owned(),
+            "/ignored".to_owned(),
+        ]
+    );
 
     let _ = std::fs::remove_dir_all(directory);
 }
