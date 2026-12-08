@@ -253,7 +253,9 @@ jobs:
           "$PY" ../../scripts/quality/check_budgets.py dist/*.whl \
             --source-sha "${{ github.sha }}" \
             --step-summary "${GITHUB_STEP_SUMMARY:-}"
-          (cd dist && "$PY" -c 'import hashlib, pathlib; [print(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}") for p in sorted(pathlib.Path(".").glob("*.whl"))]' > "SHA256SUMS-${{ matrix.os }}")
+          # Write the manifest with explicit LF endings: Windows runners
+          # default to CRLF, and the publish job rejects any carriage return.
+          (cd dist && "$PY" -c 'import hashlib, pathlib; pathlib.Path("SHA256SUMS-${{ matrix.os }}").write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in sorted(pathlib.Path(".").glob("*.whl"))), encoding="utf-8", newline="\n")')
       - name: Upload verified wheel
         uses: actions/upload-artifact@v4
         with:
@@ -1192,6 +1194,24 @@ jobs:
               raise SystemExit(f"flutter archive SHA-256 mismatch: {got} != {m.group(1)}")
           PYEOF
           python3 scripts/quality/check_budgets.py "flutter-packed/aimux-${VERSION}.tar.gz" --source-sha "${{ github.sha }}"
+          STATUS=$(python3 - "$VERSION" <<'PYEOF'
+          import json, sys, urllib.error, urllib.request
+          ver = sys.argv[1]
+          try:
+              with urllib.request.urlopen("https://pub.dev/api/packages/aimux", timeout=30) as r:
+                  data = json.load(r)
+          except urllib.error.HTTPError as e:
+              if e.code == 404:
+                  print("absent")
+                  raise SystemExit(0)
+              raise
+          print("present" if any(v.get("version") == ver for v in data.get("versions", [])) else "absent")
+          PYEOF
+          )
+          if [ "$STATUS" = "present" ]; then
+            echo "aimux ${VERSION} is already on pub.dev; skipping publish"
+            exit 0
+          fi
           mkdir -p "$HOME/.config/dart"
           trap 'rm -f "$HOME/.config/dart/pub-credentials.json"' EXIT
           (umask 077 && printf '%s' "$PUB_DEV_TOKEN" > "$HOME/.config/dart/pub-credentials.json")
