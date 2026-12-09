@@ -30,8 +30,8 @@ mod transcription_model_options;
 
 pub(crate) use openai_provider::API_KEY_ENV_VAR;
 pub use openai_provider::{
-    AzureChatModel, AzureOpenAIProvider, AzureOpenAIProviderSettings, AzureResponsesModel,
-    AzureTranscriptionModel, azure, create_azure,
+    AzureChatModel, AzureOpenAILanguageModelSettings, AzureOpenAIProvider,
+    AzureOpenAIProviderSettings, AzureResponsesModel, AzureTranscriptionModel, azure, create_azure,
 };
 pub use openai_tools::AzureOpenAITools;
 

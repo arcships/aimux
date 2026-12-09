@@ -186,6 +186,10 @@ pub use crate::shared::TransformRequestBody;
 pub(crate) struct OpenAIModelConfig {
     /// The identity the model reports from `provider()`.
     pub(crate) provider: String,
+    /// The model ID sent to the API when it differs from the reported one
+    /// (`requestModelId` in the AI SDK: an Azure deployment ID). Capability
+    /// detection and the reported `modelId` use the model's own ID.
+    pub(crate) request_model_id: Option<String>,
     /// Endpoint path to full URL.
     pub(crate) url: OpenAIUrl,
     /// Provider headers (credential, organization, project, user headers),
@@ -201,7 +205,7 @@ pub(crate) struct OpenAIModelConfig {
     /// How the Responses API model reads and writes providerOptions and file
     /// ids for this host.
     pub(crate) responses: ResponsesProfile,
-    pub(crate) chat_options: crate::openai::chat::chat_language_model_options::ChatOptionsParser,
+    pub(crate) chat_options: crate::openai::chat::chat_language_model_options::ChatOptionsProfile,
 }
 
 impl OpenAIModelConfig {
@@ -215,6 +219,7 @@ impl OpenAIModelConfig {
     ) -> Self {
         Self {
             provider,
+            request_model_id: None,
             url: OpenAIUrl::Base(base_url),
             headers,
             token_provider: None,
@@ -222,7 +227,7 @@ impl OpenAIModelConfig {
             supported_urls: SupportedUrls::default(),
             transform_request_body,
             responses: ResponsesProfile::default(),
-            chat_options: crate::openai::chat::chat_language_model_options::parse_chat_options,
+            chat_options: crate::openai::chat::chat_language_model_options::OPENAI_CHAT_OPTIONS,
         }
     }
 

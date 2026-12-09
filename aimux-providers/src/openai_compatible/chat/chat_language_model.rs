@@ -263,12 +263,18 @@ pub(crate) fn build_request_body(
     }
 
     let user = compatible.user;
-    let reasoning_effort = compatible.reasoning_effort.or_else(|| {
-        options
+    // `Some(None)` is an explicit `reasoningEffort: null`, which must be sent
+    // as `"reasoning_effort": null` and wins over the top-level reasoning
+    // (openai-compatible-chat-language-model.ts:293-300). `None` falls back to
+    // the standardized option, then stays unset so a raw `reasoning_effort`
+    // passthrough is not overwritten.
+    let reasoning_effort = match compatible.reasoning_effort {
+        Some(effort) => Some(effort),
+        None => options
             .reasoning
             .filter(|effort| effort.is_custom())
-            .map(|effort| effort.to_string())
-    });
+            .map(|effort| Some(effort.to_string())),
+    };
     let verbosity = compatible.text_verbosity;
     let strict_json_schema = compatible.strict_json_schema.unwrap_or(true);
 
@@ -368,8 +374,14 @@ pub(crate) fn build_request_body(
         }
     }
 
-    if let Some(effort) = reasoning_effort {
-        body.insert("reasoning_effort".into(), json!(effort));
+    match reasoning_effort {
+        Some(Some(effort)) => {
+            body.insert("reasoning_effort".into(), json!(effort));
+        }
+        Some(None) => {
+            body.insert("reasoning_effort".into(), Value::Null);
+        }
+        None => {}
     }
     if let Some(verbosity) = verbosity {
         body.insert("verbosity".into(), json!(verbosity));
@@ -379,6 +391,7 @@ pub(crate) fn build_request_body(
         &options.prompt,
         &MessageSpec {
             metadata_key: &metadata_key,
+            provider_name: name,
             supports_multi_part_tool_content: chat.supports_multi_part_tool_content,
         },
         &mut warnings,
@@ -520,8 +533,8 @@ impl LanguageModel for OpenAICompatibleChatModel {
         })?;
 
         let mut content = Vec::new();
-        content.extend(content_parts(choice.message.content.as_ref()));
-        content.extend(refusal_text(choice.message.refusal.as_ref()));
+        // Reasoning comes before text (openai-compatible-chat-language-model.ts
+        // :447-456).
         let reasoning = choice
             .message
             .reasoning_content
@@ -533,6 +546,8 @@ impl LanguageModel for OpenAICompatibleChatModel {
                 provider_metadata: None,
             }));
         }
+        content.extend(content_parts(choice.message.content.as_ref()));
+        content.extend(refusal_text(choice.message.refusal.as_ref()));
         for call in choice.message.tool_calls.into_iter().flatten() {
             let signature = thought_signature(call.extra_content.as_ref());
             content.push(GenerateContent::ToolCall(RawToolCall {

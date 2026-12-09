@@ -48,7 +48,7 @@ use aimux_provider::types::{
 };
 use aimux_provider_utils::{ToolNameMapping, Transformer, create_tool_name_mapping, pipe_through};
 use async_trait::async_trait;
-use futures::{Stream, StreamExt};
+use futures::{Stream, StreamExt, stream::BoxStream};
 use serde_json::{Value, json};
 
 use crate::openai::config::OpenAIModelConfig;
@@ -65,7 +65,7 @@ use crate::openai::responses::responses_language_model_options::{
     ResponsesNamespace, openai_option,
 };
 use crate::openai::responses::responses_prepare_tools::prepare_responses_tools_for;
-use crate::stream::{Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext};
+use crate::stream::{Controller, Emit, FINISH_ERROR, StreamContext};
 
 /// An OpenAI Responses API language model.
 ///
@@ -128,8 +128,10 @@ impl OpenAIResponsesModel {
             .provider_options
             .as_ref()
             .and_then(|v| profile.namespace.find_in(v))
-            .and_then(|v| v.get("passThroughUnsupportedFiles"))
-            .and_then(Value::as_bool)
+            .and_then(|v| {
+                v.get("passThroughUnsupportedFiles")
+                    .and_then(Value::as_bool)
+            })
             == Some(true);
         profile
             .namespace
@@ -192,8 +194,16 @@ impl OpenAIResponsesModel {
                 }
             }
         }
-        let mut result =
-            build_validated_request_body(profile.namespace, &self.model_id, options, stream)?;
+        let mut result = build_validated_request_body(
+            profile.namespace,
+            &self.model_id,
+            self.config
+                .request_model_id
+                .as_deref()
+                .unwrap_or(&self.model_id),
+            options,
+            stream,
+        )?;
         apply_file_id_prefixes(&mut result.body, &profile.file_id_prefixes);
         if profile.explicit_message_item_type
             && let Some(input) = result.body["input"].as_array_mut()
@@ -266,6 +276,7 @@ impl LanguageModel for OpenAIResponsesModel {
             response_headers,
             ResponsesToolNames::new(options.tools.as_deref()),
             prompt_approval_tool_call_ids(options),
+            matches!(options.response_format, Some(ResponseFormat::Json { .. })),
         )
     }
 
@@ -282,8 +293,7 @@ impl LanguageModel for OpenAIResponsesModel {
             .provider_options
             .as_ref()
             .and_then(|m| self.config.responses.namespace.find_in(m))
-            .and_then(|o| o.get("store"))
-            .and_then(serde_json::Value::as_bool)
+            .and_then(|o| o.get("store").and_then(serde_json::Value::as_bool))
             == Some(true);
 
         let endpoint = self.endpoint()?;
@@ -292,7 +302,7 @@ impl LanguageModel for OpenAIResponsesModel {
         let resp = aimux_provider_utils::post_json_to_api(
             self.config.http_request(endpoint.clone(), headers, options),
             stream_body,
-            aimux_provider_utils::create_event_source_response_handler::<Value>(),
+            responses_event_source_response_handler(),
             crate::openai::error::openai_failed_response_handler(),
         )
         .await?;
@@ -866,17 +876,19 @@ pub fn build_responses_request_body_for(
     stream: bool,
 ) -> Result<ResponsesRequestBodyResult, AiMuxError> {
     ns.validate(options.provider_options.as_ref())?;
-    build_validated_request_body(ns, model_id, options, stream)
+    build_validated_request_body(ns, model_id, model_id, options, stream)
 }
 
 /// [`build_responses_request_body_for`] once
-/// [`ResponsesNamespace::validate`] has passed.
+/// [`ResponsesNamespace::validate`] has passed. `model_id` drives capability
+/// detection; `request_model_id` is placed in the body's `model` field.
 ///
 /// # Errors
 /// Rejects unsupported prompt parts and invalid tool arguments.
 fn build_validated_request_body(
     ns: ResponsesNamespace,
     model_id: &str,
+    request_model_id: &str,
     options: &CallOptions,
     stream: bool,
 ) -> Result<ResponsesRequestBodyResult, AiMuxError> {
@@ -976,7 +988,7 @@ fn build_validated_request_body(
 
     // -- Base body --
     let mut body = json!({
-        "model": model_id,
+        "model": request_model_id,
         "input": input_result.input,
     });
 
@@ -1020,7 +1032,7 @@ fn build_validated_request_body(
 
     // -- Other provider options (only sent when set) --
     apply_responses_provider_options(ns, &mut body, provider_opts);
-    if caps.supports_configuration_update && body.get("prompt_cache_retention").is_some() {
+    if !caps.supports_prompt_cache_retention && body.get("prompt_cache_retention").is_some() {
         body.as_object_mut()
             .expect("request body is an object")
             .remove("prompt_cache_retention");
@@ -1140,6 +1152,7 @@ pub fn build_responses_generate_result(
         response_headers,
         ResponsesToolNames::default(),
         HashMap::new(),
+        false,
     )
 }
 
@@ -1154,6 +1167,7 @@ pub(crate) fn build_responses_generate_result_with_tools(
     response_headers: HashMap<String, String>,
     tool_names: ResponsesToolNames,
     prompt_approval_tool_call_ids: HashMap<String, String>,
+    json_output: bool,
 ) -> Result<GenerateResult, AiMuxError> {
     // Top-level error field.
     if let Some(err_obj) = data.get("error")
@@ -1206,10 +1220,26 @@ pub(crate) fn build_responses_generate_result_with_tools(
     let mut has_function_call = false;
     let mut logprobs = Vec::new();
     let mut hosted_tool_search_ids = VecDeque::new();
+    // Parse only the last final answer for JSON output, while every message and
+    // its metadata stays in the generated content
+    // (openai-responses-language-model.ts:1088-1098).
+    let mut structured_output_text: Option<String> = None;
 
     for part in output {
         match part.get("type").and_then(|v| v.as_str()) {
             Some("message") => {
+                if json_output && part.get("phase").and_then(Value::as_str) == Some("final_answer")
+                {
+                    structured_output_text = Some(
+                        part.get("content")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|content_part| content_part.get("text"))
+                            .filter_map(Value::as_str)
+                            .collect(),
+                    );
+                }
                 if let Some(content_parts) = part.get("content").and_then(|v| v.as_array()) {
                     // The AI SDK's response schema lets a message hold only
                     // `output_text` parts; any other part (a `refusal`) fails
@@ -1424,7 +1454,7 @@ pub(crate) fn build_responses_generate_result_with_tools(
         .map(|secs| secs as f64);
 
     Ok(GenerateResult {
-        structured_output_text: None,
+        structured_output_text,
         content,
         finish_reason,
         usage,
@@ -1526,6 +1556,117 @@ const MODELED_CHUNK_TYPES: &[&str] = &[
 /// How long to keep looking for an error frame once `response.in_progress`
 /// shows the request was accepted (`acceptedGraceMs`).
 const ACCEPTED_GRACE: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// `response.completed` repeats every output item, including the base64
+/// `result` of each `image_generation_call`, so it can be much larger than the
+/// default maximum event size (openai-responses-language-model.ts
+/// `MAX_RESPONSES_EVENT_SIZE`). About the maximum length of a string in V8.
+const MAX_RESPONSES_EVENT_SIZE: usize = 512 * 1024 * 1024;
+
+/// The Responses stream: SSE events parsed as JSON under the 512 MiB event
+/// bound of openai-responses-language-model.ts. The shared
+/// `create_event_source_response_handler` keeps the 64 MiB default.
+fn responses_event_source_response_handler()
+-> aimux_provider_utils::ResponseHandler<BoxStream<'static, Result<Value, AiMuxError>>> {
+    aimux_provider_utils::ResponseHandler::new(|input| async move {
+        let response_headers =
+            aimux_provider_utils::extract_response_headers::extract_response_headers(
+                input.response.headers(),
+            );
+        let output_headers = response_headers.clone();
+        let url = input.url;
+        let request_body_values = input.request_body_values;
+        let signal = input.abort_signal;
+
+        let transport_headers = response_headers.clone();
+        let transport_url = url.clone();
+        let transport_body = request_body_values.clone();
+        let body = input.response.bytes_stream().map(move |result| {
+            result.map_err(|error| {
+                AiMuxError::ApiCall(Box::new(ApiCallError {
+                    response_headers: Some(transport_headers.clone()),
+                    is_retryable: true,
+                    cause: Some(aimux_provider::ErrorCause::source(&error)),
+                    origin: aimux_provider::ApiCallErrorOrigin::Transport,
+                    ..ApiCallError::new(
+                        error.to_string(),
+                        transport_url.clone(),
+                        transport_body.clone(),
+                    )
+                }))
+            })
+        });
+
+        let stream = async_stream::stream! {
+            let events = aimux_provider_utils::SseStream::with_max_event_size(
+                body,
+                MAX_RESPONSES_EVENT_SIZE,
+            );
+            futures::pin_mut!(events);
+            loop {
+                let item = match signal.as_ref() {
+                    Some(signal) => tokio::select! {
+                        biased;
+                        () = signal.cancelled() => {
+                            yield Err(AiMuxError::from_abort_signal(signal));
+                            break;
+                        }
+                        item = events.next() => item,
+                    },
+                    None => events.next().await,
+                };
+                let Some(item) = item else { break };
+                match item {
+                    // `data: [DONE]` ends the stream (openai-responses only
+                    // tolerates it; the AI SDK skips the frame).
+                    Ok(event) if event.data == "[DONE]" => break,
+                    Ok(event) => match aimux_provider_utils::parse_sse_json::<Value>(&event.data) {
+                        Ok(value) => yield Ok(value),
+                        // A malformed frame does not invalidate later frames.
+                        Err(error) => yield Err(error),
+                    },
+                    Err(aimux_provider_utils::SseError::Stream(error)) => {
+                        yield Err(AiMuxError::ApiCall(Box::new(ApiCallError {
+                            response_headers: Some(response_headers.clone()),
+                            is_retryable: true,
+                            cause: Some(aimux_provider::ErrorCause::source(error.as_ref())),
+                            origin: aimux_provider::ApiCallErrorOrigin::Transport,
+                            ..ApiCallError::new(
+                                error.to_string(),
+                                url.clone(),
+                                request_body_values.clone(),
+                            )
+                        })));
+                        break;
+                    }
+                    Err(error) => {
+                        // The decoder ends after this error; reporting a
+                        // recoverable parse error would let the reducer treat
+                        // EOF as a clean end.
+                        yield Err(AiMuxError::ApiCall(Box::new(ApiCallError {
+                            response_headers: Some(response_headers.clone()),
+                            is_retryable: false,
+                            cause: Some(aimux_provider::ErrorCause::source(&error)),
+                            origin: aimux_provider::ApiCallErrorOrigin::StreamEvent,
+                            ..ApiCallError::new(
+                                error.to_string(),
+                                url.clone(),
+                                request_body_values.clone(),
+                            )
+                        })));
+                        break;
+                    }
+                }
+            }
+        };
+        Ok(aimux_provider_utils::ResponseHandlerOutput {
+            value: Box::pin(stream) as BoxStream<'static, Result<Value, AiMuxError>>,
+            raw_value: None,
+            response_headers: output_headers,
+        })
+    })
+    .streaming()
+}
 
 /// Reads the stream until its first output event, as the AI SDK's
 /// `throwIfOpenAIStreamErrorBeforeOutput` does: an `error` frame, or a
@@ -3036,7 +3177,12 @@ impl Transformer for OpenAIResponsesStream {
         );
 
         controller.enqueue(StreamPart::Finish {
-            finish_reason: self.final_finish_reason.unwrap_or(FINISH_OTHER),
+            // A clean end without the provider's completion signal is
+            // interrupted (openai-responses-language-model.ts:1599-1603).
+            finish_reason: self.final_finish_reason.unwrap_or(FinishReason {
+                unified: FinishReasonUnified::Interrupted,
+                raw: None,
+            }),
             usage: convert_responses_usage(self.final_usage.as_ref(), self.final_raw_usage),
             provider_metadata,
         });

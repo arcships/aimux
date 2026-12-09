@@ -18,16 +18,14 @@ use aimux_provider::result::{
 use aimux_provider::shared::{SharedProviderOptions, provider_namespace};
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::tool::{FunctionTool, RawToolCall, Tool};
-use aimux_provider::types::{FinishReason, ReasoningEffort, Usage, Warning};
+use aimux_provider::types::{FinishReason, FinishReasonUnified, ReasoningEffort, Usage, Warning};
 use aimux_provider_utils::{HttpRequest, Transformer, pipe_through};
 use async_trait::async_trait;
 use futures::StreamExt;
 use serde_json::{Value, json};
 
 use crate::openai::chat::chat_api::{ChatCompletionResponse, StreamChunk, UsageResponse};
-use crate::openai::chat::chat_language_model_options::{
-    openai_option, parse_chat_provider_options,
-};
+use crate::openai::chat::chat_language_model_options::openai_option;
 use crate::openai::chat::chat_prepare_tools::prepare_tools;
 use crate::openai::chat::convert_chat_usage::convert_usage;
 use crate::openai::chat::convert_to_chat_messages::convert_prompt_to_openai_messages_with_mode_fallible;
@@ -56,21 +54,21 @@ impl OpenAIModel {
     }
 }
 
-/// `choices[].logprobs.content` as the AI SDK's chat schemas parse it
+/// `choices[].logprobs.<key>` as the AI SDK's chat schemas parse it
 /// (openai-chat-api.ts:71-87, chunks :159-175): an entry keeps `token`,
 /// `logprob` and `top_logprobs[].{token, logprob}`, so `bytes` is dropped.
-/// A `null` or missing `content` sets no metadata
+/// A `null` or missing array is absent
 /// (openai-chat-language-model.ts:459-461, :613-615).
-fn logprobs_content(logprobs: &Value) -> Option<Value> {
+fn logprobs_entries(logprobs: &Value, key: &str) -> Option<Vec<Value>> {
     fn token(entry: &Value) -> serde_json::Map<String, Value> {
         ["token", "logprob"]
             .into_iter()
             .filter_map(|key| entry.get(key).map(|value| (key.to_owned(), value.clone())))
             .collect()
     }
-    let content = logprobs.get("content")?.as_array()?;
+    let entries = logprobs.get(key)?.as_array()?;
     Some(
-        content
+        entries
             .iter()
             .map(|entry| {
                 let mut out = token(entry);
@@ -82,6 +80,24 @@ fn logprobs_content(logprobs: &Value) -> Option<Value> {
                 }
                 Value::Object(out)
             })
+            .collect(),
+    )
+}
+
+/// The logprobs of one non-streaming choice: content logprobs followed by
+/// refusal logprobs, as the emitted text is (openai-chat-language-model.ts
+/// :530-541).
+fn logprobs_for_message(logprobs: &Value) -> Option<Vec<Value>> {
+    let content = logprobs_entries(logprobs, "content");
+    let refusal = logprobs_entries(logprobs, "refusal");
+    if content.is_none() && refusal.is_none() {
+        return None;
+    }
+    Some(
+        content
+            .into_iter()
+            .flatten()
+            .chain(refusal.into_iter().flatten())
             .collect(),
     )
 }
@@ -114,6 +130,7 @@ impl LanguageModel for OpenAIModel {
             http,
             Some(headers.into()),
             &self.model_id,
+            self.config.request_model_id.as_deref(),
             options,
             self.config.transform_request_body.as_ref(),
             self.config.chat_options,
@@ -133,6 +150,7 @@ impl LanguageModel for OpenAIModel {
             http,
             Some(headers.into()),
             &self.model_id,
+            self.config.request_model_id.as_deref(),
             options,
             self.config.transform_request_body.as_ref(),
             self.config.chat_options,
@@ -163,12 +181,18 @@ pub(crate) async fn execute_generate(
     http: HttpRequest,
     header_layers: Option<std::sync::Arc<[aimux_provider_utils::HeaderMapOpt]>>,
     model_id: &str,
+    request_model_id: Option<&str>,
     options: &CallOptions,
     transform_request_body: Option<&TransformRequestBody>,
-    parse_chat_options: crate::openai::chat::chat_language_model_options::ChatOptionsParser,
+    chat_options: crate::openai::chat::chat_language_model_options::ChatOptionsProfile,
 ) -> Result<GenerateResult, AiMuxError> {
-    let request_result =
-        build_request_body_with_chat_options(model_id, options, false, parse_chat_options)?;
+    let request_result = build_request_body_with_chat_options(
+        model_id,
+        request_model_id,
+        options,
+        false,
+        chat_options,
+    )?;
     let body = match transform_request_body {
         Some(transform) => transform(request_result.body),
         None => request_result.body,
@@ -274,8 +298,8 @@ pub(crate) async fn execute_generate(
 
     // Build provider metadata: logprobs + prediction tokens.
     let mut pm_openai = serde_json::json!({});
-    if let Some(content) = choice.logprobs.as_ref().and_then(logprobs_content) {
-        pm_openai["logprobs"] = content;
+    if let Some(logprobs) = choice.logprobs.as_ref().and_then(logprobs_for_message) {
+        pm_openai["logprobs"] = json!(logprobs);
     }
     // Accepted/rejected prediction tokens from completion_tokens_details.
     if let Some(ref details) = raw_usage.completion_tokens_details {
@@ -328,12 +352,18 @@ pub(crate) async fn execute_stream(
     http: HttpRequest,
     header_layers: Option<std::sync::Arc<[aimux_provider_utils::HeaderMapOpt]>>,
     model_id: &str,
+    request_model_id: Option<&str>,
     options: &CallOptions,
     transform_request_body: Option<&TransformRequestBody>,
-    parse_chat_options: crate::openai::chat::chat_language_model_options::ChatOptionsParser,
+    chat_options: crate::openai::chat::chat_language_model_options::ChatOptionsProfile,
 ) -> Result<StreamResult, AiMuxError> {
-    let request_result =
-        build_request_body_with_chat_options(model_id, options, true, parse_chat_options)?;
+    let request_result = build_request_body_with_chat_options(
+        model_id,
+        request_model_id,
+        options,
+        true,
+        chat_options,
+    )?;
     // M9 (RFC-0016): keep the warnings computed while building the body —
     // they are emitted in `StreamStart` below instead of being dropped.
     let RequestBodyResult { body, warnings } = request_result;
@@ -402,6 +432,14 @@ const TEXT_ID: &str = "0";
 
 const REASONING_ID: &str = "reasoning-0";
 
+/// A clean end of the stream without the provider's completion signal
+/// (openai-chat-language-model.ts:535-538). An explicitly unknown finish
+/// reason still maps to `Other`.
+pub(crate) const FINISH_INTERRUPTED: FinishReason = FinishReason {
+    unified: FinishReasonUnified::Interrupted,
+    raw: None,
+};
+
 /// The `TransformStream` of the Chat Completions stream ([`execute_stream`]):
 /// turns the parsed SSE events into stream parts.
 #[derive(Default)]
@@ -415,7 +453,13 @@ pub(crate) struct OpenAIChatStream {
     final_usage_raw: Option<UsageResponse>,
     final_finish_reason: Option<FinishReason>,
     response_metadata_emitted: bool,
-    final_logprobs: Option<Value>,
+    /// Content logprobs collected across chunks (openai-chat-language-model.ts
+    /// :619-620: every chunk's, not only the last one).
+    streamed_content_logprobs: Vec<Value>,
+    /// Refusal logprobs collected across chunks, reported after all content
+    /// logprobs in emission order.
+    streamed_refusal_logprobs: Vec<Value>,
+    has_logprobs: bool,
     stream_errored: bool,
 }
 
@@ -540,9 +584,20 @@ impl Transformer for OpenAIChatStream {
         }
 
         for choice in chunk.choices {
-            // The last chunk that carries logprobs sets them.
-            if let Some(content) = choice.logprobs.as_ref().and_then(logprobs_content) {
-                self.final_logprobs = Some(content);
+            // Logprobs either follow the text content or the refusal; they
+            // are streamed token by token, so collect every chunk's and report
+            // the complete list at the end of the stream
+            // (openai-chat-language-model.ts:709-721).
+            if let Some(logprobs) = choice.logprobs.as_ref() {
+                let content = logprobs_entries(logprobs, "content");
+                let refusal = logprobs_entries(logprobs, "refusal");
+                if content.is_some() || refusal.is_some() {
+                    self.has_logprobs = true;
+                    self.streamed_content_logprobs
+                        .extend(content.into_iter().flatten());
+                    self.streamed_refusal_logprobs
+                        .extend(refusal.into_iter().flatten());
+                }
             }
 
             // Reasoning delta: prefer reasoning_content over reasoning.
@@ -646,7 +701,13 @@ impl Transformer for OpenAIChatStream {
 
         // Provider metadata for the Finish part: logprobs + prediction tokens.
         let mut pm_openai = serde_json::json!({});
-        if let Some(ref logprobs) = self.final_logprobs {
+        if self.has_logprobs {
+            let logprobs: Vec<Value> = self
+                .streamed_content_logprobs
+                .iter()
+                .chain(self.streamed_refusal_logprobs.iter())
+                .cloned()
+                .collect();
             pm_openai["logprobs"] = json!(logprobs);
         }
         if let Some(ref raw_usage) = self.final_usage_raw
@@ -666,7 +727,7 @@ impl Transformer for OpenAIChatStream {
             finish_reason: if self.stream_errored {
                 FINISH_ERROR
             } else {
-                self.final_finish_reason.unwrap_or(FINISH_OTHER)
+                self.final_finish_reason.unwrap_or(FINISH_INTERRUPTED)
             },
             usage: self.final_usage,
             provider_metadata: Some(provider_metadata),
@@ -1039,34 +1100,73 @@ pub(crate) fn build_request_body_with_warnings(
 ) -> Result<RequestBodyResult, AiMuxError> {
     build_request_body_with_chat_options(
         model_id,
+        None,
         options,
         stream,
-        crate::openai::chat::chat_language_model_options::parse_chat_options,
+        crate::openai::chat::chat_language_model_options::OPENAI_CHAT_OPTIONS,
     )
 }
 
+/// Build the request body. `model_id` drives capability detection and is the
+/// reported model; `request_model_id` is the ID sent to the API when it
+/// differs (an Azure deployment).
 pub(crate) fn build_request_body_with_chat_options(
     model_id: &str,
+    request_model_id: Option<&str>,
     options: &CallOptions,
     stream: bool,
-    parse: crate::openai::chat::chat_language_model_options::ChatOptionsParser,
+    chat_options: crate::openai::chat::chat_language_model_options::ChatOptionsProfile,
 ) -> Result<RequestBodyResult, AiMuxError> {
     let mut warnings: Vec<Warning> = Vec::new();
     let caps = get_model_capabilities(model_id);
-    let parsed_provider_opts = parse_chat_provider_options(
-        options.provider_options.as_ref(),
-        crate::openai::chat::chat_language_model_options::NAMESPACE,
-        parse,
-    )?
-    .map(|parsed| {
-        aimux_provider::shared::NamespaceMap::from([(
-            crate::openai::chat::chat_language_model_options::NAMESPACE.to_string(),
-            parsed,
-        )])
-    });
+    let parsed_provider_opts =
+        crate::openai::chat::chat_language_model_options::resolve_chat_provider_options(
+            chat_options,
+            options.provider_options.as_ref(),
+        )?
+        .map(|parsed| {
+            aimux_provider::shared::NamespaceMap::from([(
+                crate::openai::chat::chat_language_model_options::NAMESPACE.to_string(),
+                parsed,
+            )])
+        });
     let provider_opts = &parsed_provider_opts;
 
-    let mut resolved_reasoning_effort = resolve_reasoning_effort(provider_opts, &options.reasoning);
+    // Some models reject function tools unless reasoning is disabled, even
+    // when no reasoning effort is sent, so reasoning is set to `none`
+    // (openai-chat-language-model.ts:139-158).
+    let has_function_tools = options
+        .tools
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .any(|tool| matches!(tool, Tool::Function(_)));
+    let has_provider_reasoning_effort = openai_option(provider_opts, "reasoningEffort")
+        .filter(|value| !value.is_null())
+        .is_some();
+    let requires_no_reasoning_effort = !caps.supports_chat_function_tools_with_reasoning
+        && !has_provider_reasoning_effort
+        && has_function_tools;
+    if requires_no_reasoning_effort
+        && options
+            .reasoning
+            .is_some_and(|reasoning| reasoning.is_custom() && reasoning != ReasoningEffort::None)
+    {
+        warnings.push(Warning::Compatibility {
+            feature: "reasoning".into(),
+            details: Some(format!(
+                "{model_id} does not support function tools with reasoning in the Chat \
+                 Completions API. reasoning effort set to \"none\". Use the Responses API to \
+                 combine reasoning with function tools."
+            )),
+        });
+    }
+
+    let mut resolved_reasoning_effort = if requires_no_reasoning_effort {
+        Some("none".to_string())
+    } else {
+        resolve_reasoning_effort(provider_opts, &options.reasoning)
+    };
     if let (Some(effort), Some(supported)) =
         (&resolved_reasoning_effort, caps.supported_reasoning_efforts)
         && !supported.contains(&effort.as_str())
@@ -1109,7 +1209,7 @@ pub(crate) fn build_request_body_with_chat_options(
     )?;
 
     let mut body = json!({
-        "model": model_id,
+        "model": request_model_id.unwrap_or(model_id),
         "messages": messages,
     });
 
@@ -1133,7 +1233,7 @@ pub(crate) fn build_request_body_with_chat_options(
     apply_response_format(&mut body, options, &mut warnings)?;
     apply_provider_option_passthrough(&mut body, provider_opts);
 
-    if caps.supported_reasoning_efforts.is_some() && body.get("prompt_cache_retention").is_some() {
+    if !caps.supports_prompt_cache_retention && body.get("prompt_cache_retention").is_some() {
         body.as_object_mut()
             .unwrap()
             .remove("prompt_cache_retention");

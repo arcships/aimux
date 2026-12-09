@@ -20,7 +20,14 @@ use futures::StreamExt;
 use serde_json::{Map, Value, json};
 
 use crate::shared::EndpointConfig;
-use crate::stream::{Controller, Emit, FINISH_OTHER};
+use crate::stream::{Controller, Emit};
+
+/// A clean end of the stream without the provider's completion signal
+/// (open-responses-language-model.ts:655-660).
+const FINISH_INTERRUPTED: FinishReason = FinishReason {
+    unified: FinishReasonUnified::Interrupted,
+    raw: None,
+};
 
 use super::convert_to_input::{
     convert_to_open_responses_input_with_namespace, url_citations, validate_file_media,
@@ -391,7 +398,7 @@ impl LanguageModel for OpenResponsesModel {
                 warnings,
                 final_usage: Usage::default(),
                 has_tool_calls: false,
-                finish_reason: FINISH_OTHER,
+                finish_reason: FINISH_INTERRUPTED,
                 active_reasoning_id: None,
                 tool_calls: HashMap::new(),
                 include_raw_chunks: options.include_raw_chunks == Some(true),
@@ -497,6 +504,24 @@ impl Transformer for OpenResponsesStream {
                 let chunk_type = chunk.get("type").and_then(|t| t.as_str()).unwrap_or("");
 
                 match chunk_type {
+                    // -- Response metadata from the server --
+                    "response.created" => {
+                        if let Some(response) = chunk.get("response") {
+                            controller.enqueue(StreamPart::ResponseMetadata(
+                                aimux_provider_utils::create_language_model_response_metadata(
+                                    response
+                                        .get("id")
+                                        .and_then(Value::as_str)
+                                        .map(str::to_string),
+                                    response
+                                        .get("model")
+                                        .and_then(Value::as_str)
+                                        .map(str::to_string),
+                                    response.get("created_at").and_then(Value::as_f64),
+                                ),
+                            ));
+                        }
+                    }
                     // -- Tool call / reasoning / message item added --
                     "response.output_item.added" => {
                         if let Some(item) = chunk.get("item") {
@@ -775,6 +800,12 @@ impl Transformer for OpenResponsesStream {
                 }
             }
             Err(error) => {
+                // A parse or stream failure finishes with `error`
+                // (open-responses-language-model.ts:692-697, :714-717).
+                *finish_reason = FinishReason {
+                    unified: FinishReasonUnified::Error,
+                    raw: None,
+                };
                 if error.is_recoverable_stream_error() {
                     controller.enqueue_error(error);
                 } else {
@@ -1079,19 +1110,20 @@ fn build_request_body(
 
     // `providerOptions.<name>.reasoningEffort`, else the top-level reasoning.
     let provider_reasoning_effort = open_responses_options.reasoning_effort;
+    // The Open Responses efforts, plus `max`, which is passed through so
+    // that compatible servers can interpret it
+    // (open-responses-language-model.ts:339-353).
     let resolved_reasoning_effort: Option<String> =
         match options.reasoning.filter(|reasoning| reasoning.is_custom()) {
-            Some(ReasoningEffort::None) if provider_reasoning_effort.is_none() => {
-                Some("none".to_string())
-            }
             Some(reasoning) => aimux_provider_utils::map_reasoning_to_provider_effort(
                 reasoning,
                 &[
-                    (ReasoningEffort::Minimal, "low"),
+                    (ReasoningEffort::None, "none"),
                     (ReasoningEffort::Low, "low"),
                     (ReasoningEffort::Medium, "medium"),
                     (ReasoningEffort::High, "high"),
                     (ReasoningEffort::Xhigh, "xhigh"),
+                    (ReasoningEffort::Max, "max"),
                 ],
                 provider_reasoning_effort.as_deref(),
                 &mut warnings,

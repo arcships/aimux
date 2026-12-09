@@ -724,12 +724,12 @@ mod do_generate {
             result_json(&result)["content"],
             json!([
                 {
-                    "text": "Hello, World!",
-                    "type": "text"
-                },
-                {
                     "text": "This is from reasoning_content",
                     "type": "reasoning"
+                },
+                {
+                    "text": "Hello, World!",
+                    "type": "text"
                 }
             ])
         );
@@ -1833,6 +1833,40 @@ mod do_generate {
             assert_eq!(request_body(&fetch)["reasoning_effort"], "high");
         }
 
+        /// upstream: @ai-sdk/openai-compatible src/chat/openai-compatible-chat-language-model.test.ts › doGenerate › should send reasoningEffort null as reasoning_effort null
+        #[tokio::test]
+        async fn should_send_reasoning_effort_null_as_reasoning_effort_null() {
+            let fetch = MockFetch::new(vec![prepare_json_response(json!({ "content": "test" }))]);
+            let model = direct_model("gpt-5", settings(&fetch));
+
+            model
+                .do_generate(&call_options(json!({
+                    // The explicit null wins over the top-level option.
+                    "reasoning": "medium",
+                    "providerOptions": { "test-provider": { "reasoningEffort": null } },
+                })))
+                .await
+                .unwrap();
+
+            assert_eq!(request_body(&fetch)["reasoning_effort"], Value::Null);
+        }
+
+        /// upstream: @ai-sdk/openai-compatible src/chat/openai-compatible-chat-language-model.test.ts › doGenerate › should not overwrite a raw reasoning_effort passthrough
+        #[tokio::test]
+        async fn should_not_overwrite_a_raw_reasoning_effort_passthrough() {
+            let fetch = MockFetch::new(vec![prepare_json_response(json!({ "content": "test" }))]);
+            let model = direct_model("gpt-5", settings(&fetch));
+
+            model
+                .do_generate(&call_options(json!({
+                    "providerOptions": { "test-provider": { "reasoning_effort": null } },
+                })))
+                .await
+                .unwrap();
+
+            assert_eq!(request_body(&fetch)["reasoning_effort"], Value::Null);
+        }
+
         /// upstream: @ai-sdk/openai-compatible src/chat/openai-compatible-chat-language-model.test.ts › doGenerate › response format › should pass textVerbosity setting from providerOptions
         #[tokio::test]
         async fn should_pass_text_verbosity_setting_from_provider_options() {
@@ -2523,6 +2557,40 @@ mod do_stream {
             body["stream_options"],
             json!({
                 "include_usage": true
+            })
+        );
+    }
+
+    /// The streaming usage maps `prompt_tokens_details.cache_write_tokens`
+    /// like the non-streaming converter
+    /// (openai-compatible-chat-language-model.ts `convertOpenAICompatibleChatUsage`).
+    #[tokio::test]
+    async fn should_map_cache_write_tokens_from_stream_usage() {
+        let fetch = stream_mock(&[
+            r#"{"id":"chatcmpl-1","object":"chat.completion.chunk","created":1711357598,"model":"gpt-5.6","choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":null}]}"#,
+            r#"{"id":"chatcmpl-1","object":"chat.completion.chunk","created":1711357598,"model":"gpt-5.6","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}"#,
+            r#"{"id":"chatcmpl-1","object":"chat.completion.chunk","created":1711357598,"model":"gpt-5.6","choices":[],"usage":{"prompt_tokens":2985,"completion_tokens":20,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":2982}}}"#,
+        ]);
+
+        let result = model(&fetch)
+            .do_stream(&stream_options(json!({})))
+            .await
+            .unwrap();
+
+        let parts = Value::Array(stream_parts(result).await);
+        let finish = parts
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|part| part["type"] == "finish")
+            .expect("a finish part");
+        assert_eq!(
+            finish["usage"]["inputTokens"],
+            json!({
+                "total": 2985,
+                "noCache": 3,
+                "cacheRead": 0,
+                "cacheWrite": 2982,
             })
         );
     }
@@ -5211,8 +5279,9 @@ mod upstream_e2e {
 /// aimux's own: every namespace is parsed against
 /// `openaiCompatibleLanguageModelChatOptions` with `parseProviderOptions`
 /// (openai-compatible-chat-language-model.ts:197-235). A wrong type or an
-/// explicit `null` (zod `.optional()`) fails with the upstream message and
-/// nothing is sent; a field a later namespace sets wins (`Object.assign`).
+/// explicit `null` for an `.optional()` field fails with the upstream
+/// message and nothing is sent (`reasoningEffort` is `.nullish()`, so null is
+/// valid there); a field a later namespace sets wins (`Object.assign`).
 mod provider_options_schema {
     use super::*;
 
@@ -5228,7 +5297,7 @@ mod provider_options_schema {
                 "testProvider",
             ),
             (
-                json!({ "test-provider": { "reasoningEffort": null } }),
+                json!({ "test-provider": { "reasoningEffort": 1 } }),
                 "test-provider",
             ),
             (

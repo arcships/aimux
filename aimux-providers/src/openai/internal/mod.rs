@@ -2,7 +2,7 @@
 //! consumed by the sibling hosted-OpenAI packages (`azure`, `codex`,
 //! `huggingface`).
 
-pub(crate) use super::chat::chat_language_model_options::{ChatOptionsParser, parse_chat_options};
+pub(crate) use super::chat::chat_language_model_options::{ChatOptionsProfile, parse_chat_options};
 pub(crate) use super::config::{
     BaseUrlInfo, OpenAIModelConfig, OpenAIUrl, UrlRules, set_query_param, supported_urls,
 };

@@ -748,6 +748,76 @@ mod do_generate {
         reasoning_effort_setting("gpt-5.6", "max").await;
     }
 
+    mod gpt_5_6_with_function_tools {
+        use super::*;
+
+        const MODEL: &str = "gpt-5.6-luna";
+
+        fn tools_warning() -> Value {
+            json!({
+                "type": "compatibility",
+                "feature": "reasoning",
+                "details": "gpt-5.6-luna does not support function tools with reasoning in the Chat Completions API. reasoning effort set to \"none\". Use the Responses API to combine reasoning with function tools.",
+            })
+        }
+
+        /// upstream: @ai-sdk/openai src/chat/openai-chat-language-model.test.ts › doGenerate › GPT-5.6 with function tools › should send reasoning effort none with a warning when reasoning is requested
+        #[tokio::test]
+        async fn should_send_reasoning_effort_none_with_a_warning_when_reasoning_is_requested() {
+            let (result, mock) = generate(
+                MODEL,
+                openai_text_json(),
+                json!({ "reasoning": "low", "tools": [test_tool()] }),
+            )
+            .await;
+
+            assert_eq!(request_body(&mock)["reasoning_effort"], json!("none"));
+            assert_eq!(warnings(&result), json!([tools_warning()]));
+        }
+
+        /// upstream: @ai-sdk/openai src/chat/openai-chat-language-model.test.ts › doGenerate › GPT-5.6 with function tools › should send reasoning effort none without a warning when reasoning is %s
+        #[tokio::test]
+        async fn should_send_reasoning_effort_none_without_a_warning_for_none_or_default() {
+            for reasoning in [Some("none"), Some("provider-default"), None] {
+                let mut options = json!({ "tools": [test_tool()] });
+                if let Some(reasoning) = reasoning {
+                    options["reasoning"] = json!(reasoning);
+                }
+                let (result, mock) = generate(MODEL, openai_text_json(), options).await;
+
+                assert_eq!(request_body(&mock)["reasoning_effort"], json!("none"));
+                assert_eq!(warnings(&result), json!([]), "{reasoning:?}");
+            }
+        }
+
+        /// upstream: @ai-sdk/openai src/chat/openai-chat-language-model.test.ts › doGenerate › GPT-5.6 with function tools › should send providerOptions reasoningEffort unchanged
+        #[tokio::test]
+        async fn should_send_provider_options_reasoning_effort_unchanged() {
+            let (result, mock) = generate(
+                MODEL,
+                openai_text_json(),
+                json!({
+                    "reasoning": "medium",
+                    "tools": [test_tool()],
+                    "providerOptions": { "openai": { "reasoningEffort": "low" } },
+                }),
+            )
+            .await;
+
+            assert_eq!(request_body(&mock)["reasoning_effort"], json!("low"));
+            assert_eq!(warnings(&result), json!([]));
+        }
+
+        /// upstream: @ai-sdk/openai src/chat/openai-chat-language-model.test.ts › doGenerate › GPT-5.6 with function tools › should not change reasoning without tools
+        #[tokio::test]
+        async fn should_not_change_reasoning_without_tools() {
+            let (_, mock) =
+                generate(MODEL, openai_text_json(), json!({ "reasoning": "low" })).await;
+
+            assert_eq!(request_body(&mock)["reasoning_effort"], json!("low"));
+        }
+    }
+
     /// upstream: @ai-sdk/openai src/chat/openai-chat-language-model.test.ts › doGenerate › should pass textVerbosity setting from provider options
     #[tokio::test]
     async fn should_pass_text_verbosity_setting_from_provider_options() {
@@ -2235,6 +2305,77 @@ mod do_stream {
         );
     }
 
+    /// A clean end without `finish_reason` is interrupted, not `other`
+    /// (openai-chat-language-model.ts:535-538).
+    #[tokio::test]
+    async fn should_report_interrupted_without_a_finish_reason() {
+        let model = "gpt-3.5-turbo-0613";
+        let chunks = sse(&[text_chunk(
+            model,
+            0,
+            r#"{"role":"assistant","content":"Hello"}"#,
+            "null",
+            "",
+        )]);
+
+        let (parts, _) = stream_parts("gpt-3.5-turbo", stream_chunks(&chunks), no_raw()).await;
+
+        let finish = parts
+            .iter()
+            .find(|part| part["type"] == "finish")
+            .expect("a finish part");
+        assert_eq!(finish["finishReason"], json!({ "unified": "interrupted" }));
+    }
+
+    /// Each chunk's logprobs are collected across the stream — content
+    /// logprobs of every chunk, then refusal logprobs of every chunk
+    /// (openai-chat-language-model.ts:709-721).
+    #[tokio::test]
+    async fn should_collect_streamed_logprobs_across_chunks() {
+        let model = "gpt-3.5-turbo-0613";
+        let chunks = sse(&[
+            text_chunk(
+                model,
+                0,
+                r#"{"role":"assistant","content":"Hello"}"#,
+                "null",
+                r#","logprobs":{"content":[{"token":"Hello","logprob":-0.1,"top_logprobs":[]}],"refusal":[{"token":"Sorry","logprob":-0.3,"top_logprobs":[]}]}"#,
+            ),
+            // An explicitly empty logprobs object does not interrupt the
+            // collection.
+            text_chunk(
+                model,
+                0,
+                r#"{"content":" world"}"#,
+                "null",
+                r#","logprobs":{"content":[],"refusal":null}"#,
+            ),
+            text_chunk(
+                model,
+                0,
+                r#"{"content":"!"}"#,
+                "null",
+                r#","logprobs":{"content":[{"token":"!","logprob":-0.2,"top_logprobs":[]}]}"#,
+            ),
+            text_chunk(model, 0, "{}", r#""stop""#, ""),
+        ]);
+
+        let (parts, _) = stream_parts("gpt-3.5-turbo", stream_chunks(&chunks), no_raw()).await;
+
+        let finish = parts
+            .iter()
+            .find(|part| part["type"] == "finish")
+            .expect("a finish part");
+        assert_eq!(
+            finish["providerMetadata"]["openai"]["logprobs"],
+            json!([
+                { "token": "Hello", "logprob": -0.1, "top_logprobs": [] },
+                { "token": "!", "logprob": -0.2, "top_logprobs": [] },
+                { "token": "Sorry", "logprob": -0.3, "top_logprobs": [] },
+            ])
+        );
+    }
+
     /// upstream: @ai-sdk/openai src/chat/openai-chat-language-model.test.ts › doStream › should stream annotations/citations
     #[tokio::test]
     async fn should_stream_annotations_citations() {
@@ -3203,7 +3344,7 @@ mod older_stream {
     }
 
     #[test]
-    fn flush_closes_open_blocks_and_finishes_with_other_without_a_finish_reason() {
+    fn flush_closes_open_blocks_and_finishes_with_interrupted_without_a_finish_reason() {
         let parts = run(
             OpenAIChatStream::default(),
             [
@@ -3221,7 +3362,7 @@ mod older_stream {
                 "text-start 0",
                 "text-delta 0 Hi",
                 "text-end 0",
-                "finish Other",
+                "finish Interrupted",
             ]
         );
     }

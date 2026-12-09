@@ -1315,6 +1315,27 @@ mod open_responses_language_model {
                 assert_eq!(body["reasoning"], json!({"effort": "none"}));
             }
 
+            /// The Open Responses effort map includes `max`, passed through
+            /// so compatible servers can interpret it
+            /// (open-responses-language-model.ts:342-353).
+            #[tokio::test]
+            async fn reasoning_max_passed_directly() {
+                let server = MockServer::start().await;
+                mock_json(&server, lmstudio_basic_json()).await;
+
+                let model = make_model(&server, "gemma-7b-it");
+                let options = CallOptions {
+                    reasoning: Some(ReasoningEffort::Max),
+                    ..CallOptions::new(wiremock_test_prompt())
+                };
+                let result = model.do_generate(&options).await.unwrap();
+
+                let request = &server.received_requests().await.unwrap()[0];
+                let body: Value = serde_json::from_slice(&request.body).unwrap();
+                assert_eq!(body["reasoning"], json!({"effort": "max"}));
+                assert_eq!(serde_json::to_value(&result.warnings).unwrap(), json!([]));
+            }
+
             /// upstream: @ai-sdk/open-responses src/responses/open-responses-language-model.test.ts › OpenResponsesLanguageModel › doGenerate › top-level reasoning › should pass xhigh directly
             #[tokio::test]
             async fn reasoning_xhigh_passed_directly() {
@@ -1460,6 +1481,104 @@ mod open_responses_language_model {
                     &Value::Array(parts_json(&parts)),
                     &snapshot!("stream_basic_generation"),
                 );
+            }
+
+            /// upstream: @ai-sdk/open-responses src/responses/open-responses-language-model.test.ts › OpenResponsesLanguageModel › doStream › basic generation › should forward server response metadata from the response.created event
+            #[tokio::test]
+            async fn should_forward_response_metadata_from_response_created() {
+                let (parts, _) = stream(
+                    "gemma-7b-it",
+                    stream_chunks(vec![
+                        data(&json!({
+                            "type": "response.created",
+                            "sequence_number": 0,
+                            "response": {
+                                "id": "resp_123",
+                                "object": "response",
+                                "created_at": 1750000000,
+                                "status": "in_progress",
+                                "model": "server-reported-model-id",
+                                "output": [],
+                            },
+                        })),
+                        data(&json!({
+                            "type": "response.output_item.added",
+                            "sequence_number": 1,
+                            "output_index": 0,
+                            "item": {
+                                "id": "msg_1",
+                                "type": "message",
+                                "status": "in_progress",
+                                "role": "assistant",
+                                "content": [],
+                            },
+                        })),
+                        data(&json!({
+                            "type": "response.output_text.delta",
+                            "sequence_number": 2,
+                            "item_id": "msg_1",
+                            "output_index": 0,
+                            "content_index": 0,
+                            "delta": "Hello",
+                        })),
+                    ]),
+                    json!({ "prompt": test_prompt() }),
+                )
+                .await;
+
+                let parts = parts_json(&parts);
+                assert_eq!(
+                    &parts[..2],
+                    &[
+                        json!({ "type": "stream-start", "warnings": [] }),
+                        json!({
+                            "type": "response-metadata",
+                            "id": "resp_123",
+                            "timestamp": "2025-06-15T15:06:40.000Z",
+                            "modelId": "server-reported-model-id",
+                        }),
+                    ]
+                );
+            }
+
+            /// A clean end without the provider's completion signal is
+            /// interrupted, not `other`
+            /// (open-responses-language-model.ts:655-660).
+            #[tokio::test]
+            async fn should_report_interrupted_without_a_completion_event() {
+                let (parts, _) = stream(
+                    "gemma-7b-it",
+                    stream_chunks(vec![
+                        data(&json!({
+                            "type": "response.output_item.added",
+                            "sequence_number": 0,
+                            "output_index": 0,
+                            "item": {
+                                "id": "msg_1",
+                                "type": "message",
+                                "status": "in_progress",
+                                "role": "assistant",
+                                "content": [],
+                            },
+                        })),
+                        data(&json!({
+                            "type": "response.output_text.delta",
+                            "sequence_number": 1,
+                            "item_id": "msg_1",
+                            "output_index": 0,
+                            "content_index": 0,
+                            "delta": "Hello",
+                        })),
+                    ]),
+                    json!({ "prompt": test_prompt() }),
+                )
+                .await;
+
+                let finish = parts_json(&parts)
+                    .into_iter()
+                    .find(|part| part["type"] == "finish")
+                    .expect("a finish part");
+                assert_eq!(finish["finishReason"], json!({ "unified": "interrupted" }));
             }
         }
 
@@ -1781,6 +1900,12 @@ mod open_responses_language_model {
                     &Value::Array(parts_json(&parts)),
                     &json!([
                         { "type": "stream-start", "warnings": [] },
+                        {
+                            "id": "resp_051ebd7ab60063870069d4fe8ac1348194bf06d0a4646af05f",
+                            "modelId": "gpt-4.1-nano-2025-04-14",
+                            "timestamp": "2026-04-07T12:54:35.000Z",
+                            "type": "response-metadata",
+                        },
                         { "id": id, "type": "text-start" },
                         { "delta": "Dummy", "id": id, "type": "text-delta" },
                         { "delta": " PDF", "id": id, "type": "text-delta" },
@@ -2446,33 +2571,39 @@ mod do_stream_tests {
             StreamPart::StreamStart { warnings } if warnings.is_empty()
         ));
 
-        // TextStart
+        // ResponseMetadata
         assert!(matches!(
             &parts[1],
+            StreamPart::ResponseMetadata(metadata) if metadata.id.as_deref() == Some("resp_1")
+        ));
+
+        // TextStart
+        assert!(matches!(
+            &parts[2],
             StreamPart::TextStart { id, .. } if id == "msg_1"
         ));
 
         // TextDelta "Hello"
         assert!(matches!(
-            &parts[2],
+            &parts[3],
             StreamPart::TextDelta { id, delta, .. } if id == "msg_1" && delta == "Hello"
         ));
 
         // TextDelta " world"
         assert!(matches!(
-            &parts[3],
+            &parts[4],
             StreamPart::TextDelta { id, delta, .. } if id == "msg_1" && delta == " world"
         ));
 
         // TextEnd
         assert!(matches!(
-            &parts[4],
+            &parts[5],
             StreamPart::TextEnd { id, .. } if id == "msg_1"
         ));
 
         // Finish
         assert!(
-            matches!(&parts[5], StreamPart::Finish { finish_reason, usage, .. } if
+            matches!(&parts[6], StreamPart::Finish { finish_reason, usage, .. } if
                 finish_reason.unified == FinishReasonUnified::Stop &&
                 usage.input_tokens.total == Some(10) &&
                 usage.output_tokens.total == Some(5)

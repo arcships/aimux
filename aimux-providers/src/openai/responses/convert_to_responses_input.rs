@@ -854,9 +854,7 @@ pub(crate) fn item_id(
     provider_options
         .as_ref()
         .and_then(|v| ns.find(v))
-        .and_then(|o| o.get("itemId"))
-        .and_then(|v| v.as_str())
-        .map(std::string::ToString::to_string)
+        .and_then(|o| o.get("itemId").and_then(Value::as_str).map(str::to_owned))
 }
 
 /// Read the `phase` from a content part's `providerOptions.openai.phase`.
@@ -867,9 +865,7 @@ fn phase_from_provider_options(
     provider_options
         .as_ref()
         .and_then(|v| ns.find(v))
-        .and_then(|o| o.get("phase"))
-        .and_then(|v| v.as_str())
-        .map(std::string::ToString::to_string)
+        .and_then(|o| o.get("phase").and_then(Value::as_str).map(str::to_owned))
 }
 
 /// Read the `namespace` from a content part's `providerOptions.openai.namespace`.
@@ -880,9 +876,11 @@ fn namespace_from_provider_options(
     provider_options
         .as_ref()
         .and_then(|v| ns.find(v))
-        .and_then(|o| o.get("namespace"))
-        .and_then(|v| v.as_str())
-        .map(std::string::ToString::to_string)
+        .and_then(|o| {
+            o.get("namespace")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
 }
 
 /// Read a sub-key from `providerOptions.openai.<key>` on a content part.
@@ -894,8 +892,7 @@ fn openai_sub_option(
     provider_options
         .as_ref()
         .and_then(|v| ns.find(v))
-        .and_then(|o| o.get(key))
-        .cloned()
+        .and_then(|o| o.get(key).cloned())
 }
 
 /// Apply the host's file-id prefixes (`fileIdPrefixes` in the AI SDK) to a

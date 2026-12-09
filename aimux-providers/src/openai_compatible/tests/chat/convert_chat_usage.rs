@@ -45,6 +45,32 @@ mod convert_open_ai_compatible_chat_usage {
         );
     }
 
+    /// upstream: @ai-sdk/openai-compatible src/chat/convert-openai-compatible-chat-usage.test.ts › convertOpenAICompatibleChatUsage › maps cache_write_tokens to cacheWrite and subtracts it from noCache
+    #[test]
+    fn maps_cache_write_tokens_to_cache_write() {
+        let usage = json!({
+            "prompt_tokens": 2985,
+            "completion_tokens": 20,
+            "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 2982,
+            },
+        });
+        assert_eq!(
+            convert_open_ai_compatible_chat_usage(Some(&usage)),
+            json!({
+                "inputTokens": {
+                    "total": 2985,
+                    "noCache": 3,
+                    "cacheRead": 0,
+                    "cacheWrite": 2982,
+                },
+                "outputTokens": { "total": 20, "text": 20 },
+                "raw": usage,
+            })
+        );
+    }
+
     /// upstream: @ai-sdk/openai-compatible src/chat/convert-openai-compatible-chat-usage.test.ts › convertOpenAICompatibleChatUsage › clamps text tokens at 0 when reasoning exceeds completion
     #[test]
     fn clamps_text_tokens_at_0_when_reasoning_exceeds_completion() {

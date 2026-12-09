@@ -91,6 +91,13 @@ pub struct ModelCapabilities {
     pub supports_priority_processing: bool,
     pub supports_non_reasoning_parameters: bool,
     pub supports_configuration_update: bool,
+    /// Whether `prompt_cache_retention` is accepted (the declarative catalog's
+    /// `promptCache.retention`). GPT-6 and later reject it.
+    pub supports_prompt_cache_retention: bool,
+    /// Whether function tools can be combined with a reasoning effort other
+    /// than `none` in the Chat Completions API (`endpoints.chat.
+    /// functionToolsWithReasoning`). GPT-5.4 and later reject the combination.
+    pub supports_chat_function_tools_with_reasoning: bool,
     pub supported_reasoning_efforts: Option<&'static [&'static str]>,
 }
 
@@ -148,6 +155,8 @@ pub fn get_model_capabilities(model_id: &str) -> ModelCapabilities {
         SystemMessageMode::System
     };
 
+    let is_gpt_6_or_later = gpt_version.as_ref().is_some_and(|v| v.major >= 6);
+
     ModelCapabilities {
         is_reasoning_model,
         system_message_mode,
@@ -155,6 +164,14 @@ pub fn get_model_capabilities(model_id: &str) -> ModelCapabilities {
         supports_priority_processing,
         supports_non_reasoning_parameters,
         supported_reasoning_efforts,
-        supports_configuration_update: gpt_version.as_ref().is_some_and(|v| v.major >= 6),
+        supports_configuration_update: is_gpt_6_or_later,
+        // GPT-6 and later replaced the legacy `prompt_cache_retention` with
+        // `prompt_cache_options`.
+        supports_prompt_cache_retention: !is_gpt_6_or_later,
+        // GPT-5.4 and later reject function tools combined with reasoning in
+        // the Chat Completions API; earlier models accept it.
+        supports_chat_function_tools_with_reasoning: !gpt_version
+            .as_ref()
+            .is_some_and(|v| v.major > 5 || (v.major == 5 && v.minor.unwrap_or(0) >= 4)),
     }
 }

@@ -16,7 +16,8 @@ use aimux_provider::shared::{
 };
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::{
-    FinishReason, InputTokenUsage, OutputTokenUsage, ResponseMetadata, Usage, Warning,
+    FinishReason, FinishReasonUnified, InputTokenUsage, OutputTokenUsage, ResponseMetadata, Usage,
+    Warning,
 };
 use aimux_provider_utils::{HttpRequest, Transformer, pipe_through};
 use async_trait::async_trait;
@@ -93,7 +94,15 @@ impl OpenAICompletionModel {
             }
         }
         let mut body = Map::new();
-        body.insert("model".into(), json!(self.model_id));
+        body.insert(
+            "model".into(),
+            json!(
+                self.config
+                    .request_model_id
+                    .as_deref()
+                    .unwrap_or(&self.model_id)
+            ),
+        );
         for (source, target) in [
             ("echo", "echo"),
             ("logitBias", "logit_bias"),
@@ -565,7 +574,12 @@ impl Transformer for OpenAICompletionStream {
             controller.text_end("0");
         }
         controller.enqueue(StreamPart::Finish {
-            finish_reason: self.finish_reason.unwrap_or(FINISH_OTHER),
+            // A clean end without the provider's completion signal is
+            // interrupted (openai-completion-language-model.ts:275-278).
+            finish_reason: self.finish_reason.unwrap_or(FinishReason {
+                unified: FinishReasonUnified::Interrupted,
+                raw: None,
+            }),
             usage: usage(self.usage),
             provider_metadata: Some(logprobs_metadata(self.logprobs)),
         });

@@ -333,15 +333,48 @@ fn coerce_logit_bias_key(key: &str) -> Option<String> {
     Some(key)
 }
 
-/// Parse a namespace with the option schema supplied by its package.
-pub(crate) fn parse_chat_provider_options<T>(
+/// The providerOptions keys a chat model reads, and how several present keys
+/// are combined (`resolveProviderOptions`). The parser validates the resolved
+/// options object.
+#[derive(Clone, Copy)]
+pub(crate) struct ChatOptionsProfile {
+    pub(crate) parse: ChatOptionsParser,
+    /// In merge order: later keys win key by key.
+    pub(crate) namespaces: &'static [&'static str],
+}
+
+/// The OpenAI API: reads `openai`.
+pub(crate) const OPENAI_CHAT_OPTIONS: ChatOptionsProfile = ChatOptionsProfile {
+    parse: parse_chat_options,
+    namespaces: &[NAMESPACE],
+};
+
+/// Resolve a chat model's provider options: an alias for a single key, or
+/// every present key merged in order, then validated against the host's
+/// schema. The resolved object is read under `openai` (the metadata key of
+/// the chat model, whatever the host).
+///
+/// # Errors
+///
+/// [`AiMuxError::InvalidArgument`] when the resolved options do not match the
+/// host's schema.
+pub(crate) fn resolve_chat_provider_options(
+    profile: ChatOptionsProfile,
     options: Option<&SharedProviderOptions>,
-    provider: &str,
-    parse: impl FnOnce(&JsonObject) -> Result<T, AiMuxError>,
-) -> Result<Option<T>, AiMuxError> {
-    options
-        .and_then(|options| options.get(provider))
-        .map(parse)
+) -> Result<Option<JsonObject>, AiMuxError> {
+    let resolution = if profile.namespaces.len() > 1 {
+        aimux_provider_utils::ProviderOptionsResolution::Merge
+    } else {
+        aimux_provider_utils::ProviderOptionsResolution::First
+    };
+    let resolved = aimux_provider_utils::resolve_provider_options::<JsonObject>(
+        options,
+        profile.namespaces,
+        resolution,
+    )?;
+    resolved
+        .options
+        .map(|raw| (profile.parse)(&raw))
         .transpose()
 }
 

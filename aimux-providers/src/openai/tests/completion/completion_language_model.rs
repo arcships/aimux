@@ -461,6 +461,23 @@ mod do_stream {
         json!({ "includeRawChunks": false })
     }
 
+    /// A clean end without `finish_reason` is interrupted, not `other`
+    /// (openai-completion-language-model.ts:275-278).
+    #[tokio::test]
+    async fn should_report_interrupted_without_a_finish_reason() {
+        let chunks = sse(&[
+            r#"{"id":"cmpl-1","object":"text_completion","created":1711363440,"choices":[{"text":"Hello","index":0,"logprobs":null,"finish_reason":null}],"model":"gpt-3.5-turbo-instruct"}"#.to_string(),
+        ]);
+
+        let parts = stream_parts("gpt-3.5-turbo-instruct", stream_chunks(&chunks), no_raw()).await;
+
+        let finish = parts
+            .iter()
+            .find(|part| part["type"] == "finish")
+            .expect("a finish part");
+        assert_eq!(finish["finishReason"], json!({ "unified": "interrupted" }));
+    }
+
     /// upstream: @ai-sdk/openai src/completion/openai-completion-language-model.test.ts › doStream › should stream text deltas
     #[tokio::test]
     async fn should_stream_text_deltas() {

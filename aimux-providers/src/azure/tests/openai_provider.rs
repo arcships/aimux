@@ -10,7 +10,10 @@
 //! a process-wide counter, so [`renumber_source_ids`] checks the prefix and
 //! renumbers them in order before comparing with the upstream `id-N` values.
 
-use crate::azure::{AzureOpenAIProvider, AzureOpenAIProviderSettings, create_azure};
+use crate::azure::{
+    AzureOpenAILanguageModelSettings, AzureOpenAIProvider, AzureOpenAIProviderSettings,
+    create_azure,
+};
 use crate::openai::internal::{
     CodeInterpreterArgs, ComparisonOperator, FileSearchArgs, FileSearchFilter,
     FileSearchFilterValue, FileSearchRanking, ImageGenerationArgs, ImageOutputFormat, ImageQuality,
@@ -2717,6 +2720,139 @@ async fn responses_logprobs_reach_the_openai_output_under_the_azure_key() {
 /// `azureOpenaiTools` (src/azure-openai-tools.ts: the OpenAI code
 /// interpreter, file search, image generation and web search tools) on the
 /// provider as `azure.tools`.
+/// `providerOptions.openai` and `providerOptions.azure` are merged, `azure`
+/// winning key by key; unknown keys of the merged object still reach the
+/// body.
+#[tokio::test]
+async fn chat_merges_openai_and_azure_provider_options_with_azure_winning() {
+    let fetch = MockFetch::new(vec![Canned::json(&chat_response())]);
+    let mut options = prompt();
+    options.provider_options = Some(SharedProviderOptions::from([
+        (
+            "openai".to_string(),
+            json!({ "store": false, "user": "from-openai" })
+                .as_object()
+                .unwrap()
+                .clone(),
+        ),
+        (
+            "azure".to_string(),
+            json!({ "store": true }).as_object().unwrap().clone(),
+        ),
+    ]));
+
+    e2e_provider(&fetch)
+        .chat("test-deployment")
+        .do_generate(&options)
+        .await
+        .unwrap();
+
+    let body = assert_request(&fetch, "chat/completions");
+    assert_eq!(body["model"], json!("test-deployment"));
+    assert_eq!(body["store"], json!(true));
+    assert_eq!(body["user"], json!("from-openai"));
+}
+
+/// The Responses model resolves the same two namespaces, `azure` winning key
+/// by key.
+#[tokio::test]
+async fn responses_merges_openai_and_azure_provider_options_with_azure_winning() {
+    let fetch = MockFetch::new(vec![Canned::json(&text_fixture())]);
+    let mut options = prompt();
+    options.provider_options = Some(SharedProviderOptions::from([
+        (
+            "openai".to_string(),
+            json!({ "store": false, "user": "from-openai" })
+                .as_object()
+                .unwrap()
+                .clone(),
+        ),
+        (
+            "azure".to_string(),
+            json!({ "store": true }).as_object().unwrap().clone(),
+        ),
+    ]));
+
+    e2e_provider(&fetch)
+        .responses("test-deployment")
+        .do_generate(&options)
+        .await
+        .unwrap();
+
+    let body = assert_request(&fetch, "responses");
+    assert_eq!(body["model"], json!("test-deployment"));
+    assert_eq!(body["store"], json!(true));
+    assert_eq!(body["user"], json!("from-openai"));
+}
+
+/// `settings.modelId` separates the model capabilities are read from from the
+/// deployment ID sent on the wire (`requestModelId`).
+#[tokio::test]
+async fn chat_settings_model_id_does_not_change_the_requested_deployment() {
+    let fetch = MockFetch::new(vec![Canned::json(&chat_response())]);
+    let provider = e2e_provider(&fetch);
+    let model = provider.chat_with_settings(
+        "my-deployment",
+        &AzureOpenAILanguageModelSettings {
+            model_id: Some("gpt-6-astra".into()),
+        },
+    );
+    assert_eq!(model.model_id(), "gpt-6-astra");
+
+    let mut options = prompt();
+    options.provider_options = Some(provider_options(
+        "azure",
+        json!({ "promptCacheRetention": "24h" }),
+    ));
+    let result = model.do_generate(&options).await.unwrap();
+
+    let body = assert_request(&fetch, "chat/completions");
+    assert_eq!(body["model"], json!("my-deployment"));
+    assert!(body.get("prompt_cache_retention").is_none(), "{body}");
+    assert_eq!(
+        serde_json::to_value(&result.warnings).unwrap(),
+        json!([{
+            "type": "unsupported",
+            "feature": "promptCacheRetention",
+            "details": "promptCacheRetention is not supported by GPT-6 and later models; use promptCacheOptions instead",
+        }])
+    );
+}
+
+/// The Responses model uses `settings.modelId` for capabilities and the
+/// deployment ID for the request body.
+#[tokio::test]
+async fn responses_settings_model_id_does_not_change_the_requested_deployment() {
+    let fetch = MockFetch::new(vec![Canned::json(&text_fixture())]);
+    let provider = e2e_provider(&fetch);
+    let model = provider.responses_with_settings(
+        "my-deployment",
+        &AzureOpenAILanguageModelSettings {
+            model_id: Some("gpt-6-astra".into()),
+        },
+    );
+    assert_eq!(model.model_id(), "gpt-6-astra");
+
+    let mut options = prompt();
+    options.provider_options = Some(provider_options(
+        "azure",
+        json!({ "promptCacheRetention": "24h" }),
+    ));
+    let result = model.do_generate(&options).await.unwrap();
+
+    let body = assert_request(&fetch, "responses");
+    assert_eq!(body["model"], json!("my-deployment"));
+    assert!(body.get("prompt_cache_retention").is_none(), "{body}");
+    assert_eq!(
+        serde_json::to_value(&result.warnings).unwrap(),
+        json!([{
+            "type": "unsupported",
+            "feature": "promptCacheRetention",
+            "details": "promptCacheRetention is not supported by GPT-6 and later models; use promptCacheOptions instead",
+        }])
+    );
+}
+
 #[tokio::test]
 async fn provider_tools_member_makes_the_azure_tool_subset() {
     let fetch = MockFetch::new(vec![Canned::json(&text_fixture())]);

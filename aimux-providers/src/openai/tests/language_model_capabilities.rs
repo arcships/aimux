@@ -254,6 +254,65 @@ mod get_open_ai_language_model_capabilities {
         }
     }
 
+    mod prompt_cache_retention {
+        use super::*;
+
+        /// The declarative catalog's `promptCache.retention`: GPT-6 and later
+        /// replaced the legacy option with `prompt_cache_options`.
+        #[test]
+        fn prompt_cache_retention_is_rejected_from_gpt_6() {
+            for (model_id, expected) in [
+                ("gpt-3.5-turbo", true),
+                ("gpt-4o", true),
+                ("gpt-5", true),
+                ("gpt-5.4", true),
+                ("gpt-5.6", true),
+                ("o3", true),
+                ("custom-model", true),
+                ("gpt-6-astra", false),
+                ("gpt-6.1-sol", false),
+                ("gpt-99", false),
+            ] {
+                assert_eq!(
+                    get_model_capabilities(model_id).supports_prompt_cache_retention,
+                    expected,
+                    "{model_id}"
+                );
+            }
+        }
+    }
+
+    mod chat_function_tools_with_reasoning {
+        use super::*;
+
+        /// The declarative catalog's `endpoints.chat.
+        /// functionToolsWithReasoning`: GPT-5.4 and later reject function
+        /// tools combined with reasoning in the Chat Completions API.
+        #[test]
+        fn function_tools_with_reasoning_are_rejected_from_gpt_5_4() {
+            for (model_id, expected) in [
+                ("gpt-4o", true),
+                ("gpt-5", true),
+                ("gpt-5.1", true),
+                ("gpt-5.3-chat-latest", true),
+                ("o3", true),
+                ("custom-model", true),
+                ("gpt-5.4", false),
+                ("gpt-5.4-nano", false),
+                ("gpt-5.5", false),
+                ("gpt-5.6-luna", false),
+                ("gpt-6-astra", false),
+                ("gpt-99", false),
+            ] {
+                assert_eq!(
+                    get_model_capabilities(model_id).supports_chat_function_tools_with_reasoning,
+                    expected,
+                    "{model_id}"
+                );
+            }
+        }
+    }
+
     mod supports_priority_processing {
         use super::*;
 

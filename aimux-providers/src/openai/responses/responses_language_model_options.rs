@@ -2,31 +2,48 @@
 //! (openai-responses-language-model-options.ts).
 
 use aimux_provider::shared::{JsonObject, SharedProviderOptions};
-use aimux_provider_utils::optional_field;
+use aimux_provider_utils::{ProviderOptionsResolution, optional_field, resolve_provider_options};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-/// The providerOptions keys a Responses model reads, in order of precedence
-/// (the first one present wins as a whole), and the key it writes response
+/// The providerOptions keys a Responses model reads, in order of precedence,
+/// how several present keys are combined, and the key it writes response
 /// metadata under. The AI SDK's `OpenAIResponsesLanguageModel` picks
 /// `providerOptionsName` from the host: `openai` for the OpenAI API, `azure`
-/// for Azure (which still falls back to `openai` when no `azure` options were
-/// given).
+/// for Azure (which still falls back to `openai`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResponsesNamespace {
     read: &'static [&'static str],
     write: &'static str,
+    resolution: ProviderOptionsResolution,
 }
 
 impl ResponsesNamespace {
     /// The OpenAI API: reads and writes `openai`.
     pub const OPENAI: Self = Self::new(&["openai"], "openai");
 
-    /// A host namespace. `read` is non-empty and in order of precedence;
-    /// `write` is the metadata key.
+    /// A host namespace whose first present key wins as a whole (an alias).
+    /// `read` is non-empty and in order of precedence; `write` is the
+    /// metadata key.
     #[must_use]
     pub const fn new(read: &'static [&'static str], write: &'static str) -> Self {
-        Self { read, write }
+        Self {
+            read,
+            write,
+            resolution: ProviderOptionsResolution::First,
+        }
+    }
+
+    /// A host namespace whose present keys are merged, the first key in
+    /// `read` winning key by key (Azure: `azure` then `openai`, so `azure`
+    /// wins).
+    #[must_use]
+    pub const fn merged(read: &'static [&'static str], write: &'static str) -> Self {
+        Self {
+            read,
+            write,
+            resolution: ProviderOptionsResolution::Merge,
+        }
     }
 
     /// The key response metadata is written under.
@@ -35,39 +52,50 @@ impl ResponsesNamespace {
         self.write
     }
 
-    /// The first present options object among the read keys.
-    pub(crate) fn find(self, provider_options: &SharedProviderOptions) -> Option<&JsonObject> {
-        self.read.iter().find_map(|key| provider_options.get(*key))
+    /// The namespaces as [`resolve_provider_options`] takes them: in merge
+    /// order, so that the first key in `read` wins.
+    fn resolution_namespaces(self) -> Vec<&'static str> {
+        let mut namespaces = self.read.to_vec();
+        if self.resolution == ProviderOptionsResolution::Merge {
+            namespaces.reverse();
+        }
+        namespaces
+    }
+
+    /// The options object of the resolved namespace: the first present one
+    /// for an alias, or every present one merged (later wins, applied in
+    /// reverse precedence order).
+    pub(crate) fn find(self, provider_options: &SharedProviderOptions) -> Option<JsonObject> {
+        let namespaces = self.resolution_namespaces();
+        resolve_provider_options::<JsonObject>(Some(provider_options), &namespaces, self.resolution)
+            .ok()
+            .and_then(|resolved| resolved.options)
     }
 
     /// [`find`](Self::find) for `CallOptions::provider_options`.
-    pub(crate) fn find_in(self, provider_options: &SharedProviderOptions) -> Option<&JsonObject> {
-        self.read.iter().find_map(|key| provider_options.get(*key))
+    pub(crate) fn find_in(self, provider_options: &SharedProviderOptions) -> Option<JsonObject> {
+        self.find(provider_options)
     }
 
     /// `parseProviderOptions` with `openaiLanguageModelResponsesOptionsSchema`
-    /// under the read keys in turn (openai-responses-language-model.ts:324-339):
-    /// the first namespace present must match the schema. The request reads
-    /// that namespace as given ([`find_in`](Self::find_in)).
+    /// under the read keys (openai-responses-language-model.ts:324-339): an
+    /// alias validates only the first present key; a merge validates every
+    /// present key (later keys still win key by key).
     ///
     /// # Errors
     ///
-    /// `InvalidArgument` "invalid <namespace> provider options" when it does
-    /// not, with the serde error as its cause.
+    /// `InvalidArgument` "invalid <namespace> provider options" when a key
+    /// does not, with the serde error as its cause.
     pub(crate) fn validate(
         self,
         provider_options: Option<&SharedProviderOptions>,
     ) -> Result<(), aimux_provider::AiMuxError> {
-        for key in self.read {
-            if aimux_provider_utils::parse_provider_options::<ResponsesOptions>(
-                key,
-                provider_options,
-            )?
-            .is_some()
-            {
-                break;
-            }
-        }
+        let namespaces = self.resolution_namespaces();
+        resolve_provider_options::<ResponsesOptions>(
+            provider_options,
+            &namespaces,
+            self.resolution,
+        )?;
         Ok(())
     }
 
@@ -387,9 +415,6 @@ pub(crate) fn openai_option(
     options: &Option<SharedProviderOptions>,
     key: &str,
 ) -> Option<Value> {
-    options
-        .as_ref()
-        .and_then(|m| ns.find_in(m))
-        .and_then(|o| o.get(key))
-        .cloned()
+    ns.find_in(options.as_ref()?)
+        .and_then(|o| o.get(key).cloned())
 }
