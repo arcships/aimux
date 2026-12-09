@@ -230,7 +230,7 @@ mod amazon_bedrock_chat_language_model_do_stream {
             &stream_parts(&model).await,
             &[
                 json!({ "type": "text-delta", "delta": "complete frame" }),
-                json!({ "type": "finish", "finishReason": { "unified": "other" } }),
+                json!({ "type": "finish", "finishReason": { "unified": "interrupted" } }),
             ],
         );
     }

@@ -418,6 +418,65 @@ mod user_messages {
         );
     }
 
+    /// upstream: @ai-sdk/amazon-bedrock src/convert-to-amazon-bedrock-chat-messages.test.ts › user messages › should make duplicate document names unique
+    #[test]
+    fn should_make_duplicate_document_names_unique() {
+        let long = format!("{}.pdf", "a".repeat(201));
+        let filenames = [
+            Some("invoice.pdf"),
+            Some("invoice.pdf"),
+            Some("rates.v1.pdf"),
+            Some("rates.v2.pdf"),
+            Some("/workspace/.eve/attachments/ab12/a.pdf"),
+            Some("invoice (2).pdf"),
+            Some("document-1.pdf"),
+            None,
+            Some(long.as_str()),
+            Some(long.as_str()),
+        ];
+
+        let result = convert(json!([{
+            "role": "user",
+            "content": filenames
+                .iter()
+                .map(|filename| {
+                    let mut part = json!({
+                        "type": "file",
+                        "data": { "type": "data", "data": "base64data" },
+                        "mediaType": "application/pdf",
+                    });
+                    if let Some(filename) = filename {
+                        part["filename"] = json!(filename);
+                    }
+                    part
+                })
+                .collect::<Vec<_>>(),
+        }]))
+        .unwrap();
+
+        let names: Vec<Value> = result["messages"][0]["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|content| content["document"]["name"].clone())
+            .collect();
+        assert_eq!(
+            Value::Array(names),
+            json!([
+                "invoice",
+                "invoice (2)",
+                "rates",
+                "rates (2)",
+                "workspace",
+                "invoice (2) (2)",
+                "document-1",
+                "document-1 (2)",
+                "a".repeat(200),
+                format!("{} (2)", "a".repeat(196)),
+            ])
+        );
+    }
+
     /// upstream: @ai-sdk/amazon-bedrock src/convert-to-amazon-bedrock-chat-messages.test.ts › user messages › should sanitize filenames for text document data
     #[test]
     fn should_sanitize_filenames_for_text_document_data() {

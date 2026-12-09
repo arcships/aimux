@@ -20,8 +20,7 @@ use super::language_model_options::{CANONICAL, anthropic_options_in};
 /// Result of [`prepare_tools`] / [`prepare_tools_with_provider`].
 #[derive(Debug, Clone)]
 pub struct PreparedTools {
-    /// Anthropic tool definitions, or `None` when there are no tools
-    /// (or when tool choice `none` drops them).
+    /// Anthropic tool definitions, or `None` when there are no tools.
     pub tools: Option<Vec<Value>>,
     /// Anthropic `tool_choice` value, or `None` when not applicable.
     pub tool_choice: Option<Value>,
@@ -51,6 +50,7 @@ pub fn prepare_tools(
     supports_structured_output: bool,
     supports_strict_tools: bool,
     default_eager_input_streaming: bool,
+    rejects_forced_tool_use: bool,
 ) -> Result<PreparedTools, AiMuxError> {
     let tools = tools.map(|tools| {
         tools
@@ -66,6 +66,7 @@ pub fn prepare_tools(
         supports_structured_output,
         supports_strict_tools,
         default_eager_input_streaming,
+        rejects_forced_tool_use,
     )
 }
 
@@ -111,6 +112,7 @@ pub fn prepare_tools_with_provider(
     supports_structured_output: bool,
     supports_strict_tools: bool,
     default_eager_input_streaming: bool,
+    rejects_forced_tool_use: bool,
 ) -> Result<PreparedTools, AiMuxError> {
     prepare_tools_for(
         tools,
@@ -119,6 +121,7 @@ pub fn prepare_tools_with_provider(
         supports_structured_output,
         supports_strict_tools,
         default_eager_input_streaming,
+        rejects_forced_tool_use,
         CANONICAL,
     )
 }
@@ -126,6 +129,7 @@ pub fn prepare_tools_with_provider(
 /// [`prepare_tools_with_provider`] for a provider whose providerOptions key is
 /// `options_name`: a tool's options are read from `anthropic` merged with that
 /// key, the custom one winning.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_tools_for(
     tools: Option<&[AnthropicTool]>,
     tool_choice: Option<&LanguageModelV4ToolChoice>,
@@ -133,6 +137,7 @@ pub(crate) fn prepare_tools_for(
     supports_structured_output: bool,
     supports_strict_tools: bool,
     default_eager_input_streaming: bool,
+    rejects_forced_tool_use: bool,
     options_name: &str,
 ) -> Result<PreparedTools, AiMuxError> {
     let mut validator = CacheControlValidator::for_options_name(options_name);
@@ -143,6 +148,7 @@ pub(crate) fn prepare_tools_for(
         supports_structured_output,
         supports_strict_tools,
         default_eager_input_streaming,
+        rejects_forced_tool_use,
         options_name,
         &mut validator,
     )?;
@@ -158,6 +164,7 @@ pub(crate) fn prepare_tools_with_validator(
     supports_structured_output: bool,
     supports_strict_tools: bool,
     default_eager_input_streaming: bool,
+    rejects_forced_tool_use: bool,
     options_name: &str,
     validator: &mut CacheControlValidator,
 ) -> Result<PreparedTools, AiMuxError> {
@@ -209,68 +216,77 @@ pub(crate) fn prepare_tools_with_validator(
         }
     };
 
-    let tools_opt = match tools_opt {
-        None => {
-            return Ok(PreparedTools {
-                tools: None,
-                tool_choice: None,
-                tool_warnings,
-                betas,
-            });
-        }
-        Some(t) => Some(t),
-    };
-
-    // Anthropic does not support 'none' tool choice, so the tools are removed.
-    if matches!(tool_choice, Some(LanguageModelV4ToolChoice::None)) {
+    let Some(tools) = tools_opt else {
         return Ok(PreparedTools {
             tools: None,
             tool_choice: None,
             tool_warnings,
             betas,
         });
-    }
+    };
 
-    let tool_choice_opt = build_tool_choice(tool_choice, disable_parallel_tool_use);
+    let with_disable = |mut choice: Value| {
+        if disable_parallel_tool_use {
+            choice["disable_parallel_tool_use"] = json!(true);
+        }
+        choice
+    };
+    let auto_choice = || with_disable(json!({ "type": "auto" }));
+
+    // `none` is a native Anthropic tool choice: the declared tools stay in
+    // the request (server-tool and tool-search history needs them), and
+    // `disable_parallel_tool_use` is not attached to it.
+    let (tools, tool_choice) = match tool_choice {
+        None => {
+            let choice = disable_parallel_tool_use
+                .then(|| json!({ "type": "auto", "disable_parallel_tool_use": true }));
+            (tools, choice)
+        }
+        Some(LanguageModelV4ToolChoice::Auto) => (tools, Some(auto_choice())),
+        Some(LanguageModelV4ToolChoice::Required) => {
+            if rejects_forced_tool_use {
+                tool_warnings.push(Warning::Unsupported {
+                    feature: "toolChoice".to_string(),
+                    details: Some(
+                        "toolChoice 'required' is not supported with this model or thinking configuration. Using 'auto' instead. Instruct the model to use a tool in the prompt and verify that a tool call was made.".to_string(),
+                    ),
+                });
+                (tools, Some(auto_choice()))
+            } else {
+                (tools, Some(with_disable(json!({ "type": "any" }))))
+            }
+        }
+        Some(LanguageModelV4ToolChoice::None) => (tools, Some(json!({ "type": "none" }))),
+        Some(LanguageModelV4ToolChoice::Tool { tool_name }) => {
+            if rejects_forced_tool_use {
+                tool_warnings.push(Warning::Unsupported {
+                    feature: "toolChoice".to_string(),
+                    details: Some(format!(
+                        "toolChoice 'tool' is not supported with this model or thinking configuration. Only the '{tool_name}' tool is sent with 'auto' tool choice. Instruct the model to use the tool in the prompt and verify that a tool call was made."
+                    )),
+                });
+                let selected = tools
+                    .into_iter()
+                    .filter(|tool| {
+                        tool.get("name").and_then(Value::as_str) == Some(tool_name.as_str())
+                    })
+                    .collect();
+                (selected, Some(auto_choice()))
+            } else {
+                (
+                    tools,
+                    Some(with_disable(json!({ "type": "tool", "name": tool_name }))),
+                )
+            }
+        }
+    };
 
     Ok(PreparedTools {
-        tools: tools_opt,
-        tool_choice: tool_choice_opt,
+        tools: Some(tools),
+        tool_choice,
         tool_warnings,
         betas,
     })
-}
-
-/// Build the Anthropic `tool_choice` value from the V4 `LanguageModelV4ToolChoice`.
-fn build_tool_choice(
-    tool_choice: Option<&LanguageModelV4ToolChoice>,
-    disable_parallel: bool,
-) -> Option<Value> {
-    let with_disable = |v: Value| -> Value {
-        let mut v = v;
-        if disable_parallel {
-            v["disable_parallel_tool_use"] = json!(true);
-        }
-        v
-    };
-    match tool_choice {
-        None => {
-            if disable_parallel {
-                Some(json!({ "type": "auto", "disable_parallel_tool_use": true }))
-            } else {
-                None
-            }
-        }
-        Some(LanguageModelV4ToolChoice::Auto) => Some(with_disable(json!({ "type": "auto" }))),
-        Some(LanguageModelV4ToolChoice::Required) => Some(with_disable(json!({ "type": "any" }))),
-        // Anthropic does not support 'none' tool choice, so the tools are removed.
-        // (The caller is responsible for dropping `tools` when this is returned;
-        // here we only signal the choice is absent.)
-        Some(LanguageModelV4ToolChoice::None) => None,
-        Some(LanguageModelV4ToolChoice::Tool { tool_name }) => {
-            Some(with_disable(json!({ "type": "tool", "name": tool_name })))
-        }
-    }
 }
 
 /// Prepare a single function tool into an Anthropic tool definition. Shared
@@ -298,12 +314,12 @@ fn prepare_function_tool(
 
     #[allow(clippy::collapsible_if, reason = "let-chain not stable on 1.97")]
     if !supports_strict_tools {
-        if let Some(strict) = tool.strict {
+        if tool.strict == Some(true) {
             tool_warnings.push(Warning::Unsupported {
                 feature: "strict".to_string(),
                 details: Some(format!(
-                    "Tool '{}' has strict: {}, but strict mode is not supported by this provider. The strict property will be ignored.",
-                    tool.name, strict
+                    "Tool '{}' has strict: true, but strict mode is not supported by this provider. The strict property will be ignored.",
+                    tool.name
                 )),
             });
         }
@@ -336,7 +352,7 @@ fn prepare_function_tool(
         def["input_examples"] = json!(inputs);
     }
 
-    if supports_structured_output {
+    if supports_structured_output && supports_strict_tools {
         betas.insert(BETA_STRUCTURED_OUTPUTS.to_string());
     }
     if tool.input_examples.is_some() || allowed_callers.is_some() {

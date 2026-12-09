@@ -7,6 +7,7 @@ use aimux_provider::language_model_message::LanguageModelMessage;
 use aimux_provider::options::CallOptions;
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::tool::{FunctionTool, Tool};
+use aimux_provider::types::FinishReasonUnified;
 
 use crate::anthropic::{AnthropicMessagesModel, AnthropicProviderSettings, create_anthropic};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
@@ -202,7 +203,14 @@ mod strict_stream {
         ];
         let lenient = parts(&events, false).await;
         assert_eq!(strict_failure(&lenient), None, "{lenient:?}");
-        assert!(!has_finish(&lenient), "{lenient:?}");
+        let finish_reason = lenient
+            .iter()
+            .find_map(|part| match part {
+                StreamPart::Finish { finish_reason, .. } => Some(finish_reason.unified),
+                _ => None,
+            })
+            .expect("an interrupted finish part");
+        assert_eq!(finish_reason, FinishReasonUnified::Interrupted);
 
         let strict = parts(&events, true).await;
         assert_eq!(

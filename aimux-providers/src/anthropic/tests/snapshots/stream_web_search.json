@@ -1033,7 +1033,8 @@
             "web_search_requests": 1
           },
           "service_tier": "standard"
-        }
+        },
+        "serviceTier": "standard"
       }
     },
     "type": "finish",

@@ -140,36 +140,18 @@ pub(crate) fn prepare_provider_tools(
             args: tool.args.clone(),
         })
         .collect();
-    let fallback = rejects_forced
-        && matches!(
-            choice,
-            Some(LanguageModelV4ToolChoice::Required | LanguageModelV4ToolChoice::Tool { .. })
-        );
     let prepared = prepare_tools_with_provider(
         Some(&anthropic_tools),
-        if fallback {
-            Some(&LanguageModelV4ToolChoice::Auto)
-        } else {
-            choice
-        },
+        choice,
         disable_parallel,
         false,
         false,
         false,
+        rejects_forced,
     )?;
     result.tool_choice = prepared.tool_choice;
     result.betas.extend(prepared.betas);
     result.warnings.extend(prepared.tool_warnings);
-    if fallback {
-        let details = match choice {
-            Some(LanguageModelV4ToolChoice::Tool { tool_name }) => format!("toolChoice 'tool' is not supported by this model because it rejects forced tool use. Only the '{tool_name}' tool is sent with 'auto' tool choice. Instruct the model to use the tool in the prompt and verify that a tool call was made."),
-            _ => "toolChoice 'required' is not supported by this model because it rejects forced tool use. Using 'auto' instead. Instruct the model to use a tool in the prompt and verify that a tool call was made.".to_owned(),
-        };
-        result.warnings.push(Warning::Unsupported {
-            feature: "toolChoice".into(),
-            details: Some(details),
-        });
-    }
     for tool in selected {
         if let Some(schema) = input_schema(tool.id.as_str()) {
             result
@@ -238,7 +220,8 @@ pub(super) fn is_strict_schema_compatible(schema: &Value) -> bool {
 ///
 /// Mirrors the function-tool subset of the TS `prepareTools`:
 /// - no tools (or `toolChoice: none`) → empty `toolConfig` `{}`
-/// - `toolChoice: tool` filters tools to the named one
+/// - `toolChoice: tool` filters tools to the named one unless the model is an
+///   Anthropic model that accepts forced tool use (those keep every tool)
 /// - `toolChoice: auto/required/tool` → `{ auto: {} }` / `{ any: {} }` /
 ///   `{ tool: { name } }`
 /// - `description` is omitted when empty/whitespace
@@ -249,6 +232,8 @@ pub fn prepare_tools(
     tools: &Option<Vec<FunctionTool>>,
     tool_choice: Option<&LanguageModelV4ToolChoice>,
     model_id: &str,
+    anthropic: bool,
+    rejects_forced: bool,
 ) -> Value {
     let non_empty = tools.as_ref().filter(|t| !t.is_empty());
     let Some(tools) = non_empty else {
@@ -260,9 +245,12 @@ pub fn prepare_tools(
         return json!({});
     }
 
-    // `toolChoice: tool` filters function tools to the named one.
+    // `toolChoice: tool` filters function tools to the named one, except for
+    // Anthropic models that accept forced tool use: they keep every function
+    // tool (the Converse `ToolChoice.tool` member already forces the named
+    // one), which preserves the prompt cache and the tool context.
     let filtered: Vec<&FunctionTool> = match tool_choice {
-        Some(LanguageModelV4ToolChoice::Tool { tool_name }) => {
+        Some(LanguageModelV4ToolChoice::Tool { tool_name }) if !anthropic || rejects_forced => {
             tools.iter().filter(|t| &t.name == tool_name).collect()
         }
         _ => tools.iter().collect(),

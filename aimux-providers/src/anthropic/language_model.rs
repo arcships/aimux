@@ -1368,10 +1368,17 @@ pub(crate) async fn anthropic_generate_core(
     // breakdown (text/reasoning) comes from output_tokens_details.
     let usage = super::convert_usage::usage_from_anthropic(&data.usage);
 
+    let service_tier = data
+        .usage
+        .0
+        .get("service_tier")
+        .and_then(Value::as_str)
+        .or(data.service_tier.as_deref());
     let mut provider_metadata = super::message_metadata::result_provider_metadata(
         &config.provider_options_name,
         &serde_json::to_value(&data.usage).unwrap_or(Value::Null),
         data.stop_sequence.as_deref(),
+        service_tier,
         data.container.as_ref(),
         data.context_management.as_ref(),
         used_custom_options_key,
@@ -1478,6 +1485,12 @@ pub(crate) async fn anthropic_stream_core(
     }
 
     let raw_usage = Value::Object(serde_json::Map::new());
+    let include_pings = anthropic_options_in(
+        options.provider_options.as_ref(),
+        &config.provider_options_name,
+    )
+    .and_then(|options| options.get("includePings").and_then(Value::as_bool))
+    .unwrap_or(false);
     let stream = pipe_through(
         futures::stream::iter(first_event).chain(sse_stream),
         AnthropicMessagesStream {
@@ -1490,14 +1503,17 @@ pub(crate) async fn anthropic_stream_core(
             mark_code_execution_dynamic,
             used_custom_options_key,
             uses_json_response_tool,
+            include_pings,
             citation_documents,
             effective_usage: raw_usage.clone(),
             raw_usage,
             ..AnthropicMessagesStream::default()
         },
     );
-
-    Ok(crate::stream::strict_guard(
+    // Strict mode still fails a stream that ended without its terminal
+    // event; the interrupted-finish fallback only sees streams strict mode
+    // left alone.
+    let mut result = crate::stream::strict_guard(
         StreamResult {
             stream: Box::pin(stream),
             request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
@@ -1507,7 +1523,91 @@ pub(crate) async fn anthropic_stream_core(
             }),
         },
         options,
-    ))
+    );
+    result.stream = Box::pin(pipe_through(result.stream, InterruptedFinish::default()));
+    Ok(result)
+}
+
+/// The final stage of the Anthropic stream (anthropic-language-model.ts
+/// `streamWithFinishReason`): a stream that produced output and then ended
+/// without its `message_stop` reports
+/// [`FinishReasonUnified::Interrupted`], with the last completed message's
+/// usage and metadata when the cutoff happens after a finished message.
+///
+/// A stream that produced nothing keeps the original empty-stream path (no
+/// finish part, so the consumer rejects it), and a stream that reported an
+/// error is left alone.
+#[derive(Default)]
+struct InterruptedFinish {
+    has_output: bool,
+    has_stream_error: bool,
+    /// The last `Finish` part of a completed message.
+    last_finish: Option<StreamPart>,
+}
+
+impl Transformer for InterruptedFinish {
+    type Input = Result<StreamPart, AiMuxError>;
+    type Output = StreamPart;
+
+    fn transform(&mut self, item: Self::Input, controller: &mut Controller) {
+        let part = match item {
+            Ok(part) => part,
+            Err(error) => {
+                self.has_stream_error = true;
+                controller.enqueue_error(error);
+                return;
+            }
+        };
+        match &part {
+            StreamPart::ResponseMetadata(_) | StreamPart::Finish { .. } => {
+                self.has_output = false;
+            }
+            StreamPart::Error { .. } => self.has_stream_error = true,
+            StreamPart::TextDelta { delta, .. }
+            | StreamPart::ReasoningDelta { delta, .. }
+            | StreamPart::ToolInputDelta { delta, .. } => {
+                if !delta.is_empty() {
+                    self.has_output = true;
+                }
+            }
+            StreamPart::ToolCall(_) => self.has_output = true,
+            _ => {}
+        }
+        if matches!(part, StreamPart::Finish { .. }) {
+            self.last_finish = Some(part.clone());
+        }
+        controller.enqueue(part);
+    }
+
+    fn flush(self, controller: &mut Controller) {
+        if !self.has_output || self.has_stream_error {
+            return;
+        }
+        let finish_reason = FinishReason {
+            unified: FinishReasonUnified::Interrupted,
+            raw: None,
+        };
+        match self.last_finish {
+            Some(StreamPart::Finish {
+                usage,
+                provider_metadata,
+                ..
+            }) => controller.enqueue(StreamPart::Finish {
+                finish_reason,
+                usage,
+                provider_metadata,
+            }),
+            _ => controller.enqueue(StreamPart::Finish {
+                finish_reason,
+                usage: aimux_provider::types::Usage {
+                    input_tokens: Default::default(),
+                    output_tokens: Default::default(),
+                    raw: None,
+                },
+                provider_metadata: None,
+            }),
+        }
+    }
 }
 
 /// The `TransformStream` of `AnthropicMessagesLanguageModel.doStream`.
@@ -1519,6 +1619,9 @@ pub(super) struct AnthropicMessagesStream {
     mark_code_execution_dynamic: bool,
     used_custom_options_key: bool,
     uses_json_response_tool: bool,
+    /// `providerOptions.anthropic.includePings`: forward SSE heartbeats as
+    /// [`StreamPart::Ping`].
+    include_pings: bool,
     citation_documents: Vec<CitationDocument>,
     blocks: HashMap<usize, BlockState>,
     is_json_response_from_tool: bool,
@@ -1538,6 +1641,10 @@ pub(super) struct AnthropicMessagesStream {
     stop_details: Option<Value>,
     input_transformations: Option<Value>,
     safeguard_results: Option<Value>,
+    /// The applied service tier of the open message, when the API reports it:
+    /// `message_start`'s `usage.service_tier` or `message.service_tier`,
+    /// updated by a `message_delta`'s `usage.service_tier`.
+    service_tier: Option<String>,
     /// The open message, from `message_start` until its `message_stop`.
     active_message_id: Option<String>,
     /// id → (tool name, server name), so `mcp_tool_result` can inherit them
@@ -1580,6 +1687,13 @@ impl AnthropicMessagesStream {
             .input_transformations
             .or(self.input_transformations.take());
         self.container = message.container.or(self.container.take());
+        self.service_tier = message
+            .usage
+            .as_ref()
+            .and_then(|usage| usage.0.get("service_tier"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| message.service_tier.clone());
         if let Some(reason) = message.stop_reason.as_deref() {
             self.final_finish_reason = Some(parse_stop_reason(reason));
         }
@@ -1606,10 +1720,16 @@ impl AnthropicMessagesStream {
             timestamp: None,
             model_id: Some(message.model.clone()),
         }));
-        // Deferred programmatic tool calls arrive whole in `message_start`
-        // (anthropic-language-model.ts:2905-2955).
-        for part in message.content.iter().flatten() {
+        // Deferred programmatic tool calls and server tool results arrive
+        // whole in `message_start` (anthropic-language-model.ts:2905-2955).
+        for (index, part) in message.content.iter().flatten().enumerate() {
             if part["type"] != "tool_use" {
+                // Reuse the block handler without emitting a raw chunk: the
+                // deferred server tool result is queued like one that came
+                // on its own `content_block_start`.
+                if let Ok(block) = serde_json::from_value::<ContentBlock>(part.clone()) {
+                    self.content_block_start(index, block, controller);
+                }
                 continue;
             }
             let id = str_field(part, "id").unwrap_or_default();
@@ -2000,19 +2120,23 @@ impl AnthropicMessagesStream {
         self.stop_details = delta.stop_details;
         self.input_transformations = transformations.or(self.input_transformations.take());
         self.safeguard_results = delta.safeguard_results.or(self.safeguard_results.take());
-        if let Some(u) = usage
-            && let (Value::Object(raw), Ok(Value::Object(update))) =
-                (&mut self.raw_usage, serde_json::to_value(&u))
-        {
-            if let Value::Object(effective) = &mut self.effective_usage {
-                effective.extend(
-                    update
-                        .iter()
-                        .filter(|(_, value)| !value.is_null())
-                        .map(|(key, value)| (key.clone(), value.clone())),
-                );
+        if let Some(u) = usage {
+            if let Some(tier) = u.0.get("service_tier").and_then(Value::as_str) {
+                self.service_tier = Some(tier.to_string());
             }
-            raw.extend(update);
+            if let (Value::Object(raw), Ok(Value::Object(update))) =
+                (&mut self.raw_usage, serde_json::to_value(&u))
+            {
+                if let Value::Object(effective) = &mut self.effective_usage {
+                    effective.extend(
+                        update
+                            .iter()
+                            .filter(|(_, value)| !value.is_null())
+                            .map(|(key, value)| (key.clone(), value.clone())),
+                    );
+                }
+                raw.extend(update);
+            }
         }
     }
 }
@@ -2079,6 +2203,11 @@ impl Transformer for AnthropicMessagesStream {
                 self.active_message_id = None;
                 self.finish(controller);
             }
+            StreamEvent::Ping => {
+                if self.include_pings {
+                    controller.enqueue(StreamPart::Ping);
+                }
+            }
             StreamEvent::Error { error } => {
                 controller.enqueue(StreamPart::Error {
                     error: anthropic_stream_error(
@@ -2111,6 +2240,7 @@ impl AnthropicMessagesStream {
             self.options_name.as_str(),
             &self.raw_usage,
             self.stop_sequence.as_deref(),
+            self.service_tier.as_deref(),
             self.container.as_ref(),
             self.context_management.as_ref(),
             self.used_custom_options_key,
@@ -2767,6 +2897,7 @@ fn apply_anthropic_tools(
     stream: bool,
     json_schema: Option<&Value>,
     caps: &ModelCapabilities,
+    thinking_type: &Option<String>,
     betas: &mut IndexSet<String>,
     warnings: &mut Vec<Warning>,
     cache_validator: &mut CacheControlValidator,
@@ -2795,7 +2926,23 @@ fn apply_anthropic_tools(
         None => Vec::new(),
     };
 
+    // Manual budget thinking rejects forced tool use as some models do, so
+    // `required` and `tool` fall back to `auto` in both the JSON response
+    // tool path and the regular path (TS L1320-1358).
+    let rejects_forced =
+        caps.rejects_forced_tool_use || thinking_type.as_deref() == Some("enabled");
+    let requested_choice = options.tool_choice.as_ref();
+
     if let Some(schema) = json_schema {
+        // The JSON response tool path keeps only the tools the caller's own
+        // choice allows, then appends the `json` tool and forces it.
+        anthropic_tools.retain(|tool| match (requested_choice, tool) {
+            (Some(LanguageModelV4ToolChoice::None), _) => false,
+            (Some(LanguageModelV4ToolChoice::Tool { tool_name }), tool) => {
+                tool_name_for(tool) == Some(tool_name.as_str())
+            }
+            _ => true,
+        });
         anthropic_tools.push(AnthropicTool::Function(
             FunctionTool::new("json", schema.clone())
                 .with_description("Respond with a JSON object."),
@@ -2803,24 +2950,6 @@ fn apply_anthropic_tools(
     }
     let requested_choice = if json_schema.is_some() {
         Some(&LanguageModelV4ToolChoice::Required)
-    } else {
-        options.tool_choice.as_ref()
-    };
-    let tool_choice = if caps.rejects_forced_tool_use
-        && !anthropic_tools.is_empty()
-        && matches!(
-            requested_choice,
-            Some(LanguageModelV4ToolChoice::Required | LanguageModelV4ToolChoice::Tool { .. })
-        ) {
-        warnings.push(Warning::Unsupported {
-            feature: "toolChoice".to_string(),
-            details: Some(match requested_choice {
-                Some(LanguageModelV4ToolChoice::Required) => "toolChoice 'required' is not supported by this model because it rejects forced tool use. Using 'auto' instead. Instruct the model to use a tool in the prompt and verify that a tool call was made.".to_string(),
-                Some(LanguageModelV4ToolChoice::Tool { tool_name }) => format!("toolChoice 'tool' is not supported by this model because it rejects forced tool use. Only the '{tool_name}' tool is sent with 'auto' tool choice. Instruct the model to use the tool in the prompt and verify that a tool call was made."),
-                _ => unreachable!(),
-            }),
-        });
-        Some(&LanguageModelV4ToolChoice::Auto)
     } else {
         requested_choice
     };
@@ -2830,13 +2959,14 @@ fn apply_anthropic_tools(
         } else {
             None
         },
-        tool_choice,
+        requested_choice,
         disable_parallel_tool_use,
         json_schema.is_none()
             && caps.supports_structured_output
             && profile.supports_native_structured_output,
         caps.supports_structured_output && profile.supports_strict_tools,
         default_eager_input_streaming,
+        rejects_forced,
         &profile.options_name,
         cache_validator,
     )?;
@@ -2849,20 +2979,14 @@ fn apply_anthropic_tools(
         // request body matches the TS behaviour (JSON.stringify drops
         // `undefined` args on provider-defined tools such as web_search).
         let mut defs = tool_defs;
-        if caps.rejects_forced_tool_use
-            && let Some(LanguageModelV4ToolChoice::Tool { tool_name }) = requested_choice
-        {
-            defs.retain(|tool| {
-                tool.get("name").and_then(Value::as_str) == Some(tool_name.as_str())
-            });
-        }
         for def in defs.iter_mut() {
             strip_null_fields(def);
         }
         body["tools"] = json!(defs);
     }
     if let Some(mut tool_choice) = prepared.tool_choice {
-        if json_schema.is_none()
+        if tool_choice["type"] != "none"
+            && json_schema.is_none()
             && let Some(value) =
                 anthropic_option(&options.provider_options, profile, "disableParallelToolUse")
                     .filter(Value::is_boolean)
@@ -2872,6 +2996,14 @@ fn apply_anthropic_tools(
         body["tool_choice"] = tool_choice;
     }
     Ok(())
+}
+
+/// The wire `name` of a tool definition, when it has one.
+fn tool_name_for(tool: &AnthropicTool) -> Option<&str> {
+    match tool {
+        AnthropicTool::Function(tool) => Some(tool.name.as_str()),
+        AnthropicTool::Provider { name, .. } => Some(name.as_str()),
+    }
 }
 
 /// `providerOptions.anthropic.mcpServers` → `mcp_servers` (its beta is
@@ -3236,6 +3368,7 @@ pub(crate) fn build_request_body_for(
         stream,
         json_tool_schema,
         &caps,
+        &thinking_type,
         &mut tool_betas,
         &mut warnings,
         &mut cache_validator,

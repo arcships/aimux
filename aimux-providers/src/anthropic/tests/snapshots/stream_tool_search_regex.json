@@ -192,7 +192,8 @@
             "web_search_requests": 0
           },
           "service_tier": "standard"
-        }
+        },
+        "serviceTier": "standard"
       }
     },
     "type": "finish",
@@ -321,7 +322,8 @@
           "input_tokens": 1071,
           "output_tokens": 67,
           "service_tier": "standard"
-        }
+        },
+        "serviceTier": "standard"
       }
     },
     "type": "finish",

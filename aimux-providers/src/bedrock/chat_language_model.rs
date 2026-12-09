@@ -613,7 +613,12 @@ impl AmazonBedrockChatStream {
         };
 
         controller.enqueue(StreamPart::Finish {
-            finish_reason: self.final_finish_reason.take().unwrap_or(FINISH_OTHER),
+            // A clean end without the provider's completion signal is
+            // interrupted (amazon-bedrock-chat-language-model.ts:921).
+            finish_reason: self.final_finish_reason.take().unwrap_or(FinishReason {
+                unified: FinishReasonUnified::Interrupted,
+                raw: None,
+            }),
             usage: std::mem::take(&mut self.final_usage),
             provider_metadata,
         });
@@ -995,50 +1000,6 @@ const AMAZON_BEDROCK_REASONING_EFFORT_MAP: &[(aimux_provider::types::ReasoningEf
     (aimux_provider::types::ReasoningEffort::Xhigh, "max"),
 ];
 
-fn reasoning_capabilities(model_id: &str) -> (u32, bool, bool, bool) {
-    let Some((_, model)) = model_id.split_once("claude-") else {
-        return (4096, false, false, false);
-    };
-    if ["opus-5", "fable-5", "sonnet-5", "opus-4-8", "opus-4-7"]
-        .iter()
-        .any(|id| model.starts_with(id))
-    {
-        (128000, true, true, true)
-    } else if ["sonnet-4-6", "opus-4-6"]
-        .iter()
-        .any(|id| model.starts_with(id))
-    {
-        (128000, true, false, true)
-    } else if ["sonnet-4-5", "opus-4-5", "haiku-4-5"]
-        .iter()
-        .any(|id| model.starts_with(id))
-    {
-        (64000, false, false, true)
-    } else if model.starts_with("opus-4-1") {
-        (32000, false, false, true)
-    } else if model.starts_with("sonnet-4-") || model.starts_with("sonnet-4@") {
-        (64000, false, false, false)
-    } else if model.starts_with("opus-4-") || model.starts_with("opus-4@") {
-        (32000, false, false, false)
-    } else {
-        let two = model.strip_prefix('v').unwrap_or(model);
-        let legacy = model == "instant"
-            || model.starts_with("instant-")
-            || two == "2"
-            || two.starts_with("2-")
-            || two.starts_with("2.")
-            || two.starts_with("2:")
-            || model == "3"
-            || model.starts_with("3-")
-            || model.starts_with("3.");
-        if legacy {
-            (4096, false, false, false)
-        } else {
-            (128000, true, true, true)
-        }
-    }
-}
-
 /// Build a checked Converse request, preserving upstream warnings.
 ///
 /// # Errors
@@ -1052,18 +1013,29 @@ pub fn build_request_body_checked(
     use aimux_provider::types::{ReasoningEffort, Warning};
     let mut warnings = Vec::new();
     let mut compatibility = Vec::new();
-    let mut warn = |feature: &str, details: Option<&str>| {
-        warnings.push(Warning::Unsupported {
-            feature: feature.into(),
-            details: details.map(str::to_owned),
-        })
-    };
+    macro_rules! warn {
+        ($feature:expr, $details:expr $(,)?) => {
+            warnings.push(Warning::Unsupported {
+                feature: ($feature).to_string(),
+                details: ($details).map(|details| details.to_string()),
+            })
+        };
+    }
     validate_options(call.provider_options.as_ref())?;
     let bedrock = options::read(call.provider_options.as_ref());
     let mut reasoning = bedrock
         .and_then(|b| b.get("reasoningConfig"))
         .cloned()
         .unwrap_or(json!({}));
+    // The typed effort before portable reasoning resolves (and may clear) the
+    // config: the disabled-thinking fallback preserves it over raw effort.
+    let explicit_reasoning_effort = reasoning
+        .get("maxReasoningEffort")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let has_explicit_disabled_thinking =
+        reasoning.get("type").and_then(Value::as_str) == Some("disabled");
+    let caps = super::anthropic_model_support::model_capabilities(model_id);
     let anthropic = model_family == Some("anthropic")
         || model_id.contains("anthropic")
         || (model_id.contains(":application-inference-profile/")
@@ -1073,8 +1045,8 @@ pub fn build_request_body_checked(
         .any(|p| p == options::OPENAI_MODEL_FAMILY);
     let oss = openai && model_id.contains("-oss-");
     let nova = model_id.contains("amazon.nova-2-lite-v1:0");
-    let (max_reasoning_tokens, adaptive, rejects_sampling, supports_structured_output) =
-        reasoning_capabilities(model_id);
+    let max_reasoning_tokens = caps.max_output_tokens;
+    let adaptive = caps.supports_adaptive_thinking;
     if let Some(effort) = &call.reasoning
         && effort.is_custom()
     {
@@ -1117,7 +1089,7 @@ pub fn build_request_body_checked(
             }
             reasoning = derived;
         } else if !matches!(effort, ReasoningEffort::None) {
-            warn(
+            warn!(
                 "reasoning",
                 Some(
                     "Portable reasoning is not supported for this model and will be ignored. If the model supports a provider-specific reasoning configuration, use providerOptions.amazonBedrock.reasoningConfig.",
@@ -1132,17 +1104,115 @@ pub fn build_request_body_checked(
                 .remove("maxReasoningEffort");
         }
     }
-    let thinking = anthropic && matches!(reasoning["type"].as_str(), Some("enabled" | "adaptive"));
-    let rejects_forced = anthropic
-        && (model_id.contains("sonnet-5-5")
-            || model_id.contains("opus-5-5")
-            || model_id.contains("fable-5-1"));
+    // Three-way disabled-thinking handling (amazon-bedrock-chat-language-model.ts
+    // `thinkingType`): Claude 3.5 and earlier omit the field, models that
+    // reject `disabled` fall back to `between_tools` / `adaptive`, and the
+    // rest send `{ type: 'disabled' }`.
+    let mut thinking_type = reasoning
+        .get("type")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let mut max_reasoning_effort = reasoning
+        .get("maxReasoningEffort")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    if anthropic && thinking_type.as_deref() == Some("disabled") {
+        if !caps.thinking_field {
+            // Claude 3.5 and earlier do not accept a thinking field, even
+            // disabled.
+            thinking_type = None;
+        } else if caps.rejects_thinking_disabled {
+            thinking_type = Some(
+                if caps.supports_between_tools_thinking {
+                    "between_tools"
+                } else {
+                    "adaptive"
+                }
+                .to_string(),
+            );
+            let raw_effort = bedrock
+                .and_then(|b| b.get("additionalModelRequestFields"))
+                .and_then(|fields| fields.get("output_config"))
+                .and_then(|output_config| output_config.get("effort"))
+                .and_then(Value::as_str);
+            if !has_explicit_disabled_thinking && thinking_type.as_deref() == Some("adaptive") {
+                if max_reasoning_effort.is_none() {
+                    max_reasoning_effort = explicit_reasoning_effort.clone();
+                }
+                if max_reasoning_effort.is_none() && raw_effort.is_none() {
+                    max_reasoning_effort = Some("low".to_string());
+                }
+            }
+            let fallback = thinking_type.as_deref().unwrap_or_default();
+            let details = format!(
+                "thinking cannot be disabled for {model_id}. Using '{fallback}' thinking instead."
+            );
+            if has_explicit_disabled_thinking {
+                warn!(
+                    "providerOptions.amazonBedrock.reasoningConfig",
+                    Some(&details)
+                );
+            } else {
+                compatibility.push(Warning::Compatibility {
+                    feature: "reasoning".to_string(),
+                    details: Some(details),
+                });
+            }
+        }
+        let effort = max_reasoning_effort.as_deref().or(bedrock
+            .and_then(|b| b.get("additionalModelRequestFields"))
+            .and_then(|fields| fields.get("output_config"))
+            .and_then(|output_config| output_config.get("effort"))
+            .and_then(Value::as_str));
+        let thinking = thinking_type.as_deref().unwrap_or_default();
+        if ((thinking_type.as_deref() == Some("disabled")
+            && caps.rejects_thinking_disabled_above_high_effort)
+            || thinking_type.as_deref() == Some("between_tools"))
+            && matches!(effort, Some("xhigh" | "max"))
+        {
+            let effort = effort.unwrap_or_default();
+            let feature = if max_reasoning_effort.is_some() {
+                "providerOptions.amazonBedrock.reasoningConfig.maxReasoningEffort"
+            } else {
+                "providerOptions.amazonBedrock.additionalModelRequestFields.output_config.effort"
+            };
+            warn!(
+                feature,
+                Some(&format!(
+                    "effort '{effort}' is not supported by {model_id} with '{thinking}' thinking. The effort has been lowered to 'high'."
+                )),
+            );
+            max_reasoning_effort = Some("high".to_string());
+        }
+        match &thinking_type {
+            Some(thinking) => reasoning["type"] = json!(thinking),
+            None => {
+                if let Some(reasoning) = reasoning.as_object_mut() {
+                    reasoning.remove("type");
+                }
+            }
+        }
+        match &max_reasoning_effort {
+            Some(effort) => reasoning["maxReasoningEffort"] = json!(effort),
+            None => {
+                if let Some(reasoning) = reasoning.as_object_mut() {
+                    reasoning.remove("maxReasoningEffort");
+                }
+            }
+        }
+    }
+    let thinking_enabled = anthropic
+        && matches!(
+            thinking_type.as_deref(),
+            Some("enabled" | "adaptive" | "between_tools")
+        );
+    let rejects_forced = anthropic && caps.rejects_forced_tool_use;
     let mut inference = serde_json::Map::new();
     if let Some(max) = call.max_output_tokens {
         inference.insert("maxTokens".into(), json!(max));
     }
     let (mut temperature, mut top_p, mut top_k) = (call.temperature, call.top_p, call.top_k);
-    if rejects_sampling {
+    if caps.rejects_sampling_parameters {
         // amazon-bedrock-chat-language-model.ts:204-230: temperature, topK, topP.
         for (feature, given) in [
             ("temperature", temperature.take().is_some()),
@@ -1150,7 +1220,7 @@ pub fn build_request_body_checked(
             ("topP", top_p.take().is_some()),
         ] {
             if given {
-                warn(
+                warn!(
                     feature,
                     Some(&format!(
                         "{feature} is not supported by {model_id} and will be ignored"
@@ -1160,17 +1230,17 @@ pub fn build_request_body_checked(
         }
     }
     if let Some(temp) = temperature {
-        if thinking || (openai && !oss) {
-            let details = if thinking {
+        if thinking_enabled || (openai && !oss) {
+            let details = if thinking_enabled {
                 "temperature is not supported when thinking is enabled"
             } else {
                 "temperature is not supported by this OpenAI model on the Converse API"
             };
-            warn("temperature", Some(details));
+            warn!("temperature", Some(details));
         } else {
             let temp = if !openai || oss {
                 if temp > 1.0 {
-                    warn(
+                    warn!(
                         "temperature",
                         Some(&format!(
                             "{temp} exceeds bedrock maximum of 1.0. clamped to 1.0"
@@ -1178,7 +1248,7 @@ pub fn build_request_body_checked(
                     );
                     1.0
                 } else if temp < 0.0 {
-                    warn(
+                    warn!(
                         "temperature",
                         Some(&format!(
                             "{temp} is below bedrock minimum of 0. clamped to 0"
@@ -1195,20 +1265,20 @@ pub fn build_request_body_checked(
         }
     }
     if let Some(p) = top_p {
-        if thinking || (openai && !oss) {
-            let details = if thinking {
+        if thinking_enabled || (openai && !oss) {
+            let details = if thinking_enabled {
                 "topP is not supported when thinking is enabled"
             } else {
                 "topP is not supported by this OpenAI model on the Converse API"
             };
-            warn("topP", Some(details));
+            warn!("topP", Some(details));
         } else {
             inference.insert("topP".into(), json!(p));
         }
     }
     if let Some(k) = top_k {
-        if thinking {
-            warn(
+        if thinking_enabled {
+            warn!(
                 "topK",
                 Some("topK is not supported when thinking is enabled"),
             );
@@ -1218,7 +1288,7 @@ pub fn build_request_body_checked(
     }
     if let Some(stop) = &call.stop_sequences {
         if openai {
-            warn(
+            warn!(
                 "stopSequences",
                 Some("stopSequences is not supported by this OpenAI model on the Converse API"),
             );
@@ -1232,7 +1302,7 @@ pub fn build_request_body_checked(
         ("seed", call.seed.is_some()),
     ] {
         if present {
-            warn(feature, None);
+            warn!(feature, Option::<&str>::None);
         }
     }
     let mut fields = bedrock
@@ -1240,8 +1310,10 @@ pub fn build_request_body_checked(
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    if thinking && reasoning["type"] == "enabled" {
-        if let Some(budget) = reasoning["budgetTokens"].as_u64() {
+    if anthropic {
+        if thinking_type.as_deref() == Some("enabled")
+            && let Some(budget) = reasoning["budgetTokens"].as_u64()
+        {
             let max = inference
                 .get("maxTokens")
                 .and_then(Value::as_u64)
@@ -1251,16 +1323,18 @@ pub fn build_request_body_checked(
                 "thinking".into(),
                 json!({"type":"enabled","budget_tokens":budget}),
             );
+        } else if thinking_type.as_deref() == Some("adaptive") {
+            let mut config = json!({"type":"adaptive"});
+            if let Some(display) = reasoning.get("display") {
+                config["display"] = display.clone();
+            }
+            fields.insert("thinking".into(), config);
+        } else if let Some(thinking @ ("disabled" | "between_tools")) = thinking_type.as_deref() {
+            fields.insert("thinking".into(), json!({"type": thinking}));
         }
-    } else if thinking && reasoning["type"] == "adaptive" {
-        let mut config = json!({"type":"adaptive"});
-        if let Some(display) = reasoning.get("display") {
-            config["display"] = display.clone();
-        }
-        fields.insert("thinking".into(), config);
-    } else if !anthropic {
+    } else {
         if reasoning.get("budgetTokens").is_some() {
-            warn(
+            warn!(
                 "budgetTokens",
                 Some(
                     "budgetTokens applies only to Anthropic models on Bedrock and will be ignored for this model.",
@@ -1268,7 +1342,7 @@ pub fn build_request_body_checked(
             );
         }
         if reasoning["type"] == "adaptive" {
-            warn(
+            warn!(
                 "adaptive thinking",
                 Some("adaptive thinking type applies only to Anthropic models on Bedrock."),
             );
@@ -1317,7 +1391,7 @@ pub fn build_request_body_checked(
             && matches!(effort.as_str(), Some("high" | "xhigh" | "max"))
             && inference.remove("maxTokens").is_some()
         {
-            warn(
+            warn!(
                 "maxOutputTokens",
                 Some(&format!(
                     "maxOutputTokens is not supported by {model_id} when high reasoning is enabled and will be ignored"
@@ -1374,7 +1448,9 @@ pub fn build_request_body_checked(
         && (structured_mode == "outputFormat"
             || (structured_mode == "auto"
                 && supports_native
-                && (supports_structured_output || thinking || model_family == Some("anthropic"))));
+                && (caps.supports_structured_output
+                    || thinking_enabled
+                    || model_family == Some("anthropic"))));
     let uses_json_instruction = !uses_native
         && anthropic
         && schema.is_some()
@@ -1408,10 +1484,18 @@ pub fn build_request_body_checked(
     } else {
         call.tool_choice.clone()
     };
-    let disable_parallel = anthropic_options
+    let disable_parallel_option = anthropic_options
         .and_then(|p| p.get("disableParallelToolUse"))
-        .and_then(Value::as_bool)
-        == Some(true);
+        .and_then(Value::as_bool);
+    // A named tool choice keeps every function tool on Anthropic models that
+    // accept forced tool use, so parallel tool use is disabled by default to
+    // keep the response to the named tool. `disableParallelToolUse: false`
+    // opts out.
+    let disable_parallel = disable_parallel_option.unwrap_or(
+        anthropic
+            && matches!(tool_choice, Some(LanguageModelV4ToolChoice::Tool { .. }))
+            && !rejects_forced,
+    );
     let mut provider_tools = super::prepare_tools::prepare_provider_tools(
         Some(all_tools),
         tool_choice.as_ref(),
@@ -1421,7 +1505,7 @@ pub fn build_request_body_checked(
     )?;
     for warning in provider_tools.warnings.drain(..) {
         match warning {
-            Warning::Unsupported { feature, details } => warn(&feature, details.as_deref()),
+            Warning::Unsupported { feature, details } => warn!(&feature, details.as_deref()),
             other => compatibility.push(other),
         }
     }
@@ -1441,7 +1525,13 @@ pub fn build_request_body_checked(
     } else {
         tool_choice.clone()
     };
-    let mut tool_config = prepare_tools(&tools, function_choice.as_ref(), model_id);
+    let mut tool_config = prepare_tools(
+        &tools,
+        function_choice.as_ref(),
+        model_id,
+        anthropic,
+        rejects_forced,
+    );
     if !provider_tools.tools.is_empty() {
         let mut combined = provider_tools.tools;
         if let Some(functions) = tool_config.get("tools").and_then(Value::as_array) {
@@ -1475,23 +1565,23 @@ pub fn build_request_body_checked(
             Some(LanguageModelV4ToolChoice::Tool {tool_name}) => format!("toolChoice 'tool' is not supported by this model because it rejects forced tool use. Only the '{tool_name}' tool is sent with 'auto' tool choice. Instruct the model to use the tool in the prompt and verify that a tool call was made."),
             _ => "toolChoice 'required' is not supported by this model because it rejects forced tool use. Using 'auto' instead. Instruct the model to use a tool in the prompt and verify that a tool call was made.".into(),
         };
-        warn("toolChoice", Some(&details));
+        warn!("toolChoice", Some(&details));
     }
     if let Some(tools) = &tools {
-        for tool in tools.iter().filter(|tool| !matches!(&function_choice, Some(LanguageModelV4ToolChoice::Tool { tool_name }) if tool_name != &tool.name)) {
-            if let Some(strict) = tool.strict
-                && !supports_strict_tools(model_id)
-            {
-                warn(
+        for tool in tools.iter().filter(|tool| {
+            !matches!(&function_choice, Some(LanguageModelV4ToolChoice::Tool { tool_name }) if (tool_name != &tool.name) && (!anthropic || rejects_forced))
+        }) {
+            if tool.strict == Some(true) && !supports_strict_tools(model_id) {
+                warn!(
                     "strict",
                     Some(&format!(
-                        "Tool '{}' has strict: {}, but strict mode is not supported by this model on Amazon Bedrock. The strict property will be ignored.",
-                        tool.name, strict
+                        "Tool '{}' has strict: true, but strict mode is not supported by this model on Amazon Bedrock. The strict property will be ignored.",
+                        tool.name
                     )),
                 );
             } else if tool.strict == Some(true) && !is_strict_schema_compatible(&tool.input_schema)
             {
-                warn(
+                warn!(
                     "strict",
                     Some(&format!(
                         "Tool '{}' has strict: true, but Amazon Bedrock requires every object in a strict tool schema to set additionalProperties: false. The strict property will be ignored.",
@@ -1553,7 +1643,7 @@ pub fn build_request_body_checked(
                 LanguageModelMessage::Assistant { content, .. } => !content.is_empty(),
                 LanguageModelMessage::Tool { content, .. } => !content.is_empty(),
             });
-            warn(
+            warn!(
                 "toolContent",
                 Some(
                     "Tool calls and results removed from conversation because Bedrock does not support tool content without active tools.",

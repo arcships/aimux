@@ -242,9 +242,9 @@ pub(super) fn convert_prompt_with_validator(
                         None => &[],
                     };
                     let mut blocks = Vec::new();
-                    if !content.is_empty()
-                        || (changes.is_empty() && clear_at.is_none() && effort.is_none())
-                    {
+                    let emits_text = !content.is_empty()
+                        || (changes.is_empty() && clear_at.is_none() && effort.is_none());
+                    if emits_text {
                         let cc = validator.get_cache_control(
                             provider_options.as_ref(),
                             "system message",
@@ -265,6 +265,19 @@ pub(super) fn convert_prompt_with_validator(
                         blocks.push(json!({ "type": kind, "tool": {
                             "type": "tool_reference", "name": tool_names.to_provider_tool_name(name)
                         }}));
+                    }
+                    // Without a text block, the message's cache control marks
+                    // its last tool change, so the cached prefix ends where
+                    // this message ends.
+                    if !emits_text
+                        && !blocks.is_empty()
+                        && let Some(cc) = validator.get_cache_control(
+                            provider_options.as_ref(),
+                            "system message",
+                            true,
+                        )
+                    {
+                        blocks.last_mut().expect("blocks is non-empty")["cache_control"] = cc;
                     }
                     converted.push((blocks, clear_at.cloned(), effort.cloned(), changes.len()));
                 }
@@ -1136,7 +1149,12 @@ fn convert_assistant_tool_result(
             mcp_tool_use_ids.contains(tool_call_id.as_str())
                 || matches!(
                     provider_tool_name,
-                    "code_execution" | "web_fetch" | "web_search" | "advisor"
+                    "code_execution"
+                        | "web_fetch"
+                        | "web_search"
+                        | "tool_search_tool_regex"
+                        | "tool_search_tool_bm25"
+                        | "advisor"
                 )
         }
         ToolResultOutput::ErrorText { .. } => {
@@ -1212,18 +1230,10 @@ fn convert_assistant_tool_result(
         }));
         // Upstream's MCP branch does not `break`, so the result also goes
         // through the per-tool checks (convert-to-anthropic-prompt.ts:1219-1440):
-        // a provider tool name adds its typed block too, tool search takes only
-        // `json`, and any other name ends at the unsupported-result warning.
+        // a provider tool name adds its typed block too, including a failed
+        // tool search, and any other name ends at the unsupported-result
+        // warning.
         match provider_tool_name {
-            "tool_search_tool_regex" | "tool_search_tool_bm25"
-                if matches!(output, ToolResultOutput::ErrorJson { .. }) =>
-            {
-                warnings.push(Warning::Other {
-                    message: format!(
-                        "provider executed tool result output type error-json for tool {tool_name} is not supported"
-                    ),
-                });
-            }
             "web_fetch"
             | "web_search"
             | "tool_search_tool_regex"
@@ -1301,7 +1311,7 @@ fn typed_provider_tool_result(
         ),
         "tool_search_tool_regex" | "tool_search_tool_bm25" => (
             "tool_search_tool_result",
-            assistant_tool_search_content(value),
+            assistant_tool_search_content(value, is_error),
         ),
         "advisor" => (
             "advisor_tool_result",
@@ -1447,16 +1457,16 @@ fn assistant_web_search_content(value: &Value) -> Value {
 
 /// `tool_search_tool_*` result payload → wire `tool_search_tool_result.content`
 /// (upstream :1198-1233).
-fn assistant_tool_search_content(value: &Value) -> Value {
+fn assistant_tool_search_content(value: &Value, is_error: bool) -> Value {
     match value.as_array() {
-        Some(refs) => json!({
+        Some(refs) if !is_error => json!({
             "type": "tool_search_tool_search_result",
             "tool_references": refs
                 .iter()
                 .map(|r| json!({ "type": "tool_reference", "tool_name": field(r, "toolName") }))
                 .collect::<Vec<_>>(),
         }),
-        None => json!({
+        _ => json!({
             "type": "tool_search_tool_result_error",
             "error_code": result_error_code(value, "unavailable"),
         }),

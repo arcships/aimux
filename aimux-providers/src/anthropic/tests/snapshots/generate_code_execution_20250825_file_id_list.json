@@ -109,7 +109,8 @@
           "web_search_requests": 0
         },
         "service_tier": "standard"
-      }
+      },
+      "serviceTier": "standard"
     }
   },
   "request": {
