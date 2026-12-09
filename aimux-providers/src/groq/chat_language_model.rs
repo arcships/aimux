@@ -16,13 +16,11 @@ use aimux_provider::options::{CallOptions, ResponseFormat};
 use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
 use aimux_provider::shared::{RequestInfo, ResponseInfo, StreamResponseInfo};
 use aimux_provider::stream_part::StreamPart;
-use aimux_provider::types::{FinishReason, ReasoningEffort, Warning};
+use aimux_provider::types::{FinishReason, FinishReasonUnified, ReasoningEffort, Warning};
 use aimux_provider_utils::{Transformer, generate_id, pipe_through};
 
 use crate::shared::EndpointConfig;
-use crate::stream::{
-    ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext, ToolCallDelta,
-};
+use crate::stream::{ChatToolCalls, Controller, Emit, FINISH_ERROR, StreamContext, ToolCallDelta};
 
 use super::api_types::{GroqChatChunk, GroqChatResponse, GroqUsage};
 use super::chat_language_model_options::{
@@ -125,37 +123,40 @@ impl GroqChatLanguageModel {
         if reasoning_effort.is_none()
             && let Some(reasoning) = options.reasoning.filter(|effort| effort.is_custom())
         {
-            reasoning_effort = match reasoning {
-                ReasoningEffort::None if self.model_id == "qwen/qwen3.6-27b" => {
-                    Some(options::ReasoningEffort::None)
+            let supports_none_reasoning = self.model_id == "qwen/qwen3.6-27b";
+            // GPT-OSS models always reason, so `none` maps to the lowest
+            // effort; other models do not reason, so there is nothing to
+            // disable.
+            let always_reasons = self.model_id.starts_with("openai/gpt-oss");
+            if reasoning == ReasoningEffort::None && !supports_none_reasoning && !always_reasons {
+                warnings.push(Warning::Unsupported {
+                    feature: "reasoning".to_string(),
+                    details: Some(format!(
+                        "reasoning \"{reasoning}\" is not supported by this model."
+                    )),
+                });
+            } else {
+                let mut effort_map: Vec<(ReasoningEffort, &str)> = vec![
+                    (ReasoningEffort::Low, "low"),
+                    (ReasoningEffort::Medium, "medium"),
+                    (ReasoningEffort::High, "high"),
+                ];
+                if supports_none_reasoning {
+                    effort_map.insert(0, (ReasoningEffort::None, "none"));
                 }
-                ReasoningEffort::None => {
-                    warnings.push(Warning::Unsupported {
-                        feature: "reasoning".to_string(),
-                        details: Some(format!(
-                            "reasoning \"{reasoning}\" is not supported by this model."
-                        )),
-                    });
-                    None
-                }
-                _ => aimux_provider_utils::map_reasoning_to_provider_effort(
+                reasoning_effort = aimux_provider_utils::map_reasoning_to_provider_effort(
                     reasoning,
-                    &[
-                        (ReasoningEffort::Minimal, "low"),
-                        (ReasoningEffort::Low, "low"),
-                        (ReasoningEffort::Medium, "medium"),
-                        (ReasoningEffort::High, "high"),
-                        (ReasoningEffort::Xhigh, "high"),
-                    ],
+                    &effort_map,
                     None,
                     &mut warnings,
                 )
                 .map(|effort| match effort {
+                    "none" => options::ReasoningEffort::None,
                     "low" => options::ReasoningEffort::Low,
                     "medium" => options::ReasoningEffort::Medium,
                     _ => options::ReasoningEffort::High,
-                }),
-            };
+                });
+            }
         }
 
         let mut body = Map::new();
@@ -551,7 +552,10 @@ impl Transformer for GroqChatStream {
         self.tool_calls.finish(controller);
 
         controller.enqueue(StreamPart::Finish {
-            finish_reason: self.finish_reason.unwrap_or(FINISH_OTHER),
+            finish_reason: self.finish_reason.unwrap_or(FinishReason {
+                unified: FinishReasonUnified::Interrupted,
+                raw: None,
+            }),
             usage: convert_groq_usage(self.usage.as_ref()),
             provider_metadata: None,
         });

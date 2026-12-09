@@ -15,7 +15,7 @@
 //! `https://router.huggingface.co/v1`.
 //!
 //! Requests carry the user-agent of the pinned `@ai-sdk/huggingface@2.0.62`:
-//! `ai-sdk-provider-utils/5.0.53`, the provider-utils that version depends
+//! `ai-sdk-provider-utils/5.0.88`, the provider-utils that version depends
 //! on, and no package part, since `createHuggingFace` does not call
 //! `withUserAgentSuffix` (huggingface-provider.ts:68-75).
 

@@ -459,7 +459,7 @@ fn function_and_google_search() -> Option<Vec<Tool>> {
     ]))
 }
 
-/// upstream: @ai-sdk/google src/google-prepare-tools.test.ts › should warn when mixing function and provider-defined tools
+/// upstream: @ai-sdk/google src/google-prepare-tools.test.ts › should warn when mixing function and provider-defined tools for %s
 #[test]
 fn should_warn_when_mixing_function_and_provider_defined_tools() {
     let result = prepare(function_and_google_search(), None, "gemini-2.5-flash");
@@ -645,9 +645,9 @@ fn should_use_any_mode_for_combined_tools_with_tool_choice_required_on_gemini_3(
     );
 }
 
-/// upstream: @ai-sdk/google src/google-prepare-tools.test.ts › should use NONE mode for combined tools with toolChoice none on Gemini 3
+/// upstream: @ai-sdk/google src/google-prepare-tools.test.ts › should omit provider tools with toolChoice none on Gemini 3
 #[test]
-fn should_use_none_mode_for_combined_tools_with_tool_choice_none_on_gemini_3() {
+fn should_omit_provider_tools_with_tool_choice_none_on_gemini_3() {
     let result = prepare(
         function_and_google_search(),
         tool_choice(json!({ "type": "none" })),
@@ -655,12 +655,45 @@ fn should_use_none_mode_for_combined_tools_with_tool_choice_none_on_gemini_3() {
     );
 
     assert_eq!(
-        result["toolConfig"],
-        json!({
-            "functionCallingConfig": { "mode": "NONE" },
-            "includeServerSideToolInvocations": true,
-        })
+        result["tools"],
+        json!([{
+            "functionDeclarations": [{
+                "name": "testFunction",
+                "description": "A test function",
+                "parametersJsonSchema": { "type": "object", "properties": {} },
+            }],
+        }])
     );
+    assert_eq!(
+        result["toolConfig"],
+        json!({ "functionCallingConfig": { "mode": "NONE" } })
+    );
+}
+
+/// upstream: @ai-sdk/google src/google-prepare-tools.test.ts › should omit %s when toolChoice is none
+#[test]
+fn should_omit_every_provider_tool_when_tool_choice_is_none() {
+    for id in [
+        "google.google_search",
+        "google.enterprise_web_search",
+        "google.url_context",
+        "google.code_execution",
+        "google.file_search",
+        "google.vertex_rag_store",
+        "google.google_maps",
+        "google.unknown",
+    ] {
+        for model_id in ["gemini-2.5-flash", "gemini-3-flash-preview"] {
+            let result = prepare(
+                single_provider_tool(id, "disabled", json!({})),
+                tool_choice(json!({ "type": "none" })),
+                model_id,
+            );
+            assert_eq!(result["tools"], Value::Null, "{id} on {model_id}");
+            assert_eq!(result["toolConfig"], Value::Null, "{id} on {model_id}");
+            assert_eq!(result["toolWarnings"], json!([]), "{id} on {model_id}");
+        }
+    }
 }
 
 /// upstream: @ai-sdk/google src/google-prepare-tools.test.ts › should use ANY mode with allowedFunctionNames for combined tools with specific tool choice on Gemini 3

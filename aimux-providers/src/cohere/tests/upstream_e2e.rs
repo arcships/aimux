@@ -65,8 +65,8 @@ fn sse(body: String) -> Canned {
 
 fn assert_usage(usage: &Usage, raw: Value) {
     assert_eq!(usage.input_tokens.total, Some(507));
-    assert_eq!(usage.input_tokens.no_cache, Some(507));
-    assert_eq!(usage.input_tokens.cache_read, None);
+    assert_eq!(usage.input_tokens.no_cache, Some(59));
+    assert_eq!(usage.input_tokens.cache_read, Some(448));
     assert_eq!(usage.input_tokens.cache_write, None);
     assert_eq!(usage.output_tokens.total, Some(10));
     assert_eq!(usage.output_tokens.text, Some(10));

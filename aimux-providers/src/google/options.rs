@@ -15,9 +15,11 @@ pub(crate) const GOOGLE: &str = "google";
 
 /// The Vertex AI namespace.
 pub(crate) const GOOGLE_VERTEX: &str = "googleVertex";
+/// The legacy / Vertex Anthropic namespace.
+pub(crate) const VERTEX: &str = "vertex";
 /// Keys the Vertex video model writes its metadata under: the current
 /// namespace plus the two legacy keys upstream keeps for compatibility.
-pub(crate) const VERTEX_VIDEO_METADATA_KEYS: [&str; 3] = [GOOGLE_VERTEX, "google-vertex", "vertex"];
+pub(crate) const VERTEX_VIDEO_METADATA_KEYS: [&str; 3] = [GOOGLE_VERTEX, "google-vertex", VERTEX];
 
 /// Which provider's namespaces a model reads and writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -34,7 +36,7 @@ impl Namespace {
     pub(crate) fn read_keys(self) -> &'static [&'static str] {
         match self {
             Self::Google => &[GOOGLE],
-            Self::Vertex => &[GOOGLE_VERTEX, "vertex", GOOGLE],
+            Self::Vertex => &[GOOGLE_VERTEX, VERTEX, GOOGLE],
         }
     }
 
@@ -48,14 +50,12 @@ impl Namespace {
         self,
         provider_options: Option<&SharedProviderOptions>,
     ) -> Result<Option<T>, aimux_provider::AiMuxError> {
-        for key in self.read_keys() {
-            if let Some(options) =
-                aimux_provider_utils::parse_provider_options(key, provider_options)?
-            {
-                return Ok(Some(options));
-            }
-        }
-        Ok(None)
+        let resolved = aimux_provider_utils::resolve_provider_options(
+            provider_options,
+            self.read_keys(),
+            aimux_provider_utils::ProviderOptionsResolution::First,
+        )?;
+        Ok(resolved.options)
     }
 
     /// The keys response metadata is written under.
@@ -81,7 +81,7 @@ impl Namespace {
         let options = options?;
         let keys: &[&str] = match self {
             Self::Google => &[GOOGLE, GOOGLE_VERTEX, "vertex"],
-            Self::Vertex => &[GOOGLE_VERTEX, "vertex", GOOGLE],
+            Self::Vertex => &[GOOGLE_VERTEX, VERTEX, GOOGLE],
         };
         keys.iter().find_map(|key| options.get(*key))
     }

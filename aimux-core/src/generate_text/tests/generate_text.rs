@@ -249,9 +249,9 @@ async fn the_stream_is_framed_as_the_ai_sdk_full_stream() {
     };
     assert_eq!(*finish_reason, FinishReasonUnified::Stop);
     assert_eq!(raw_finish_reason.as_deref(), Some("end_turn"));
-    // usage.ts:122-155: the sum carries no raw usage.
+    // types/usage.ts (ai@7.1.1): a single-step sum preserves raw usage.
     assert_eq!(total_usage.total_tokens, Some(16));
-    assert!(total_usage.raw.is_none());
+    assert_eq!(total_usage.raw, usage.raw);
     assert_eq!(
         serde_json::to_value(&parts[7]).unwrap()["finishReason"],
         json!("stop")
@@ -345,7 +345,7 @@ async fn generate_text_derives_its_result_from_the_step() {
     assert_eq!(result.static_tool_calls().len(), 1);
     assert!(result.dynamic_tool_calls().is_empty());
     assert_eq!(result.usage().input_tokens, Some(10));
-    assert!(result.usage().raw.is_none());
+    assert_eq!(result.usage().raw, step.usage.raw);
     assert_eq!(result.warnings().len(), 1);
     assert_eq!(result.response_messages().len(), 1);
     #[allow(deprecated)]

@@ -11,7 +11,7 @@ use crate::google::{GoogleProviderSettings, GoogleSpeechModel, create_google};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
 
 /// The pinned user agent (upstream mocks `0.0.0-test`).
-const PINNED_USER_AGENT: &str = "ai-sdk-google/4.0.87 ai-sdk-provider-utils/5.0.53";
+const PINNED_USER_AGENT: &str = "ai-sdk-google/4.0.133 ai-sdk-provider-utils/5.0.88";
 
 // 8 bytes of raw PCM ([1..8]) base64-encoded.
 const PCM_BASE64: &str = "AQIDBAUGBwg=";
@@ -599,7 +599,6 @@ mod older_speech {
             assert!(has_warning(&result, "outputFormat"));
         }
 
-        /// upstream: @ai-sdk/google src/google-speech-model.test.ts › doGenerate › should warn for unsupported speed and language options
         #[tokio::test]
         async fn warns_for_unsupported_speed_and_language() {
             let server = MockServer::start().await;

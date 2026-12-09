@@ -157,7 +157,7 @@ mod do_generate {
         assert_eq!(result.text, "Hello world!");
     }
 
-    /// upstream: @ai-sdk/groq src/groq-transcription-model.test.ts › doGenerate › should extract a plain-text transcription response
+    /// upstream: @ai-sdk/groq src/groq-transcription-model.test.ts › doGenerate › should extract a plain-text transcription response for %s input
     #[tokio::test]
     async fn should_extract_a_plain_text_transcription_response() {
         let body = " Hello from the Versal AISDK.";

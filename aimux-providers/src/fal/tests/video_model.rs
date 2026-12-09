@@ -258,6 +258,22 @@ mod fal_video_model {
             );
         }
 
+        /// upstream: @ai-sdk/fal src/fal-video-model.test.ts › FalVideoModel › doStart › should pass seed when it is 0
+        #[tokio::test]
+        async fn should_pass_seed_when_it_is_0() {
+            let server = default_server().await;
+            let model = create_basic_model(&server);
+
+            let mut options = call_options(PROMPT);
+            options.seed = Some(0);
+            model.do_start(&options).await.unwrap();
+
+            assert_eq!(
+                request_body(&server).await,
+                json!({ "prompt": PROMPT, "seed": 0 })
+            );
+        }
+
         /// upstream: @ai-sdk/fal src/fal-video-model.test.ts › FalVideoModel › doStart › should pass aspect ratio when provided
         #[tokio::test]
         async fn should_pass_aspect_ratio_when_provided() {

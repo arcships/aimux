@@ -32,7 +32,7 @@
     },
     "headers": {
       "content-type": "application/json",
-      "user-agent": "ai/7.0.127 ai-sdk-provider-utils/5.0.53 node.js/22",
+      "user-agent": "ai/7.1.1 ai-sdk-provider-utils/5.0.88 node.js/22",
       "x-goog-api-key": "<redacted>"
     },
     "method": "POST",
@@ -110,6 +110,11 @@
         "textTokens": 3
       },
       "outputTokens": 3,
+      "raw": {
+        "candidatesTokenCount": 3,
+        "promptTokenCount": 4,
+        "totalTokenCount": 7
+      },
       "totalTokens": 7
     },
     "warnings": []
@@ -134,5 +139,5 @@
     },
     "operation": "generateText"
   },
-  "version": "4.0.87"
+  "version": "4.0.133"
 }

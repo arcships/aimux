@@ -20,7 +20,7 @@
     },
     "headers": {
       "content-type": "application/json",
-      "user-agent": "ai/7.0.127 ai-sdk-provider-utils/5.0.53 node.js/22"
+      "user-agent": "ai/7.1.1 ai-sdk-provider-utils/5.0.88 node.js/22"
     },
     "method": "POST",
     "url": "http://localhost:1234/v1/chat/completions"
@@ -83,6 +83,11 @@
         "textTokens": 9
       },
       "outputTokens": 9,
+      "raw": {
+        "completion_tokens": 9,
+        "prompt_tokens": 12,
+        "total_tokens": 21
+      },
       "totalTokens": 21
     },
     "warnings": []
@@ -93,5 +98,5 @@
     },
     "operation": "generateText"
   },
-  "version": "3.0.62"
+  "version": "3.0.100"
 }

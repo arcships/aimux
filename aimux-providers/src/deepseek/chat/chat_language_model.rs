@@ -12,7 +12,7 @@ use aimux_provider::options::{CallOptions, ResponseFormat};
 use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
 use aimux_provider::shared::{RequestInfo, ResponseInfo, StreamResponseInfo, provider_namespace};
 use aimux_provider::stream_part::StreamPart;
-use aimux_provider::types::{FinishReason, ReasoningEffort, Warning};
+use aimux_provider::types::{FinishReason, FinishReasonUnified, ReasoningEffort, Warning};
 use aimux_provider_utils::{Transformer, generate_id, pipe_through};
 
 use super::chat_api_types::{ChatChunk, ChatResponse};
@@ -25,9 +25,7 @@ use super::is_v4_model::is_deepseek_v4_model;
 use super::map_finish_reason::map_deepseek_finish_reason;
 use super::prepare_tools::prepare_tools;
 use crate::shared::EndpointConfig;
-use crate::stream::{
-    ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext, ToolCallDelta,
-};
+use crate::stream::{ChatToolCalls, Controller, Emit, FINISH_ERROR, StreamContext, ToolCallDelta};
 
 /// What a DeepSeek chat model needs to talk to the API (`DeepSeekChatConfig`).
 pub(crate) struct DeepSeekChatConfig {
@@ -270,11 +268,9 @@ impl DeepSeekChatLanguageModel {
             (None, Some(reasoning)) => aimux_provider_utils::map_reasoning_to_provider_effort(
                 reasoning,
                 &[
-                    (ReasoningEffort::Minimal, "low"),
                     (ReasoningEffort::Low, "low"),
-                    (ReasoningEffort::Medium, "high"),
                     (ReasoningEffort::High, "high"),
-                    (ReasoningEffort::Xhigh, "max"),
+                    (ReasoningEffort::Max, "max"),
                 ],
                 None,
                 &mut warnings,
@@ -762,7 +758,10 @@ impl Transformer for DeepSeekChatStream {
             metadata.insert("systemFingerprint".into(), json!(system_fingerprint));
         }
         controller.enqueue(StreamPart::Finish {
-            finish_reason: self.finish_reason.unwrap_or(FINISH_OTHER),
+            finish_reason: self.finish_reason.unwrap_or(FinishReason {
+                unified: FinishReasonUnified::Interrupted,
+                raw: None,
+            }),
             usage: convert_deepseek_usage(self.usage.as_ref()),
             provider_metadata: Some(
                 provider_namespace(&self.provider_options_name, Value::Object(metadata))

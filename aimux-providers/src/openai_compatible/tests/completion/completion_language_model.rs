@@ -25,7 +25,7 @@ use aimux_provider_utils::{Credential, ProviderHeaders};
 /// The user agent aimux pins (upstream mocks `0.0.0-test`); compared apart
 /// from the other request headers, which upstream's test server lists
 /// without it.
-const USER_AGENT: &str = "ai-sdk-openai-compatible/3.0.62 ai-sdk-provider-utils/5.0.53";
+const USER_AGENT: &str = "ai-sdk-openai-compatible/3.0.100 ai-sdk-provider-utils/5.0.88";
 
 const PROMPT_TEXT: &str = "user:\nHello\n\nassistant:\n";
 

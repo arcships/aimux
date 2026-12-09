@@ -119,11 +119,11 @@ async fn should_include_the_package_user_agent() {
         .to_str()
         .unwrap();
     assert!(
-        user_agent.contains("ai-sdk-deepgram/3.1.24"),
+        user_agent.contains("ai-sdk-deepgram/3.1.61"),
         "{user_agent}"
     );
     assert!(
-        user_agent.contains("ai-sdk-provider-utils/5.0.53"),
+        user_agent.contains("ai-sdk-provider-utils/5.0.88"),
         "{user_agent}"
     );
 }

@@ -254,7 +254,7 @@ async fn form_with(elevenlabs: Value) -> (HashMap<String, String>, String) {
 /// `providerOptions.elevenlabs` is parsed against
 /// `elevenLabsTranscriptionModelOptionsSchema`
 /// (elevenlabs-transcription-model.ts getArgs): with the namespace present,
-/// a key left out takes the schema's default and is sent (`diarize=false`
+/// a key left out takes the schema's default and is sent (`diarize=true`
 /// after the base `diarize=true`, `tag_audio_events=true`,
 /// `timestamps_granularity=word`, `file_format=other`); `null` stays out.
 #[tokio::test]
@@ -264,7 +264,7 @@ async fn should_send_the_schema_defaults_when_the_namespace_is_present() {
     assert_eq!(form["tag_audio_events"], "true");
     assert_eq!(form["timestamps_granularity"], "word");
     assert_eq!(form["file_format"], "other");
-    assert_eq!(form["diarize"], "false");
+    assert_eq!(form["diarize"], "true");
     assert_eq!(raw.matches("name=\"diarize\"").count(), 2);
 
     let (form, raw) = form_with(json!({

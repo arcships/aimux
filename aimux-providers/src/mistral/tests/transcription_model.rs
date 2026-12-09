@@ -228,14 +228,37 @@ mod do_generate {
         assert_eq!(values(&parts, "context_bias"), ["Vercel", "AI_SDK"]);
     }
 
-    /// upstream: @ai-sdk/mistral src/mistral-transcription-model.test.ts › doGenerate › should reject context bias items with commas or whitespace
+    /// upstream: @ai-sdk/mistral src/mistral-transcription-model.test.ts › doGenerate › should accept phrases, punctuation, and more than 100 context bias entries
     #[tokio::test]
-    async fn should_reject_context_bias_items_with_commas_or_whitespace() {
+    async fn should_accept_phrases_punctuation_and_more_than_100_context_bias_entries() {
+        let mut context_bias = vec![
+            "AI SDK".to_string(),
+            "A conversation about Vercel, TypeScript, and speech.".to_string(),
+        ];
+        context_bias.extend((0..100).map(|i| format!("Product {i}")));
+
+        let (_, parts) = run(wav(Some(json!({ "contextBias": context_bias })))).await;
+        let sent: Vec<&str> = parts
+            .iter()
+            .filter(|part| part.name == "context_bias")
+            .map(|part| part.body.trim_end_matches("\r\n").trim_end())
+            .collect();
+        assert_eq!(sent.len(), context_bias.len());
+        assert_eq!(sent[0], "AI SDK");
+        assert_eq!(
+            sent[1],
+            "A conversation about Vercel, TypeScript, and speech."
+        );
+    }
+
+    /// upstream: @ai-sdk/mistral src/mistral-transcription-model.test.ts › doGenerate › should reject empty context bias entries
+    #[tokio::test]
+    async fn should_reject_empty_context_bias_entries() {
         let fetch = MockFetch::new(vec![]);
         let model =
             provider_with(&fetch, MistralProviderSettings::default()).transcription(MODEL_ID);
         let Err(AiMuxError::InvalidArgument { message, .. }) = model
-            .do_generate(&wav(Some(json!({ "contextBias": ["AI SDK"] }))))
+            .do_generate(&wav(Some(json!({ "contextBias": [""] }))))
             .await
         else {
             panic!("expected an invalid argument error");
@@ -251,7 +274,7 @@ mod do_generate {
         assert_eq!(values(&parts, "language"), ["en"]);
     }
 
-    /// upstream: @ai-sdk/mistral src/mistral-transcription-model.test.ts › doGenerate › should reject language combined with timestamp granularities
+    /// upstream: @ai-sdk/mistral src/mistral-transcription-model.test.ts › doGenerate › should reject language combined with timestamps for %s
     #[tokio::test]
     async fn should_reject_language_combined_with_timestamp_granularities() {
         let fetch = MockFetch::new(vec![]);
@@ -440,13 +463,11 @@ mod provider_options_schema {
 
     #[tokio::test]
     async fn a_value_outside_the_schema_fails_with_the_upstream_message() {
-        let too_many: Vec<String> = (0..101).map(|i| format!("term{i}")).collect();
         for mistral in [
             json!({ "language": "" }),
             json!({ "timestampGranularities": [] }),
             json!({ "timestampGranularities": ["sentence"] }),
             json!({ "contextBias": [""] }),
-            json!({ "contextBias": too_many }),
             json!({ "diarize": null }),
         ] {
             let fetch = MockFetch::new(vec![]);

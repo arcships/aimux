@@ -85,9 +85,29 @@ mod google_json_accumulator {
                 process_json(&continuation_result),
                 json!({
                     "currentJSON": { "location": "Boston, MA" },
-                    "textDelta": ", MA",
+                    "textDelta": ", MA\"",
                 })
             );
+        }
+
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › flat paths › should close a continued string on its final chunk
+        #[test]
+        fn should_close_a_continued_string_on_its_final_chunk() {
+            let mut accumulator = GoogleJsonAccumulator::new();
+            process(
+                &mut accumulator,
+                vec![
+                    json!({ "jsonPath": "$.location", "stringValue": "Bos", "willContinue": true }),
+                ],
+            );
+
+            let final_chunk = process(
+                &mut accumulator,
+                vec![json!({ "jsonPath": "$.location", "stringValue": "ton" })],
+            );
+
+            assert_eq!(final_chunk.text_delta, "ton\"");
+            assert_eq!(accumulator.finalize().closing_delta, "}");
         }
 
         /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › flat paths › should accumulate a complete string arg (no willContinue)
@@ -237,7 +257,7 @@ mod google_json_accumulator {
                 process_json(&continuation_result),
                 json!({
                     "currentJSON": { "query": "Boston \"Logan\"" },
-                    "textDelta": r#"gan\""#,
+                    "textDelta": "gan\\\"\"",
                 })
             );
         }
@@ -257,15 +277,18 @@ mod google_json_accumulator {
             );
         }
 
-        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › flat paths › should skip args with no resolvable value
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › flat paths › should treat a value-less arg for a new path as an empty object
         #[test]
-        fn should_skip_args_with_no_resolvable_value() {
+        fn should_treat_a_value_less_arg_for_a_new_path_as_an_empty_object() {
             let mut accumulator = GoogleJsonAccumulator::new();
             let result = process(&mut accumulator, vec![json!({ "jsonPath": "$.something" })]);
 
             assert_eq!(
                 process_json(&result),
-                json!({ "currentJSON": {}, "textDelta": "" })
+                json!({
+                    "currentJSON": { "something": {} },
+                    "textDelta": "{\"something\":{",
+                })
             );
         }
 
@@ -483,7 +506,7 @@ mod google_json_accumulator {
                 process_json(&continuation_result),
                 json!({
                     "currentJSON": { "recipe": { "steps": ["Preheat oven to 375°F."] } },
-                    "textDelta": " to 375°F.",
+                    "textDelta": " to 375°F.\"",
                 })
             );
         }
@@ -569,6 +592,243 @@ mod google_json_accumulator {
         }
     }
 
+    mod empty_containers {
+        use super::*;
+
+        fn accumulate(chunks: Vec<Vec<Value>>) -> (Value, String, String) {
+            let mut accumulator = GoogleJsonAccumulator::new();
+            let mut deltas: Vec<String> = Vec::new();
+            let mut current_json = json!({});
+            for chunk in chunks {
+                let result = process(&mut accumulator, chunk);
+                current_json = result.current_json.clone();
+                deltas.push(result.text_delta);
+            }
+            let FinalizeResult {
+                final_json,
+                closing_delta,
+            } = accumulator.finalize();
+            deltas.push(closing_delta);
+            (current_json, deltas.join(""), final_json)
+        }
+
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › empty containers › should keep empty arrays, empty objects, and nested empty arrays
+        #[test]
+        fn should_keep_empty_arrays_empty_objects_and_nested_empty_arrays() {
+            let (current_json, text, final_json) = accumulate(vec![
+                vec![json!({ "jsonPath": "$.id", "stringValue": "x" })],
+                vec![json!({ "jsonPath": "$.emptyArr[]" })],
+                vec![json!({ "jsonPath": "$.emptyObj" })],
+                vec![json!({ "jsonPath": "$.emptyStr", "stringValue": "" })],
+                vec![json!({ "jsonPath": "$.nested.tags[]" })],
+                vec![json!({ "jsonPath": "$.zero", "numberValue": 0 })],
+                vec![json!({ "jsonPath": "$.no", "boolValue": false })],
+            ]);
+
+            assert_eq!(
+                current_json,
+                json!({
+                    "emptyArr": [],
+                    "emptyObj": {},
+                    "emptyStr": "",
+                    "id": "x",
+                    "nested": { "tags": [] },
+                    "no": false,
+                    "zero": 0,
+                })
+            );
+            let expected = r#"{"id":"x","emptyArr":[],"emptyObj":{},"emptyStr":"","nested":{"tags":[]},"zero":0,"no":false}"#;
+            assert_eq!(final_json, expected);
+            assert_eq!(text, expected);
+        }
+
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › empty containers › should keep an empty container as the last argument
+        #[test]
+        fn should_keep_an_empty_container_as_the_last_argument() {
+            let (_, text, final_json) = accumulate(vec![
+                vec![json!({ "jsonPath": "$.id", "stringValue": "x", "willContinue": true })],
+                vec![json!({ "jsonPath": "$.nested.tags[]" })],
+            ]);
+
+            assert_eq!(final_json, r#"{"id":"x","nested":{"tags":[]}}"#);
+            assert_eq!(text, final_json);
+        }
+
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › empty containers › should ignore an array terminator after the array elements
+        #[test]
+        fn should_ignore_an_array_terminator_after_the_array_elements() {
+            let (_, text, final_json) = accumulate(vec![
+                vec![
+                    json!({ "jsonPath": "$.tables[0]", "stringValue": "orders", "willContinue": true }),
+                ],
+                vec![json!({ "jsonPath": "$.tables[0]" })],
+                vec![json!({ "jsonPath": "$.tables[1]", "stringValue": "customers" })],
+                vec![json!({ "jsonPath": "$.tables[]" })],
+            ]);
+
+            assert_eq!(final_json, r#"{"tables":["orders","customers"]}"#);
+            assert_eq!(text, final_json);
+        }
+
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › empty containers › should ignore a string terminator
+        #[test]
+        fn should_ignore_a_string_terminator() {
+            let (_, text, final_json) = accumulate(vec![
+                vec![
+                    json!({ "jsonPath": "$.location", "stringValue": "Boston", "willContinue": true }),
+                ],
+                vec![json!({ "jsonPath": "$.location" })],
+            ]);
+
+            assert_eq!(final_json, r#"{"location":"Boston"}"#);
+            assert_eq!(text, final_json);
+        }
+
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › empty containers › should continue into an empty container when children follow
+        #[test]
+        fn should_continue_into_an_empty_container_when_children_follow() {
+            let (_, text, final_json) = accumulate(vec![
+                vec![json!({ "jsonPath": "$.recipe" })],
+                vec![json!({ "jsonPath": "$.recipe.name", "stringValue": "Lasagna" })],
+                vec![json!({ "jsonPath": "$.recipe.steps[]" })],
+                vec![json!({ "jsonPath": "$.recipe.steps[0]", "stringValue": "Cook." })],
+            ]);
+
+            assert_eq!(
+                final_json,
+                r#"{"recipe":{"name":"Lasagna","steps":["Cook."]}}"#
+            );
+            assert_eq!(text, final_json);
+        }
+
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › empty containers › should ignore value-less root paths
+        #[test]
+        fn should_ignore_value_less_root_paths() {
+            let (_, text, final_json) = accumulate(vec![
+                vec![json!({ "jsonPath": "$" })],
+                vec![json!({ "jsonPath": "$[]" })],
+                vec![json!({ "jsonPath": "$.id", "stringValue": "x" })],
+            ]);
+
+            assert_eq!(final_json, r#"{"id":"x"}"#);
+            assert_eq!(text, final_json);
+        }
+
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › empty containers › should treat a path ending in {} as the end of an object
+        #[test]
+        fn should_treat_an_object_terminator_as_the_end_of_an_object() {
+            let (_, text, final_json) = accumulate(vec![
+                vec![
+                    json!({ "jsonPath": "$.destination.to", "stringValue": "board", "willContinue": true }),
+                ],
+                vec![json!({ "jsonPath": "$.destination.to", "stringValue": "" })],
+                vec![json!({ "jsonPath": "$.destination{}" })],
+                vec![
+                    json!({ "jsonPath": "$.items[0].name", "stringValue": "a", "willContinue": true }),
+                ],
+                vec![json!({ "jsonPath": "$.items[0].name", "stringValue": "" })],
+                vec![json!({ "jsonPath": "$.items[0]{}" })],
+                vec![json!({ "jsonPath": "$.options{}" })],
+            ]);
+
+            assert_eq!(
+                final_json,
+                r#"{"destination":{"to":"board"},"items":[{"name":"a"}],"options":{}}"#
+            );
+            assert_eq!(text, final_json);
+        }
+    }
+
+    mod dotted_indexes {
+        use super::*;
+
+        fn accumulate(args: Vec<Value>) -> (String, String) {
+            let mut accumulator = GoogleJsonAccumulator::new();
+            let mut text = String::new();
+            for arg in args {
+                text.push_str(&process(&mut accumulator, vec![arg]).text_delta);
+            }
+            let FinalizeResult {
+                final_json,
+                closing_delta,
+            } = accumulator.finalize();
+            text.push_str(&closing_delta);
+            (final_json, text)
+        }
+
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › array index bounds › should skip dotted indexes that leave a gap in an existing array
+        #[test]
+        fn should_skip_dotted_indexes_that_leave_a_gap_in_an_existing_array() {
+            let (final_json, text) = accumulate(vec![
+                json!({ "jsonPath": "$.items[0]", "stringValue": "a" }),
+                json!({ "jsonPath": "$.items.3", "stringValue": "ignored" }),
+                json!({ "jsonPath": "$.items[1]", "stringValue": "b" }),
+            ]);
+
+            assert_eq!(final_json, r#"{"items":["a","b"]}"#);
+            assert_eq!(text, final_json);
+        }
+
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › array index bounds › should skip dotted indexes that leave a gap in nested arrays
+        #[test]
+        fn should_skip_dotted_indexes_that_leave_a_gap_in_nested_arrays() {
+            let (final_json, text) = accumulate(vec![
+                json!({ "jsonPath": "$.rows[0][0]", "numberValue": 1 }),
+                json!({ "jsonPath": "$.rows.0.3", "numberValue": 2 }),
+                json!({ "jsonPath": "$.rows.3.name", "stringValue": "ignored" }),
+                json!({ "jsonPath": "$.rows[0][1]", "numberValue": 3 }),
+            ]);
+
+            assert_eq!(final_json, r#"{"rows":[[1,3]]}"#);
+            assert_eq!(text, final_json);
+        }
+
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › array index bounds › should skip dotted indexes that leave a gap in an empty array
+        #[test]
+        fn should_skip_dotted_indexes_that_leave_a_gap_in_an_empty_array() {
+            let (final_json, text) = accumulate(vec![
+                json!({ "jsonPath": "$.items[]" }),
+                json!({ "jsonPath": "$.items.2" }),
+                json!({ "jsonPath": "$.items[0]", "numberValue": 1 }),
+            ]);
+
+            assert_eq!(final_json, r#"{"items":[1]}"#);
+            assert_eq!(text, final_json);
+        }
+
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › array index bounds › should stream contiguous dotted indexes in existing arrays
+        #[test]
+        fn should_stream_contiguous_dotted_indexes_in_existing_arrays() {
+            let (final_json, text) = accumulate(vec![
+                json!({ "jsonPath": "$.rows[0][0]", "stringValue": "a", "willContinue": true }),
+                json!({ "jsonPath": "$.rows.0.0", "stringValue": "b" }),
+                json!({ "jsonPath": "$.rows.0.1", "stringValue": "c" }),
+                json!({ "jsonPath": "$.rows.1[0]", "stringValue": "d" }),
+            ]);
+
+            assert_eq!(final_json, r#"{"rows":[["ab","c"],["d"]]}"#);
+            assert_eq!(text, final_json);
+        }
+
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › array index bounds › should preserve dotted object key %s
+        #[test]
+        fn should_preserve_dotted_object_keys() {
+            for key in ["0", "3", "01", "-0", "1e0"] {
+                let (final_json, text) = accumulate(vec![json!({
+                    "jsonPath": format!("$.items.{key}.name"),
+                    "stringValue": "a",
+                })]);
+
+                let expected = json!({ "items": { key: { "name": "a" } } });
+                assert_eq!(
+                    serde_json::from_str::<Value>(&final_json).unwrap(),
+                    expected
+                );
+                assert_eq!(text, final_json);
+            }
+        }
+    }
+
     mod finalize {
         use super::*;
 
@@ -649,7 +909,7 @@ mod google_json_accumulator {
             assert_eq!(
                 finalize_json(&accumulator.finalize()),
                 json!({
-                    "closingDelta": r#""}"#,
+                    "closingDelta": "}",
                     "finalJSON": r#"{"location":"Boston, MA"}"#,
                 })
             );

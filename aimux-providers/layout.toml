@@ -186,6 +186,11 @@ ts-only = [
 ]
 
 [[vertex.files]]
+rust = "vertex/anthropic/labels_model.rs"
+status = "aimux"
+reason = "A decorator over the shared Anthropic model that applies the x-vertex-ai-labels request header, where upstream instead hooks request-header transform inside google-vertex-anthropic-provider.ts"
+
+[[vertex.files]]
 upstream = "src/anthropic/index.ts"
 rust = "vertex/anthropic/mod.rs"
 status = "mapped"
@@ -1810,7 +1815,7 @@ status = "mapped"
 
 [openai.files.tests]
 ts-only = [
-  { case = "doGenerate - image editing › should forward the abort signal when downloading a URL %s", reason = "upstream stubs the global fetch that downloads use; aimux downloads image URLs through download_blob on the process transport, which a test cannot inject, and the SSRF guard rejects a local mock server" },
+  { case = "doGenerate - image editing › should use the configured fetch and abort signal when downloading a URL %s", reason = "upstream stubs the global fetch that downloads use; aimux downloads image URLs through download_blob on the process transport, which a test cannot inject, and the SSRF guard rejects a local mock server" },
 ]
 
 [[openai.files]]

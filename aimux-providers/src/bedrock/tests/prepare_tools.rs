@@ -796,12 +796,15 @@ mod prepare_tools {
             for model_id in [
                 "us.anthropic.claude-opus-4-7",
                 "anthropic.claude-opus-4-8",
-                "us.anthropic.claude-opus-5",
-                "anthropic.claude-sonnet-5",
+                "us.anthropic.claude-opus-6-v1:0",
+                "global.anthropic.claude-future-v1:0",
                 "eu.anthropic.claude-fable-5",
                 "anthropic.claude-fable-5-1",
+                "anthropic.claude-fable-5-2",
                 "us.anthropic.claude-fable-5-1",
+                "us.anthropic.claude-fable-5-2",
                 "global.anthropic.claude-fable-5-1",
+                "global.anthropic.claude-fable-5-2",
             ] {
                 let result = prepare_tools(PrepareToolsArgs {
                     tools: Some(json!([{
@@ -878,6 +881,8 @@ mod bedrock_convert {
                     &tools,
                     Some(&LanguageModelV4ToolChoice::Auto),
                     NON_ANTHROPIC_MODEL,
+                    false,
+                    false,
                 );
                 assert_eq!(config["toolChoice"], json!({ "auto": {} }));
             }
@@ -890,6 +895,8 @@ mod bedrock_convert {
                     &tools,
                     Some(&LanguageModelV4ToolChoice::Required),
                     NON_ANTHROPIC_MODEL,
+                    false,
+                    false,
                 );
                 assert_eq!(config["toolChoice"], json!({ "any": {} }));
             }
@@ -902,6 +909,8 @@ mod bedrock_convert {
                     &tools,
                     Some(&LanguageModelV4ToolChoice::None),
                     NON_ANTHROPIC_MODEL,
+                    false,
+                    false,
                 );
                 assert_eq!(config, json!({}));
             }
@@ -916,6 +925,8 @@ mod bedrock_convert {
                         tool_name: "testFunction".to_string(),
                     }),
                     NON_ANTHROPIC_MODEL,
+                    false,
+                    false,
                 );
                 assert_eq!(
                     config["toolChoice"],
@@ -940,6 +951,8 @@ mod bedrock_convert {
                         tool_name: "getWeather".to_string(),
                     }),
                     NON_ANTHROPIC_MODEL,
+                    false,
+                    false,
                 );
                 assert_eq!(config["tools"].as_array().unwrap().len(), 1);
                 assert_eq!(config["tools"][0]["toolSpec"]["name"], json!("getWeather"));

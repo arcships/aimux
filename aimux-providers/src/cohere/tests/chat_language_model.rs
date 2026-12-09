@@ -818,7 +818,7 @@ mod do_generate {
             assert_eq!(
                 serde_json::to_value(&result.usage).unwrap(),
                 json!({
-                    "inputTokens": {"noCache": 507, "total": 507},
+                    "inputTokens": {"cacheRead": 448, "noCache": 59, "total": 507},
                     "outputTokens": {"text": 10, "total": 10},
                     "raw": {
                         "billed_units": {"input_tokens": 12, "output_tokens": 7},
@@ -865,7 +865,7 @@ mod do_generate {
             assert_eq!(
                 serde_json::to_value(&result.usage).unwrap(),
                 json!({
-                    "inputTokens": {"total": 507, "noCache": 507},
+                    "inputTokens": {"total": 507, "noCache": 59, "cacheRead": 448},
                     "outputTokens": {"total": 10, "text": 10},
                     "raw": {
                         "billed_units": {
@@ -936,6 +936,38 @@ mod do_stream {
     mod text {
         use super::super::*;
 
+        #[tokio::test]
+        async fn should_report_interrupted_when_the_stream_ends_without_a_message_end_event() {
+            let fetch = stream_fetch(
+                &chunk_frames(&[
+                    json!({
+                        "type": "message-start",
+                        "delta": {"message": {"role": "assistant", "content": [], "tool_plan": "", "tool_calls": [], "citations": []}},
+                    }),
+                    json!({
+                        "type": "content-delta",
+                        "index": 0,
+                        "delta": {"message": {"content": {"text": "Hi"}}},
+                    }),
+                ]),
+                &[],
+            );
+            let result = provider(&fetch)
+                .chat(MODEL)
+                .do_stream(&CallOptions {
+                    include_raw_chunks: Some(false),
+                    ..options()
+                })
+                .await
+                .unwrap();
+            let parts = stream_parts(result).await;
+            let finish = parts
+                .iter()
+                .find(|part| part["type"] == "finish")
+                .expect("a finish part");
+            assert_eq!(finish["finishReason"], json!({"unified": "interrupted"}));
+        }
+
         /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doStream › text › should include raw chunks when includeRawChunks is enabled
         #[tokio::test]
         async fn should_include_raw_chunks_when_include_raw_chunks_is_enabled() {
@@ -1005,7 +1037,7 @@ mod do_stream {
                     "type": "finish",
                     "finishReason": {"unified": "stop", "raw": "COMPLETE"},
                     "usage": {
-                        "inputTokens": {"total": 507, "noCache": 507},
+                        "inputTokens": {"total": 507, "noCache": 59, "cacheRead": 448},
                         "outputTokens": {"total": 10, "text": 10},
                         "raw": raw_usage
                     }

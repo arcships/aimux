@@ -49,6 +49,11 @@ impl TranscriptionOptions {
             .map(Option::unwrap_or_default)
     }
 
+    /// The provider's own `wordTimestamp` option, when set.
+    pub(crate) fn word_timestamp(&self) -> Option<bool> {
+        self.word_timestamp
+    }
+
     /// Google's `AudioTranscriptionConfig` (the live setup).
     pub(crate) fn audio_transcription_config(&self) -> Value {
         let mut config = json!({});

@@ -43,6 +43,7 @@ fn convert_with(
         prompt,
         &MessageSpec {
             metadata_key: provider_options_key,
+            provider_name: "openaiCompatible",
             supports_multi_part_tool_content,
         },
         &mut Vec::new(),
@@ -750,10 +751,62 @@ mod user_messages {
         );
     }
 
-    /// upstream: @ai-sdk/openai-compatible src/chat/convert-to-openai-compatible-chat-messages.test.ts › user messages › should throw error for file parts with provider references
+    /// upstream: @ai-sdk/openai-compatible src/chat/convert-to-openai-compatible-chat-messages.test.ts › user messages › should convert %s provider references to file IDs
     #[test]
-    fn should_throw_error_for_file_parts_with_provider_references() {
-        assert_unsupported(
+    fn should_convert_file_provider_references_to_file_ids() {
+        for media_type in ["application/pdf", "image/png"] {
+            let result = convert_messages(
+                &prompt(json!([
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "file",
+                                "data": {
+                                    "type": "reference",
+                                    "reference": {
+                                        "custom-provider": "file-123",
+                                        "openai": "file-other",
+                                    },
+                                },
+                                "mediaType": media_type,
+                                "filename": "document.pdf",
+                                "providerOptions": {
+                                    "openaiCompatible": { "customOption": "value" },
+                                },
+                            },
+                        ],
+                    },
+                ])),
+                &MessageSpec {
+                    metadata_key: "openaiCompatible",
+                    provider_name: "custom-provider",
+                    supports_multi_part_tool_content: false,
+                },
+                &mut Vec::new(),
+            )
+            .map(Value::Array)
+            .expect("a reference converts");
+
+            assert_eq!(
+                result,
+                json!([{
+                    "role": "user",
+                    "content": [{
+                        "type": "file",
+                        "file": { "file_id": "file-123" },
+                        "customOption": "value",
+                    }],
+                }]),
+                "{media_type}"
+            );
+        }
+    }
+
+    /// upstream: @ai-sdk/openai-compatible src/chat/convert-to-openai-compatible-chat-messages.test.ts › user messages › should reject a reference without an ID for the configured provider
+    #[test]
+    fn should_reject_a_reference_without_an_id_for_the_configured_provider() {
+        let error = convert_messages(
             &prompt(json!([
                 {
                     "role": "user",
@@ -762,14 +815,79 @@ mod user_messages {
                             "type": "file",
                             "data": {
                                 "type": "reference",
-                                "reference": { "openaiCompatible": "file-123" },
+                                "reference": { "openai": "file-other" },
                             },
-                            "mediaType": "image/png",
+                            "mediaType": "application/pdf",
                         },
                     ],
                 },
             ])),
-            "file parts with provider references",
+            &MessageSpec {
+                metadata_key: "openaiCompatible",
+                provider_name: "custom-provider",
+                supports_multi_part_tool_content: false,
+            },
+            &mut Vec::new(),
+        )
+        .expect_err("the reference has no custom-provider id");
+
+        assert!(
+            matches!(&error, AiMuxError::InvalidArgument { message, .. }
+                if message == "No provider reference found for provider 'custom-provider'. Available providers: openai"),
+            "{error:?}"
+        );
+    }
+
+    /// upstream: @ai-sdk/openai-compatible src/chat/convert-to-openai-compatible-chat-messages.test.ts › user messages › should convert inline text file parts
+    #[test]
+    fn should_convert_inline_text_file_parts() {
+        let result = convert(&prompt(json!([
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "file",
+                        "data": { "type": "text", "text": "Résumé: café, 日本語" },
+                        "mediaType": "text/plain",
+                        "providerOptions": {
+                            "openaiCompatible": { "cache_control": { "type": "ephemeral" } },
+                        },
+                    },
+                ],
+            },
+        ])));
+
+        assert_eq!(
+            result,
+            json!([{
+                "role": "user",
+                "content": [{
+                    "type": "text",
+                    "text": "Résumé: café, 日本語",
+                    "cache_control": { "type": "ephemeral" },
+                }],
+            }])
+        );
+    }
+
+    /// An inline text payload whose media type is not text keeps the upstream
+    /// rejection.
+    #[test]
+    fn should_reject_inline_text_with_a_non_text_media_type() {
+        assert_unsupported(
+            &prompt(json!([
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "file",
+                            "data": { "type": "text", "text": "hello" },
+                            "mediaType": "application/json",
+                        },
+                    ],
+                },
+            ])),
+            "text file parts",
         );
     }
 }

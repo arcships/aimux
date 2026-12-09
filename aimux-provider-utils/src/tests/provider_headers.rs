@@ -53,7 +53,7 @@ async fn lets_user_headers_override_and_appends_the_user_agent_suffix() {
         ("User-Agent".to_owned(), Some("app/1".to_owned())),
     ]);
     let headers = ProviderHeaders::bearer(key("k"), Vec::new(), Some(user))
-        .with_user_agent("openai", "4.0.83")
+        .with_user_agent("openai", "4.0.130")
         .resolve()
         .await
         .unwrap();
@@ -66,7 +66,7 @@ async fn lets_user_headers_override_and_appends_the_user_agent_suffix() {
     assert_eq!(headers["x-custom"].as_deref(), Some("1"));
     assert_eq!(
         headers["user-agent"].as_deref(),
-        Some("app/1 ai-sdk-openai/4.0.83")
+        Some("app/1 ai-sdk-openai/4.0.130")
     );
 }
 
@@ -96,20 +96,20 @@ fn rewrites_the_provider_utils_part_and_appends_the_suffix() {
     let mut headers = HeaderMap::new();
     headers.insert(
         USER_AGENT,
-        HeaderValue::from_static("app/1 ai-sdk-provider-utils/5.0.53"),
+        HeaderValue::from_static("app/1 ai-sdk-provider-utils/5.0.87"),
     );
     transport_user_agent(
         &mut headers,
-        Some("5.0.51"),
-        Some("ai-sdk/amazon-bedrock/5.0.100"),
+        Some("5.0.88"),
+        Some("ai-sdk/amazon-bedrock/5.0.155"),
     );
     assert_eq!(
         headers[USER_AGENT],
-        "app/1 ai-sdk-provider-utils/5.0.51 ai-sdk/amazon-bedrock/5.0.100"
+        "app/1 ai-sdk-provider-utils/5.0.88 ai-sdk/amazon-bedrock/5.0.155"
     );
 
     let mut untouched = HeaderMap::new();
     untouched.insert(USER_AGENT, HeaderValue::from_static("app/1"));
-    transport_user_agent(&mut untouched, Some("5.0.51"), None);
+    transport_user_agent(&mut untouched, Some("5.0.88"), None);
     assert_eq!(untouched[USER_AGENT], "app/1");
 }

@@ -25,7 +25,7 @@ const US_URL: &str = "https://us-speech.googleapis.com/v2/projects/test-project/
 const GLOBAL_URL: &str = "https://speech.googleapis.com/v2/projects/test-project/locations/global/recognizers/_:recognize";
 
 /// The pinned user-agent part of the package (upstream mocks `0.0.0-test`).
-const USER_AGENT_PART: &str = "ai-sdk-google-vertex/5.0.100";
+const USER_AGENT_PART: &str = "ai-sdk-google-vertex/5.0.155";
 
 fn default_body() -> Value {
     json!({

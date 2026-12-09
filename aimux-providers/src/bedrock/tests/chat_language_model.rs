@@ -3562,7 +3562,6 @@ mod do_generate {
     const OPUS_ANTHROPIC_MODEL_ID: &str = "us.anthropic.claude-opus-4-8";
     const OPUS5_ANTHROPIC_MODEL_ID: &str = "us.anthropic.claude-opus-5";
     const OPUS55_ANTHROPIC_MODEL_ID: &str = "us.anthropic.claude-opus-5-5";
-    const SONNET5_ANTHROPIC_MODEL_ID: &str = "us.anthropic.claude-sonnet-5";
 
     /// Upstream `TEST_PROMPT`.
     fn test_prompt() -> Value {
@@ -4790,7 +4789,6 @@ mod do_generate {
         assert_eq!(at(&body, "/toolConfig/toolChoice"), None);
     }
 
-    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › should only send the forced tool when toolChoice specifies a specific tool
     #[tokio::test]
     async fn should_only_send_the_forced_tool_when_tool_choice_specifies_a_specific_tool() {
         let g = generate(
@@ -4839,11 +4837,64 @@ mod do_generate {
         .await;
 
         let body = g.request_body();
-        assert_eq!(tool_names(&body), vec!["getWeatherByCity"]);
+        assert_eq!(
+            tool_names(&body),
+            vec![
+                "getWeatherByCity",
+                "getCurrentWeather",
+                "getWeatherForecast"
+            ]
+        );
+        assert_eq!(at(&body, "/toolConfig/toolChoice"), None);
+        assert_json_eq(
+            &body["additionalModelRequestFields"]["tool_choice"],
+            &json!({
+                "type": "tool",
+                "name": "getWeatherByCity",
+                "disable_parallel_tool_use": true,
+            }),
+        );
+    }
+
+    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › named tool choice › should send every tool with the forced tool choice when parallel tool use is enabled
+    #[tokio::test]
+    async fn should_send_every_tool_with_the_forced_tool_choice_when_parallel_tool_use_is_enabled()
+    {
+        let g = generate(
+            MODEL_ID,
+            fixture_response("amazon-bedrock-text"),
+            json!({
+                "tools": [
+                    {
+                        "type": "function",
+                        "name": "getWeatherByCity",
+                        "description": "Get weather by city",
+                        "inputSchema": { "type": "object", "properties": { "city": { "type": "string" } }, "required": ["city"], "additionalProperties": false },
+                    },
+                    {
+                        "type": "function",
+                        "name": "getCurrentWeather",
+                        "description": "Get current weather",
+                        "inputSchema": { "type": "object", "properties": { "location": { "type": "string" } }, "required": ["location"], "additionalProperties": false },
+                    },
+                ],
+                "toolChoice": { "type": "tool", "toolName": "getWeatherByCity" },
+                "prompt": test_prompt(),
+                "providerOptions": { "anthropic": { "disableParallelToolUse": false } },
+            }),
+        )
+        .await;
+
+        let body = g.request_body();
+        assert_eq!(
+            tool_names(&body),
+            vec!["getWeatherByCity", "getCurrentWeather"]
+        );
         assert_json_eq(
             &body["toolConfig"]["toolChoice"],
             &json!({ "tool": { "name": "getWeatherByCity" } }),
         );
+        assert_eq!(at(&body, "/additionalModelRequestFields/tool_choice"), None);
     }
 
     mod models_that_reject_forced_tool_use {
@@ -5901,12 +5952,16 @@ mod do_generate {
         );
     }
 
-    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › should use the json tool fallback for claude-opus-5 (Bedrock rejects output_config.format)
+    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › should use native structured output for claude-opus-5 (Bedrock supports output_config.format)
     #[tokio::test]
-    async fn should_use_the_json_tool_fallback_for_claude_opus_5() {
+    async fn should_use_native_structured_output_for_claude_opus_5() {
         let g = generate(
             OPUS5_ANTHROPIC_MODEL_ID,
-            json_tool_name_response(),
+            json_response(&json!({
+                "output": { "message": { "role": "assistant", "content": [{ "text": "{\"name\":\"Test\"}" }] } },
+                "usage": { "inputTokens": 4, "outputTokens": 10, "totalTokens": 14 },
+                "stopReason": "end_turn",
+            })),
             json!({
                 "prompt": [{ "role": "user", "content": [{ "type": "text", "text": "Generate a name" }] }],
                 "responseFormat": name_response_format(),
@@ -5915,17 +5970,20 @@ mod do_generate {
         .await;
 
         let body = g.request_body();
-        assert_eq!(body["toolConfig"]["tools"][0]["toolSpec"]["name"], "json");
+        assert_eq!(body.get("toolConfig"), None);
         assert_eq!(
-            at(&body, "/additionalModelRequestFields/output_config"),
-            None
+            at(
+                &body,
+                "/additionalModelRequestFields/output_config/format/type"
+            ),
+            Some(&json!("json_schema"))
         );
     }
 
-    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › should use JSON instructions instead of forced tool use for claude-opus-5-5 with structuredOutputMode %s
+    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › should use JSON instructions instead of forced tool use for claude-opus-5-5 with structuredOutputMode jsonTool
     #[tokio::test]
     async fn should_use_json_instructions_instead_of_forced_tool_use_for_claude_opus_5_5() {
-        for structured_output_mode in [None, Some("jsonTool")] {
+        for structured_output_mode in [Some("jsonTool")] {
             let mut options = json!({
                 "prompt": [{ "role": "user", "content": [{ "type": "text", "text": "Return an answer of OK." }] }],
                 "responseFormat": {
@@ -6213,10 +6271,10 @@ mod do_generate {
         );
     }
 
-    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › should use JSON instructions instead of a response tool when structured output is combined with tools on %s
+    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › should use JSON instructions instead of a response tool when structured output is combined with tools on unsupported model %s
     #[tokio::test]
     async fn should_use_json_instructions_when_structured_output_is_combined_with_tools_on_s() {
-        for model_id in [OPUS_ANTHROPIC_MODEL_ID, SONNET5_ANTHROPIC_MODEL_ID] {
+        for model_id in [OPUS_ANTHROPIC_MODEL_ID] {
             let g = generate(
                 model_id,
                 json_response(&json!({
@@ -7198,7 +7256,6 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should map reasoning "xhigh" to effort "max" for newer Anthropic models
         #[tokio::test]
         async fn should_map_reasoning_xhigh_to_effort_max_for_newer_anthropic_models() {
             let g = generate(
@@ -7282,7 +7339,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should map reasoning directly to reasoning_effort for OpenAI gpt-oss models
+        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should map reasoning "%s" directly to reasoning_effort for OpenAI gpt-oss models
         #[tokio::test]
         async fn should_map_reasoning_directly_to_reasoning_effort_for_openai_gpt_oss_models() {
             let g = generate(
@@ -7378,7 +7435,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should omit maxOutputTokens for Nova 2 xhigh portable reasoning (max effort)
+        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should omit maxOutputTokens for Nova 2 portable reasoning "%s" coerced to high
         #[tokio::test]
         async fn should_omit_max_output_tokens_for_nova_2_xhigh_portable_reasoning_max_effort() {
             let g = generate(
@@ -7432,7 +7489,6 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should map reasoning to reasoningConfig when explicitly enabled for Nova 2
         #[tokio::test]
         async fn should_map_reasoning_to_reasoning_config_when_explicitly_enabled_for_nova_2() {
             let g = generate(
@@ -7530,7 +7586,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should merge top-level reasoning with partial reasoningConfig for newer Anthropic models
+        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should derive portable effort with display-only %s reasoningConfig for newer Anthropic models
         #[tokio::test]
         async fn should_merge_top_level_reasoning_with_partial_reasoning_config_for_newer_models() {
             let g = generate(
@@ -7555,7 +7611,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should honor reasoning "none" even when partial reasoningConfig is provided
+        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should honor reasoning "none" with display-only reasoningConfig
         #[tokio::test]
         async fn should_honor_reasoning_none_even_when_partial_reasoning_config_is_provided() {
             let g = generate(
@@ -7570,14 +7626,16 @@ mod do_generate {
             .await;
 
             let body = g.request_body();
-            assert_eq!(at(&body, "/additionalModelRequestFields/thinking"), None);
+            assert_json_eq(
+                at(&body, "/additionalModelRequestFields/thinking").expect("thinking"),
+                &json!({ "type": "disabled" }),
+            );
             assert_eq!(
                 at(&body, "/additionalModelRequestFields/output_config"),
                 None
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should let user-specified type win while still deriving maxReasoningEffort from reasoning
         #[tokio::test]
         async fn should_let_user_specified_type_win_while_still_deriving_max_reasoning_effort() {
             let g = generate(
@@ -7604,7 +7662,6 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should let user-specified maxReasoningEffort win over derived for non-Anthropic models
         #[tokio::test]
         async fn should_let_user_specified_max_reasoning_effort_win_for_non_anthropic_models() {
             let g = generate(
@@ -7674,7 +7731,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should handle reasoning "none" for Anthropic models
+        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should omit thinking for reasoning "none" on Claude 3
         #[tokio::test]
         async fn should_handle_reasoning_none_for_anthropic_models() {
             let g = generate(
@@ -7690,7 +7747,6 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should handle reasoning "none" for OpenAI models
         #[tokio::test]
         async fn should_handle_reasoning_none_for_openai_models() {
             let g = generate(
@@ -7706,6 +7762,133 @@ mod do_generate {
                     "/additionalModelRequestFields/reasoning_effort"
                 ),
                 None
+            );
+        }
+    }
+
+    /// The three-way handling of `thinking: { type: 'disabled' }`
+    /// (amazon-bedrock-chat-language-model.ts `thinkingType`): Claude 3.5 and
+    /// earlier omit the field, models that reject disabled thinking fall back
+    /// to `between_tools` / `adaptive`, and the rest send `disabled`.
+    mod disabled_thinking {
+        use super::*;
+
+        fn disabled_config() -> Value {
+            json!({
+                "prompt": test_prompt(),
+                "providerOptions": {
+                    "amazonBedrock": { "reasoningConfig": { "type": "disabled" } }
+                },
+            })
+        }
+
+        #[tokio::test]
+        async fn should_omit_disabled_thinking_for_claude_3_5_and_earlier() {
+            let g = generate(ANTHROPIC_MODEL_ID, simple_response(), disabled_config()).await;
+            assert_eq!(
+                at(&g.request_body(), "/additionalModelRequestFields/thinking"),
+                None
+            );
+            assert_eq!(g.warnings(), json!([]));
+        }
+
+        #[tokio::test]
+        async fn should_send_disabled_thinking_when_the_model_accepts_it() {
+            let g = generate(
+                NEWER_ANTHROPIC_MODEL_ID,
+                simple_response(),
+                disabled_config(),
+            )
+            .await;
+            assert_json_eq(
+                at(&g.request_body(), "/additionalModelRequestFields/thinking").expect("thinking"),
+                &json!({ "type": "disabled" }),
+            );
+            assert_eq!(g.warnings(), json!([]));
+        }
+
+        #[tokio::test]
+        async fn should_fall_back_to_between_tools_for_portable_none() {
+            let model_id = "us.anthropic.claude-sonnet-5-5";
+            let g = generate(
+                model_id,
+                simple_response(),
+                json!({ "prompt": test_prompt(), "reasoning": "none" }),
+            )
+            .await;
+            let body = g.request_body();
+            assert_json_eq(
+                at(&body, "/additionalModelRequestFields/thinking").expect("thinking"),
+                &json!({ "type": "between_tools" }),
+            );
+            assert_eq!(
+                at(&body, "/additionalModelRequestFields/output_config"),
+                None
+            );
+            assert_contains_equal(
+                &g.warnings(),
+                &json!({
+                    "type": "compatibility",
+                    "feature": "reasoning",
+                    "details": format!("thinking cannot be disabled for {model_id}. Using 'between_tools' thinking instead."),
+                }),
+            );
+        }
+
+        #[tokio::test]
+        async fn should_fall_back_to_adaptive_with_low_effort_for_portable_none() {
+            let model_id = OPUS55_ANTHROPIC_MODEL_ID;
+            let g = generate(
+                model_id,
+                simple_response(),
+                json!({ "prompt": test_prompt(), "reasoning": "none" }),
+            )
+            .await;
+            let body = g.request_body();
+            assert_json_eq(
+                at(&body, "/additionalModelRequestFields/thinking").expect("thinking"),
+                &json!({ "type": "adaptive" }),
+            );
+            assert_json_eq(
+                at(&body, "/additionalModelRequestFields/output_config/effort").expect("effort"),
+                &json!("low"),
+            );
+            assert_contains_equal(
+                &g.warnings(),
+                &json!({
+                    "type": "compatibility",
+                    "feature": "reasoning",
+                    "details": format!("thinking cannot be disabled for {model_id}. Using 'adaptive' thinking instead."),
+                }),
+            );
+        }
+
+        /// The typed effort survives the adaptive fallback, taking precedence
+        /// over a lower raw effort.
+        #[tokio::test]
+        async fn should_preserve_typed_effort_over_raw_effort_in_the_adaptive_fallback() {
+            let g = generate(
+                OPUS55_ANTHROPIC_MODEL_ID,
+                simple_response(),
+                json!({
+                    "prompt": test_prompt(),
+                    "reasoning": "none",
+                    "providerOptions": {
+                        "amazonBedrock": {
+                            "reasoningConfig": { "maxReasoningEffort": "high" },
+                            "additionalModelRequestFields": { "output_config": { "effort": "max" } },
+                        }
+                    },
+                }),
+            )
+            .await;
+            assert_json_eq(
+                at(
+                    &g.request_body(),
+                    "/additionalModelRequestFields/output_config/effort",
+                )
+                .expect("effort"),
+                &json!("high"),
             );
         }
     }

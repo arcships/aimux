@@ -381,9 +381,9 @@ mod older_factory {
             "{}: output tokens",
             fixture.name
         );
-        // The recorded `result.usage` is ai@7.0.127's totalUsage, the sum over
-        // the steps (generate-text.ts:1797-1799, types/usage.ts:122-155): both
-        // detail objects present, `{}` when empty, and no raw. aimux's sum over
+        // The recorded `result.usage` is ai@7.1.1's totalUsage, the sum over
+        // the steps (`types/usage.ts`): both detail objects present, `{}` when
+        // empty, and `raw` preserved for a single-step sum. aimux's sum over
         // the one step writes the same JSON.
         let total = add_language_model_usage(
             &LanguageModelUsage::default(),
@@ -839,7 +839,7 @@ mod older_remaining {
         mod auth_token_option {
             use super::*;
 
-            /// upstream: @ai-sdk/anthropic src/anthropic-provider.test.ts › anthropic provider - authentication › authToken option › sends Authorization Bearer header when authToken is provided
+            /// upstream: @ai-sdk/anthropic src/anthropic-provider.test.ts › anthropic provider - authentication › authToken option › preserves static bearer authentication without enabling OAuth betas
             #[tokio::test]
             #[serial_test::serial]
             async fn sends_authorization_bearer_when_auth_token_provided() {

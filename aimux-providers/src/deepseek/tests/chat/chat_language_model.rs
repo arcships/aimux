@@ -37,7 +37,9 @@ use aimux_provider::language_model::LanguageModel;
 use aimux_provider::language_model_message::LanguageModelMessage;
 use aimux_provider::options::{CallOptions, ResponseFormat};
 use aimux_provider::result::StreamResult;
+use aimux_provider::stream_part::StreamPart;
 use aimux_provider::tool::{FunctionTool, Tool};
+use aimux_provider::types::FinishReasonUnified;
 use futures::StreamExt;
 use serde_json::{Value, json};
 
@@ -716,9 +718,9 @@ mod deep_seek_chat_language_model {
                 assert!(body.get("reasoning_effort").is_none());
             }
 
-            /// upstream: @ai-sdk/deepseek src/chat/deepseek-chat-language-model.test.ts › DeepSeekChatLanguageModel › doGenerate › top-level reasoning › should map top-level reasoning xhigh to reasoning_effort max
+            /// upstream: @ai-sdk/deepseek src/chat/deepseek-chat-language-model.test.ts › DeepSeekChatLanguageModel › doGenerate › top-level reasoning › should map top-level reasoning xhigh to reasoning_effort high
             #[tokio::test]
-            async fn top_level_reasoning_xhigh_should_map_to_reasoning_effort_max() {
+            async fn top_level_reasoning_xhigh_should_map_to_reasoning_effort_high() {
                 let result = generate_result(
                     "deepseek-reasoner",
                     &reasoning_options(ReasoningEffort::Xhigh),
@@ -726,11 +728,11 @@ mod deep_seek_chat_language_model {
                 .await;
                 assert_eq!(
                     result.request.and_then(|r| r.body).unwrap()["reasoning_effort"],
-                    "max"
+                    "high"
                 );
                 assert!(warning_values(&result.warnings).contains(&serde_json::to_value(compatibility(
         "reasoning",
-        "reasoning \"xhigh\" is not directly supported by this model. mapped to effort \"max\"."
+        "reasoning \"xhigh\" is not directly supported by this model. mapped to effort \"high\"."
     ))
     .unwrap()));
             }
@@ -756,9 +758,9 @@ mod deep_seek_chat_language_model {
     );
             }
 
-            /// upstream: @ai-sdk/deepseek src/chat/deepseek-chat-language-model.test.ts › DeepSeekChatLanguageModel › doGenerate › top-level reasoning › should map top-level reasoning medium to reasoning_effort high with a compatibility warning
+            /// upstream: @ai-sdk/deepseek src/chat/deepseek-chat-language-model.test.ts › DeepSeekChatLanguageModel › doGenerate › top-level reasoning › should map top-level reasoning medium to reasoning_effort low with a compatibility warning
             #[tokio::test]
-            async fn top_level_reasoning_medium_should_map_to_reasoning_effort_high_with_a_compatibility_warning()
+            async fn top_level_reasoning_medium_should_map_to_reasoning_effort_low_with_a_compatibility_warning()
              {
                 let result = generate_result(
                     "deepseek-reasoner",
@@ -767,13 +769,13 @@ mod deep_seek_chat_language_model {
                 .await;
                 assert_eq!(
                     result.request.and_then(|r| r.body).unwrap()["reasoning_effort"],
-                    "high"
+                    "low"
                 );
                 assert_eq!(
                     warning_values(&result.warnings),
                     warning_values(&[compatibility(
                         "reasoning",
-                        "reasoning \"medium\" is not directly supported by this model. mapped to effort \"high\"."
+                        "reasoning \"medium\" is not directly supported by this model. mapped to effort \"low\"."
                     )])
                 );
             }
@@ -959,6 +961,27 @@ mod deep_seek_chat_language_model {
 
     mod do_stream {
         use super::*;
+
+        #[tokio::test]
+        async fn should_report_interrupted_when_the_stream_ends_without_a_finish_reason() {
+            let chunk = json!({
+                "id": "chatcmpl-1",
+                "object": "chat.completion.chunk",
+                "created": 1,
+                "model": "deepseek-chat",
+                "choices": [{"index": 0, "delta": {"content": "Hi"}, "finish_reason": null}],
+            });
+            let (_, parts) =
+                stream_parts("deepseek-chat", &options(), vec![chunk.to_string()]).await;
+            let finish = parts
+                .iter()
+                .find_map(|part| match part {
+                    StreamPart::Finish { finish_reason, .. } => Some(finish_reason),
+                    _ => None,
+                })
+                .expect("a finish part");
+            assert_eq!(finish.unified, FinishReasonUnified::Interrupted);
+        }
 
         mod text {
             use super::*;
@@ -1245,7 +1268,7 @@ mod deep_seek_chat_language_model {
                 let (body, parts) =
                     stream_parts("deepseek-reasoner", &options, text_chunks()).await;
                 assert_eq!(body["thinking"], json!({ "type": "enabled" }));
-                assert_eq!(body["reasoning_effort"], "high");
+                assert_eq!(body["reasoning_effort"], "low");
                 assert_eq!(
                     stream_start_warnings(&parts),
                     warning_values(&[
@@ -1255,7 +1278,7 @@ mod deep_seek_chat_language_model {
                         ),
                         compatibility(
                             "reasoning",
-                            "reasoning \"medium\" is not directly supported by this model. mapped to effort \"high\"."
+                            "reasoning \"medium\" is not directly supported by this model. mapped to effort \"low\"."
                         ),
                     ])
                 );

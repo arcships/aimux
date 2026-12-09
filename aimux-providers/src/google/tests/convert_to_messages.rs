@@ -864,6 +864,105 @@ mod tool_messages {
         );
     }
 
+    /// upstream: @ai-sdk/google src/convert-to-google-messages.test.ts › tool messages › should preserve the status of tool output $output
+    #[test]
+    fn should_preserve_the_status_of_tool_output() {
+        for (output, expected) in [
+            (
+                json!({ "type": "text", "value": "deployed" }),
+                json!({ "content": "deployed" }),
+            ),
+            (
+                json!({ "type": "json", "value": { "version": "1.0" } }),
+                json!({ "content": { "version": "1.0" } }),
+            ),
+            (
+                json!({ "type": "error-text", "value": "migration failed" }),
+                json!({ "error": "migration failed" }),
+            ),
+            (
+                json!({ "type": "error-json", "value": { "code": "E_MIGRATION" } }),
+                json!({ "error": { "code": "E_MIGRATION" } }),
+            ),
+            (
+                json!({ "type": "error-json", "value": { "$ref": "#/$defs/Error" } }),
+                json!({ "error": "{\"$ref\":\"#/$defs/Error\"}" }),
+            ),
+            (
+                json!({ "type": "execution-denied", "reason": "User declined." }),
+                json!({ "error": "User declined." }),
+            ),
+            (
+                json!({ "type": "execution-denied" }),
+                json!({ "error": "Tool call execution denied." }),
+            ),
+        ] {
+            let result = convert(json!([
+                {
+                    "role": "tool",
+                    "content": [{
+                        "type": "tool-result",
+                        "toolName": "deploy",
+                        "toolCallId": "call-deploy",
+                        "output": output,
+                    }],
+                },
+            ]));
+
+            let mut response = json!({ "name": "deploy" });
+            response
+                .as_object_mut()
+                .unwrap()
+                .extend(expected.as_object().unwrap().clone());
+            assert_eq!(
+                result["contents"],
+                json!([{
+                    "role": "user",
+                    "parts": [{
+                        "functionResponse": {
+                            "id": "call-deploy",
+                            "name": "deploy",
+                            "response": response,
+                        },
+                    }],
+                }])
+            );
+        }
+    }
+
+    #[test]
+    fn should_parse_a_json_string_tool_call_input() {
+        let result = convert(json!([
+            {
+                "role": "assistant",
+                "content": [{
+                    "type": "tool-call",
+                    "toolCallId": "call-1",
+                    "toolName": "deploy",
+                    "input": "{\"version\":\"1.0\"}",
+                }],
+            },
+            {
+                "role": "assistant",
+                "content": [{
+                    "type": "tool-call",
+                    "toolCallId": "call-2",
+                    "toolName": "deploy",
+                    "input": "not json",
+                }],
+            },
+        ]));
+
+        assert_eq!(
+            result["contents"][0]["parts"][0]["functionCall"]["args"],
+            json!({ "version": "1.0" })
+        );
+        assert_eq!(
+            result["contents"][1]["parts"][0]["functionCall"]["args"],
+            json!("not json")
+        );
+    }
+
     /// upstream: @ai-sdk/google src/convert-to-google-messages.test.ts › tool messages › should serialize JSON Schema references in function response content
     #[test]
     fn should_serialize_json_schema_references_in_function_response_content() {
@@ -1831,7 +1930,7 @@ mod tool_results_with_thought_signatures {
                 "functionResponse": {
                     "id": "call1",
                     "name": "readdata",
-                    "response": { "content": "file not found", "name": "readdata" },
+                    "response": { "error": "file not found", "name": "readdata" },
                 },
             })
         );

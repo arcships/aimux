@@ -214,7 +214,7 @@ mod amazon_bedrock_chat_language_model_do_stream {
         );
     }
 
-    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model-event-stream.test.ts › AmazonBedrockChatLanguageModel doStream › allows EOF at a complete frame boundary without messageStop
+    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model-event-stream.test.ts › AmazonBedrockChatLanguageModel doStream › reports interruption at a complete frame boundary without messageStop
     #[tokio::test]
     async fn allows_eof_at_a_complete_frame_boundary_without_message_stop() {
         let model = model_streaming(
@@ -230,7 +230,7 @@ mod amazon_bedrock_chat_language_model_do_stream {
             &stream_parts(&model).await,
             &[
                 json!({ "type": "text-delta", "delta": "complete frame" }),
-                json!({ "type": "finish", "finishReason": { "unified": "other" } }),
+                json!({ "type": "finish", "finishReason": { "unified": "interrupted" } }),
             ],
         );
     }

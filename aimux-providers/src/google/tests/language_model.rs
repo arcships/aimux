@@ -2117,7 +2117,7 @@ mod do_generate {
         // Upstream mocks the package version as `0.0.0-test`; aimux pins
         // `4.0.87`.
         let user_agent = call.headers.get("user-agent").cloned().unwrap_or_default();
-        assert!(user_agent.contains("ai-sdk-google/4.0.87"), "{user_agent}");
+        assert!(user_agent.contains("ai-sdk-google/4.0.133"), "{user_agent}");
     }
 
     /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › should pass response format
@@ -2936,6 +2936,51 @@ mod do_generate {
         );
     }
 
+    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › should preserve distinct toolResponse.id for parallel server-side tool calls
+    #[tokio::test]
+    async fn should_associate_each_server_tool_response_with_its_own_id() {
+        let mock = generate_mock_with_body(&json!({
+            "candidates": [{
+                "content": {
+                    "parts": [
+                        { "toolCall": { "toolType": "GOOGLE_SEARCH_WEB", "args": { "query": "a" }, "id": "call-a" } },
+                        { "toolCall": { "toolType": "GOOGLE_SEARCH_WEB", "args": { "query": "b" }, "id": "call-b" } },
+                        { "toolResponse": { "toolType": "GOOGLE_SEARCH_WEB", "response": { "results": ["a"] }, "id": "call-a" } },
+                        { "toolResponse": { "toolType": "GOOGLE_SEARCH_WEB", "response": { "results": ["b"] }, "id": "call-b" } },
+                    ],
+                    "role": "model",
+                },
+                "finishReason": "STOP",
+            }],
+        }));
+        let model = generate_test_provider(&mock).chat("gemini-3-pro-preview");
+
+        let result = generate_with(
+            &model,
+            json!({
+                "tools": [generate_provider_tool("google.google_search", "google_search")],
+                "prompt": generate_test_prompt(),
+            }),
+        )
+        .await;
+
+        let results: Vec<(&str, &Value)> = result
+            .content
+            .iter()
+            .filter_map(|part| match part {
+                aimux_provider::result::GenerateContent::ToolResult(result) => {
+                    Some((result.tool_call_id.as_str(), &result.result))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            results.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            ["call-a", "call-b"]
+        );
+        assert_eq!(results[1].1, &json!({ "results": ["b"] }));
+    }
+
     /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › should handle server-side toolCall and toolResponse parts (tool combination)
     #[tokio::test]
     async fn should_handle_server_side_tool_call_and_tool_response_parts_tool_combination() {
@@ -3723,10 +3768,21 @@ mod do_generate {
                 result
             }
 
-            /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › Gemini 3 models (thinkingLevel) › should map reasoning "minimal" to thinkingLevel "minimal"
+            /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › Gemini 3 models (thinkingLevel) › should map reasoning "minimal" to thinkingLevel "low"
             #[tokio::test]
-            async fn should_map_reasoning_minimal_to_thinking_level_minimal() {
-                generate_assert_thinking_level("gemini-3-pro-preview", "minimal", "minimal").await;
+            async fn should_map_reasoning_minimal_to_thinking_level_low() {
+                let result =
+                    generate_assert_thinking_level("gemini-3-pro-preview", "minimal", "low").await;
+
+                let warnings = generate_json(&result.warnings);
+                assert!(
+                    warnings.as_array().unwrap().contains(&json!({
+                        "type": "compatibility",
+                        "feature": "reasoning",
+                        "details": "reasoning \"minimal\" is not directly supported by this model. mapped to effort \"low\".",
+                    })),
+                    "{warnings}"
+                );
             }
 
             /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › Gemini 3 models (thinkingLevel) › should map reasoning "low" to thinkingLevel "low"
@@ -3747,10 +3803,21 @@ mod do_generate {
                 generate_assert_thinking_level("gemini-3-pro-preview", "high", "high").await;
             }
 
-            /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › Gemini 3 models (thinkingLevel) › should map reasoning "none" to thinkingLevel "minimal"
+            /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › Gemini 3 models (thinkingLevel) › should map reasoning "none" to thinkingLevel "low" with compatibility warning
             #[tokio::test]
-            async fn should_map_reasoning_none_to_thinking_level_minimal() {
-                generate_assert_thinking_level("gemini-3-pro-preview", "none", "minimal").await;
+            async fn should_map_reasoning_none_to_thinking_level_low_with_compatibility_warning() {
+                let result =
+                    generate_assert_thinking_level("gemini-3-pro-preview", "none", "low").await;
+
+                let warnings = generate_json(&result.warnings);
+                assert!(
+                    warnings.as_array().unwrap().contains(&json!({
+                        "type": "compatibility",
+                        "feature": "reasoning",
+                        "details": "reasoning \"none\" is not directly supported by this model. mapped to effort \"low\".",
+                    })),
+                    "{warnings}"
+                );
             }
 
             /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › Gemini 3 models (thinkingLevel) › should coerce reasoning "xhigh" to "high" with compatibility warning
@@ -3805,6 +3872,9 @@ mod do_generate {
                     ("gemini-3.8-flash", "minimal", "low"),
                     ("gemini-3.10-flash-preview", "minimal", "low"),
                     ("gemini-4.0-flash", "minimal", "low"),
+                    ("gemini-3-pro-preview", "minimal", "low"),
+                    ("gemini-3-pro-preview", "none", "low"),
+                    ("gemini-3.1-pro-preview", "minimal", "low"),
                     ("gemini-3-flash-preview", "minimal", "minimal"),
                     ("gemini-3.6-flash", "minimal", "minimal"),
                     ("gemini-3.7-flash-lite", "minimal", "minimal"),
@@ -3850,10 +3920,16 @@ mod do_generate {
                 (65536.0 * share).round() as i64
             }
 
-            /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › Gemini 2.5 models (thinkingBudget) › should map reasoning "none" to thinkingBudget 0
+            /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › Gemini 2.5 models (thinkingBudget) › should map reasoning "none" to the minimum thinkingBudget for Gemini 2.5 Pro
+            #[tokio::test]
+            async fn should_map_reasoning_none_to_the_minimum_thinking_budget_for_gemini_2_5_pro() {
+                generate_assert_thinking_budget("gemini-2.5-pro", "none", 128).await;
+            }
+
+            /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › Gemini 2.5 models (thinkingBudget) › should map reasoning "none" to thinkingBudget 0 for models that can disable thinking
             #[tokio::test]
             async fn should_map_reasoning_none_to_thinking_budget_0() {
-                generate_assert_thinking_budget("gemini-2.5-pro", "none", 0).await;
+                generate_assert_thinking_budget("gemini-2.5-flash-lite", "none", 0).await;
             }
 
             /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › Gemini 2.5 models (thinkingBudget) › should map reasoning "minimal" to ~2% of maxOutputTokens
@@ -3916,7 +3992,7 @@ mod do_generate {
         mod provider_options_precedence {
             use super::*;
 
-            /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › providerOptions precedence › should use providerOptions thinkingConfig when both reasoning and providerOptions are set
+            /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › providerOptions precedence › should not combine a resolved thinkingLevel with an explicit thinkingBudget
             #[tokio::test]
             async fn should_use_provider_options_thinking_config_when_both_reasoning_and_provider_options_are_set()
              {
@@ -4415,6 +4491,24 @@ mod url_context_metadata {
 mod do_stream {
     use super::*;
 
+    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doStream › reports interruption when an automatically continued stream ends without a finish reason
+    #[tokio::test]
+    async fn should_report_interrupted_when_the_stream_ends_without_a_completion_signal() {
+        let mock = sse_stream_mock(vec![sse_data_chunk(&json!({
+            "candidates": [{
+                "content": { "role": "model", "parts": [{ "text": "Hello" }] },
+            }],
+        }))]);
+        let model = stream_test_provider(&mock).chat("gemini-pro");
+
+        let events = stream_events_of(&model, json!({})).await;
+
+        assert_eq!(
+            stream_finish_event(&events)["finishReason"],
+            json!({ "unified": "interrupted" })
+        );
+    }
+
     mod text {
         use super::*;
 
@@ -4845,8 +4939,9 @@ mod do_stream {
             )
             .await;
 
+            let actual = Value::Array(events);
             assert_eq!(
-                Value::Array(events),
+                actual,
                 stream_snapshot(include_str!(
                     "snapshots/do_stream_streaming_tool_call_arguments_nested.json"
                 ))
@@ -5229,10 +5324,33 @@ mod do_stream {
 
             assert_eq!(
                 finish_event["finishReason"],
-                json!({ "unified": "other" }),
+                json!({ "unified": "interrupted" }),
                 "{block_reason:?}"
             );
         }
+    }
+
+    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doStream › should include the streamed prompt block reason message in provider metadata
+    #[tokio::test]
+    async fn should_include_the_streamed_prompt_block_reason_message_in_provider_metadata() {
+        let mock = sse_stream_mock(vec![sse_data_chunk(&json!({
+            "promptFeedback": {
+                "blockReason": "PROHIBITED_CONTENT",
+                "blockReasonMessage": "The prompt is blocked due to prohibited contents",
+            },
+            "usageMetadata": { "promptTokenCount": 9, "totalTokenCount": 9 },
+        }))]);
+        let model = stream_test_provider(&mock).chat("gemini-pro");
+
+        let finish_event = stream_finish_event(&stream_events_of(&model, json!({})).await);
+
+        assert_eq!(
+            finish_event["providerMetadata"]["google"]["promptFeedback"],
+            json!({
+                "blockReason": "PROHIBITED_CONTENT",
+                "blockReasonMessage": "The prompt is blocked due to prohibited contents",
+            })
+        );
     }
 
     /// upstream: @ai-sdk/google src/google-language-model.test.ts › doStream › should preserve prompt feedback and trailing usage from separate chunks
@@ -8271,6 +8389,33 @@ mod in_stream_error {
         assert!(error.url.starts_with(STREAM_TEST_BASE_URL));
         assert!(matches!(parts.last(), Some(StreamPart::Finish { .. })));
     }
+
+    #[tokio::test]
+    async fn an_error_inside_a_chunk_becomes_an_error_part_and_the_finish_reason() {
+        let error = json!({
+            "code": 429,
+            "message": "Resource has been exhausted",
+            "status": "RESOURCE_EXHAUSTED",
+        });
+        let mock = sse_stream_mock(vec![sse_data_chunk(&json!({ "error": error }))]);
+        let model = stream_test_provider(&mock).chat("gemini-pro");
+
+        let events = stream_events_of(&model, json!({})).await;
+
+        let error_part = events
+            .iter()
+            .find(|event| event["type"] == "error")
+            .expect("an error part");
+        assert_eq!(
+            error_part["error"]["message"],
+            "Resource has been exhausted"
+        );
+        assert_eq!(error_part["error"]["statusCode"], 429);
+        assert_eq!(
+            stream_finish_event(&events)["finishReason"],
+            json!({ "unified": "error" })
+        );
+    }
 }
 
 /// aimux's own: the first of the namespace's read keys present (`google`; for
@@ -8299,7 +8444,7 @@ mod provider_options_schema {
     #[tokio::test]
     async fn a_value_outside_the_schema_fails_before_sending() {
         for google in [
-            json!({ "responseModalities": ["AUDIO"] }),
+            json!({ "responseModalities": ["VIDEO"] }),
             json!({ "thinkingConfig": { "thinkingLevel": "max" } }),
             json!({ "thinkingConfig": { "thinkingBudget": "1024" } }),
             json!({ "cachedContent": null }),
@@ -8332,6 +8477,78 @@ mod provider_options_schema {
             };
             assert_invalid(&stream_error, "google", &google);
             assert!(mock.seen().is_empty(), "{google}");
+        }
+    }
+
+    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › should pass AUDIO responseModalities in provider options
+    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › Gemini 4 Hydrogen › passes an explicit xhigh thinking level instead of portable reasoning
+    #[tokio::test]
+    async fn the_added_option_values_reach_the_request_body() {
+        for (google, expected) in [
+            (
+                json!({ "responseModalities": ["TEXT", "AUDIO"] }),
+                json!({ "generationConfig": { "responseModalities": ["TEXT", "AUDIO"] } }),
+            ),
+            (
+                json!({ "thinkingConfig": { "thinkingLevel": "xhigh" } }),
+                json!({ "generationConfig": { "thinkingConfig": { "thinkingLevel": "xhigh" } } }),
+            ),
+        ] {
+            let mock = MockFetch::new(vec![Canned::json(&json!({
+                "candidates": [{
+                    "content": { "role": "model", "parts": [{ "text": "Hi" }] },
+                    "finishReason": "STOP",
+                }],
+            }))]);
+            let model = generate_test_provider(&mock).chat("gemini-pro");
+            model
+                .do_generate(&generate_call_options(json!({
+                    "prompt": generate_test_prompt(),
+                    "providerOptions": { "google": google },
+                })))
+                .await
+                .expect("doGenerate succeeds");
+
+            let body = mock.seen().last().unwrap().json_body();
+            for (key, value) in expected.as_object().unwrap() {
+                assert_eq!(body[key], *value, "{google}");
+            }
+        }
+    }
+
+    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › should pass the %s safety category
+    #[tokio::test]
+    async fn the_added_safety_categories_reach_the_request_body() {
+        for category in [
+            "HARM_CATEGORY_IMAGE_HATE",
+            "HARM_CATEGORY_IMAGE_DANGEROUS_CONTENT",
+            "HARM_CATEGORY_IMAGE_HARASSMENT",
+            "HARM_CATEGORY_IMAGE_SEXUALLY_EXPLICIT",
+            "HARM_CATEGORY_JAILBREAK",
+        ] {
+            let mock = MockFetch::new(vec![Canned::json(&json!({
+                "candidates": [{
+                    "content": { "role": "model", "parts": [{ "text": "Hi" }] },
+                    "finishReason": "STOP",
+                }],
+            }))]);
+            let model = generate_test_provider(&mock).chat("gemini-pro");
+            model
+                .do_generate(&generate_call_options(json!({
+                    "prompt": generate_test_prompt(),
+                    "providerOptions": { "google": {
+                        "safetySettings": [{ "category": category, "threshold": "BLOCK_ONLY_HIGH" }],
+                    } },
+                })))
+                .await
+                .expect("doGenerate succeeds");
+
+            let body = mock.seen().last().unwrap().json_body();
+            assert_eq!(
+                body["safetySettings"],
+                json!([{ "category": category, "threshold": "BLOCK_ONLY_HIGH" }]),
+                "{category}"
+            );
         }
     }
 

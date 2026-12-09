@@ -13,6 +13,9 @@ use serde_json::{Map, Value, json};
 
 pub(crate) struct MessageSpec<'a> {
     pub metadata_key: &'a str,
+    /// The provider name a file reference is resolved for
+    /// (`resolveProviderReference`).
+    pub provider_name: &'a str,
     /// Send a `content` tool output as content parts, not a JSON string.
     pub supports_multi_part_tool_content: bool,
 }
@@ -69,6 +72,7 @@ fn convert_message(
             provider_options,
         } => Ok(vec![convert_user_message(
             content,
+            spec.provider_name,
             wire_metadata(provider_options.as_ref()),
         )?]),
         LanguageModelMessage::Assistant {
@@ -102,7 +106,7 @@ fn convert_message(
                         Value::Array(
                             value
                                 .iter()
-                                .map(convert_tool_content_part)
+                                .map(|part| convert_tool_content_part(part, spec.provider_name))
                                 .collect::<Result<_, _>>()?,
                         )
                     }
@@ -124,10 +128,13 @@ fn convert_message(
 /// One part of a multi-part tool result (`convertToolContentPart`,
 /// convert-to-openai-compatible-chat-messages.ts:162-176): a text or file part
 /// is converted like a user content part; a custom part has no wire form.
-fn convert_tool_content_part(part: &ToolResultContent) -> Result<Value, AiMuxError> {
+fn convert_tool_content_part(
+    part: &ToolResultContent,
+    provider_name: &str,
+) -> Result<Value, AiMuxError> {
     match part {
         ToolResultContent::Text(text) => Ok(convert_text_part(text)),
-        ToolResultContent::File(file) => convert_file_part(file),
+        ToolResultContent::File(file) => convert_file_part(file, provider_name),
         ToolResultContent::Custom { .. } => Err(AiMuxError::UnsupportedFunctionality(
             "custom tool content parts".to_string(),
         )),
@@ -136,6 +143,7 @@ fn convert_tool_content_part(part: &ToolResultContent) -> Result<Value, AiMuxErr
 
 fn convert_user_message(
     content: &[UserPart],
+    provider_name: &str,
     message_metadata: Map<String, Value>,
 ) -> Result<Value, AiMuxError> {
     if let [
@@ -153,7 +161,7 @@ fn convert_user_message(
     }
     let parts = content
         .iter()
-        .map(convert_user_part)
+        .map(|part| convert_user_part(part, provider_name))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(with_metadata(
         json!({ "role": "user", "content": parts }),
@@ -161,10 +169,10 @@ fn convert_user_message(
     ))
 }
 
-fn convert_user_part(part: &UserPart) -> Result<Value, AiMuxError> {
+fn convert_user_part(part: &UserPart, provider_name: &str) -> Result<Value, AiMuxError> {
     match part {
         UserPart::Text(text) => Ok(convert_text_part(text)),
-        UserPart::File(file) => convert_file_part(file),
+        UserPart::File(file) => convert_file_part(file, provider_name),
     }
 }
 
@@ -177,7 +185,7 @@ fn convert_text_part(part: &TextPart) -> Value {
 }
 
 /// A file content part (`convertToOpenAICompatibleContentPart`).
-fn convert_file_part(file: &FilePart) -> Result<Value, AiMuxError> {
+fn convert_file_part(file: &FilePart, provider_name: &str) -> Result<Value, AiMuxError> {
     let wire = match &file.data {
         FileData::Data {
             data: FileBytes::Binary(data),
@@ -189,10 +197,21 @@ fn convert_file_part(file: &FilePart) -> Result<Value, AiMuxError> {
             data: FileBytes::Base64(data),
         } => file_part(file, FileSource::Base64(data))?,
         FileData::Url { url, .. } => file_part(file, FileSource::Url(url))?,
-        FileData::Reference { .. } => {
-            return Err(AiMuxError::UnsupportedFunctionality(
-                "file parts with provider references".to_string(),
-            ));
+        // An uploaded file: the provider-specific id of the reference
+        // (convert-to-openai-compatible-chat-messages.ts:49-62).
+        FileData::Reference { reference } => json!({
+            "type": "file",
+            "file": {
+                "file_id": aimux_provider_utils::resolve_provider_reference(
+                    reference,
+                    provider_name,
+                )?,
+            }
+        }),
+        // Inline text files become text content; other media are rejected
+        // (convert-to-openai-compatible-chat-messages.ts:65-75).
+        FileData::Text { text } if get_top_level_media_type(file.media_type.as_str()) == "text" => {
+            json!({ "type": "text", "text": text })
         }
         FileData::Text { .. } => {
             return Err(AiMuxError::UnsupportedFunctionality(

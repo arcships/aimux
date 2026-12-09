@@ -30,7 +30,7 @@ use super::options;
 /// `elevenLabsTranscriptionModelOptionsSchema`
 /// (elevenlabs-transcription-model-options.ts). Every key is `.nullish()`:
 /// `null` reads as absent, and a key left out takes the schema's default
-/// (`tagAudioEvents` true, `timestampsGranularity` `word`, `diarize` false,
+/// (`tagAudioEvents` true, `timestampsGranularity` `word`, `diarize` true,
 /// `fileFormat` `other`).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,7 +44,7 @@ struct ElevenLabsTranscriptionOptions {
     num_speakers: Option<u8>,
     #[serde(default = "word_granularity")]
     timestamps_granularity: Option<TimestampsGranularity>,
-    #[serde(default = "some_false")]
+    #[serde(default = "some_true")]
     diarize: Option<bool>,
     #[serde(default = "other_file_format")]
     file_format: Option<FileFormat>,
@@ -55,10 +55,6 @@ struct ElevenLabsTranscriptionOptions {
 
 fn some_true() -> Option<bool> {
     Some(true)
-}
-
-fn some_false() -> Option<bool> {
-    Some(false)
 }
 
 fn word_granularity() -> Option<TimestampsGranularity> {

@@ -443,6 +443,28 @@ mod xai_video_model {
             );
         }
 
+        /// upstream: @ai-sdk/xai src/xai-video-model.test.ts › XaiVideoModel › upload delivery › sends output.upload_url
+        #[tokio::test]
+        async fn should_send_output_upload_url() {
+            let options = with_xai(
+                default_options(),
+                json!({ "output": { "uploadUrl": "https://example.com/dest.mp4" } }),
+            );
+            let (result, request) = start(V1, &options).await;
+            assert_strict_eq(
+                &request.json_body(),
+                &json!({
+                    "model": V1,
+                    "prompt": PROMPT,
+                    "output": { "upload_url": "https://example.com/dest.mp4" },
+                }),
+            );
+            assert_strict_eq(
+                &result.operation,
+                &json!({ "requestId": "req-123", "hasUploadUrl": true }),
+            );
+        }
+
         /// upstream: @ai-sdk/xai src/xai-video-model.test.ts › XaiVideoModel › doStart › should use edits endpoint for video editing (legacy videoUrl without mode)
         #[tokio::test]
         async fn should_use_edits_endpoint_for_video_editing_legacy_video_url_without_mode() {
@@ -1367,6 +1389,30 @@ mod xai_video_model {
                         "progress": 100
                     }
                 }),
+            );
+        }
+
+        #[tokio::test]
+        async fn should_return_completed_with_uploaded_video_data_when_requested() {
+            let fetch = MockFetch::new(vec![Canned::json(&json!({
+                "status": "done",
+                "model": V1,
+                "progress": 100,
+            }))]);
+            let result = model(&fetch, V1)
+                .do_status(
+                    &json!({ "requestId": "req-123", "hasUploadUrl": true }),
+                    &status_options(),
+                )
+                .await;
+            let done = completed(result);
+            assert_strict_eq(
+                &serde_json::to_value(&done.videos[0]).expect("video serializes"),
+                &json!({ "type": "uploaded", "mediaType": "video/mp4" }),
+            );
+            assert_strict_eq(
+                &metadata_json(&done),
+                &json!({ "xai": { "requestId": "req-123", "progress": 100 } }),
             );
         }
 

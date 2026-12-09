@@ -18,18 +18,30 @@ pub(super) const SCHEMA_KEYS: [&str; 4] = [
 ];
 
 /// `openaiCompatibleLanguageModelChatOptions`: a zod object of `.optional()`
-/// fields, so unknown keys are dropped and an explicit `null` is rejected.
+/// fields, so unknown keys are dropped and an explicit `null` is rejected
+/// except for `reasoningEffort`, which is `.nullish()`: `Some(None)` is an
+/// explicit `null` (sent as `"reasoning_effort": null`), `None` is unset.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ChatOptions {
     #[serde(default, deserialize_with = "optional_field")]
     pub(super) user: Option<String>,
-    #[serde(default, deserialize_with = "optional_field")]
-    pub(super) reasoning_effort: Option<String>,
+    #[serde(default, deserialize_with = "nullish_string")]
+    pub(super) reasoning_effort: Option<Option<String>>,
     #[serde(default, deserialize_with = "optional_field")]
     pub(super) text_verbosity: Option<String>,
     #[serde(default, deserialize_with = "optional_field")]
     pub(super) strict_json_schema: Option<bool>,
+}
+
+/// `deserialize_with` for a zod `.nullish()` string: `null` is kept as
+/// `Some(None)`, a string as `Some(Some(..))`; with `#[serde(default)]` an
+/// absent field is `None`.
+fn nullish_string<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer).map(Some)
 }
 
 impl ChatOptions {

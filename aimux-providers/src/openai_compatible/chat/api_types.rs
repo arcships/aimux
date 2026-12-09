@@ -87,6 +87,10 @@ pub(crate) struct UsageResponse {
 pub(crate) struct PromptTokensDetails {
     #[serde(default)]
     pub cached_tokens: Option<u32>,
+    /// Tokens written to the prompt cache (the OpenAI wire field that
+    /// OpenAI-compatible gateways also return).
+    #[serde(default)]
+    pub cache_write_tokens: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, Clone, Serialize)]

@@ -880,7 +880,7 @@ mod tests {
                 "https://example.amazonaws.com/".parse().unwrap(),
             );
             for (name, value) in [
-                ("user-agent", "app/1 ai-sdk-provider-utils/5.0.53"),
+                ("user-agent", "app/1 ai-sdk-provider-utils/5.0.88"),
                 ("content-type", "application/json"),
                 ("content-length", "0"),
             ] {
@@ -900,7 +900,7 @@ mod tests {
             assert!(!sent.headers.contains_key("x-amz-content-sha256"));
             assert_eq!(
                 sent.headers["user-agent"],
-                "app/1 ai-sdk-provider-utils/5.0.53"
+                "app/1 ai-sdk-provider-utils/5.0.88"
             );
         }
     }
@@ -926,7 +926,7 @@ mod tests {
             .insert("anthropic-version", "2023-06-01".parse().unwrap());
         request.headers.insert(
             "user-agent",
-            "ai-sdk-provider-utils/5.0.53".parse().unwrap(),
+            "ai-sdk-provider-utils/5.0.88".parse().unwrap(),
         );
         request.body = Bytes::from(BODY);
         fetch.fetch(request).await.unwrap();
@@ -1161,7 +1161,7 @@ mod tests {
             capture.clone(),
             http::HeaderName::from_static(api_key_header),
         )
-        .with_user_agent("5.0.51", "ai-sdk-amazon-bedrock/5.0.100");
+        .with_user_agent("5.0.88", "ai-sdk-amazon-bedrock/5.0.155");
         (fetch, capture)
     }
 
@@ -1171,7 +1171,7 @@ mod tests {
         request.body = Bytes::from(BODY);
         request.headers.insert(
             http::header::USER_AGENT,
-            http::HeaderValue::from_static("ai-sdk-provider-utils/5.0.53"),
+            http::HeaderValue::from_static("ai-sdk-provider-utils/5.0.87"),
         );
         if let Some((name, value)) = api_key {
             request.headers.insert(
@@ -1194,7 +1194,7 @@ mod tests {
         assert!(!sent.headers.contains_key("x-amz-date"));
         assert_eq!(
             sent.headers[http::header::USER_AGENT],
-            "ai-sdk-provider-utils/5.0.51 ai-sdk-amazon-bedrock/5.0.100"
+            "ai-sdk-provider-utils/5.0.88 ai-sdk-amazon-bedrock/5.0.155"
         );
     }
 
@@ -1215,7 +1215,7 @@ mod tests {
         // sign `user-agent`.
         assert_eq!(
             sent.headers[http::header::USER_AGENT],
-            "ai-sdk-provider-utils/5.0.51 ai-sdk-amazon-bedrock/5.0.100"
+            "ai-sdk-provider-utils/5.0.88 ai-sdk-amazon-bedrock/5.0.155"
         );
         assert!(!authorization.contains("user-agent"), "{authorization}");
     }

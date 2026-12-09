@@ -16,7 +16,7 @@ fn prepare_sends_caller_headers_only_to_the_credentialed_origin() {
             url: url.into(),
             headers: vec![
                 ("authorization".into(), "Key test-api-key".into()),
-                ("user-agent".into(), "ai-sdk/fal/3.0.54".into()),
+                ("user-agent".into(), "ai-sdk/fal/3.0.91".into()),
             ],
             validate_url: true,
             trusted_origin: Some(origin.into()),
@@ -33,7 +33,7 @@ fn prepare_sends_caller_headers_only_to_the_credentialed_origin() {
     let other_origin = prepare("https://elsewhere.example/requests/1");
     assert_eq!(
         other_origin.headers,
-        vec![("user-agent".to_string(), "ai-sdk/fal/3.0.54".to_string())]
+        vec![("user-agent".to_string(), "ai-sdk/fal/3.0.91".to_string())]
     );
     assert_eq!(other_origin.credentials, RequestCredentials::Omit);
 }

@@ -17,7 +17,7 @@ use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
 /// The user agent aimux pins (upstream mocks `0.0.0-test`); compared apart
 /// from the other request headers, which upstream's test server lists
 /// without it.
-const USER_AGENT: &str = "ai-sdk-openai-compatible/3.0.62 ai-sdk-provider-utils/5.0.53";
+const USER_AGENT: &str = "ai-sdk-openai-compatible/3.0.100 ai-sdk-provider-utils/5.0.88";
 
 fn dummy_embeddings() -> Vec<Vec<f32>> {
     vec![vec![0.1, 0.2, 0.3, 0.4, 0.5], vec![0.6, 0.7, 0.8, 0.9, 1.0]]

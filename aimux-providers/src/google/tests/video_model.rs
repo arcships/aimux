@@ -200,6 +200,24 @@ mod google_video_model {
             );
         }
 
+        /// upstream: @ai-sdk/google src/google-video-model.test.ts › GoogleVideoModel › doStart › should pass seed when it is 0
+        #[tokio::test]
+        async fn should_pass_seed_when_it_is_0() {
+            let (model, fetch) = create_mock_model(MockModel::default());
+
+            let mut options = default_options();
+            options.seed = Some(0);
+            model.do_start(&options).await.unwrap();
+
+            assert_eq!(
+                start_body(&fetch),
+                json!({
+                    "instances": [{"prompt": PROMPT}],
+                    "parameters": {"sampleCount": 1, "seed": 0},
+                })
+            );
+        }
+
         /// upstream: @ai-sdk/google src/google-video-model.test.ts › GoogleVideoModel › doStart › should pass aspect ratio when provided
         #[tokio::test]
         async fn should_pass_aspect_ratio_when_provided() {

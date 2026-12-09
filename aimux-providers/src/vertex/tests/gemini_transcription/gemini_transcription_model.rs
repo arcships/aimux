@@ -3,10 +3,10 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 
 use aimux_provider::error::AiMuxError;
-use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider::shared::{SharedProviderOptions, Warning};
 use aimux_provider::transcription_model::{
     AudioChunk, AudioInput, InputAudioFormat, TranscriptionCallOptions, TranscriptionModel,
-    TranscriptionStreamOptions,
+    TranscriptionStreamOptions, TranscriptionTimestampGranularity,
 };
 use aimux_provider_utils::{HeaderMapOpt, Resolvable};
 
@@ -433,6 +433,64 @@ mod do_generate {
                 {"text": "brown", "startSecond": 0.4, "endSecond": 0.7},
                 {"text": "fox.", "startSecond": 0.7, "endSecond": 1.0},
             ])
+        );
+    }
+
+    #[tokio::test]
+    async fn exposes_word_timings_when_word_granularity_is_requested() {
+        let server = test_server(json!({
+            "candidates": [{"content": {"parts": [{
+                "audioTranscription": {
+                    "text": "Hello world.",
+                    "languageCode": "en-US",
+                    "words": [
+                        {"word": "Hello", "startOffset": "0.1s", "endOffset": "0.4s"},
+                        {"word": "world.", "startOffset": "0.4s", "endOffset": "0.9s"},
+                    ],
+                },
+            }]}}],
+        }));
+        let model = create_model(
+            "gemini-3.5-transcribe",
+            Some(&server),
+            #[cfg(feature = "realtime")]
+            None,
+        );
+        let mut options = generate_options(vec![1, 2, 3, 4], json!({}));
+        options.timestamp_granularities = Some(vec![TranscriptionTimestampGranularity::Word]);
+        let result = model.do_generate(&options).await.unwrap();
+
+        assert_eq!(
+            server.seen()[0].json_body()["generationConfig"],
+            json!({ "audioTranscriptionConfig": { "wordTimestamp": true } })
+        );
+        assert!(result.words.as_ref().is_some_and(|words| !words.is_empty()));
+        assert!(result.warnings.is_empty());
+    }
+
+    /// upstream: @ai-sdk/google-vertex src/gemini-transcription/google-vertex-gemini-transcription-model.test.ts › doGenerate › maps shared word timings and warns that caption segments are unavailable
+    #[tokio::test]
+    async fn warns_that_segment_granularity_is_unsupported() {
+        let server = default_server();
+        let model = create_model(
+            "gemini-3.5-transcribe",
+            Some(&server),
+            #[cfg(feature = "realtime")]
+            None,
+        );
+        let mut options = generate_options(vec![1, 2, 3, 4], json!({}));
+        options.timestamp_granularities = Some(vec![TranscriptionTimestampGranularity::Segment]);
+        let result = model.do_generate(&options).await.unwrap();
+
+        assert_eq!(
+            result.warnings,
+            [Warning::Unsupported {
+                feature: "timestampGranularities".to_owned(),
+                details: Some(
+                    "Vertex Gemini transcription returns word timings and does not provide separate caption segments."
+                        .to_owned()
+                ),
+            }]
         );
     }
 

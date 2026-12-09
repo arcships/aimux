@@ -52,7 +52,7 @@ use crate::bedrock::{AmazonBedrockProvider, AmazonBedrockProviderSettings, creat
 use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
 
 /// The user-agent the transport sends: the pinned package part.
-const USER_AGENT: &str = "ai-sdk-amazon-bedrock/5.0.100";
+const USER_AGENT: &str = "ai-sdk-amazon-bedrock/5.0.155";
 
 /// The signing date of upstream's mocked signer.
 const AMZ_DATE: &str = "20240315T000000Z";

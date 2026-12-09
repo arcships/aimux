@@ -12,7 +12,7 @@
 mod pinned_versions;
 
 /// The pinned `@ai-sdk/provider` version.
-const PROVIDER: &str = "4.0.22";
+const PROVIDER: &str = "4.0.40";
 
 #[test]
 fn provider_version_is_pinned() {

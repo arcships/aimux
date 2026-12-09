@@ -2184,7 +2184,7 @@ mod openai_responses_language_model {
                 assert_json_eq(&r.warnings(), &json!([]));
             }
 
-            /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › should preserve disabled reasoning for %s
+            /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › should preserve sampling parameters when reasoning is disabled for %s
             #[tokio::test]
             async fn should_preserve_disabled_reasoning_for() {
                 for model_id in ["gpt-6-sol", "gpt-6-luna"] {
@@ -2213,7 +2213,6 @@ mod openai_responses_language_model {
                 }
             }
 
-            /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › should omit unsupported GPT-6 reasoning effort %s
             #[tokio::test]
             async fn should_omit_unsupported_gpt_6_reasoning_effort() {
                 for reasoning_effort in ["none", "minimal"] {
@@ -2492,7 +2491,7 @@ mod openai_responses_language_model {
                     );
                 }
 
-                /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › top-level reasoning option › should map top-level reasoning=%s to reasoning effort
+                /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › top-level reasoning option › should map top-level reasoning=%s to reasoning effort %s
                 #[tokio::test]
                 async fn should_map_top_level_reasoning_to_reasoning_effort() {
                     for reasoning_value in ["none", "minimal", "low", "medium", "high", "xhigh"] {
@@ -3052,7 +3051,7 @@ mod openai_responses_language_model {
                 assert_json_eq(&r.warnings(), &json!([]));
             }
 
-            /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › should omit reasoning effort updates for models before GPT-6
+            /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › should omit reasoning effort updates for models without configuration updates
             #[tokio::test]
             async fn should_omit_reasoning_effort_updates_for_models_before_gpt_6() {
                 let r = run(
@@ -3521,6 +3520,80 @@ mod openai_responses_language_model {
                     }),
                 );
                 assert_json_eq(&r.warnings(), &json!([]));
+            }
+
+            /// Only the last `final_answer` message feeds structured output
+            /// parsing, while every message stays in the content
+            /// (openai-responses-language-model.ts:1088-1098).
+            #[tokio::test]
+            async fn should_parse_the_last_final_answer_for_json_output() {
+                let response = json!({
+                    "id": "resp_1",
+                    "object": "response",
+                    "created_at": 1760000000,
+                    "model": "gpt-5.3-codex",
+                    "status": "completed",
+                    "output": [
+                        {
+                            "type": "message",
+                            "id": "msg_0",
+                            "role": "assistant",
+                            "status": "completed",
+                            "phase": "commentary",
+                            "content": [{
+                                "type": "output_text",
+                                "text": "{\"items\":[\"commentary\"]}",
+                                "annotations": [],
+                            }],
+                        },
+                        {
+                            "type": "message",
+                            "id": "msg_1",
+                            "role": "assistant",
+                            "status": "completed",
+                            "phase": "final_answer",
+                            "content": [{
+                                "type": "output_text",
+                                "text": "{\"items\":[\"final\"]}",
+                                "annotations": [],
+                            }],
+                        },
+                    ],
+                    "usage": {
+                        "input_tokens": 13,
+                        "input_tokens_details": { "cached_tokens": 0 },
+                        "output_tokens": 7,
+                        "output_tokens_details": { "reasoning_tokens": 2 },
+                    },
+                    "incomplete_details": null,
+                });
+                let r = generate(
+                    "gpt-5.3-codex",
+                    response,
+                    json!({
+                        "prompt": test_prompt(),
+                        "responseFormat": {
+                            "type": "json",
+                            "name": "response",
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "items": {"type": "array", "items": {"type": "string"}},
+                                },
+                                "required": ["items"],
+                                "additionalProperties": false,
+                            },
+                        },
+                    }),
+                )
+                .await;
+
+                assert_eq!(
+                    r.json["structuredOutputText"],
+                    json!("{\"items\":[\"final\"]}")
+                );
+                // Every message and its metadata is preserved.
+                assert_eq!(r.content().as_array().unwrap().len(), 2);
             }
 
             /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › should send responseFormat json_schema format
@@ -7528,7 +7601,6 @@ mod openai_responses_language_model {
             );
         }
 
-        /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › should handle mixed url_citation and file_citation annotations
         #[tokio::test]
         async fn should_handle_mixed_url_citation_and_file_citation_annotations() {
             let r = generate(
@@ -9015,6 +9087,59 @@ mod openai_responses_language_model {
                         },
                     }),
                 ],
+            );
+        }
+
+        /// A clean end without `response.completed` is interrupted, not
+        /// `other` (openai-responses-language-model.ts:1599-1603).
+        #[tokio::test]
+        async fn should_report_interrupted_without_a_completion_event() {
+            let mock = sse_mock(vec![
+                "data:{\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"object\":\"response\",\"created_at\":1741269019,\"status\":\"in_progress\",\"model\":\"gpt-4o-2024-07-18\",\"output\":[]}}\n\n".to_string(),
+                "data:{\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"id\":\"msg_1\",\"type\":\"message\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}}\n\n".to_string(),
+                "data:{\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":0,\"content_index\":0,\"delta\":\"Hello\"}\n\n".to_string(),
+            ]);
+            let stream = stream_do(
+                &mock,
+                "gpt-4o",
+                json!({"prompt": stream_test_prompt(), "includeRawChunks": false}),
+            )
+            .await
+            .unwrap();
+            let events = stream_collect(stream).await;
+            let finish_event = stream_find(&events, "finish").expect("a finish part");
+            assert_eq!(
+                finish_event["finishReason"],
+                json!({ "unified": "interrupted" })
+            );
+        }
+
+        /// A Responses event over the 64 MiB default is accepted: the stream
+        /// sets the 512 MiB bound (openai-responses-language-model.ts
+        /// `MAX_RESPONSES_EVENT_SIZE`).
+        #[tokio::test]
+        async fn should_accept_an_sse_event_larger_than_64_mib() {
+            // 65 MiB of filler, above the shared 64 MiB event limit.
+            let filler = "x".repeat(65 * 1024 * 1024);
+            let huge = format!("data:{{\"type\":\"test.huge\",\"filler\":\"{filler}\"}}\n\n");
+            let mock = sse_mock(vec![
+                "data:{\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"created_at\":1741269019,\"model\":\"gpt-4o\",\"output\":[]}}\n\n".to_string(),
+                huge,
+                "data:{\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"incomplete_details\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":1,\"total_tokens\":2}}}\n\n".to_string(),
+            ]);
+
+            let stream = stream_do(
+                &mock,
+                "gpt-4o",
+                json!({"prompt": stream_test_prompt(), "includeRawChunks": false}),
+            )
+            .await
+            .unwrap();
+            let events = stream_collect(stream).await;
+
+            assert!(
+                stream_find(&events, "finish").is_some(),
+                "the stream finishes: {events:?}"
             );
         }
 
@@ -11920,7 +12045,6 @@ mod openai_responses_language_model {
             json!({ "prompt": test_prompt(), "includeRawChunks": false })
         }
 
-        /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › mixed citation types › should handle both url_citation and file_citation annotations
         #[tokio::test]
         async fn should_handle_both_url_citation_and_file_citation_annotations() {
             let chunks: &[&str] = &[

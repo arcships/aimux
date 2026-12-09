@@ -10,10 +10,11 @@ use crate::google::internal::{
 use crate::shared::{EndpointConfig, audio_input_to_base64};
 use crate::vertex::provider_base::ProjectLocationSource;
 use aimux_provider::error::AiMuxError;
-use aimux_provider::shared::provider_namespace;
+use aimux_provider::shared::{Warning, provider_namespace};
 use aimux_provider::transcription_model::{
     TranscriptionCallOptions, TranscriptionModel, TranscriptionResponse, TranscriptionResult,
     TranscriptionSegment, TranscriptionStreamOptions, TranscriptionStreamResult,
+    TranscriptionTimestampGranularity,
 };
 
 #[derive(Deserialize)]
@@ -102,9 +103,45 @@ impl TranscriptionModel for VertexGeminiTranscriptionModel {
         }
         self.project_location.resolve().await?;
         let timestamp = aimux_provider::Timestamp::now();
-        let config =
-            TranscriptionOptions::parse(Namespace::Vertex, options.provider_options.as_ref())?
-                .audio_transcription_config();
+        let transcription_options =
+            TranscriptionOptions::parse(Namespace::Vertex, options.provider_options.as_ref())?;
+        let wants_word = options
+            .timestamp_granularities
+            .as_deref()
+            .is_some_and(|granularities| {
+                granularities.contains(&TranscriptionTimestampGranularity::Word)
+            });
+        let mut warnings = Vec::new();
+        if wants_word && transcription_options.word_timestamp() == Some(false) {
+            warnings.push(Warning::Unsupported {
+                feature: "timestampGranularities".to_owned(),
+                details: Some(
+                    "The provider wordTimestamp option is false and overrides the requested word timings."
+                        .to_owned(),
+                ),
+            });
+        }
+        if options
+            .timestamp_granularities
+            .as_deref()
+            .is_some_and(|granularities| {
+                granularities.contains(&TranscriptionTimestampGranularity::Segment)
+            })
+        {
+            warnings.push(Warning::Unsupported {
+                feature: "timestampGranularities".to_owned(),
+                details: Some(
+                    "Vertex Gemini transcription returns word timings and does not provide separate caption segments."
+                        .to_owned(),
+                ),
+            });
+        }
+        let mut config = transcription_options.audio_transcription_config();
+        // Requesting word timings turns them on unless the provider option
+        // explicitly turns them off.
+        if wants_word && config.get("wordTimestamp").is_none() {
+            config["wordTimestamp"] = json!(true);
+        }
         let audio = audio_input_to_base64(&options.audio)?;
         let mut body = json!({"contents": [{"role": "user", "parts": [{"inlineData": {"mimeType": options.media_type, "data": audio}}]}]});
         if config.as_object().is_some_and(|config| !config.is_empty()) {
@@ -142,6 +179,7 @@ impl TranscriptionModel for VertexGeminiTranscriptionModel {
         }
         let mut language = None;
         let mut segments = Vec::new();
+        let mut words = Vec::new();
         for part in parts {
             let Some(transcription) = part.audio_transcription else {
                 continue;
@@ -155,21 +193,34 @@ impl TranscriptionModel for VertexGeminiTranscriptionModel {
                     parse_offset_seconds(word.start_offset.as_deref()),
                     parse_offset_seconds(word.end_offset.as_deref()),
                 ) {
-                    segments.push(TranscriptionSegment {
+                    let timing = TranscriptionSegment {
                         text,
                         start_second,
                         end_second,
-                    });
+                    };
+                    words.push(timing.clone());
+                    segments.push(timing);
                 }
             }
         }
+        if wants_word
+            && transcription_options.word_timestamp() != Some(false)
+            && words.is_empty()
+            && !text.trim().is_empty()
+        {
+            warnings.push(Warning::Other {
+                message:
+                    "The Vertex Gemini transcription response omitted the requested word timings."
+                        .to_owned(),
+            });
+        }
         Ok(TranscriptionResult {
-            words: None,
+            words: (!words.is_empty()).then_some(words),
             text,
             segments,
             language,
             duration_in_seconds: None,
-            warnings: Vec::new(),
+            warnings,
             request: None,
             response: TranscriptionResponse {
                 timestamp: Some(timestamp),

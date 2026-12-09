@@ -22,7 +22,7 @@ pub(crate) struct TranscriptionOptions {
     timestamp_granularities: Option<Vec<Granularity>>,
     #[serde(default, deserialize_with = "optional_field")]
     pub(crate) diarize: Option<bool>,
-    /// `z.array(z.string().min(1).regex(/^[^\s,]+$/)).max(100)`.
+    /// `z.array(z.string().min(1)).optional()`.
     #[serde(default, deserialize_with = "context_bias")]
     context_bias: Option<Vec<String>>,
 }
@@ -77,20 +77,9 @@ fn granularities<'de, D: Deserializer<'de>>(
 fn context_bias<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Vec<String>>, D::Error> {
+    // Voxtral 3 accepts phrases and descriptions of the recording, including
+    // spaces and punctuation; only an empty entry is rejected.
     let items = Vec::<NonEmptyString>::deserialize(deserializer)?;
-    if items.len() > 100 {
-        return Err(D::Error::custom(
-            "too big: expected array to have <=100 items",
-        ));
-    }
-    if items
-        .iter()
-        .any(|item| item.0.contains(|c: char| c == ',' || c.is_whitespace()))
-    {
-        return Err(D::Error::custom(
-            "Context bias items must not contain commas or whitespace.",
-        ));
-    }
     Ok(Some(items.into_iter().map(|item| item.0).collect()))
 }
 

@@ -8,7 +8,8 @@ use super::api_types::UsageResponse;
 /// Core usage from a parsed OpenAI-shaped `usage` object.
 ///
 /// `raw` is the provider's original object, kept verbatim in `Usage.raw`.
-/// Cache reads come from `prompt_tokens_details`, as in the upstream converter.
+/// Cache reads and writes come from `prompt_tokens_details`, as in the
+/// upstream converter.
 pub(crate) fn convert_usage(usage: &UsageResponse, raw: Option<&Value>) -> Usage {
     let prompt_tokens = usage.prompt_tokens;
     let completion_tokens = usage.completion_tokens;
@@ -17,11 +18,19 @@ pub(crate) fn convert_usage(usage: &UsageResponse, raw: Option<&Value>) -> Usage
         .prompt_tokens_details
         .as_ref()
         .and_then(|d| d.cached_tokens);
+    let cache_write = usage
+        .prompt_tokens_details
+        .as_ref()
+        .and_then(|d| d.cache_write_tokens);
 
     // A count the provider did not report stays unknown; a reported zero is
-    // reported as zero. Saturating: some servers report more cached or
-    // reasoning tokens than prompt or completion tokens.
-    let no_cache = prompt_tokens.map(|total| total.saturating_sub(cached.unwrap_or(0)));
+    // reported as zero. Saturating: some servers report more cached, cache
+    // write or reasoning tokens than prompt or completion tokens.
+    let no_cache = prompt_tokens.map(|total| {
+        total
+            .saturating_sub(cached.unwrap_or(0))
+            .saturating_sub(cache_write.unwrap_or(0))
+    });
     let reasoning_tokens = usage
         .completion_tokens_details
         .as_ref()
@@ -32,7 +41,7 @@ pub(crate) fn convert_usage(usage: &UsageResponse, raw: Option<&Value>) -> Usage
             total: prompt_tokens,
             no_cache,
             cache_read: cached,
-            cache_write: None,
+            cache_write,
         },
         output_tokens: OutputTokenUsage {
             total: completion_tokens,

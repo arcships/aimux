@@ -240,6 +240,8 @@ struct AnthropicOptions {
     compaction: Option<Compaction>,
     #[serde(default, deserialize_with = "optional_field")]
     context_management: Option<ContextManagement>,
+    #[serde(default, deserialize_with = "optional_field")]
+    include_pings: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize)]

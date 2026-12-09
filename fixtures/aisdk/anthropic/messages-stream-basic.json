@@ -25,7 +25,7 @@
     "headers": {
       "anthropic-version": "2023-06-01",
       "content-type": "application/json",
-      "user-agent": "ai-sdk-anthropic/4.0.71 ai-sdk-provider-utils/5.0.53 node.js/22",
+      "user-agent": "ai-sdk-anthropic/4.0.115 ai-sdk-provider-utils/5.0.88 node.js/22",
       "x-api-key": "<redacted>"
     },
     "method": "POST",
@@ -49,6 +49,20 @@
         "request": {},
         "type": "start-step",
         "warnings": []
+      },
+      {
+        "kind": "anthropic.message_start",
+        "providerMetadata": {
+          "anthropic": {
+            "id": "msg_fixture_2",
+            "model": "claude-sonnet-4-5",
+            "usage": {
+              "input_tokens": 12,
+              "output_tokens": 1
+            }
+          }
+        },
+        "type": "custom"
       },
       {
         "id": "0",
@@ -130,6 +144,7 @@
       {
         "finishReason": "stop",
         "rawFinishReason": "end_turn",
+        "stoppedBy": "model",
         "totalUsage": {
           "inputTokenDetails": {
             "cacheReadTokens": 0,
@@ -139,6 +154,10 @@
           "inputTokens": 12,
           "outputTokenDetails": {},
           "outputTokens": 2,
+          "raw": {
+            "input_tokens": 12,
+            "output_tokens": 2
+          },
           "totalTokens": 14
         },
         "type": "finish"
@@ -153,6 +172,10 @@
       "inputTokens": 12,
       "outputTokenDetails": {},
       "outputTokens": 2,
+      "raw": {
+        "input_tokens": 12,
+        "output_tokens": 2
+      },
       "totalTokens": 14
     }
   },
@@ -162,5 +185,5 @@
     },
     "operation": "streamText"
   },
-  "version": "4.0.71"
+  "version": "4.0.115"
 }

@@ -19,7 +19,7 @@
 //! `mockImplementation` sets more) and are `#[serial]`.
 //!
 //! Upstream mocks the version as `0.0.0-test`; the user-agent part checked
-//! here is the pinned `ai-sdk-amazon-bedrock/5.0.100`.
+//! here is the pinned `ai-sdk-amazon-bedrock/5.0.155`.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -42,7 +42,7 @@ use crate::bedrock::{
 use crate::test_support::mock_fetch::{Canned, EnvVar, MockFetch, Seen};
 
 /// The pinned `ai-sdk-amazon-bedrock/<v>` user-agent part.
-const USER_AGENT_PART: &str = "ai-sdk-amazon-bedrock/5.0.100";
+const USER_AGENT_PART: &str = "ai-sdk-amazon-bedrock/5.0.155";
 
 /// The environment variables the provider reads.
 const ENV_VARS: [&str; 8] = [

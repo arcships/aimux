@@ -374,6 +374,39 @@ mod do_embed {
             })
         );
     }
+    #[tokio::test]
+    async fn should_pass_the_embedding_type_setting() {
+        let fetch = MockFetch::new(vec![Canned::json(&json!({
+            "embeddings": {"int8": [[1, 2, 3]]},
+            "meta": {"billed_units": {"input_tokens": 2}},
+        }))]);
+        let result = provider(&fetch)
+            .embedding("embed-english-v3.0")
+            .do_embed(&options(json!({"cohere": {"embeddingType": "int8"}})))
+            .await
+            .unwrap();
+        assert_eq!(
+            fetch.seen()[0].json_body()["embedding_types"],
+            json!(["int8"])
+        );
+        assert_eq!(result.embeddings, vec![vec![1.0, 2.0, 3.0]]);
+    }
+
+    #[tokio::test]
+    async fn should_support_768_and_2048_output_dimensions() {
+        for dimension in [768, 2048] {
+            let fetch = embedding_fetch();
+            provider(&fetch)
+                .embedding("embed-v4.0")
+                .do_embed(&options(json!({"cohere": {"outputDimension": dimension}})))
+                .await
+                .unwrap();
+            assert_eq!(
+                fetch.seen()[0].json_body()["output_dimension"],
+                json!(dimension)
+            );
+        }
+    }
 }
 
 /// aimux's own: `providerOptions.cohere` is parsed against

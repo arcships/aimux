@@ -26,139 +26,139 @@ pub(crate) struct Package {
     pub provider_utils: &'static str,
 }
 
-/// `@ai-sdk/anthropic@4.0.71` package.json: `"@ai-sdk/provider-utils": "5.0.53"`.
+/// `@ai-sdk/anthropic@4.0.115` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const ANTHROPIC: Package = Package {
     name: "anthropic",
-    version: "4.0.71",
-    provider_utils: "5.0.53",
+    version: "4.0.115",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/google@4.0.87` package.json: `"@ai-sdk/provider-utils": "5.0.53"`.
+/// `@ai-sdk/google@4.0.133` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const GOOGLE: Package = Package {
     name: "google",
-    version: "4.0.87",
-    provider_utils: "5.0.53",
+    version: "4.0.133",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/openai@4.0.83` package.json: `"@ai-sdk/provider-utils": "5.0.53"`.
+/// `@ai-sdk/openai@4.0.130` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const OPENAI: Package = Package {
     name: "openai",
-    version: "4.0.83",
-    provider_utils: "5.0.53",
+    version: "4.0.130",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/openai-compatible@3.0.62` package.json:
-/// `"@ai-sdk/provider-utils": "5.0.53"`.
+/// `@ai-sdk/openai-compatible@3.0.100` package.json:
+/// `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const OPENAI_COMPATIBLE: Package = Package {
     name: "openai-compatible",
-    version: "3.0.62",
-    provider_utils: "5.0.53",
+    version: "3.0.100",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/amazon-bedrock@5.0.100` package.json:
-/// `"@ai-sdk/provider-utils": "5.0.51"`.
+/// `@ai-sdk/amazon-bedrock@5.0.155` package.json:
+/// `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const AMAZON_BEDROCK: Package = Package {
     name: "amazon-bedrock",
-    version: "5.0.100",
-    provider_utils: "5.0.51",
+    version: "5.0.155",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/anthropic-aws@2.0.63` package.json:
-/// `"@ai-sdk/provider-utils": "5.0.53"`.
+/// `@ai-sdk/anthropic-aws@2.0.108` package.json:
+/// `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const ANTHROPIC_AWS: Package = Package {
     name: "anthropic-aws",
-    version: "2.0.63",
-    provider_utils: "5.0.53",
+    version: "2.0.108",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/azure@4.0.84` package.json: `"@ai-sdk/provider-utils": "5.0.51"`.
+/// `@ai-sdk/azure@4.0.138` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const AZURE: Package = Package {
     name: "azure",
-    version: "4.0.84",
-    provider_utils: "5.0.51",
+    version: "4.0.138",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/cohere@4.0.52` package.json: `"@ai-sdk/provider-utils": "5.0.51"`.
+/// `@ai-sdk/cohere@4.0.91` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const COHERE: Package = Package {
     name: "cohere",
-    version: "4.0.52",
-    provider_utils: "5.0.51",
+    version: "4.0.91",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/deepseek@3.0.56` package.json: `"@ai-sdk/provider-utils": "5.0.51"`.
+/// `@ai-sdk/deepseek@3.0.94` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const DEEPSEEK: Package = Package {
     name: "deepseek",
-    version: "3.0.56",
-    provider_utils: "5.0.51",
+    version: "3.0.94",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/google-vertex@5.0.100` package.json:
-/// `"@ai-sdk/provider-utils": "5.0.53"`. The nested `@ai-sdk/google@4.0.87`
-/// (Gemini, the `GOOGLE` pin) and `@ai-sdk/anthropic@4.0.70` (the Anthropic
-/// sub-provider, which sends no package part) depend on the same 5.0.53.
+/// `@ai-sdk/google-vertex@5.0.155` package.json:
+/// `"@ai-sdk/provider-utils": "5.0.88"`. The nested `@ai-sdk/google@4.0.133`
+/// (Gemini, the `GOOGLE` pin) and `@ai-sdk/anthropic@4.0.115` (the Anthropic
+/// sub-provider, which sends no package part) depend on the same 5.0.88.
 pub(crate) const GOOGLE_VERTEX: Package = Package {
     name: "google-vertex",
-    version: "5.0.100",
-    provider_utils: "5.0.53",
+    version: "5.0.155",
+    provider_utils: "5.0.88",
 };
-/// The `@ai-sdk/openai-compatible` that `@ai-sdk/google-vertex@5.0.100`
-/// package.json pins (`"3.0.61"`) for its MaaS and xAI sub-providers. That
-/// version's package.json: `"@ai-sdk/provider-utils": "5.0.53"`.
+/// The `@ai-sdk/openai-compatible` that `@ai-sdk/google-vertex@5.0.155`
+/// package.json pins (`"3.0.100"`) for its MaaS and xAI sub-providers. That
+/// version's package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const GOOGLE_VERTEX_OPENAI_COMPATIBLE: Package = Package {
     name: "openai-compatible",
-    version: "3.0.61",
-    provider_utils: "5.0.53",
+    version: "3.0.100",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/groq@4.0.52` package.json: `"@ai-sdk/provider-utils": "5.0.51"`.
+/// `@ai-sdk/groq@4.0.91` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const GROQ: Package = Package {
     name: "groq",
-    version: "4.0.52",
-    provider_utils: "5.0.51",
+    version: "4.0.91",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/huggingface@2.0.62` package.json:
-/// `"@ai-sdk/provider-utils": "5.0.53"` (and `"@ai-sdk/openai-compatible":
-/// "3.0.62"`, the [`OPENAI_COMPATIBLE`] pin). Unlike the other packages it
+/// `@ai-sdk/huggingface@2.0.102` package.json:
+/// `"@ai-sdk/provider-utils": "5.0.88"` (and `"@ai-sdk/openai-compatible":
+/// "3.0.100"`, the [`OPENAI_COMPATIBLE`] pin). Unlike the other packages it
 /// adds no `ai-sdk-huggingface/<v>` part: `createHuggingFace`'s headers are
 /// the key and the user headers only (huggingface-provider.ts:68-75).
 pub(crate) const HUGGINGFACE: Package = Package {
     name: "huggingface",
-    version: "2.0.62",
-    provider_utils: "5.0.53",
+    version: "2.0.102",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/mistral@4.0.55` package.json: `"@ai-sdk/provider-utils": "5.0.52"`.
+/// `@ai-sdk/mistral@4.0.95` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const MISTRAL: Package = Package {
     name: "mistral",
-    version: "4.0.55",
-    provider_utils: "5.0.52",
+    version: "4.0.95",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/open-responses@2.0.58` package.json:
-/// `"@ai-sdk/provider-utils": "5.0.53"`.
+/// `@ai-sdk/open-responses@2.0.94` package.json:
+/// `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const OPEN_RESPONSES: Package = Package {
     name: "open-responses",
-    version: "2.0.58",
-    provider_utils: "5.0.53",
+    version: "2.0.94",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/xai@5.0.12` package.json: `"@ai-sdk/provider-utils": "5.0.51"`.
+/// `@ai-sdk/xai@5.0.57` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const XAI: Package = Package {
     name: "xai",
-    version: "5.0.12",
-    provider_utils: "5.0.51",
+    version: "5.0.57",
+    provider_utils: "5.0.88",
 };
 
-/// `@ai-sdk/deepgram@3.1.24` package.json: `"@ai-sdk/provider-utils": "5.0.53"`.
+/// `@ai-sdk/deepgram@3.1.61` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const DEEPGRAM: Package = Package {
     name: "deepgram",
-    version: "3.1.24",
-    provider_utils: "5.0.53",
+    version: "3.1.61",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/elevenlabs@3.0.54` package.json: `"@ai-sdk/provider-utils": "5.0.53"`.
+/// `@ai-sdk/elevenlabs@3.0.93` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const ELEVENLABS: Package = Package {
     name: "elevenlabs",
-    version: "3.0.54",
-    provider_utils: "5.0.53",
+    version: "3.0.93",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/fal@3.0.54` package.json: `"@ai-sdk/provider-utils": "5.0.53"`.
+/// `@ai-sdk/fal@3.0.91` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const FAL: Package = Package {
     name: "fal",
-    version: "3.0.54",
-    provider_utils: "5.0.53",
+    version: "3.0.91",
+    provider_utils: "5.0.88",
 };
-/// `@ai-sdk/luma@3.0.54` package.json: `"@ai-sdk/provider-utils": "5.0.53"`.
+/// `@ai-sdk/luma@3.0.91` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const LUMA: Package = Package {
     name: "luma",
-    version: "3.0.54",
-    provider_utils: "5.0.53",
+    version: "3.0.91",
+    provider_utils: "5.0.88",
 };
 
 #[cfg(test)]

@@ -2768,6 +2768,71 @@ mod assistant_messages {
         assert_eq!(warnings(&result), json!([]));
     }
 
+    #[test]
+    fn should_convert_a_failed_tool_search_error_json_result() {
+        let result = convert(
+            server_call_and_result(
+                "srvtoolu_01SearchError",
+                "tool_search_tool_regex",
+                json!({ "pattern": "weather" }),
+                json!({
+                    "type": "error-json",
+                    "value": "{\"errorCode\":\"invalid_query\"}",
+                }),
+            ),
+            false,
+        );
+
+        assert_eq!(
+            super::result(&result),
+            expected_server_call_and_result(
+                "srvtoolu_01SearchError",
+                "tool_search_tool_regex",
+                json!({ "pattern": "weather" }),
+                "tool_search_tool_result",
+                json!({
+                    "type": "tool_search_tool_result_error",
+                    "error_code": "invalid_query",
+                }),
+            )
+        );
+        assert_eq!(warnings(&result), json!([]));
+    }
+
+    #[test]
+    fn should_convert_a_persisted_failed_tool_search_result() {
+        let result = convert(
+            server_call_and_result(
+                "srvtoolu_01SearchError",
+                "tool_search_tool_bm25",
+                json!({ "query": "weather" }),
+                json!({
+                    "type": "json",
+                    "value": {
+                        "type": "tool_search_tool_result_error",
+                        "error_code": "unavailable",
+                    },
+                }),
+            ),
+            false,
+        );
+
+        assert_eq!(
+            super::result(&result),
+            expected_server_call_and_result(
+                "srvtoolu_01SearchError",
+                "tool_search_tool_bm25",
+                json!({ "query": "weather" }),
+                "tool_search_tool_result",
+                json!({
+                    "type": "tool_search_tool_result_error",
+                    "error_code": "unavailable",
+                }),
+            )
+        );
+        assert_eq!(warnings(&result), json!([]));
+    }
+
     mod advisor_20260301_multi_turn_round_trip {
         use super::*;
 
@@ -3516,6 +3581,48 @@ mod cache_control {
 
     mod system_message {
         use super::*;
+
+        #[test]
+        fn should_set_cache_control_on_the_last_tool_change_without_text() {
+            let result = convert(
+                json!([
+                    { "role": "system", "content": "initial" },
+                    { "role": "user", "content": [{ "type": "text", "text": "hi" }] },
+                    {
+                        "role": "system",
+                        "content": "",
+                        "providerOptions": {
+                            CANONICAL: {
+                                "cacheControl": { "type": "ephemeral" },
+                                "toolChanges": [
+                                    { "type": "tool_addition", "toolName": "get_forecast" },
+                                    { "type": "tool_removal", "toolName": "get_weather" },
+                                ],
+                            },
+                        },
+                    },
+                ]),
+                true,
+            );
+
+            assert_eq!(
+                result.messages.last(),
+                Some(&json!({
+                    "role": "system",
+                    "content": [
+                        {
+                            "type": "tool_addition",
+                            "tool": { "type": "tool_reference", "name": "get_forecast" },
+                        },
+                        {
+                            "type": "tool_removal",
+                            "tool": { "type": "tool_reference", "name": "get_weather" },
+                            "cache_control": { "type": "ephemeral" },
+                        },
+                    ],
+                }))
+            );
+        }
 
         /// upstream: @ai-sdk/anthropic src/convert-to-anthropic-prompt.test.ts › cache control › system message › should set cache_control on system message with message cache control
         #[test]
@@ -4799,13 +4906,14 @@ mod older_remaining {
         assert!(result.warnings.is_empty(), "{:?}", result.warnings);
     }
 
-    /// An `error-json` result of an MCP tool named like a tool search tool is sent
-    /// as an `mcp_tool_result` and warned about: upstream's MCP branch falls into
-    /// the tool search check, which takes only `json`
-    /// (convert-to-anthropic-prompt.ts:1026-1046, 1338-1350). A `json` result adds
-    /// the `tool_search_tool_result` with no warning.
+    /// An `error-json` result of an MCP tool named like a tool search tool is
+    /// sent as an `mcp_tool_result` and as the typed
+    /// `tool_search_tool_result_error` block, with no warning: upstream's MCP
+    /// branch falls into the tool search check, which serializes failed
+    /// searches (convert-to-anthropic-prompt.ts:1338-1372). A `json` result
+    /// adds the search result block instead.
     #[test]
-    fn mcp_tool_named_like_tool_search_warns_for_error_json() {
+    fn mcp_tool_named_like_tool_search_serializes_error_json() {
         let prompt = |output: serde_json::Value| -> LanguageModelPrompt {
             serde_json::from_value(json!([{
                 "role": "assistant",
@@ -4837,19 +4945,24 @@ mod older_remaining {
             .unwrap();
         assert_eq!(
             result.messages[0]["content"].as_array().unwrap()[1..],
-            [json!({
-                "type": "mcp_tool_result",
-                "tool_use_id": "mcptoolu_3",
-                "is_error": true,
-                "content": { "errorCode": "unavailable" },
-            })]
+            [
+                json!({
+                    "type": "mcp_tool_result",
+                    "tool_use_id": "mcptoolu_3",
+                    "is_error": true,
+                    "content": { "errorCode": "unavailable" },
+                }),
+                json!({
+                    "type": "tool_search_tool_result",
+                    "tool_use_id": "mcptoolu_3",
+                    "content": {
+                        "type": "tool_search_tool_result_error",
+                        "error_code": "unavailable",
+                    },
+                }),
+            ]
         );
-        assert_eq!(
-            result.warnings,
-            vec![Warning::Other {
-                message: "provider executed tool result output type error-json for tool tool_search_tool_regex is not supported".into()
-            }]
-        );
+        assert!(result.warnings.is_empty(), "{:?}", result.warnings);
 
         let result = crate::anthropic::convert_to_prompt::convert_prompt_to_anthropic_full_fallible(
             &prompt(json!({ "type": "json", "value": [{ "type": "tool-reference", "toolName": "get_weather" }] })),

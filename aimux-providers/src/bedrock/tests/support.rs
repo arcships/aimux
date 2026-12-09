@@ -15,7 +15,7 @@ use reqwest::header::{HeaderName, HeaderValue};
 use aimux_provider_utils::{Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse};
 
 /// The `ai-sdk-amazon-bedrock/<v>` user-agent part, pinned.
-pub(super) const BEDROCK_USER_AGENT_PART: &str = "ai-sdk-amazon-bedrock/5.0.100";
+pub(super) const BEDROCK_USER_AGENT_PART: &str = "ai-sdk-amazon-bedrock/5.0.155";
 
 /// `injectFetchHeaders(customHeaders)` over `inner`.
 struct InjectFetchHeaders {

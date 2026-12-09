@@ -40,6 +40,16 @@ pub type AzureChatModel = OpenAIModel;
 /// Azure.
 pub type AzureResponsesModel = OpenAIResponsesModel;
 
+/// Settings of an Azure language model (the AI SDK's
+/// `AzureOpenAILanguageModelSettings`).
+#[derive(Clone, Debug, Default)]
+pub struct AzureOpenAILanguageModelSettings {
+    /// The underlying model ID used for reported identity and capability
+    /// detection. Defaults to the deployment ID. Requests always use the
+    /// deployment ID.
+    pub model_id: Option<String>,
+}
+
 pub(crate) const API_KEY_ENV_VAR: &str = "AZURE_API_KEY";
 /// The `api-version` of the AI SDK's v1 URL form.
 const DEFAULT_API_VERSION: &str = "v1";
@@ -312,10 +322,12 @@ impl AzureOpenAIProvider {
     }
 
     /// The model configuration of a deployment, reporting `provider` as its
-    /// identity.
+    /// identity. Requests use the deployment ID; the model's own ID (which may
+    /// differ, see [`AzureOpenAILanguageModelSettings`]) drives capabilities.
     fn model_config(&self, provider: &str, deployment: &str) -> OpenAIModelConfig {
         OpenAIModelConfig {
             provider: provider.to_string(),
+            request_model_id: Some(deployment.to_string()),
             url: OpenAIUrl::AzureDeployment {
                 rules: self.url_rules(),
                 deployment: deployment.to_string(),
@@ -334,25 +346,57 @@ impl AzureOpenAIProvider {
     /// `"azure.chat"`.
     #[must_use]
     pub fn chat(&self, deployment: &str) -> AzureChatModel {
+        self.chat_with_settings(deployment, &AzureOpenAILanguageModelSettings::default())
+    }
+
+    /// [`chat`](Self::chat) with settings: `model_id` separates the underlying
+    /// model (capability detection) from the deployment ID sent on the wire.
+    #[must_use]
+    pub fn chat_with_settings(
+        &self,
+        deployment: &str,
+        settings: &AzureOpenAILanguageModelSettings,
+    ) -> AzureChatModel {
         OpenAIModel::from_config(
-            deployment.to_string(),
+            settings
+                .model_id
+                .clone()
+                .unwrap_or_else(|| deployment.to_string()),
             self.model_config("azure.chat", deployment),
         )
     }
 
     /// A Responses API model for a deployment; `provider()` is
-    /// `"azure.responses"`. Reads providerOptions from `azure` (then `openai`),
-    /// writes metadata under `azure`, and treats `assistant-` file data as
-    /// uploaded file ids.
+    /// `"azure.responses"`. Reads providerOptions from `azure` merged over
+    /// `openai`, writes metadata under `azure`, and treats `assistant-` file
+    /// data as uploaded file ids.
     #[must_use]
     pub fn responses(&self, deployment: &str) -> AzureResponsesModel {
+        self.responses_with_settings(deployment, &AzureOpenAILanguageModelSettings::default())
+    }
+
+    /// [`responses`](Self::responses) with settings: `model_id` separates the
+    /// underlying model (capability detection) from the deployment ID sent on
+    /// the wire.
+    #[must_use]
+    pub fn responses_with_settings(
+        &self,
+        deployment: &str,
+        settings: &AzureOpenAILanguageModelSettings,
+    ) -> AzureResponsesModel {
         let mut config = self.model_config("azure.responses", deployment);
         config.responses = ResponsesProfile {
             namespace: options::RESPONSES,
             file_id_prefixes: vec!["assistant-"],
             explicit_message_item_type: self.info.is_foundry_project,
         };
-        OpenAIResponsesModel::from_config(deployment.to_string(), config)
+        OpenAIResponsesModel::from_config(
+            settings
+                .model_id
+                .clone()
+                .unwrap_or_else(|| deployment.to_string()),
+            config,
+        )
     }
 
     /// An embedding model for a deployment; `provider()` is
@@ -415,6 +459,17 @@ impl AzureOpenAIProvider {
     #[must_use]
     pub fn call(&self, deployment: &str) -> Arc<dyn LanguageModel> {
         Arc::new(self.responses(deployment))
+    }
+
+    /// [`call`](Self::call) with settings; see
+    /// [`AzureOpenAILanguageModelSettings`].
+    #[must_use]
+    pub fn call_with_settings(
+        &self,
+        deployment: &str,
+        settings: &AzureOpenAILanguageModelSettings,
+    ) -> Arc<dyn LanguageModel> {
+        Arc::new(self.responses_with_settings(deployment, settings))
     }
 }
 

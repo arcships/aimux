@@ -103,7 +103,7 @@ mod tests {
         let requests = server.received_requests().await.unwrap();
         assert_eq!(
             requests[0].headers.get("user-agent").unwrap(),
-            "ai-sdk-provider-utils/5.0.53"
+            "ai-sdk-provider-utils/5.0.88"
         );
     }
 

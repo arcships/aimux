@@ -14,7 +14,7 @@ use crate::test_support::mock_fetch::{Canned, MockFetch};
 const BASE_URL: &str = "https://api.openai.com/v1";
 const COMPLETIONS_URL: &str = "https://api.openai.com/v1/completions";
 /// The pinned user agent (upstream mocks the version as `0.0.0-test`).
-const USER_AGENT: &str = "ai-sdk-openai/4.0.83";
+const USER_AGENT: &str = "ai-sdk-openai/4.0.130";
 
 const COMPLETION_TEXT_JSON: &str = include_str!("fixtures/openai-completion-text.json");
 const COMPLETION_TEXT_CHUNKS: &str = include_str!("fixtures/openai-completion-text.chunks.txt");
@@ -459,6 +459,23 @@ mod do_stream {
 
     fn no_raw() -> Value {
         json!({ "includeRawChunks": false })
+    }
+
+    /// A clean end without `finish_reason` is interrupted, not `other`
+    /// (openai-completion-language-model.ts:275-278).
+    #[tokio::test]
+    async fn should_report_interrupted_without_a_finish_reason() {
+        let chunks = sse(&[
+            r#"{"id":"cmpl-1","object":"text_completion","created":1711363440,"choices":[{"text":"Hello","index":0,"logprobs":null,"finish_reason":null}],"model":"gpt-3.5-turbo-instruct"}"#.to_string(),
+        ]);
+
+        let parts = stream_parts("gpt-3.5-turbo-instruct", stream_chunks(&chunks), no_raw()).await;
+
+        let finish = parts
+            .iter()
+            .find(|part| part["type"] == "finish")
+            .expect("a finish part");
+        assert_eq!(finish["finishReason"], json!({ "unified": "interrupted" }));
     }
 
     /// upstream: @ai-sdk/openai src/completion/openai-completion-language-model.test.ts › doStream › should stream text deltas

@@ -70,7 +70,7 @@ async fn groq_names_its_own_provider_utils() {
         .unwrap();
     assert_eq!(
         sent_user_agent(&provider, "llama-3.3-70b-versatile", &fetch).await,
-        "ai-sdk-groq/4.0.52 ai-sdk-provider-utils/5.0.51"
+        "ai-sdk-groq/4.0.91 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -91,7 +91,7 @@ async fn a_per_call_user_agent_keeps_the_package_provider_utils() {
     options.headers = Some(HashMap::from([("user-agent".into(), "app/1".into())]));
     assert_eq!(
         sent_user_agent_with(&provider, "llama-3.3-70b-versatile", &fetch, options).await,
-        "app/1 ai-sdk-provider-utils/5.0.51"
+        "app/1 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -109,7 +109,7 @@ async fn deepseek_names_its_own_provider_utils() {
     .unwrap();
     assert_eq!(
         sent_user_agent(&provider, "deepseek-chat", &fetch).await,
-        "ai-sdk-deepseek/3.0.56 ai-sdk-provider-utils/5.0.51"
+        "ai-sdk-deepseek/3.0.94 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -125,7 +125,7 @@ async fn mistral_names_its_own_provider_utils() {
     .unwrap();
     assert_eq!(
         sent_user_agent(&provider, "mistral-small-latest", &fetch).await,
-        "ai-sdk-mistral/4.0.55 ai-sdk-provider-utils/5.0.52"
+        "ai-sdk-mistral/4.0.95 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -141,7 +141,7 @@ async fn cohere_names_its_own_provider_utils() {
     .unwrap();
     assert_eq!(
         sent_user_agent(&provider, "command-a-03-2025", &fetch).await,
-        "ai-sdk-cohere/4.0.52 ai-sdk-provider-utils/5.0.51"
+        "ai-sdk-cohere/4.0.91 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -157,7 +157,7 @@ async fn xai_names_its_own_provider_utils() {
     .unwrap();
     assert_eq!(
         sent_user_agent(&provider, "grok-4", &fetch).await,
-        "ai-sdk-xai/5.0.12 ai-sdk-provider-utils/5.0.51"
+        "ai-sdk-xai/5.0.57 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -175,7 +175,7 @@ async fn azure_names_its_own_provider_utils() {
     .unwrap();
     assert_eq!(
         sent_user_agent(&provider, "test-deployment", &fetch).await,
-        "ai-sdk-azure/4.0.84 ai-sdk-provider-utils/5.0.51"
+        "ai-sdk-azure/4.0.138 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -192,7 +192,7 @@ async fn vertex_gemini_names_its_own_provider_utils() {
     .unwrap();
     assert_eq!(
         sent_user_agent(&provider, "gemini-2.5-flash", &fetch).await,
-        "ai-sdk-google-vertex/5.0.100 ai-sdk-provider-utils/5.0.53"
+        "ai-sdk-google-vertex/5.0.155 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -214,7 +214,7 @@ async fn vertex_anthropic_names_the_nested_provider_utils() {
     .unwrap();
     assert_eq!(
         sent_user_agent(&provider, "claude-sonnet-4-5@20250929", &fetch).await,
-        "ai-sdk-provider-utils/5.0.53"
+        "ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -236,7 +236,7 @@ async fn vertex_maas_names_the_nested_openai_compatible() {
     let provider = aimux_providers::create_google_vertex_maas(partner_settings(transport)).unwrap();
     assert_eq!(
         sent_user_agent(&provider, "meta/llama-3.3-70b-instruct-maas", &fetch).await,
-        "ai-sdk-openai-compatible/3.0.61 ai-sdk-provider-utils/5.0.53"
+        "ai-sdk-openai-compatible/3.0.100 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -248,7 +248,7 @@ async fn vertex_xai_names_the_nested_openai_compatible() {
     let provider = aimux_providers::create_google_vertex_xai(partner_settings(transport)).unwrap();
     assert_eq!(
         sent_user_agent(&provider, "xai/grok-4.1-fast-reasoning", &fetch).await,
-        "ai-sdk-openai-compatible/3.0.61 ai-sdk-provider-utils/5.0.53"
+        "ai-sdk-openai-compatible/3.0.100 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -264,7 +264,7 @@ async fn openai_names_its_own_provider_utils() {
     .unwrap();
     assert_eq!(
         sent_user_agent(&provider, "gpt-5", &fetch).await,
-        "ai-sdk-openai/4.0.83 ai-sdk-provider-utils/5.0.53"
+        "ai-sdk-openai/4.0.130 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -280,7 +280,7 @@ async fn anthropic_names_its_own_provider_utils() {
     .unwrap();
     assert_eq!(
         sent_user_agent(&provider, "claude-sonnet-4-5", &fetch).await,
-        "ai-sdk-anthropic/4.0.71 ai-sdk-provider-utils/5.0.53"
+        "ai-sdk-anthropic/4.0.115 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -296,7 +296,7 @@ async fn google_names_its_own_provider_utils() {
     .unwrap();
     assert_eq!(
         sent_user_agent(&provider, "gemini-2.5-flash", &fetch).await,
-        "ai-sdk-google/4.0.87 ai-sdk-provider-utils/5.0.53"
+        "ai-sdk-google/4.0.133 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -317,7 +317,7 @@ async fn openai_compatible_names_its_own_provider_utils() {
     .unwrap();
     assert_eq!(
         sent_user_agent(&provider, "model", &fetch).await,
-        "ai-sdk-openai-compatible/3.0.62 ai-sdk-provider-utils/5.0.53"
+        "ai-sdk-openai-compatible/3.0.100 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -340,7 +340,7 @@ async fn open_responses_names_its_own_provider_utils() {
     let provider = open_responses(transport, None);
     assert_eq!(
         sent_user_agent(&provider, "model", &fetch).await,
-        "ai-sdk-open-responses/2.0.58 ai-sdk-provider-utils/5.0.53"
+        "ai-sdk-open-responses/2.0.94 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -352,7 +352,7 @@ async fn open_responses_user_agent_suffix_replaces_the_package_part() {
     let provider = open_responses(transport, Some("my-app/1.0"));
     assert_eq!(
         sent_user_agent(&provider, "model", &fetch).await,
-        "my-app/1.0 ai-sdk-provider-utils/5.0.53"
+        "my-app/1.0 ai-sdk-provider-utils/5.0.88"
     );
 }
 
@@ -370,6 +370,6 @@ async fn huggingface_sends_only_its_provider_utils() {
         .unwrap();
     assert_eq!(
         sent_user_agent(&provider, "model", &fetch).await,
-        "ai-sdk-provider-utils/5.0.53"
+        "ai-sdk-provider-utils/5.0.88"
     );
 }

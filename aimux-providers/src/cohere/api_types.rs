@@ -15,7 +15,8 @@ pub struct ChatResponse {
     pub generation_id: Option<String>,
     pub message: MessageResponse,
     pub finish_reason: String,
-    pub usage: UsageResponse,
+    #[serde(default)]
+    pub usage: Option<UsageResponse>,
 }
 
 #[derive(Debug, Deserialize)]

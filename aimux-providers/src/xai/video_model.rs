@@ -127,6 +127,9 @@ struct VideoOptions {
     keyframes: Option<Vec<Keyframe>>,
     #[serde(default, deserialize_with = "aimux_provider_utils::optional_field")]
     storage_options: Option<StorageOptions>,
+    /// `output: z.object({ uploadUrl }).optional()`.
+    #[serde(default, deserialize_with = "aimux_provider_utils::optional_field")]
+    output: Option<Output>,
     #[serde(default, deserialize_with = "aimux_provider_utils::optional_field")]
     user: Option<String>,
     #[serde(default, deserialize_with = "aimux_provider_utils::nullish_positive")]
@@ -184,6 +187,31 @@ impl Resolution {
             Self::P720 => "720p",
             Self::P1080 => "1080p",
         }
+    }
+}
+
+/// `output: z.object({ uploadUrl: z.url({ protocol: /^https$/ }) ... }).optional()`:
+/// an HTTPS PUT URL the generated video is delivered to.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Output {
+    #[serde(deserialize_with = "upload_url")]
+    upload_url: String,
+}
+
+/// `z.url({ protocol: /^https$/ }).refine(no credentials, no fragment)`.
+fn upload_url<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let url = String::deserialize(d)?;
+    let valid = url.strip_prefix("https://").is_some_and(|rest| {
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        !authority.is_empty() && !authority.contains('@')
+    }) && !url.contains('#');
+    if valid {
+        Ok(url)
+    } else {
+        Err(serde::de::Error::custom(
+            "expected an https URL without credentials or a fragment",
+        ))
     }
 }
 
@@ -288,6 +316,8 @@ struct Opts {
     reference_voice_ids: Option<Vec<String>>,
     keyframes: Vec<(String, f64)>,
     storage_options: Option<Value>,
+    /// The output delivery URL (`output.uploadUrl`).
+    upload_url: Option<String>,
     user: Option<String>,
     resolution: Option<String>,
 }
@@ -310,6 +340,7 @@ impl Opts {
                 .map(|frame| (frame.image_url.0, frame.timestamp_seconds))
                 .collect(),
             storage_options: xai.storage_options.map(StorageOptions::wire),
+            upload_url: xai.output.map(|output| output.upload_url),
             user: xai.user,
             resolution: xai
                 .resolution
@@ -329,6 +360,7 @@ const OWN_KEYS: &[&str] = &[
     "referenceVoiceIds",
     "keyframes",
     "storageOptions",
+    "output",
     "user",
 ];
 
@@ -473,6 +505,9 @@ fn build_request(
     }
     if let Some(storage) = xai.storage_options {
         body.insert("storage_options".into(), storage);
+    }
+    if let Some(upload_url) = &xai.upload_url {
+        body.insert("output".into(), json!({ "upload_url": upload_url }));
     }
 
     let is_v15 = model_id == "grok-imagine-video-1.5";
@@ -786,6 +821,8 @@ impl VideoModel for XaiVideoModel {
         options: &VideoCallOptions,
     ) -> Result<VideoOperationStart, AiMuxError> {
         let (path, body, warnings) = build_request(&self.model_id, options)?;
+        // Upstream decides the result shape from the requested output.
+        let has_upload_url = body.get("output").is_some();
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let resp = aimux_provider_utils::post_json_to_api(
             exchange.request(exchange.url(path), options),
@@ -799,8 +836,15 @@ impl VideoModel for XaiVideoModel {
             .request_id
             .filter(|id| !id.is_empty())
             .ok_or_else(|| AiMuxError::other("No request_id returned from xAI API."))?;
+        let mut operation = Map::new();
+        operation.insert("requestId".into(), json!(request_id));
+        // The upload flag is kept only when it changes the result shape, so an
+        // operation without one keeps its original form.
+        if has_upload_url {
+            operation.insert("hasUploadUrl".into(), json!(true));
+        }
         Ok(VideoOperationStart {
-            operation: json!({ "requestId": request_id }),
+            operation: Value::Object(operation),
             warnings,
             provider_metadata: None,
             response: VideoResponse {
@@ -822,6 +866,10 @@ impl VideoModel for XaiVideoModel {
             .ok_or_else(|| {
                 AiMuxError::invalid_argument("xai operation reference is missing requestId")
             })?;
+        let has_upload_url = operation
+            .get("hasUploadUrl")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let url = exchange.url(&format!("/videos/{}", encode_path_segment(request_id)));
         let resp = aimux_provider_utils::get_from_api(
@@ -880,14 +928,20 @@ impl VideoModel for XaiVideoModel {
                     .clone()
                     .or_else(|| v.file_output.as_ref()?.public_url.clone())
             })
-            .filter(|u| !u.is_empty())
-            .ok_or_else(|| {
-                terminal("Video generation completed but no video URL was returned.".into())
-            })?;
+            .filter(|u| !u.is_empty());
+        // An upload URL delivers the video itself: no URL is expected in the
+        // status response.
+        if !has_upload_url && video_url.is_none() {
+            return Err(terminal(
+                "Video generation completed but no video URL was returned.".into(),
+            ));
+        }
 
         let mut metadata = Map::new();
         metadata.insert("requestId".into(), json!(request_id));
-        metadata.insert("videoUrl".into(), json!(video_url));
+        if let Some(video_url) = &video_url {
+            metadata.insert("videoUrl".into(), json!(video_url));
+        }
         if let Some(duration) = video.as_ref().and_then(|v| v.duration) {
             metadata.insert("duration".into(), json!(duration));
         }
@@ -926,10 +980,16 @@ impl VideoModel for XaiVideoModel {
         }
 
         Ok(VideoOperationStatus::Completed(VideoResult {
-            videos: vec![VideoData::Url {
-                url: video_url,
-                media_type: "video/mp4".into(),
-            }],
+            videos: if has_upload_url {
+                vec![VideoData::Uploaded {
+                    media_type: "video/mp4".into(),
+                }]
+            } else {
+                vec![VideoData::Url {
+                    url: video_url.unwrap_or_default(),
+                    media_type: "video/mp4".into(),
+                }]
+            },
             warnings: Vec::new(),
             provider_metadata: Some(xai_metadata(Value::Object(metadata))),
             response: VideoResponse {

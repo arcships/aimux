@@ -261,6 +261,19 @@ mod do_generate {
             assert_eq!(result.text, "Hello from the Vercel AI SDK.");
         }
 
+        #[tokio::test]
+        async fn should_send_diarize_true_by_default() {
+            let fetch = fixture_fetch();
+            generate(
+                &model(&fetch),
+                &call(Some(json!({ "elevenlabs": { "languageCode": "en" } }))),
+            )
+            .await;
+
+            let form = multipart(&fetch.seen()[0]);
+            assert_eq!(form.fields.get("diarize").map(String::as_str), Some("true"));
+        }
+
         /// upstream: @ai-sdk/elevenlabs src/elevenlabs-transcription-model.test.ts › doGenerate › transcription › should pass provider options correctly
         #[tokio::test]
         async fn should_pass_provider_options_correctly() {
