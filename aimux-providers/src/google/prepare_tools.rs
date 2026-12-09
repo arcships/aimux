@@ -102,9 +102,24 @@ pub fn prepare_all_tools(
     let caps = get_google_model_capabilities(model_id);
     let mut warnings: Vec<Warning> = Vec::new();
 
+    // `NONE` only disables function calling in the Google API. Provider tools
+    // must be omitted so they cannot execute server-side. Function
+    // declarations are kept for conversation history containing function
+    // calls.
+    let tools = if tool_choice == Some(&LanguageModelV4ToolChoice::None) {
+        tools.map(|tools| {
+            tools
+                .iter()
+                .filter(|tool| matches!(tool, Tool::Function(_)))
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    } else {
+        tools.map(<[Tool]>::to_vec)
+    };
+
     // Coerce empty arrays to None (matches TS `tools?.length ? tools : undefined`).
-    let non_empty = tools.filter(|t| !t.is_empty());
-    let Some(tools) = non_empty else {
+    let Some(tools) = tools.as_deref().filter(|tools| !tools.is_empty()) else {
         return PreparedToolsWithWarnings::default();
     };
 

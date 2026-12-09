@@ -110,11 +110,13 @@ pub struct VertexAnthropicProvider(VertexProvider);
 impl VertexAnthropicProvider {
     #[must_use]
     pub fn call(&self, model_id: &str) -> Arc<dyn LanguageModel> {
-        Arc::new(model(
-            model_id,
-            self.0.resolver.clone(),
-            self.0.fetch.clone(),
-            self.0.transform_request_body.clone(),
+        Arc::new(super::labels_model::VertexAnthropicLabelsModel::new(
+            Arc::new(model(
+                model_id,
+                self.0.resolver.clone(),
+                self.0.fetch.clone(),
+                self.0.transform_request_body.clone(),
+            )),
         ))
     }
 }

@@ -256,8 +256,9 @@
     "type": "finish",
     "usage": {
       "inputTokens": {
-        "noCache": 1394,
-        "total": 1394
+        "noCache": 34,
+        "total": 1394,
+        "cacheRead": 1360
       },
       "outputTokens": {
         "text": 54,

@@ -544,6 +544,25 @@ mod hugging_face_responses_language_model {
     mod do_stream {
         use super::*;
 
+        /// upstream: @ai-sdk/huggingface src/responses/huggingface-responses-language-model.test.ts › HuggingFaceResponsesLanguageModel › doStream › should report an interrupted finish reason when the body ends without a completion signal
+        #[tokio::test]
+        async fn should_report_interrupted_when_the_stream_ends_without_a_completion_signal() {
+            let fetch = sse_fetch(&[
+                r#"data:{"type":"response.output_text.delta","item_id":"msg_test","output_index":0,"content_index":0,"delta":"Hello","sequence_number":1}"#,
+            ]);
+            let result = provider(&fetch)
+                .responses(MODEL)
+                .do_stream(&call_options(test_prompt()))
+                .await
+                .expect("should succeed");
+            let parts = stream_parts(result).await;
+            let finish = parts
+                .iter()
+                .find(|part| part["type"] == "finish")
+                .expect("a finish part");
+            assert_eq!(finish["finishReason"], json!({ "unified": "interrupted" }));
+        }
+
         /// upstream: @ai-sdk/huggingface src/responses/huggingface-responses-language-model.test.ts › HuggingFaceResponsesLanguageModel › doStream › should stream text deltas
         #[tokio::test]
         async fn should_stream_text_deltas() {

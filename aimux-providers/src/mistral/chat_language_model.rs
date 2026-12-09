@@ -20,7 +20,7 @@ use aimux_provider::language_model::LanguageModel;
 use aimux_provider::options::{CallOptions, LanguageModelV4ToolChoice, ResponseFormat};
 use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
 use aimux_provider::stream_part::StreamPart;
-use aimux_provider::types::{FinishReason, ReasoningEffort, Usage, Warning};
+use aimux_provider::types::{FinishReason, FinishReasonUnified, ReasoningEffort, Usage, Warning};
 
 use aimux_provider_utils::{Transformer, inject_json_instruction_into_messages, pipe_through};
 
@@ -463,7 +463,19 @@ impl Transformer for MistralChatStream {
         self.tool_calls.finish(controller);
 
         controller.enqueue(StreamPart::Finish {
-            finish_reason: self.final_finish_reason.unwrap_or(FINISH_OTHER),
+            // A clean end without the provider's completion signal is
+            // interrupted; an errored stream without one is an error.
+            finish_reason: match self.final_finish_reason {
+                Some(reason) => reason,
+                None if self.stream_errored => FinishReason {
+                    unified: FinishReasonUnified::Error,
+                    raw: None,
+                },
+                None => FinishReason {
+                    unified: FinishReasonUnified::Interrupted,
+                    raw: None,
+                },
+            },
             usage: self.final_usage,
             provider_metadata: None,
         });
@@ -587,7 +599,9 @@ pub fn build_request_body(
     }
     if supports_reasoning_effort(model_id) {
         // The warnings of this mapping are reported by `request_warnings`.
-        if let Some(effort) = resolve_reasoning_effort(options, provider_options, &mut Vec::new()) {
+        if let Some(effort) =
+            resolve_reasoning_effort(model_id, options, provider_options, &mut Vec::new())
+        {
             body["reasoning_effort"] = effort;
         }
     }
@@ -629,30 +643,44 @@ pub fn build_request_body(
 /// that supports reasoning effort: the `reasoningEffort` provider option, else
 /// the top-level reasoning level mapped to Mistral's efforts.
 fn resolve_reasoning_effort(
+    model_id: &str,
     options: &CallOptions,
     provider_options: Option<&super::chat_language_model_options::MistralChatOptions>,
     warnings: &mut Vec<Warning>,
 ) -> Option<Value> {
-    if let Some(effort) = provider_options.and_then(|o| o.reasoning_effort) {
-        return Some(json!(effort.as_str()));
-    }
-    let reasoning = options.reasoning.filter(|r| r.is_custom())?;
-    if reasoning == ReasoningEffort::None {
-        return Some(json!("none"));
-    }
-    aimux_provider_utils::map_reasoning_to_provider_effort(
-        reasoning,
+    let provider_options_effort = provider_options
+        .and_then(|options| options.reasoning_effort)
+        .map(super::chat_language_model_options::MistralReasoningEffort::as_str);
+    // GLM-5.3 models accept only low, high and max, and cannot disable
+    // reasoning (omitting the effort uses max); the other models accept none
+    // and high.
+    let effort_map: &[(ReasoningEffort, &str)] = if supports_low_high_max(model_id) {
         &[
-            (ReasoningEffort::Minimal, "high"),
-            (ReasoningEffort::Low, "high"),
-            (ReasoningEffort::Medium, "high"),
+            (ReasoningEffort::Low, "low"),
             (ReasoningEffort::High, "high"),
-            (ReasoningEffort::Xhigh, "high"),
-        ],
-        None,
+            (ReasoningEffort::Max, "max"),
+        ]
+    } else {
+        &[
+            (ReasoningEffort::None, "none"),
+            (ReasoningEffort::High, "high"),
+        ]
+    };
+    aimux_provider_utils::map_reasoning_to_provider_effort(
+        options.reasoning.unwrap_or_default(),
+        effort_map,
+        provider_options_effort,
         warnings,
     )
     .map(|effort| json!(effort))
+}
+
+/// The models that accept only `low`, `high` and `max` reasoning effort.
+fn supports_low_high_max(model_id: &str) -> bool {
+    matches!(
+        model_id,
+        "zai-glm-5" | "zai-glm-5-3" | "zai-glm-5-3-flash" | "zai-glm-latest"
+    )
 }
 
 fn supports_reasoning_effort(model_id: &str) -> bool {
@@ -674,7 +702,11 @@ fn supports_reasoning_effort(model_id: &str) -> bool {
             | "mistral-vibe-cli-fast"
             | "mistral-vibe-cli-latest"
             | "mistral-vibe-cli-with-tools"
+            | "zai-glm-5"
             | "zai-glm-5-2"
+            | "zai-glm-5-3"
+            | "zai-glm-5-3-flash"
+            | "zai-glm-latest"
     )
 }
 
@@ -695,7 +727,7 @@ pub fn request_warnings(options: &CallOptions, model_id: &str) -> Vec<Warning> {
             super::chat_language_model_options::chat_options(options.provider_options.as_ref())
                 .ok()
                 .flatten();
-        resolve_reasoning_effort(options, provider_options.as_ref(), &mut warnings);
+        resolve_reasoning_effort(model_id, options, provider_options.as_ref(), &mut warnings);
     } else if options.reasoning.is_some_and(ReasoningEffort::is_custom) {
         warnings.push(Warning::Unsupported {
             feature: "reasoning".into(),

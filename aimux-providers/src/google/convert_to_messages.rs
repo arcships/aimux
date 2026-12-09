@@ -269,7 +269,7 @@ fn convert_assistant_parts(content: &[AssistantPart], namespace: Namespace) -> V
                         function_call.insert("id".to_string(), json!(tool_call_id));
                     }
                     function_call.insert("name".to_string(), json!(tool_name));
-                    function_call.insert("args".to_string(), input.clone());
+                    function_call.insert("args".to_string(), parse_tool_call_input(input));
                     json!({ "functionCall": function_call })
                 };
                 if let Some(signature) = signature {
@@ -352,11 +352,23 @@ fn convert_assistant_parts(content: &[AssistantPart], namespace: Namespace) -> V
     parts
 }
 
+/// `parseToolCallInput`: a tool call input given as a JSON string becomes the
+/// parsed value, so Gemini's `Struct` args type accepts it; a string that is
+/// not JSON is kept as it is.
+fn parse_tool_call_input(input: &Value) -> Value {
+    match input {
+        Value::String(raw) => serde_json::from_str(raw).unwrap_or_else(|_| input.clone()),
+        _ => input.clone(),
+    }
+}
+
 /// Convert tool-role content parts into Google `functionResponse` parts.
 ///
 /// The TS SDK uses the `functionResponse` shape:
 /// `{ functionResponse: { id?, name, response: { name, content } } }`.
-/// `content` preserves the tool output unless it contains a JSON Schema `$ref`.
+/// `content` preserves the tool output unless it contains a JSON Schema `$ref`;
+/// `error-text`, `error-json` and `execution-denied` outputs are reported under
+/// `response.error` instead, so a failed tool stays a failure.
 pub(crate) fn tool_file_media_type(file: &FilePart) -> Result<String, aimux_provider::AiMuxError> {
     aimux_provider_utils::resolve_full_media_type(file)
 }
@@ -377,8 +389,8 @@ fn convert_tool_parts(
         else {
             continue;
         };
-        let response = |content: Value| {
-            let mut value = json!({ "functionResponse": { "name": tool_name, "response": { "name": tool_name, "content": content } } });
+        let response = |key: &str, content: Value| {
+            let mut value = json!({ "functionResponse": { "name": tool_name, "response": { "name": tool_name, key: content } } });
             if namespace != Namespace::Vertex && !tool_call_id.is_empty() {
                 value["functionResponse"]["id"] = json!(tool_call_id);
             }
@@ -451,11 +463,14 @@ fn convert_tool_parts(
                             ),
                         }
                     }
-                    let mut result = response(json!(if texts.is_empty() {
-                        "Tool executed successfully.".to_string()
-                    } else {
-                        texts.join("\n")
-                    }));
+                    let mut result = response(
+                        "content",
+                        json!(if texts.is_empty() {
+                            "Tool executed successfully.".to_string()
+                        } else {
+                            texts.join("\n")
+                        }),
+                    );
                     if !files.is_empty() {
                         result["functionResponse"]["parts"] = json!(files);
                     }
@@ -464,7 +479,7 @@ fn convert_tool_parts(
                 }
                 for part in value {
                     match part {
-                        ToolResultContent::Text(part) => parts.push(response(json!(part.text))),
+                        ToolResultContent::Text(part) => parts.push(response("content", json!(part.text))),
                         ToolResultContent::File(file) => if let FileData::Data { data } = &file.data {
                             let data = aimux_provider_utils::convert_to_base64(data).into_owned();
                             parts.push(json!({ "inlineData": { "mimeType": tool_file_media_type(file).unwrap_or_else(|_| file.media_type.clone()), "data": data } }));
@@ -474,22 +489,36 @@ fn convert_tool_parts(
                     }
                 }
             }
-            ToolResultOutput::Text { value, .. } | ToolResultOutput::ErrorText { value, .. } => {
-                parts.push(response(json!(value)))
+            ToolResultOutput::Text { value, .. } => parts.push(response("content", json!(value))),
+            ToolResultOutput::Json { value, .. } => parts.push(response(
+                "content",
+                serialize_function_response_content(value),
+            )),
+            ToolResultOutput::ErrorText { value, .. } => {
+                parts.push(response("error", json!(value)))
             }
-            ToolResultOutput::Json { value, .. } | ToolResultOutput::ErrorJson { value, .. } => {
-                parts.push(response(if contains_schema_reference(value) {
-                    json!(value.to_string())
-                } else {
-                    value.clone()
-                }))
-            }
-            ToolResultOutput::ExecutionDenied { reason, .. } => parts.push(response(json!(
-                reason.as_deref().unwrap_or("Tool call execution denied.")
-            ))),
+            ToolResultOutput::ErrorJson { value, .. } => parts.push(response(
+                "error",
+                serialize_function_response_content(value),
+            )),
+            ToolResultOutput::ExecutionDenied { reason, .. } => parts.push(response(
+                "error",
+                json!(reason.as_deref().unwrap_or("Tool call execution denied.")),
+            )),
         }
     }
     parts
+}
+
+/// `serializeFunctionResponseContent`: Google reserves `{ $ref: ... }` in a
+/// structured function response for multimodal parts, so a JSON Schema
+/// reference is sent as JSON text instead of as a structured object.
+fn serialize_function_response_content(value: &Value) -> Value {
+    if contains_schema_reference(value) {
+        json!(value.to_string())
+    } else {
+        value.clone()
+    }
 }
 
 fn contains_schema_reference(value: &Value) -> bool {

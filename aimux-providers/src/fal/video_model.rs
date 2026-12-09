@@ -153,12 +153,12 @@ impl VideoModel for FalVideoModel {
         if let Some(ar) = options.aspect_ratio {
             body.insert("aspect_ratio".to_string(), json!(ar.to_string()));
         }
-        // Upstream tests `if (options.duration)` and `if (options.seed)`: a 0
-        // is not sent.
+        // Upstream tests `if (options.duration)` and `if (options.seed != null)`:
+        // a 0 duration is not sent, a 0 seed is.
         if let Some(duration) = options.duration.filter(|&duration| duration != 0) {
             body.insert("duration".to_string(), json!(format!("{duration}s")));
         }
-        if let Some(seed) = options.seed.filter(|&seed| seed != 0) {
+        if let Some(seed) = options.seed {
             body.insert("seed".to_string(), json!(seed));
         }
 

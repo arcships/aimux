@@ -11,13 +11,39 @@ use aimux_provider_utils::optional_field;
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct CohereEmbeddingProviderOptions {
+    /// `z.enum(['float', 'int8', 'uint8', 'binary', 'ubinary'])`.
+    #[serde(default, deserialize_with = "optional_field")]
+    pub(super) embedding_type: Option<EmbeddingType>,
     #[serde(default, deserialize_with = "optional_field")]
     pub(super) input_type: Option<InputType>,
     #[serde(default, deserialize_with = "optional_field")]
     pub(super) truncate: Option<Truncate>,
-    /// `z.union([z.literal(256), z.literal(512), z.literal(1024), z.literal(1536)])`.
+    /// `z.union([256, 512, 768, 1024, 1536, 2048])`.
     #[serde(default, deserialize_with = "output_dimension")]
     pub(super) output_dimension: Option<u32>,
+}
+
+/// `z.enum(['float', 'int8', 'uint8', 'binary', 'ubinary'])`.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum EmbeddingType {
+    Float,
+    Int8,
+    Uint8,
+    Binary,
+    Ubinary,
+}
+
+impl EmbeddingType {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Float => "float",
+            Self::Int8 => "int8",
+            Self::Uint8 => "uint8",
+            Self::Binary => "binary",
+            Self::Ubinary => "ubinary",
+        }
+    }
 }
 
 /// `z.enum(['search_document', 'search_query', 'classification', 'clustering'])`.
@@ -62,11 +88,11 @@ impl Truncate {
 
 fn output_dimension<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
     let value = f64::deserialize(d)?;
-    [256_u32, 512, 1024, 1536]
+    [256_u32, 512, 768, 1024, 1536, 2048]
         .into_iter()
         .find(|allowed| f64::from(*allowed) == value)
         .map(Some)
-        .ok_or_else(|| D::Error::custom("expected 256, 512, 1024 or 1536"))
+        .ok_or_else(|| D::Error::custom("expected 256, 512, 768, 1024, 1536 or 2048"))
 }
 
 /// The embedding options, parsed (all `None` without a `cohere` namespace).

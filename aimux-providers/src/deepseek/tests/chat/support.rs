@@ -22,9 +22,7 @@ pub(super) use aimux_provider::shared::provider_namespace;
 pub(super) use aimux_provider::shared::{FileBytes, FileData};
 pub(super) use aimux_provider::stream_part::StreamPart;
 pub(super) use aimux_provider::tool::FunctionTool;
-pub(super) use aimux_provider::types::{
-    FinishReasonUnified, ReasoningEffort, ResponseMetadata, Warning,
-};
+pub(super) use aimux_provider::types::{ReasoningEffort, ResponseMetadata, Warning};
 
 pub(super) fn with_options(
     mut message: LanguageModelMessage,

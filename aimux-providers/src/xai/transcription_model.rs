@@ -19,9 +19,10 @@ use serde_json::Value;
 
 use aimux_provider::ErrorCause;
 use aimux_provider::error::AiMuxError;
+use aimux_provider::shared::Warning;
 use aimux_provider::transcription_model::{
     AudioInput, TranscriptionCallOptions, TranscriptionModel, TranscriptionResponse,
-    TranscriptionResult, TranscriptionSegment,
+    TranscriptionResult, TranscriptionSegment, TranscriptionTimestampGranularity,
 };
 use aimux_provider_utils::{HttpBody, MultipartForm, media_type_to_extension};
 
@@ -230,22 +231,54 @@ impl TranscriptionModel for XaiTranscriptionModel {
         .await?;
         let response = resp.value;
 
-        Ok(TranscriptionResult {
-            words: None,
-            text: response.text,
-            segments: response
-                .words
-                .unwrap_or_default()
+        let words: Option<Vec<TranscriptionSegment>> = response.words.map(|words| {
+            words
                 .into_iter()
-                .map(|w| TranscriptionSegment {
-                    text: w.text,
-                    start_second: w.start,
-                    end_second: w.end,
+                .map(|word| TranscriptionSegment {
+                    text: word.text,
+                    start_second: word.start,
+                    end_second: word.end,
                 })
-                .collect(),
+                .collect()
+        });
+        let mut warnings = Vec::new();
+        if options
+            .timestamp_granularities
+            .as_deref()
+            .is_some_and(|granularities| {
+                granularities.contains(&TranscriptionTimestampGranularity::Segment)
+            })
+        {
+            warnings.push(Warning::Unsupported {
+                feature: "timestampGranularities".to_owned(),
+                details: Some(
+                    "xAI transcription returns word timings and does not provide separate caption segments."
+                        .to_owned(),
+                ),
+            });
+        }
+        if options
+            .timestamp_granularities
+            .as_deref()
+            .is_some_and(|granularities| {
+                granularities.contains(&TranscriptionTimestampGranularity::Word)
+            })
+            && words.as_ref().is_none_or(Vec::is_empty)
+            && !response.text.trim().is_empty()
+        {
+            warnings.push(Warning::Other {
+                message: "The xAI transcription response omitted the requested word timings."
+                    .to_owned(),
+            });
+        }
+
+        Ok(TranscriptionResult {
+            words: words.clone().filter(|words| !words.is_empty()),
+            text: response.text,
+            segments: words.unwrap_or_default(),
             language: response.language.filter(|l| !l.is_empty()),
             duration_in_seconds: response.duration,
-            warnings: Vec::new(),
+            warnings,
             request: None,
             response: TranscriptionResponse {
                 timestamp: Some(aimux_provider::Timestamp::now()),

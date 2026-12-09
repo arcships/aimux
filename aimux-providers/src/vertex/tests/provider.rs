@@ -1129,7 +1129,9 @@ async fn gemini_generate_takes_ids_and_metadata_from_the_google_model() {
         .iter()
         .map(|part| part.get("toolCallId").or_else(|| part.get("id")).unwrap())
         .collect();
-    assert_eq!(ids, ["id-0", "id-0", "id-1", "id-1", "id-2", "id-3"]);
+    // A server tool response takes its own id (or a fresh one), never the
+    // id of the call before it.
+    assert_eq!(ids, ["id-0", "id-0", "id-1", "id-2", "id-3", "id-4"]);
     // Code execution carries no server-tool metadata; an empty signature none.
     assert!(content[0].get("providerMetadata").is_none(), "{content}");
     assert!(content[1].get("providerMetadata").is_none(), "{content}");
@@ -1137,6 +1139,10 @@ async fn gemini_generate_takes_ids_and_metadata_from_the_google_model() {
     assert_eq!(
         content[2]["providerMetadata"]["googleVertex"]["serverToolCallId"],
         "id-1"
+    );
+    assert_eq!(
+        content[3]["providerMetadata"]["googleVertex"]["serverToolCallId"],
+        "id-2"
     );
     let metadata = serde_json::to_value(result.provider_metadata.unwrap()).unwrap();
     assert_eq!(metadata["googleVertex"]["serviceTier"], json!(null));

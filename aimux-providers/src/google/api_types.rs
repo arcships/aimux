@@ -144,6 +144,9 @@ pub struct StreamChunk<'a> {
     pub usage_metadata: Option<GoogleUsageMetadata>,
     #[serde(default)]
     pub prompt_feedback: Option<Value>,
+    /// An error document sent inside the event stream.
+    #[serde(default)]
+    pub error: Option<super::error::GoogleError>,
     #[serde(
         default,
         borrow,

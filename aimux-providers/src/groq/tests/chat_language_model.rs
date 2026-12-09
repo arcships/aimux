@@ -712,13 +712,38 @@ mod do_generate {
             assert!(result.warnings.is_empty());
         }
 
-        /// upstream: @ai-sdk/groq src/groq-chat-language-model.test.ts › doGenerate › top-level reasoning › should omit unsupported top-level reasoning none and warn
+        /// upstream: @ai-sdk/groq src/groq-chat-language-model.test.ts › doGenerate › top-level reasoning › should map top-level reasoning none to the lowest effort for GPT-OSS models
+        #[tokio::test]
+        async fn reasoning_none_maps_to_the_lowest_effort_for_gpt_oss_models() {
+            let server = MockServer::start().await;
+            mock_json(&server, groq_text_body()).await;
+
+            let model = model_at(&server, "openai/gpt-oss-120b");
+
+            let options = CallOptions {
+                reasoning: Some(ReasoningEffort::None),
+                ..default_options(test_prompt())
+            };
+            let result = model.do_generate(&options).await.unwrap();
+
+            let body = first_request_body(&server).await;
+            assert_eq!(body["reasoning_effort"], "low");
+            assert!(result.warnings.iter().any(|w| matches!(
+                w,
+                aimux_provider::types::Warning::Compatibility { feature, details }
+                    if feature == "reasoning"
+                        && details.as_deref()
+                            == Some("reasoning \"none\" is not directly supported by this model. mapped to effort \"low\".")
+            )));
+        }
+
+        /// upstream: @ai-sdk/groq src/groq-chat-language-model.test.ts › doGenerate › top-level reasoning › should omit top-level reasoning none for models without reasoning and warn
         #[tokio::test]
         async fn reasoning_none_omitted_and_warns_for_other_models() {
             let server = MockServer::start().await;
             mock_json(&server, groq_text_body()).await;
 
-            let model = model_at(&server, browser_search_model_ids()[1]);
+            let model = model_at(&server, "llama-3.3-70b-versatile");
 
             let options = CallOptions {
                 reasoning: Some(ReasoningEffort::None),
@@ -1244,6 +1269,27 @@ mod do_generate {
 
 mod do_stream {
     use super::*;
+
+    /// upstream: @ai-sdk/groq src/groq-chat-language-model.test.ts › doStream › should report an interrupted finish reason when the body ends without a finish_reason
+    #[tokio::test]
+    async fn should_report_interrupted_when_the_stream_ends_without_a_finish_reason() {
+        let frame = json!({
+            "id": "chatcmpl-1",
+            "object": "chat.completion.chunk",
+            "created": 1,
+            "model": MODEL,
+            "choices": [{"index": 0, "delta": {"content": "Hi"}, "finish_reason": null}],
+        })
+        .to_string();
+        let fetch = MockFetch::new(vec![sse_response(&[&frame], &[])]);
+        let result = model(&fetch).do_stream(&options()).await.unwrap();
+        let parts = stream_parts(result).await;
+        let finish = parts
+            .iter()
+            .find(|part| part["type"] == "finish")
+            .expect("a finish part");
+        assert_eq!(finish["finishReason"], json!({"unified": "interrupted"}));
+    }
 
     mod tool_call {
         use super::*;

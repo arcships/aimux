@@ -50,12 +50,13 @@ struct GoogleLanguageModelOptions {
     request_type: Option<RequestType>,
 }
 
-/// `z.enum(['TEXT', 'IMAGE'])`.
+/// `z.enum(['TEXT', 'IMAGE', 'AUDIO'])`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 enum ResponseModality {
     Text,
     Image,
+    Audio,
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,7 +75,7 @@ struct ThinkingConfig {
     thinking_level: Option<ThinkingLevel>,
 }
 
-/// `z.enum(['minimal', 'low', 'medium', 'high'])`.
+/// `z.enum(['minimal', 'low', 'medium', 'high', 'xhigh'])`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum ThinkingLevel {
@@ -82,6 +83,7 @@ enum ThinkingLevel {
     Low,
     Medium,
     High,
+    Xhigh,
 }
 
 #[derive(Debug, Deserialize)]
@@ -108,6 +110,16 @@ enum HarmCategory {
     SexuallyExplicit,
     #[serde(rename = "HARM_CATEGORY_CIVIC_INTEGRITY")]
     CivicIntegrity,
+    #[serde(rename = "HARM_CATEGORY_IMAGE_HATE")]
+    ImageHate,
+    #[serde(rename = "HARM_CATEGORY_IMAGE_DANGEROUS_CONTENT")]
+    ImageDangerousContent,
+    #[serde(rename = "HARM_CATEGORY_IMAGE_HARASSMENT")]
+    ImageHarassment,
+    #[serde(rename = "HARM_CATEGORY_IMAGE_SEXUALLY_EXPLICIT")]
+    ImageSexuallyExplicit,
+    #[serde(rename = "HARM_CATEGORY_JAILBREAK")]
+    Jailbreak,
 }
 
 #[derive(Debug, Deserialize)]

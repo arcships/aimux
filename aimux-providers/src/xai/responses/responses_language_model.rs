@@ -35,8 +35,10 @@ use futures::StreamExt;
 use serde_json::{Value, json};
 
 use crate::shared::EndpointConfig;
-use crate::stream::{Controller, Emit, FINISH_OTHER, StreamContext};
-use crate::xai::supports_reasoning_effort;
+use crate::stream::{Controller, Emit, StreamContext};
+use crate::xai::supports_reasoning_effort::{
+    supports_none_reasoning_effort, supports_reasoning_effort,
+};
 
 use super::convert_responses_usage::convert_xai_responses_usage;
 use super::convert_to_responses_input::convert_to_xai_responses_input;
@@ -919,6 +921,13 @@ impl XaiResponsesStream {
                             },
                             raw: Some(status.to_string()),
                         });
+                    } else {
+                        // The terminal event arrived, but supplied no
+                        // recognized reason.
+                        *final_finish_reason = Some(FinishReason {
+                            unified: FinishReasonUnified::Other,
+                            raw: None,
+                        });
                     }
                     return;
                 }
@@ -971,7 +980,7 @@ impl XaiResponsesStream {
                     });
                     *final_finish_reason = Some(FinishReason {
                         unified: FinishReasonUnified::Error,
-                        raw: Some("error".to_string()),
+                        raw: None,
                     });
                     *finished = true;
                     return;
@@ -1304,7 +1313,20 @@ impl XaiResponsesStream {
         );
 
         controller.enqueue(StreamPart::Finish {
-            finish_reason: self.final_finish_reason.clone().unwrap_or(FINISH_OTHER),
+            // A clean end without the provider's completion signal is
+            // interrupted; a stream that reported an error before one is an
+            // error.
+            finish_reason: match self.final_finish_reason.clone() {
+                Some(reason) => reason,
+                None if self.stream_errored => FinishReason {
+                    unified: FinishReasonUnified::Error,
+                    raw: None,
+                },
+                None => FinishReason {
+                    unified: FinishReasonUnified::Interrupted,
+                    raw: None,
+                },
+            },
             usage: self.final_usage.take().unwrap_or_else(zero_usage),
             provider_metadata: provider_meta,
         });
@@ -1381,25 +1403,24 @@ pub fn build_responses_request_body(
                     "reasoning \"{reasoning}\" is not supported by this model."
                 )),
             });
-        } else if reasoning == ReasoningEffort::None && reasoning_effort.is_none() {
-            reasoning_effort = Some("none".to_string());
         } else {
+            // `none` is sent only where the model can disable reasoning; the
+            // other levels map to the closest effort the model supports.
+            let mut effort_map: Vec<(ReasoningEffort, &str)> = Vec::new();
+            if supports_none_reasoning_effort(model_id) {
+                effort_map.push((ReasoningEffort::None, "none"));
+            }
+            effort_map.extend([
+                (ReasoningEffort::Low, "low"),
+                (ReasoningEffort::Medium, "medium"),
+                (ReasoningEffort::High, "high"),
+            ]);
+            if model_id == "grok-4.6" {
+                effort_map.push((ReasoningEffort::Xhigh, "xhigh"));
+            }
             reasoning_effort = aimux_provider_utils::map_reasoning_to_provider_effort(
                 reasoning,
-                &[
-                    (ReasoningEffort::Minimal, "low"),
-                    (ReasoningEffort::Low, "low"),
-                    (ReasoningEffort::Medium, "medium"),
-                    (ReasoningEffort::High, "high"),
-                    (
-                        ReasoningEffort::Xhigh,
-                        if model_id == "grok-4.6" {
-                            "xhigh"
-                        } else {
-                            "high"
-                        },
-                    ),
-                ],
+                &effort_map,
                 reasoning_effort.as_deref(),
                 &mut warnings,
             )

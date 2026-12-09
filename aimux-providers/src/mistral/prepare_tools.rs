@@ -18,8 +18,8 @@ pub struct PreparedTools {
 /// Prepare `FunctionTool`s into the Mistral `tools` / `tool_choice` JSON shape.
 ///
 /// Key difference from OpenAI: `LanguageModelV4ToolChoice::Required` maps to `"any"` (not
-/// `"required"`), and `LanguageModelV4ToolChoice::Tool` filters the tools array and also uses
-/// `"any"`.
+/// `"required"`), and `LanguageModelV4ToolChoice::Tool` names the function in
+/// a native `{ type: "function", function: { name } }` choice.
 #[must_use]
 pub fn prepare_tools(
     tools: &Option<Vec<FunctionTool>>,
@@ -52,22 +52,6 @@ pub fn prepare_tools(
         }
     };
 
-    // Handle LanguageModelV4ToolChoice::Tool which needs to filter the tools array.
-    if let (Some(tools), Some(LanguageModelV4ToolChoice::Tool { tool_name })) =
-        (&tools_opt, tool_choice)
-    {
-        let filtered: Vec<Value> = tools
-            .iter()
-            .filter(|t| t["function"]["name"].as_str() == Some(tool_name.as_str()))
-            .cloned()
-            .collect();
-        return PreparedTools {
-            tools: Some(filtered),
-            tool_choice: Some(json!("any")),
-            tool_warnings,
-        };
-    }
-
     let tool_choice_opt = match (&tools_opt, tool_choice) {
         (None, _) => None,
         (Some(_), None) => None,
@@ -75,7 +59,10 @@ pub fn prepare_tools(
             LanguageModelV4ToolChoice::Auto => Some(json!("auto")),
             LanguageModelV4ToolChoice::None => Some(json!("none")),
             LanguageModelV4ToolChoice::Required => Some(json!("any")),
-            LanguageModelV4ToolChoice::Tool { .. } => Some(json!("any")),
+            LanguageModelV4ToolChoice::Tool { tool_name } => Some(json!({
+                "type": "function",
+                "function": { "name": tool_name },
+            })),
         },
     };
 
