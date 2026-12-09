@@ -68,14 +68,14 @@ pub fn create_provider_stream_error(
         provider_code,
         response_body: Some(event.to_string()),
         response_headers: Some(response_headers),
-        data: (!data.is_null()).then(|| crate::logging::redact_error_context(data)),
+        data: (!data.is_null()).then(|| crate::redaction::redact_error_context(data)),
         is_retryable: is_retryable
             .unwrap_or_else(|| status_code.is_some_and(aimux_provider::error::is_retryable_status)),
         origin: aimux_provider::ApiCallErrorOrigin::StreamEvent,
         ..ApiCallError::new(
             message,
             crate::http::sanitized_request_url(&url.into()),
-            crate::logging::redact_error_context(request_body_values),
+            crate::redaction::redact_error_context(request_body_values),
         )
     }))
 }

@@ -23,8 +23,10 @@ use crate::fetch_untrusted_url::{
     DownloadConnectionPolicy, RedirectLoopError, send_following_redirects,
 };
 use crate::handle_fetch_error::fetch_error_to_ai_mux_error;
-use crate::logging::{body_logging_enabled, redact_body};
-use crate::redaction::{sanitize_unparseable_url, sanitize_url, sanitize_url_str};
+use crate::redaction::{
+    body_logging_enabled, redact_body, redact_request_values, sanitize_unparseable_url,
+    sanitize_url, sanitize_url_str,
+};
 
 /// Explicit raw request body used only by `post_to_api`.
 #[derive(Debug, Clone)]
@@ -285,7 +287,7 @@ fn api_call_error(request: &PreparedRequest, message: impl Into<String>) -> ApiC
     ApiCallError::new(
         message,
         request.sanitized_url(),
-        crate::logging::redact_request_values(&request.body),
+        redact_request_values(&request.body),
     )
 }
 
@@ -304,7 +306,8 @@ pub(crate) async fn send_request_once(
         call_id = request.call_id.as_deref().unwrap_or(""),
         "request"
     );
-    if body_logging_enabled()
+    if tracing::enabled!(target: "aimux_provider_utils::http", tracing::Level::TRACE)
+        && body_logging_enabled()
         && let HttpBody::Json(value) = &*request.body
     {
         tracing::trace!(
@@ -351,7 +354,7 @@ fn map_provider_redirect_error(request: &PreparedRequest, error: RedirectLoopErr
             let error = fetch_error_to_ai_mux_error(
                 error,
                 &request.sanitized_url(),
-                &crate::logging::redact_request_values(&request.body),
+                &redact_request_values(&request.body),
             );
             if reached_server {
                 request.kind.after_send(error)

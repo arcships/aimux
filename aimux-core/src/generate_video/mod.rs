@@ -1,5 +1,9 @@
 use std::time::{Duration, Instant};
 
+use crate::observation::{
+    ActiveCall, CallInput, CallOutcome, OperationKind, enter_operation, scope_call,
+};
+use crate::operation::OperationSettings;
 use crate::util::download::create_download;
 use crate::util::{retry, timeout};
 use aimux_provider::AbortSignal;
@@ -8,6 +12,7 @@ use aimux_provider::shared::{SharedHeaders, SharedProviderMetadata};
 use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoModel, VideoOperationStatus, VideoPollOptions, VideoResult,
 };
+use aimux_provider_utils::{DiagnosticModel, DiagnosticScope, ExchangePhase};
 
 /// Default polling pacing matching the AI SDK (`generate-video/generate-video.ts:543-544`).
 const DEFAULT_POLL_INTERVAL_MS: u64 = 5_000;
@@ -82,39 +87,60 @@ pub async fn generate_video(
     model: &dyn VideoModel,
     options: VideoCallOptions,
 ) -> Result<VideoResult, AiMuxError> {
-    let timeout = timeout::OperationTimeout::new(options.timeout.unwrap_or_default())?;
-    let abort_signal = options.abort_signal.clone();
-    let scope = crate::recording::unrecorded_operation_scope(
-        "video-model",
+    let settings = OperationSettings {
+        max_retries: options.max_retries,
+        timeout: options.timeout,
+        session_id: None,
+    };
+    let active = enter_operation(
+        OperationKind::Video,
         model.provider(),
         model.model_id(),
+        &settings,
     );
-    timeout::run(
-        aimux_provider_utils::DiagnosticScope::scope(Some(scope), start_and_poll(model, options)),
-        abort_signal.as_ref(),
-        timeout,
-    )
-    .await
+    let result = async {
+        let op_timeout = timeout::OperationTimeout::new(options.timeout.unwrap_or_default())?;
+        let abort_signal = options.abort_signal.clone();
+        if options.n == 0 {
+            return Err(AiMuxError::invalid_argument(
+                "video generation `n` must be at least 1".to_string(),
+            ));
+        }
+        active.emit_input(CallInput::Video { options: &options });
+        timeout::run(
+            scope_call(
+                active.inner_call_scope(),
+                start_and_poll(model, options, &active),
+            ),
+            abort_signal.as_ref(),
+            op_timeout,
+        )
+        .await
+    }
+    .await;
+    active.finish_result(&result, |result| CallOutcome::Video { result });
+    result
 }
 
 async fn start_and_poll(
     model: &dyn VideoModel,
     options: VideoCallOptions,
+    active: &ActiveCall,
 ) -> Result<VideoResult, AiMuxError> {
-    if options.n == 0 {
-        return Err(AiMuxError::invalid_argument(
-            "video generation `n` must be at least 1".to_string(),
-        ));
-    }
-
     let abort_signal = options.abort_signal.clone();
     let retries = retry::prepare_retries(options.max_retries, abort_signal.clone());
-
     let poll = PollPacing::resolve(options.poll);
+    let root_scope = active.diagnostic_scope();
+    let model_diag = DiagnosticModel::new(model.provider(), model.model_id());
 
-    // Split `n` into `max_per_call`-sized batches (AI SDK `generateVideo` /
-    // `generateImage`): every batch but the last is full-sized, the last one
-    // takes the remainder (or a full batch when `n` divides evenly).
+    let batch_ctx = VideoBatchContext {
+        root_scope: &root_scope,
+        model_diag: &model_diag,
+        model,
+        retries: &retries,
+        poll,
+        abort_signal: abort_signal.clone(),
+    };
     let max_per_call = model.max_videos_per_call().unwrap_or(options.n).max(1);
     let last = options.n.div_ceil(max_per_call) - 1;
     let batches = (0..=last).map(|i| {
@@ -122,8 +148,6 @@ async fn start_and_poll(
         if last > 0
             && let Some(headers) = batch_options.headers.as_mut()
         {
-            // Distinct batches must not deduplicate each other. Deriving the
-            // suffix from the batch index also keeps caller-key replays stable.
             for (name, key) in headers.iter_mut() {
                 if name.eq_ignore_ascii_case("idempotency-key") {
                     *key = format!("{key}:batch:{i}");
@@ -138,11 +162,9 @@ async fn start_and_poll(
                 remainder => remainder,
             }
         };
-        start_and_poll_one_batch(model, batch_options, &retries, poll, abort_signal.clone())
+        start_and_poll_one_batch(i, &batch_ctx, batch_options)
     });
 
-    // `n >= 1` was checked above, so at least one batch ran; the first
-    // batch's `response` represents the call for telemetry purposes.
     let mut results = futures::future::try_join_all(batches).await?.into_iter();
     let mut merged = results.next().expect("at least one batch");
     for result in results {
@@ -158,7 +180,12 @@ async fn start_and_poll(
         .unwrap_or_else(|| create_download(None));
     for video in &mut merged.videos {
         if let VideoData::Url { url, media_type } = video {
-            let file = download.download(url, abort_signal.as_ref()).await?;
+            let file = active
+                .run_phase(
+                    ExchangePhase::Auxiliary,
+                    download.download(url, abort_signal.as_ref()),
+                )
+                .await?;
             let media_type = downloaded_video_media_type(media_type, file.media_type.as_deref());
             *video = VideoData::Binary {
                 data: file.data,
@@ -196,17 +223,20 @@ pub(super) fn downloaded_video_media_type(own: &str, downloaded: Option<&str>) -
 /// `generate-video/generate-video.ts:520-536`, `:582`, `:613`). Tests:
 /// `start_retry_reuses_one_idempotency_key`,
 /// `caller_idempotency_key_is_preserved_for_start_and_status`.
-async fn start_and_poll_one_batch(
-    model: &dyn VideoModel,
-    options: VideoCallOptions,
-    retries: &retry::PreparedRetries,
+struct VideoBatchContext<'a> {
+    root_scope: &'a DiagnosticScope,
+    model_diag: &'a DiagnosticModel,
+    model: &'a dyn VideoModel,
+    retries: &'a retry::PreparedRetries,
     poll: PollPacing,
     abort_signal: Option<AbortSignal>,
+}
+
+async fn start_and_poll_one_batch(
+    batch_index: u32,
+    ctx: &VideoBatchContext<'_>,
+    options: VideoCallOptions,
 ) -> Result<VideoResult, AiMuxError> {
-    // `do_start` is billable: mint one idempotency key per logical start,
-    // OUTSIDE the retry closure, so providers that honor this header can
-    // deduplicate a replay where the first attempt succeeded but its response
-    // was lost. A caller-supplied key wins (AI SDK generate-video parity).
     let mut start_options = options.clone();
     let headers = start_options.headers.get_or_insert_with(SharedHeaders::new);
     if !headers
@@ -219,39 +249,52 @@ async fn start_and_poll_one_batch(
         );
     }
 
-    let start = retries.retry(|| model.do_start(&start_options)).await?;
+    let start_scope = ctx.root_scope.child(
+        format!("video.batch[{batch_index}].start"),
+        ctx.model_diag.clone(),
+    );
+    let start = DiagnosticScope::scope(
+        Some(start_scope),
+        ctx.retries.retry(|| ctx.model.do_start(&start_options)),
+    )
+    .await?;
 
     let poll_started = Instant::now();
+    let mut poll_index: usize = 0;
     loop {
         let elapsed = poll_started.elapsed();
-        if elapsed >= poll.timeout {
-            return Err(poll.timeout_error());
+        if elapsed >= ctx.poll.timeout {
+            return Err(ctx.poll.timeout_error());
         }
         retry::delay(
-            poll.interval.min(poll.timeout - elapsed),
-            abort_signal.as_ref(),
+            ctx.poll.interval.min(ctx.poll.timeout - elapsed),
+            ctx.abort_signal.as_ref(),
         )
         .await?;
 
         let elapsed = poll_started.elapsed();
-        if elapsed >= poll.timeout {
-            return Err(poll.timeout_error());
+        if elapsed >= ctx.poll.timeout {
+            return Err(ctx.poll.timeout_error());
         }
 
-        // As the AI SDK does, each status check, retries included, races the
-        // time left in the poll budget; when the budget runs out the pending
-        // request is dropped (cancelled) and the poll fails with the polling
-        // timeout (ai@7.0.127 generate-video/generate-video.ts:586-625).
+        let poll_scope = ctx.root_scope.child(
+            format!("video.batch[{batch_index}].poll[{poll_index}]"),
+            ctx.model_diag.clone(),
+        );
+        poll_index += 1;
         let status = tokio::time::timeout(
-            poll.timeout - elapsed,
-            retries.retry(|| model.do_status(&start.operation, &options)),
+            ctx.poll.timeout - elapsed,
+            DiagnosticScope::scope(
+                Some(poll_scope),
+                ctx.retries
+                    .retry(|| ctx.model.do_status(&start.operation, &options)),
+            ),
         )
         .await
-        .map_err(|_| poll.timeout_error())??;
+        .map_err(|_| ctx.poll.timeout_error())??;
         match status {
             VideoOperationStatus::Pending => {}
             VideoOperationStatus::Completed(mut result) => {
-                // Start-call warnings/metadata precede the completion's own.
                 let mut warnings = start.warnings;
                 warnings.append(&mut result.warnings);
                 result.warnings = warnings;

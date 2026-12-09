@@ -1,7 +1,9 @@
-use crate::util::{retry, timeout};
+use crate::observation::{
+    CallInput, CallOutcome, OperationKind, SimpleCallContext, run_simple_operation,
+};
+use crate::operation::OperationSettings;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::reranking_model::{RerankingCallOptions, RerankingModel, RerankingResult};
-use aimux_provider_utils::DiagnosticScope;
 
 /// User-facing reranking with Core-owned retry and timeout.
 ///
@@ -12,18 +14,23 @@ pub async fn rerank(
     model: &dyn RerankingModel,
     options: RerankingCallOptions,
 ) -> Result<RerankingResult, AiMuxError> {
-    let timeout = timeout::OperationTimeout::new(options.timeout.unwrap_or_default())?;
-    let abort_signal = options.abort_signal.clone();
-    let retries = retry::prepare_retries(options.max_retries, abort_signal.clone());
-    let scope = crate::recording::unrecorded_operation_scope(
-        "reranking-model",
-        model.provider(),
-        model.model_id(),
-    );
-    timeout::run(
-        DiagnosticScope::scope(Some(scope), retries.retry(|| model.do_rerank(&options))),
-        abort_signal.as_ref(),
-        timeout,
+    let ctx = SimpleCallContext {
+        kind: OperationKind::Rerank,
+        provider: model.provider(),
+        model_id: model.model_id(),
+        settings: OperationSettings {
+            max_retries: options.max_retries,
+            timeout: options.timeout,
+            session_id: None,
+        },
+        abort_signal: options.abort_signal.clone(),
+        options: &options,
+    };
+    run_simple_operation(
+        ctx,
+        |opts| CallInput::Rerank { options: opts },
+        |result| CallOutcome::Rerank { result },
+        || model.do_rerank(&options),
     )
     .await
 }

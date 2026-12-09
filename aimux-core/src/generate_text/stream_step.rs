@@ -354,8 +354,6 @@ pub(super) fn spawn_stream_pump(
         loop {
             let next = tokio::select! {
                 biased;
-                // Dropping the provider stream cancels the in-flight HTTP
-                // exchange; the consumer side reports the abort.
                 () = timeout::wait_for_abort(pump_abort.as_ref()) => break,
                 () = timeout::wait_for_deadline(operation_deadline) => {
                     send_terminal_err(
@@ -438,6 +436,8 @@ pub(super) fn spawn_stream_pump(
                 };
             }
         }
+        drop(provider_stream);
+        drop(tx);
     });
     (AbortOnDrop(pump), rx, overflow_error)
 }

@@ -25,6 +25,7 @@ futures = { workspace = true }
 async-stream = { workspace = true }
 tracing = { workspace = true }
 indexmap = { workspace = true }
+pin-project-lite = { workspace = true }
 tokio = { version = "1", features = ["time", "macros", "rt", "sync"] }
 url = { workspace = true }
 rand = { workspace = true }

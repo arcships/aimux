@@ -2,6 +2,8 @@ use indexmap::IndexMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::observation::{CallInput, CallOutcome, OperationKind, enter_operation};
+use crate::operation::OperationSettings;
 use crate::util::{retry, timeout};
 use aimux_provider::AbortSignal;
 use aimux_provider::decision_model::{
@@ -121,93 +123,104 @@ pub async fn decide(
     model: &dyn DecisionModel,
     options: DecideOptions,
 ) -> Result<DecideResult, AiMuxError> {
-    validate_decision_input(&options.questions)?;
-    if options.max_output_tokens == Some(0) {
-        return Err(AiMuxError::invalid_argument(
-            "Invalid argument for parameter maxOutputTokens: maxOutputTokens must be >= 1",
-        ));
-    }
-    for (id, question) in &options.questions {
-        let question_type = question.question_type();
-        if !model.supported_question_types().contains(&question_type) {
-            return Err(unsupported_question_type_error(
-                id,
-                question_type,
-                model.provider(),
-                model.model_id(),
-            ));
-        }
-    }
     // The operation settings a model below the decision reads, as in
     // `generate_text` (a language model under `DecisionLanguageModel` may be
     // a router whose children take the retry count from them).
-    let settings = crate::operation::OperationSettings {
+    let settings = OperationSettings {
         max_retries: options.max_retries,
         timeout: options.timeout,
         session_id: None,
     };
-    let timeout = timeout::OperationTimeout::new(options.timeout.unwrap_or_default())?;
-    let abort_signal = options.abort_signal.clone();
-    let retries = retry::prepare_retries(options.max_retries, abort_signal.clone());
-    let (scope, call_id, recorder) =
-        crate::recording::operation_scope("decision", model.provider(), model.model_id());
-    if let Some(rec) = &recorder {
-        rec.record_decision_input(&call_id, &options, model.provider(), model.model_id());
-        rec.record_provider(
-            &call_id,
-            &crate::recording::ProviderRecord::from_model(model.provider(), model.model_id()),
-        );
-    }
-    let call = DecisionCallOptions {
-        state: options.state,
-        questions: options.questions,
-        max_output_tokens: options.max_output_tokens,
-        reasoning: options.reasoning,
-        abort_signal: abort_signal.clone(),
-        headers: options.headers,
-        provider_options: options.provider_options,
-    };
-    let result = settings
-        .scope(timeout::run(
-            aimux_provider_utils::DiagnosticScope::scope(
-                Some(scope),
-                retries.retry(|| async {
+    let mut active = enter_operation(
+        OperationKind::Decision,
+        model.provider(),
+        model.model_id(),
+        &settings,
+    );
+    let recorder = crate::recording::attach_legacy_recorder(&mut active);
+    let call_id = active.call_id().to_owned();
+    let mut legacy_input_recorded = false;
+
+    let result = async {
+        validate_decision_input(&options.questions)?;
+        if options.max_output_tokens == Some(0) {
+            return Err(AiMuxError::invalid_argument(
+                "Invalid argument for parameter maxOutputTokens: maxOutputTokens must be >= 1",
+            ));
+        }
+        for (id, question) in &options.questions {
+            let question_type = question.question_type();
+            if !model.supported_question_types().contains(&question_type) {
+                return Err(unsupported_question_type_error(
+                    id,
+                    question_type,
+                    model.provider(),
+                    model.model_id(),
+                ));
+            }
+        }
+        let op_timeout = timeout::OperationTimeout::new(options.timeout.unwrap_or_default())?;
+        let abort_signal = options.abort_signal.clone();
+        let retries = retry::prepare_retries(options.max_retries, abort_signal.clone());
+        active.emit_input(CallInput::Decision { options: &options });
+        if let Some(rec) = &recorder {
+            rec.record_decision_input(&call_id, &options, model.provider(), model.model_id());
+            rec.record_provider(
+                &call_id,
+                &crate::recording::ProviderRecord::from_model(model.provider(), model.model_id()),
+            );
+            legacy_input_recorded = true;
+        }
+        let call = DecisionCallOptions {
+            state: options.state,
+            questions: options.questions,
+            max_output_tokens: options.max_output_tokens,
+            reasoning: options.reasoning,
+            abort_signal: abort_signal.clone(),
+            headers: options.headers,
+            provider_options: options.provider_options,
+        };
+        settings
+            .scope(timeout::run(
+                active.run_scoped(retries.retry(|| async {
                     check_abort(abort_signal.as_ref())?;
                     model.do_decide(&call).await
-                }),
-            ),
-            abort_signal.as_ref(),
-            timeout,
-        ))
-        .await
-        .and_then(|result| {
-            check_abort(abort_signal.as_ref())?;
-            validate_decision_answers(&call.questions, &result.answers, result.rounding)?;
-            let usage = result.usage.unwrap_or_default();
-            let mut response = result.response.unwrap_or_default();
-            response
-                .timestamp
-                .get_or_insert_with(aimux_provider::timestamp::Timestamp::now);
-            response
-                .model_id
-                .get_or_insert_with(|| model.model_id().to_owned());
-            Ok(DecideResult {
-                answers: result.answers,
-                usage: DecideUsage {
-                    input_tokens: usage.input_tokens,
-                    output_tokens: usage.output_tokens,
-                    total_tokens: usage
-                        .input_tokens
-                        .zip(usage.output_tokens)
-                        .and_then(|(input, output)| input.checked_add(output)),
-                },
-                warnings: result.warnings,
-                rounding: result.rounding,
-                provider_metadata: result.provider_metadata,
-                response,
+                })),
+                abort_signal.as_ref(),
+                op_timeout,
+            ))
+            .await
+            .and_then(|result| {
+                check_abort(abort_signal.as_ref())?;
+                validate_decision_answers(&call.questions, &result.answers, result.rounding)?;
+                let usage = result.usage.unwrap_or_default();
+                let mut response = result.response.unwrap_or_default();
+                response
+                    .timestamp
+                    .get_or_insert_with(aimux_provider::timestamp::Timestamp::now);
+                response
+                    .model_id
+                    .get_or_insert_with(|| model.model_id().to_owned());
+                Ok(DecideResult {
+                    answers: result.answers,
+                    usage: DecideUsage {
+                        input_tokens: usage.input_tokens,
+                        output_tokens: usage.output_tokens,
+                        total_tokens: usage
+                            .input_tokens
+                            .zip(usage.output_tokens)
+                            .and_then(|(input, output)| input.checked_add(output)),
+                    },
+                    warnings: result.warnings,
+                    rounding: result.rounding,
+                    provider_metadata: result.provider_metadata,
+                    response,
+                })
             })
-        });
-    if let Some(rec) = recorder {
+    }
+    .await;
+
+    if legacy_input_recorded && let Some(rec) = recorder {
         let outcome = match &result {
             Ok(result) => crate::recording::OutcomeRecord {
                 status: crate::recording::OutcomeStatus::Success,
@@ -222,5 +235,6 @@ pub async fn decide(
         rec.record_transport_closed(&call_id);
         rec.record_outcome(&call_id, &outcome);
     }
+    active.finish_result(&result, |result| CallOutcome::Decision { result });
     result
 }

@@ -30,6 +30,7 @@ pub mod generate_video;
 pub mod json_repair;
 pub mod math;
 pub mod middleware;
+pub mod observation;
 pub mod openai_output;
 pub mod operation;
 pub mod prompt;

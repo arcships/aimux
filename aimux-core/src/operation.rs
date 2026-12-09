@@ -55,8 +55,8 @@ impl OperationSettings {
     /// drives a model directly uses it to give composite children a retry
     /// count or the trace layer a session id. A task spawned inside the
     /// future does not inherit the settings.
-    pub async fn scope<F: Future>(self, future: F) -> F::Output {
-        CURRENT.scope(self, future).await
+    pub fn scope<F: Future>(self, future: F) -> impl Future<Output = F::Output> {
+        CURRENT.scope(self, future)
     }
 }
 

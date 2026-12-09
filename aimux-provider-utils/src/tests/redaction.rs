@@ -172,3 +172,30 @@ fn extract_response_header_pairs_sanitizes_location_headers() {
         assert!(!value.contains("SECRET"), "leaked secret in {value}");
     }
 }
+
+#[test]
+fn redaction_module_exposes_error_context_body_and_request_value_redaction() {
+    let redacted = crate::redaction::redact_error_context(serde_json::json!({
+        "api_key": "sk-secret",
+        "model": "gpt-4o"
+    }));
+    assert_eq!(redacted["api_key"], "[REDACTED]");
+    assert_eq!(redacted["model"], "gpt-4o");
+
+    let body = crate::redaction::redact_body(r#"{"token":"secret","ok":true}"#);
+    assert!(body.contains(r#""token":"[REDACTED]""#));
+    assert!(!body.contains("secret"));
+
+    let req_val = crate::redaction::redact_request_values(&crate::http::HttpBody::Json(
+        serde_json::json!({ "authorization": "Bearer secret", "k": 1 }),
+    ));
+    assert_eq!(req_val["authorization"], "[REDACTED]");
+    assert_eq!(req_val["k"], 1);
+
+    // Compatibility path in logging remains available in C5a.
+    let via_logging = crate::logging::redact_error_context(serde_json::json!({
+        "api_key": "sk-secret"
+    }));
+    assert_eq!(via_logging["api_key"], "[REDACTED]");
+    let _ = crate::redaction::body_logging_enabled();
+}
