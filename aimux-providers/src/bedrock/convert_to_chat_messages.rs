@@ -12,6 +12,8 @@
 //! - Consecutive same-role messages are merged into a single message (matching
 //!   the TS `groupIntoBlocks` behaviour).
 
+use std::collections::HashSet;
+
 use super::chat_language_model_options::{
     FilePartOptions, ImagePartOptions, ReasoningMetadata, TextPartOptions,
 };
@@ -76,7 +78,7 @@ pub(super) fn convert_prompt(
 
     let mut system: Vec<Value> = Vec::new();
     let mut messages: Vec<Value> = Vec::new();
-    let mut document_counter: u32 = 0;
+    let mut document_names = DocumentNames::default();
     let num_blocks = blocks.len();
 
     for (bi, (blk, idxs)) in blocks.iter().enumerate() {
@@ -115,7 +117,7 @@ pub(super) fn convert_prompt(
                                         if matches!(file.data, FileData::Reference { .. }) {
                                             continue;
                                         }
-                                        push_file_part(file, &mut content, &mut document_counter);
+                                        push_file_part(file, &mut content, &mut document_names);
                                         &file.provider_options
                                     }
                                 };
@@ -136,7 +138,7 @@ pub(super) fn convert_prompt(
                                 push_tool_result(
                                     part,
                                     &mut content,
-                                    &mut document_counter,
+                                    &mut document_names,
                                     is_mistral,
                                 );
                                 if let Some(cp) = cache_point(part.provider_options.as_ref()) {
@@ -216,7 +218,7 @@ pub(super) fn convert_prompt(
                                 push_tool_result(
                                     part,
                                     &mut results,
-                                    &mut document_counter,
+                                    &mut document_names,
                                     is_mistral,
                                 );
                             }
@@ -288,10 +290,10 @@ fn push_user_text(part: &TextPart, content: &mut Vec<Value>) {
 fn push_tool_result(
     part: &ToolResultPart,
     content: &mut Vec<Value>,
-    doc_counter: &mut u32,
+    document_names: &mut DocumentNames,
     is_mistral: bool,
 ) {
-    let result_content = resolve_tool_result_output(&part.output, doc_counter);
+    let result_content = resolve_tool_result_output(&part.output, document_names);
     // The Converse API carries the outcome beside the content; the AI SDK
     // never writes it (#470).
     let status = if tool_result_is_error(&part.output) {
@@ -319,7 +321,43 @@ fn tool_result_is_error(output: &ToolResultOutput) -> bool {
     }
 }
 
-fn push_file_part(file: &FilePart, content: &mut Vec<Value>, doc_counter: &mut u32) {
+/// Names every document of one request: `getDocumentName` of
+/// convert-to-amazon-bedrock-chat-messages.ts. Bedrock rejects duplicate
+/// document names, so a taken name (including the sanitized collision of a
+/// different filename and an empty name falling back to `document-N`) gets a
+/// ` (2)`, ` (3)`, ... suffix.
+#[derive(Default)]
+struct DocumentNames {
+    counter: u32,
+    used: HashSet<String>,
+}
+
+impl DocumentNames {
+    fn next(&mut self, filename: Option<&str>) -> String {
+        let base = match filename {
+            Some(name) if !sanitize_document_name(name).is_empty() => sanitize_document_name(name),
+            _ => {
+                self.counter += 1;
+                format!("document-{}", self.counter)
+            }
+        };
+        let mut name = base.clone();
+        let mut suffix = 2;
+        while self.used.contains(&name) {
+            let suffix_text = format!(" ({suffix})");
+            let keep = 200 - suffix_text.chars().count();
+            name = format!(
+                "{}{suffix_text}",
+                base.chars().take(keep).collect::<String>().trim_end()
+            );
+            suffix += 1;
+        }
+        self.used.insert(name.clone());
+        name
+    }
+}
+
+fn push_file_part(file: &FilePart, content: &mut Vec<Value>, document_names: &mut DocumentNames) {
     let b64 = match &file.data {
         FileData::Data {
             data: FileBytes::Binary(bytes),
@@ -350,7 +388,7 @@ fn push_file_part(file: &FilePart, content: &mut Vec<Value>, doc_counter: &mut u
         file.filename.as_deref(),
         &provider_options,
         content,
-        doc_counter,
+        document_names,
     );
     if let FileData::Url { url, .. } = &file.data
         && let Some(block) = content.last_mut()
@@ -375,7 +413,7 @@ fn push_file_block(
     filename: Option<&str>,
     provider_options: &Option<SharedProviderOptions>,
     content: &mut Vec<Value>,
-    doc_counter: &mut u32,
+    document_names: &mut DocumentNames,
 ) {
     let top_level = media_type.split('/').next().unwrap_or("");
     if top_level == "image" {
@@ -396,13 +434,7 @@ fn push_file_block(
         );
     } else {
         let format = mime_to_document_format(media_type);
-        let name = match filename {
-            Some(f) if !sanitize_document_name(f).is_empty() => sanitize_document_name(f),
-            _ => {
-                *doc_counter += 1;
-                format!("document-{}", *doc_counter)
-            }
-        };
+        let name = document_names.next(filename);
         let mut doc = serde_json::Map::new();
         doc.insert("format".to_string(), json!(format));
         doc.insert("name".to_string(), json!(name));
@@ -442,7 +474,10 @@ fn citations_enabled(provider_options: &Option<SharedProviderOptions>) -> bool {
 
 /// Resolve a tool result `output` value into Bedrock's `toolResult.content`
 /// array, mirroring the TS SDK.
-fn resolve_tool_result_output(output: &ToolResultOutput, doc_counter: &mut u32) -> Vec<Value> {
+fn resolve_tool_result_output(
+    output: &ToolResultOutput,
+    document_names: &mut DocumentNames,
+) -> Vec<Value> {
     match output {
         ToolResultOutput::Json { value, .. } | ToolResultOutput::ErrorJson { value, .. } => {
             vec![json!({ "text": value.to_string() })]
@@ -476,7 +511,7 @@ fn resolve_tool_result_output(output: &ToolResultOutput, doc_counter: &mut u32) 
                                 content.push(json!({ "video": { "format": mime_to_video_format(&part.media_type).unwrap_or(""), "source": { "bytes": bytes } } }));
                             }
                         } else {
-                            push_file_part(part, &mut content, doc_counter);
+                            push_file_part(part, &mut content, document_names);
                         }
                     }
                     ToolResultContent::Custom { .. } => {}

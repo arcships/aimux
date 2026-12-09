@@ -68,6 +68,7 @@ fn try_prepare_with(
         supports_structured_output,
         supports_strict_tools,
         false,
+        false,
     )
 }
 
@@ -888,8 +889,8 @@ mod prepare_tools {
     #[test]
     fn should_handle_tool_choice_none() {
         let result = prepare_choice(test_tool(), json!({ "type": "none" }));
-        assert_eq!(result.tools, None);
-        assert_eq!(result.tool_choice, None);
+        assert_eq!(result.tools.as_ref().map(Vec::len), Some(1));
+        assert_eq!(result.tool_choice, Some(json!({ "type": "none" })));
     }
 
     /// upstream: @ai-sdk/anthropic src/anthropic-prepare-tools.test.ts › prepareTools › should handle tool choice "tool"
@@ -950,6 +951,7 @@ mod prepare_tools {
             false,
             true,
             true,
+            false,
             false,
             CANONICAL,
             &mut cache_control_validator,
@@ -1223,7 +1225,7 @@ mod rejects_forced_tool_use {
         assert_eq!(
             json!(warnings),
             json!([{
-                "details": "toolChoice 'required' is not supported by this model because it rejects forced tool use. Using 'auto' instead. Instruct the model to use a tool in the prompt and verify that a tool call was made.",
+                "details": "toolChoice 'required' is not supported with this model or thinking configuration. Using 'auto' instead. Instruct the model to use a tool in the prompt and verify that a tool call was made.",
                 "feature": "toolChoice",
                 "type": "unsupported",
             }])
@@ -1266,7 +1268,8 @@ mod rejects_forced_tool_use {
         assert_eq!(auto_warnings, Vec::<Warning>::new());
 
         let (none, none_warnings) = body(json!({ "type": "none" }), None);
-        assert!(none.get("tools").is_none(), "{none}");
+        assert_eq!(none["tool_choice"], json!({ "type": "none" }));
+        assert_eq!(none["tools"].as_array().unwrap().len(), 2);
         assert_eq!(none_warnings, Vec::<Warning>::new());
     }
 }

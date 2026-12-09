@@ -6691,6 +6691,7 @@ mod anthropic_language_model {
                                     "contextManagement": null,
                                     "iterations": null,
                                     "stopSequence": null,
+                                    "serviceTier": "standard",
                                     "usage": {
                                         "cache_creation": {
                                             "ephemeral_1h_input_tokens": 0,
@@ -6860,6 +6861,7 @@ mod anthropic_language_model {
                                     "contextManagement": null,
                                     "iterations": null,
                                     "stopSequence": null,
+                                    "serviceTier": "standard",
                                     "usage": {
                                         "cache_creation": {
                                             "ephemeral_1h_input_tokens": 0,
@@ -7082,6 +7084,7 @@ mod anthropic_language_model {
                                     "contextManagement": null,
                                     "iterations": null,
                                     "stopSequence": null,
+                                    "serviceTier": "standard",
                                     "usage": {
                                         "cache_creation": {
                                             "ephemeral_1h_input_tokens": 0,
@@ -10009,6 +10012,7 @@ mod anthropic_language_model {
                                     "contextManagement": null,
                                     "iterations": null,
                                     "stopSequence": null,
+                                    "serviceTier": "standard",
                                     "usage": {
                                         "cache_creation": {
                                             "ephemeral_1h_input_tokens": 0,
@@ -10056,6 +10060,56 @@ mod anthropic_language_model {
 
             fn tool_call(parts: &[Value]) -> &Value {
                 find_part(parts, "tool-call").expect("a tool-call part")
+            }
+
+            /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doStream › programmatic tool calling › should emit tool calls, search results, and sources from message_start content
+            #[tokio::test]
+            async fn should_emit_server_tool_results_from_message_start_content() {
+                let mock = server(vec![sse_data(&[
+                    r#"{"type":"message_start","message":{"id":"msg_resumed","type":"message","role":"assistant","model":"claude-3-haiku-20240307","stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":1},"content":[{"type":"tool_use","id":"toolu_file","name":"get_file","input":{"path":"notes.txt"},"caller":{"type":"code_execution_20260120","tool_id":"srvtoolu_code"}},{"type":"web_search_tool_result","tool_use_id":"srvtoolu_search","content":[{"type":"web_search_result","url":"https://example.com","title":"Example","encrypted_content":"encrypted-result"}]}]}}"#,
+                    r#"{"type":"message_stop"}"#,
+                ])]);
+                let parts =
+                    stream_parts(&test_model(&mock), json!({ "prompt": test_prompt() })).await;
+                let filtered: Vec<Value> = parts
+                    .into_iter()
+                    .filter(|part| {
+                        matches!(part["type"].as_str(), Some("tool-call" | "tool-result"))
+                    })
+                    .collect();
+                assert_equals(
+                    &Value::Array(filtered),
+                    &json!([
+                        {
+                            "type": "tool-call",
+                            "toolCallId": "toolu_file",
+                            "toolName": "get_file",
+                            "input": "{\"path\":\"notes.txt\"}",
+                            "providerMetadata": {
+                                CANONICAL: {
+                                    "caller": {
+                                        "type": "code_execution_20260120",
+                                        "toolId": "srvtoolu_code",
+                                    },
+                                },
+                            },
+                        },
+                        {
+                            "type": "tool-result",
+                            "toolCallId": "srvtoolu_search",
+                            "toolName": "web_search",
+                            "result": [
+                                {
+                                    "type": "web_search_result",
+                                    "url": "https://example.com",
+                                    "title": "Example",
+                                    "pageAge": null,
+                                    "encryptedContent": "encrypted-result",
+                                },
+                            ],
+                        },
+                    ]),
+                );
             }
 
             /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doStream › programmatic tool calling › should include caller info when tool_use has caller field from code_execution
@@ -12934,6 +12988,47 @@ mod claude_opus_5_5_specific_behavior {
         assert_eq!(warnings_json(&result.warnings), json!([]));
     }
 
+    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › forced tool choice with thinking › should fall back to auto for manual thinking set through thinking
+    #[tokio::test]
+    async fn should_fall_back_to_auto_tool_choice_for_manual_thinking() {
+        let (result, mock) = generate_text_fixture(
+            |mock| test_provider(mock).messages("claude-sonnet-4-5"),
+            json!({
+                "prompt": test_prompt(),
+                "maxOutputTokens": 2000,
+                "tools": [test_tool()],
+                "toolChoice": { "type": "required" },
+                "providerOptions": {
+                    CANONICAL: { "thinking": { "type": "enabled", "budgetTokens": 1000 } }
+                },
+            }),
+        )
+        .await;
+
+        let request_body = request_body(&mock, 0);
+        assert_equals(
+            &request_body["tool_choice"],
+            &json!({
+                "type": "auto",
+            }),
+        );
+        assert_eq!(request_body["tools"].as_array().map(Vec::len), Some(1));
+        assert_equals(
+            &request_body["thinking"],
+            &json!({ "type": "enabled", "budget_tokens": 1000 }),
+        );
+        assert_equals(
+            &warnings_json(&result.warnings),
+            &json!([
+                {
+                    "details": "toolChoice 'required' is not supported with this model or thinking configuration. Using 'auto' instead. Instruct the model to use a tool in the prompt and verify that a tool call was made.",
+                    "feature": "toolChoice",
+                    "type": "unsupported",
+                },
+            ]),
+        );
+    }
+
     /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › claude-opus-5-5 specific behavior › should fall back to auto tool choice when tool choice is "required"
     #[tokio::test]
     async fn should_fall_back_to_auto_tool_choice_when_tool_choice_is_required() {
@@ -12962,7 +13057,7 @@ mod claude_opus_5_5_specific_behavior {
             &warnings_json(&result.warnings),
             &json!([
                 {
-                    "details": "toolChoice 'required' is not supported by this model because it rejects forced tool use. Using 'auto' instead. Instruct the model to use a tool in the prompt and verify that a tool call was made.",
+                    "details": "toolChoice 'required' is not supported with this model or thinking configuration. Using 'auto' instead. Instruct the model to use a tool in the prompt and verify that a tool call was made.",
                     "feature": "toolChoice",
                     "type": "unsupported",
                 },
@@ -13002,7 +13097,7 @@ mod claude_opus_5_5_specific_behavior {
             &warnings_json(&result.warnings),
             &json!([
                 {
-                    "details": "toolChoice 'tool' is not supported by this model because it rejects forced tool use. Only the 'otherTool' tool is sent with 'auto' tool choice. Instruct the model to use the tool in the prompt and verify that a tool call was made.",
+                    "details": "toolChoice 'tool' is not supported with this model or thinking configuration. Only the 'otherTool' tool is sent with 'auto' tool choice. Instruct the model to use the tool in the prompt and verify that a tool call was made.",
                     "feature": "toolChoice",
                     "type": "unsupported",
                 },
@@ -15555,5 +15650,143 @@ mod older_remaining {
                 (Some(body), Some(status), retryable)
             );
         }
+    }
+}
+
+/// Result metadata and stream lifecycle additions: `serviceTier`, opt-in
+/// `ping` forwarding, and the interrupted finish of a stream that ended
+/// without its `message_stop`.
+mod stream_metadata_and_lifecycle {
+    use super::*;
+
+    const MESSAGE_START: &str = r#"{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","content":[],"model":"claude-3-haiku-20240307","stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":3,"output_tokens":1}}}"#;
+    const TEXT_BLOCK: [&str; 3] = [
+        r#"{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
+        r#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}"#,
+        r#"{"type":"content_block_stop","index":0}"#,
+    ];
+    const MESSAGE_DELTA: &str = r#"{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":2}}"#;
+
+    /// upstream: @ai-sdk/anthropic src/anthropic-service-tier.test.ts › should expose the applied tier from usage.service_tier
+    #[tokio::test]
+    async fn should_expose_the_applied_service_tier_from_usage() {
+        let mock = server(vec![sse_data(&[
+            r#"{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","content":[],"model":"claude-3-haiku-20240307","stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":3,"output_tokens":1,"service_tier":"priority"}}}"#,
+            TEXT_BLOCK[0],
+            TEXT_BLOCK[1],
+            TEXT_BLOCK[2],
+            MESSAGE_DELTA,
+            r#"{"type":"message_stop"}"#,
+        ])]);
+        let parts = stream_parts(&test_model(&mock), json!({ "prompt": test_prompt() })).await;
+        let finish = find_part(&parts, "finish").expect("a finish part");
+        assert_equals(
+            &finish["providerMetadata"][CANONICAL]["serviceTier"],
+            &json!("priority"),
+        );
+        assert_equals(
+            &find_part(&parts, "finish").unwrap()["finishReason"]["unified"],
+            &json!("stop"),
+        );
+    }
+
+    /// The tier may come from the message top level; a `message_delta`'s
+    /// `usage.service_tier` wins when both report one.
+    #[tokio::test]
+    async fn should_expose_the_applied_service_tier_from_the_message_top_level() {
+        let mock = server(vec![sse_data(&[
+            r#"{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","content":[],"model":"claude-3-haiku-20240307","stop_reason":null,"stop_sequence":null,"service_tier":"standard","usage":{"input_tokens":3,"output_tokens":1}}}"#,
+            TEXT_BLOCK[0],
+            TEXT_BLOCK[1],
+            TEXT_BLOCK[2],
+            r#"{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":2,"service_tier":"priority"}}"#,
+            r#"{"type":"message_stop"}"#,
+        ])]);
+        let parts = stream_parts(&test_model(&mock), json!({ "prompt": test_prompt() })).await;
+        let finish = find_part(&parts, "finish").expect("a finish part");
+        assert_equals(
+            &finish["providerMetadata"][CANONICAL]["serviceTier"],
+            &json!("priority"),
+        );
+    }
+
+    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › doStream › should forward ping events when includePings is true
+    #[tokio::test]
+    async fn should_forward_pings_only_when_include_pings_is_set() {
+        let events = [
+            MESSAGE_START,
+            r#"{"type":"ping"}"#,
+            TEXT_BLOCK[0],
+            TEXT_BLOCK[1],
+            TEXT_BLOCK[2],
+            MESSAGE_DELTA,
+            r#"{"type":"message_stop"}"#,
+        ];
+        let mock = server(vec![sse_data(&events)]);
+        let parts = stream_parts(
+            &test_model(&mock),
+            json!({
+                "prompt": test_prompt(),
+                "providerOptions": { CANONICAL: { "includePings": true } },
+            }),
+        )
+        .await;
+        assert_eq!(
+            filter_parts(&parts, "ping").len(),
+            1,
+            "the enabled ping is forwarded"
+        );
+
+        let mock = server(vec![sse_data(&events)]);
+        let parts = stream_parts(&test_model(&mock), json!({ "prompt": test_prompt() })).await;
+        assert!(filter_parts(&parts, "ping").is_empty());
+    }
+
+    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › doStream › interrupted responses › should report interrupted after partial output
+    #[tokio::test]
+    async fn should_report_interrupted_when_the_stream_ends_without_message_stop() {
+        let mock = server(vec![sse_data(&[
+            MESSAGE_START,
+            TEXT_BLOCK[0],
+            TEXT_BLOCK[1],
+            TEXT_BLOCK[2],
+        ])]);
+        let parts = stream_parts(&test_model(&mock), json!({ "prompt": test_prompt() })).await;
+        let finish = find_part(&parts, "finish").expect("an interrupted finish part");
+        assert_equals(&finish["finishReason"]["unified"], &json!("interrupted"));
+        assert_eq!(filter_parts(&parts, "error").len(), 0);
+    }
+
+    /// A stream that produced no output keeps the empty-stream path: no
+    /// synthesized finish is emitted, so the consumer rejects it.
+    #[tokio::test]
+    async fn should_not_report_interrupted_for_an_empty_stream() {
+        let mock = server(vec![sse_data(&[MESSAGE_START])]);
+        let parts = stream_parts(&test_model(&mock), json!({ "prompt": test_prompt() })).await;
+        assert!(find_part(&parts, "finish").is_none(), "{parts:?}");
+    }
+
+    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › doGenerate › should expose the applied service tier from usage
+    #[tokio::test]
+    async fn should_expose_the_applied_service_tier_in_generate_metadata() {
+        let (result, _) = anthropic_generate(
+            "claude-3-haiku-20240307",
+            anthropic_json_response(&json!({
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "content": [{ "type": "text", "text": "Hello" }],
+                "model": "claude-3-haiku-20240307",
+                "stop_reason": "end_turn",
+                "stop_sequence": null,
+                "usage": { "input_tokens": 3, "output_tokens": 1, "service_tier": "priority" },
+            })),
+            json!({ "prompt": anthropic_test_prompt() }),
+        )
+        .await;
+        assert_equals(
+            &anthropic_to_json(&result.provider_metadata)[CANONICAL]["serviceTier"],
+            &json!("priority"),
+        );
     }
 }

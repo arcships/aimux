@@ -37,6 +37,10 @@ pub struct AnthropicResponse {
     pub input_transformations: Option<Value>,
     #[serde(default)]
     pub safeguard_results: Option<Value>,
+    /// The tier the request was served at, when the API reports it at the
+    /// response top level (`providerMetadata.anthropic.serviceTier`).
+    #[serde(default)]
+    pub service_tier: Option<String>,
 }
 
 /// Origin of an Anthropic programmatic tool call.
@@ -254,6 +258,10 @@ pub enum StreamEvent<'a> {
     },
     #[serde(rename = "message_stop")]
     MessageStop,
+    /// SSE heartbeat; forwarded as [`StreamPart::Ping`] only when
+    /// `providerOptions.anthropic.includePings` is set.
+    #[serde(rename = "ping")]
+    Ping,
     /// Mid-stream error event: `{"type":"error","error":{"type":"...","message":"..."}}`.
     /// Anthropic emits these for overloaded errors and other in-stream failures
     /// (see the TS cases "first stream chunk is an overloaded error" and
@@ -309,8 +317,13 @@ pub struct MessageStartData {
     pub container: Option<Value>,
     #[serde(default)]
     pub stop_reason: Option<String>,
+    /// The tier the request was served at, when reported at the message top
+    /// level; `usage.service_tier` wins when both are present.
+    #[serde(default)]
+    pub service_tier: Option<String>,
     /// Blocks the message starts with: the `tool_use` blocks of deferred
-    /// programmatic tool calls (anthropic-api.ts:1143-1157).
+    /// programmatic tool calls and deferred server tool results
+    /// (anthropic-api.ts:1143-1157).
     #[serde(default)]
     pub content: Option<Vec<Value>>,
 }

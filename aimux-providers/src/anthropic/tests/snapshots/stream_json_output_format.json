@@ -607,7 +607,8 @@
           "input_tokens": 313,
           "output_tokens": 305,
           "service_tier": "standard"
-        }
+        },
+        "serviceTier": "standard"
       }
     },
     "type": "finish",

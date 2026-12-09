@@ -19,6 +19,7 @@ pub(crate) fn result_provider_metadata(
     options_name: &str,
     usage: &Value,
     stop_sequence: Option<&str>,
+    service_tier: Option<&str>,
     container: Option<&Value>,
     context_management: Option<&Value>,
     used_custom_options_key: bool,
@@ -104,6 +105,10 @@ pub(crate) fn result_provider_metadata(
         "container": container,
         "contextManagement": context_management,
     });
+    let mut metadata = metadata;
+    if let Some(tier) = service_tier {
+        metadata["serviceTier"] = json!(tier);
+    }
     let mut result =
         provider_namespace(CANONICAL_KEY, metadata).expect("provider metadata must be an object");
     if used_custom_options_key && options_name != CANONICAL_KEY {
