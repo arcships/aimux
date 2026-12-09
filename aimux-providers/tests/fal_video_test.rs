@@ -235,8 +235,8 @@ async fn should_pass_the_fal_options() {
     }
 }
 
-/// A seed or duration of 0 is not sent: upstream tests `if (options.seed)`
-/// and `if (options.duration)`.
+/// A duration of 0 is not sent (`if (options.duration)`), whereas a seed of 0
+/// is sent (`if (options.seed != null)` in `@ai-sdk/fal@3.0.91`).
 #[tokio::test]
 async fn should_not_send_a_zero_seed_or_duration() {
     let server = MockServer::start().await;
@@ -247,7 +247,7 @@ async fn should_not_send_a_zero_seed_or_duration() {
     model.do_start(&call).await.unwrap();
     assert_eq!(
         submitted_body(&server).await,
-        json!({ "prompt": LUMA_PROMPT })
+        json!({ "prompt": LUMA_PROMPT, "seed": 0 })
     );
 }
 
