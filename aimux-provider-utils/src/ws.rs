@@ -470,7 +470,7 @@ async fn connect_through_proxy(
     let connector = if proxy.target_tls {
         #[allow(
             deprecated,
-            reason = "ring is the provider enabled for this build; rustls deprecates its default only for post-quantum support"
+            reason = "RFC-0034 selects ring explicitly for proxy tunnels, including builds with multiple rustls providers"
         )]
         let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
         let mut roots = rustls::RootCertStore::empty();

@@ -7,18 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
+## [0.8.1] - 2026-12-08
 
-- Unified untrusted URL downloading and hop-by-hop redirect validation into
-  `aimux_provider_utils::fetch_untrusted_url` (`download_untrusted_url`,
-  `DownloadConnectionPolicy`, `DownloadUserAgentPolicy`,
-  `UntrustedDownloadError`, `MAX_DOWNLOAD_REDIRECTS = 10`) and the shared
-  bounded body reader in `read_response_with_size_limit`, keeping operation
-  downloads (`Direct` `no_proxy()`, fixed `aimux/<version>` User-Agent,
-  `Other`/`InvalidArgument` errors without URLs) and provider downloads
-  (`DefaultTransportProxy`, request User-Agent with cross-origin stripping,
-  `ApiCall` errors) behaviorally identical while removing `reqwest` and
-  `tokio/net` from `aimux-core` (RFC-0044 C4, #328).
+### Added
+
+- `aimux_core::recording::RecorderFetchObserver::new` and
+  `RecorderFetchObserver::for_call` are public and available without the
+  `test-support` feature, so a host that calls a `LanguageModel` directly can
+  construct the schema-2 recording observer and attach it to a
+  `DiagnosticScope` (RFC-0051). The adapter moves to `aimux-devtools` with the
+  RFC-0051 C6a split.
+
+## [0.8.0] - 2026-12-07
+
+0.8.0 is a **breaking release under pre-1.0 SemVer**: RFC-0044 C0–C4
+restructure the Rust crate graph (`aimux-stream` removed, `aimux-provider`
+added, `aimux-provider-utils` no longer depends on `aimux-core`) and
+move a large set of public paths out of `aimux-core` without compatibility
+re-exports. The C ABI, the manifest ops set and the wire protocol are
+unchanged apart from the compact text-result JSON (RFC-0049) in this
+release; upgrade the C library and generated bindings together. See
+`docs/upgrading-to-0.8.md`.
 
 ### Breaking
 
@@ -29,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   root), and `extract_lines` lives in `aimux_provider_utils::extract_lines`
   (also re-exported at the crate root). Consumers importing `aimux-stream`
   should switch to `aimux-provider-utils`.
+
 - Inverted the `aimux-provider-utils` / `aimux-core` dependency edge: removed
   `aimux-core` from `aimux-provider-utils` (`[dependencies]` and
   `[dev-dependencies]`), introduced `DiagnosticScope`, `FetchObserver`, and
@@ -42,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     by `aimux_provider_utils::DiagnosticScope` and `ScopedDiagnosticStream`;
     `aimux_core::recording::RecorderFetchObserver` bridges leaf `FetchObserver`
     events into `Recorder`.
+
 - Extracted the V4 provider specification layer into the new `aimux-provider`
   crate at the bottom of the workspace dependency graph (zero internal
   dependencies, no `reqwest`, no `tokio` network features) with no
@@ -58,12 +69,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     per-operation modules (`decide`, `embed`, `generate_image`,
     `generate_speech`, `generate_text`, `generate_video`, `middleware`,
     `prompt`, `rerank`, `search`, `transcribe`, `util::download`).
+
 - `aimux_core::stream_part::StreamPart::into_text_stream_part` is now a free
   function `aimux_core::generate_text::into_text_stream_part` (RFC-0044 §2.2,
   #328).
+
 - Removed the `ToolChoice` and `prepare_tool_choice` re-exports from
   `aimux_core::options`; import them from `aimux_core::prompt` or
   `aimux_core::prelude` (RFC-0044 §2.2, #328).
+
 - `aimux_ops::op::TypeRef`: removed the public `schema` field from default
   builds by gating it behind the opt-in `aimux-ops/runtime-manifest` feature so
   shipped native binaries drop `schemars`'s `JsonSchema` machinery (#537).
@@ -113,7 +127,34 @@ Rust implementations that construct `StreamResponseInfo` can set its new
 `body` field to `None` when they only supply headers. Trace fingerprints and
 recording capture have access to the full request body.
 
+### Added
+
+- Google: `GoogleProvider::per_user_quota(model_id, user_agent)` streams
+  Gemini Interactions through the per-user-quota endpoint for hosts that
+  own an approved desktop OAuth client. Calls use a caller-supplied bearer
+  token and the application's user agent; Google API-key credentials and
+  billing-project headers are kept off this transport. Supports stateless
+  history, local function tools (emitted only once the interaction
+  completes), signed thoughts and terminal usage; `incomplete` maps to
+  `FinishReason::Length`, `failed` to `InvalidArgument`. The host owns
+  OAuth consent and token refresh (#558, #559).
+
+- OpenAI-compatible registry: added the `morse` preset
+  (`https://inference.trymorse.ai/v1`, `MORSE_API_KEY`); 330 provider
+  names, 283 presets (#549).
+
 ### Changed
+
+- Unified untrusted URL downloading and hop-by-hop redirect validation into
+  `aimux_provider_utils::fetch_untrusted_url` (`download_untrusted_url`,
+  `DownloadConnectionPolicy`, `DownloadUserAgentPolicy`,
+  `UntrustedDownloadError`, `MAX_DOWNLOAD_REDIRECTS = 10`) and the shared
+  bounded body reader in `read_response_with_size_limit`, keeping operation
+  downloads (`Direct` `no_proxy()`, fixed `aimux/<version>` User-Agent,
+  `Other`/`InvalidArgument` errors without URLs) and provider downloads
+  (`DefaultTransportProxy`, request User-Agent with cross-origin stripping,
+  `ApiCall` errors) behaviorally identical while removing `reqwest` and
+  `tokio/net` from `aimux-core` (RFC-0044 C4, #328).
 
 - Updated recorded HTTP exchange / cassette contents produced via the new
   transport-leaf `ObservedFetch` + `RecorderFetchObserver` pipeline (RFC-0044
@@ -135,6 +176,7 @@ recording capture have access to the full request body.
   - Recorded request headers are captured at the wire transport leaf, so they
     now include transport-added headers such as `user-agent`, `content-type`,
     and SigV4 `x-amz-*` headers (with sensitive keys redacted).
+
 - Split `aimux-core` internally into provider-specification modules and
   per-operation directories (`generate_text`, `generate_object`, `embed`,
   `generate_image`, `generate_speech`, `transcribe`, `rerank`,
@@ -143,6 +185,7 @@ recording capture have access to the full request body.
   `schema/manifest.json` type IDs and digest for the moved result/part types,
   and deduplicated `ScriptedModel` into `aimux_core::test_support` behind the
   opt-in `test-support` feature (RFC-0044 C1, #328).
+
 - xAI's speech, transcription and video models parse `providerOptions.xai`
   with `parse_provider_options` against the upstream schemas
   (`xaiSpeechModelOptionsSchema`, `xaiTranscriptionModelOptionsSchema`,
@@ -155,6 +198,7 @@ recording capture have access to the full request body.
   `referenceVoiceIds`, `keyframes`, `storageOptions`, `user`, and the
   transcription `streaming` object and its fields) now reject it, where
   aimux took it as unset. The requests are unchanged (RFC-0046 R1).
+
 - Cohere's chat, embedding and reranking models and its image parts parse
   `providerOptions.cohere` with `parse_provider_options` against the
   upstream schemas (`cohereLanguageModelChatOptions`,
@@ -164,6 +208,7 @@ recording capture have access to the full request body.
   options` and the serde error as its cause, instead of `cohere.thinking
   must be an object`, `Invalid cohere.<key>` and the like. The requests are
   unchanged (RFC-0046 R1).
+
 - Open Responses parses `providerOptions.<name>` with `parse_provider_options`
   against `openResponsesLanguageModelOptions`: a `reasoningEffort` that is not
   a string or a `reasoningSummary` other than `concise`, `detailed` or `auto`
@@ -171,6 +216,7 @@ recording capture have access to the full request body.
   provider options` and the serde error as its cause, and nothing is sent.
   Such values used to be dropped. `null` still reads as absent, and the
   requests for valid options are unchanged (RFC-0046 R1).
+
 - Amazon Bedrock's chat, image, embedding and reranking models parse their
   provider options with `parse_provider_options` against the upstream
   schemas (`amazonBedrockLanguageModelChatOptions`,
@@ -184,6 +230,7 @@ recording capture have access to the full request body.
   instead of `Invalid Bedrock <key>` or a bare `invalid amazonBedrock
   provider options` that also named the legacy key wrongly. The requests
   are unchanged (RFC-0046 R1).
+
 - The options on an Amazon Bedrock message part are parsed against the
   schema of its part type, as convert-to-amazon-bedrock-chat-messages.ts
   does: a user text part against `amazonBedrockTextPartProviderOptions`
@@ -3239,6 +3286,8 @@ cancellation + timeout control. See [Removed](#removed) for migration.
 - RFC-0012 Source dedup (product source 68K → 51K lines, −25%)
 
 [Unreleased]: https://github.com/arcships/aimux/compare/v0.6.1...HEAD
+[0.8.1]: https://github.com/arcships/aimux/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/arcships/aimux/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/arcships/aimux/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/arcships/aimux/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/arcships/aimux/compare/v0.5.0...v0.6.0

@@ -1094,6 +1094,11 @@ package = "@ai-sdk/google"
 # toolChoice`; the second marker ends in `#2` (RFC-0045 §4).
 
 [[google.files]]
+rust = "google/per_user_quota.rs"
+status = "aimux"
+reason = "Stateless Interactions streaming on the OAuth per-user quota route for native hosts."
+
+[[google.files]]
 upstream = "src/convert-google-usage.ts"
 rust = "google/convert_usage.rs"
 status = "mapped"
