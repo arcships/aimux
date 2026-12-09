@@ -4789,7 +4789,6 @@ mod do_generate {
         assert_eq!(at(&body, "/toolConfig/toolChoice"), None);
     }
 
-    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › should only send the forced tool when toolChoice specifies a specific tool
     #[tokio::test]
     async fn should_only_send_the_forced_tool_when_tool_choice_specifies_a_specific_tool() {
         let g = generate(
@@ -5981,7 +5980,7 @@ mod do_generate {
         );
     }
 
-    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › should use JSON instructions instead of forced tool use for claude-opus-5-5 with structuredOutputMode %s
+    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › should use JSON instructions instead of forced tool use for claude-opus-5-5 with structuredOutputMode jsonTool
     #[tokio::test]
     async fn should_use_json_instructions_instead_of_forced_tool_use_for_claude_opus_5_5() {
         for structured_output_mode in [Some("jsonTool")] {
@@ -6272,7 +6271,7 @@ mod do_generate {
         );
     }
 
-    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › should use JSON instructions instead of a response tool when structured output is combined with tools on %s
+    /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › should use JSON instructions instead of a response tool when structured output is combined with tools on unsupported model %s
     #[tokio::test]
     async fn should_use_json_instructions_when_structured_output_is_combined_with_tools_on_s() {
         for model_id in [OPUS_ANTHROPIC_MODEL_ID] {
@@ -7257,7 +7256,6 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should map reasoning "xhigh" to effort "max" for newer Anthropic models
         #[tokio::test]
         async fn should_map_reasoning_xhigh_to_effort_max_for_newer_anthropic_models() {
             let g = generate(
@@ -7341,7 +7339,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should map reasoning directly to reasoning_effort for OpenAI gpt-oss models
+        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should map reasoning "%s" directly to reasoning_effort for OpenAI gpt-oss models
         #[tokio::test]
         async fn should_map_reasoning_directly_to_reasoning_effort_for_openai_gpt_oss_models() {
             let g = generate(
@@ -7437,7 +7435,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should omit maxOutputTokens for Nova 2 xhigh portable reasoning (max effort)
+        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should omit maxOutputTokens for Nova 2 portable reasoning "%s" coerced to high
         #[tokio::test]
         async fn should_omit_max_output_tokens_for_nova_2_xhigh_portable_reasoning_max_effort() {
             let g = generate(
@@ -7491,7 +7489,6 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should map reasoning to reasoningConfig when explicitly enabled for Nova 2
         #[tokio::test]
         async fn should_map_reasoning_to_reasoning_config_when_explicitly_enabled_for_nova_2() {
             let g = generate(
@@ -7589,7 +7586,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should merge top-level reasoning with partial reasoningConfig for newer Anthropic models
+        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should derive portable effort with display-only %s reasoningConfig for newer Anthropic models
         #[tokio::test]
         async fn should_merge_top_level_reasoning_with_partial_reasoning_config_for_newer_models() {
             let g = generate(
@@ -7614,7 +7611,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should honor reasoning "none" even when partial reasoningConfig is provided
+        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should honor reasoning "none" with display-only reasoningConfig
         #[tokio::test]
         async fn should_honor_reasoning_none_even_when_partial_reasoning_config_is_provided() {
             let g = generate(
@@ -7639,7 +7636,6 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should let user-specified type win while still deriving maxReasoningEffort from reasoning
         #[tokio::test]
         async fn should_let_user_specified_type_win_while_still_deriving_max_reasoning_effort() {
             let g = generate(
@@ -7666,7 +7662,6 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should let user-specified maxReasoningEffort win over derived for non-Anthropic models
         #[tokio::test]
         async fn should_let_user_specified_max_reasoning_effort_win_for_non_anthropic_models() {
             let g = generate(
@@ -7736,7 +7731,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should handle reasoning "none" for Anthropic models
+        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should omit thinking for reasoning "none" on Claude 3
         #[tokio::test]
         async fn should_handle_reasoning_none_for_anthropic_models() {
             let g = generate(
@@ -7752,7 +7747,6 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › top-level reasoning parameter › should handle reasoning "none" for OpenAI models
         #[tokio::test]
         async fn should_handle_reasoning_none_for_openai_models() {
             let g = generate(

@@ -53,7 +53,7 @@
       "anthropic-beta": "structured-outputs-2025-11-13",
       "anthropic-version": "2023-06-01",
       "content-type": "application/json",
-      "user-agent": "ai/7.0.127 ai-sdk-provider-utils/5.0.53 node.js/22",
+      "user-agent": "ai/7.1.1 ai-sdk-provider-utils/5.0.88 node.js/22",
       "x-api-key": "<redacted>"
     },
     "method": "POST",
@@ -131,6 +131,10 @@
       "inputTokens": 12,
       "outputTokenDetails": {},
       "outputTokens": 9,
+      "raw": {
+        "input_tokens": 12,
+        "output_tokens": 9
+      },
       "totalTokens": 21
     },
     "warnings": []
@@ -162,5 +166,5 @@
     },
     "operation": "generateText"
   },
-  "version": "4.0.71"
+  "version": "4.0.115"
 }

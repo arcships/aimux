@@ -968,7 +968,7 @@ async fn partner_headers_win_over_per_call_headers() {
         assert_eq!(seen.headers["x-call-only"], "kept", "{}", seen.url);
         assert_eq!(
             seen.headers["user-agent"],
-            "ai-sdk-openai-compatible/3.0.61 ai-sdk-provider-utils/5.0.53",
+            "ai-sdk-openai-compatible/3.0.100 ai-sdk-provider-utils/5.0.88",
             "{}",
             seen.url
         );

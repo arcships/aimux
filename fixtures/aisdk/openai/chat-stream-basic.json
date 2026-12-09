@@ -22,7 +22,7 @@
     "headers": {
       "authorization": "<redacted>",
       "content-type": "application/json",
-      "user-agent": "ai-sdk-openai/4.0.83 ai-sdk-provider-utils/5.0.53 node.js/22"
+      "user-agent": "ai-sdk-openai/4.0.130 ai-sdk-provider-utils/5.0.88 node.js/22"
     },
     "method": "POST",
     "url": "https://api.openai.com/v1/chat/completions"
@@ -42,7 +42,9 @@
         "type": "start"
       },
       {
-        "request": {},
+        "request": {
+          "url": "https://api.openai.com"
+        },
         "type": "start-step",
         "warnings": []
       },
@@ -120,6 +122,7 @@
       {
         "finishReason": "stop",
         "rawFinishReason": "stop",
+        "stoppedBy": "model",
         "totalUsage": {
           "inputTokenDetails": {
             "cacheReadTokens": 0,
@@ -131,6 +134,11 @@
             "textTokens": 2
           },
           "outputTokens": 2,
+          "raw": {
+            "completion_tokens": 2,
+            "prompt_tokens": 12,
+            "total_tokens": 14
+          },
           "totalTokens": 14
         },
         "type": "finish"
@@ -147,6 +155,11 @@
         "textTokens": 2
       },
       "outputTokens": 2,
+      "raw": {
+        "completion_tokens": 2,
+        "prompt_tokens": 12,
+        "total_tokens": 14
+      },
       "totalTokens": 14
     }
   },
@@ -156,5 +169,5 @@
     },
     "operation": "streamText"
   },
-  "version": "4.0.83"
+  "version": "4.0.130"
 }

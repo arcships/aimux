@@ -110,7 +110,7 @@ fn assert_match_object(actual: &Value, expected: &Value, path: &str) {
     }
 }
 
-/// upstream: @ai-sdk/anthropic src/anthropic-evaluation.test.ts › uses native Messages output with portable constraints and configured settings
+/// upstream: @ai-sdk/anthropic src/anthropic-decision.test.ts › uses native Messages output with portable constraints and configured settings
 #[tokio::test]
 async fn uses_native_messages_output_with_portable_constraints_and_configured_settings() {
     let (model, fetch) = setup(fixture());
@@ -204,7 +204,7 @@ async fn uses_native_messages_output_with_portable_constraints_and_configured_se
     assert!(q1.get("maximum").is_none(), "{q1}");
 }
 
-/// upstream: @ai-sdk/anthropic src/anthropic-evaluation.test.ts › allows provider options to enable thinking for evaluations
+/// upstream: @ai-sdk/anthropic src/anthropic-decision.test.ts › allows provider options to enable thinking for decide
 #[tokio::test]
 async fn allows_provider_options_to_enable_thinking_for_evaluations() {
     let (model, fetch) = setup(fixture());
@@ -223,7 +223,7 @@ async fn allows_provider_options_to_enable_thinking_for_evaluations() {
     );
 }
 
-/// upstream: @ai-sdk/anthropic src/anthropic-evaluation.test.ts › selects native structured output automatically for supported models
+/// upstream: @ai-sdk/anthropic src/anthropic-decision.test.ts › selects native structured output automatically for supported models
 #[tokio::test]
 async fn selects_native_structured_output_automatically_for_supported_models() {
     let (model, fetch) = setup(fixture());
@@ -234,7 +234,7 @@ async fn selects_native_structured_output_automatically_for_supported_models() {
     );
 }
 
-/// upstream: @ai-sdk/anthropic src/anthropic-evaluation.test.ts › supports the existing JSON-tool fallback through provider options
+/// upstream: @ai-sdk/anthropic src/anthropic-decision.test.ts › supports the existing JSON-tool fallback through provider options
 #[tokio::test]
 async fn supports_the_existing_json_tool_fallback_through_provider_options() {
     let (model, fetch) = setup(fixture_with(json!({
@@ -269,7 +269,7 @@ async fn supports_the_existing_json_tool_fallback_through_provider_options() {
     assert_eq!(tools[0]["name"], "json");
 }
 
-/// upstream: @ai-sdk/anthropic src/anthropic-evaluation.test.ts › rejects %s even with valid JSON
+/// upstream: @ai-sdk/anthropic src/anthropic-decision.test.ts › rejects %s even with valid JSON
 #[tokio::test]
 async fn rejects_s_even_with_valid_json() {
     for stop_reason in ["refusal", "max_tokens"] {
@@ -282,7 +282,7 @@ async fn rejects_s_even_with_valid_json() {
     }
 }
 
-/// upstream: @ai-sdk/anthropic src/anthropic-evaluation.test.ts › validates score bounds locally
+/// upstream: @ai-sdk/anthropic src/anthropic-decision.test.ts › validates score bounds locally
 #[tokio::test]
 async fn validates_score_bounds_locally() {
     let (model, _) = setup(fixture_with(json!({
@@ -295,7 +295,7 @@ async fn validates_score_bounds_locally() {
     );
 }
 
-/// upstream: @ai-sdk/anthropic src/anthropic-evaluation.test.ts › evaluates Boolean alongside Choice and Score using %s
+/// upstream: @ai-sdk/anthropic src/anthropic-decision.test.ts › decides Boolean alongside Choice and Score using %s
 #[tokio::test]
 async fn evaluates_boolean_alongside_choice_and_score_using_s() {
     for structured_output_mode in ["outputFormat", "jsonTool"] {

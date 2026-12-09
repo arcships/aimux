@@ -45,7 +45,7 @@ mod convert_open_ai_compatible_chat_usage {
         );
     }
 
-    /// upstream: @ai-sdk/openai-compatible src/chat/convert-openai-compatible-chat-usage.test.ts › convertOpenAICompatibleChatUsage › maps cache_write_tokens to cacheWrite and subtracts it from noCache
+    /// upstream: @ai-sdk/openai-compatible src/chat/convert-openai-compatible-chat-usage.test.ts › convertOpenAICompatibleChatUsage › maps cache_write_tokens and subtracts them from noCache
     #[test]
     fn maps_cache_write_tokens_to_cache_write() {
         let usage = json!({

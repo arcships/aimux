@@ -207,7 +207,7 @@ async fn maps_exact_labels_and_fractional_scores() {
     assert_eq!(mock.calls.lock().unwrap().len(), 1);
 }
 
-/// upstream: decision-language-model.test.ts › accepts exact choice labels when an internal option code is not returned
+/// upstream: @ai-sdk/provider-utils src/decision-language-model.test.ts › accepts exact choice labels when an internal option code is not returned
 #[tokio::test]
 async fn accepts_exact_choice_labels() {
     let (model, _) = setup(r#"{"q1":1.25,"q0":"Needs review"}"#);
@@ -228,7 +228,7 @@ async fn accepts_exact_choice_labels() {
     );
 }
 
-/// upstream: decision-language-model.test.ts › prefers internal option codes over identical choice labels
+/// upstream: @ai-sdk/provider-utils src/decision-language-model.test.ts › prefers internal option codes over identical choice labels
 #[tokio::test]
 async fn prefers_internal_option_codes_over_identical_choice_labels() {
     let (model, _) = setup(r#"{"q0":"c1"}"#);
@@ -251,7 +251,7 @@ async fn prefers_internal_option_codes_over_identical_choice_labels() {
     );
 }
 
-/// upstream: decision-language-model.test.ts › forwards maxOutputTokens to the language model
+/// upstream: @ai-sdk/provider-utils src/decision-language-model.test.ts › forwards maxOutputTokens to the language model: %s
 #[tokio::test]
 async fn forwards_max_output_tokens() {
     for max_output_tokens in [None, Some(1), Some(512)] {
@@ -266,7 +266,7 @@ async fn forwards_max_output_tokens() {
     }
 }
 
-/// upstream: decision-language-model.test.ts › forwards reasoning and defaults to none when omitted
+/// upstream: @ai-sdk/provider-utils src/decision-language-model.test.ts › forwards reasoning and defaults to none when omitted: %s
 #[tokio::test]
 async fn forwards_reasoning_and_defaults_to_none_when_omitted() {
     for reasoning in [

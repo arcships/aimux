@@ -84,7 +84,6 @@ fn assert_matches_object(actual: &Value, expected: &Value) {
     );
 }
 
-/// upstream: @ai-sdk/openai src/openai-evaluation.test.ts › evaluates through the configured Responses API with strict structured output
 #[tokio::test]
 async fn evaluates_through_the_configured_responses_api_with_strict_structured_output() {
     let fixture = fixture();
@@ -179,7 +178,6 @@ async fn evaluates_through_the_configured_responses_api_with_strict_structured_o
     );
 }
 
-/// upstream: @ai-sdk/openai src/openai-evaluation.test.ts › allows provider options to override the default reasoning effort
 #[tokio::test]
 async fn allows_provider_options_to_override_the_default_reasoning_effort() {
     let (model, fetch) = setup(&fixture());
@@ -200,7 +198,6 @@ async fn allows_provider_options_to_override_the_default_reasoning_effort() {
     );
 }
 
-/// upstream: @ai-sdk/openai src/openai-evaluation.test.ts › evaluates Boolean alongside Choice and Score in one Responses request
 #[tokio::test]
 async fn evaluates_boolean_alongside_choice_and_score_in_one_responses_request() {
     let mut body = fixture();
@@ -236,7 +233,6 @@ async fn evaluates_boolean_alongside_choice_and_score_in_one_responses_request()
     );
 }
 
-/// upstream: @ai-sdk/openai src/openai-evaluation.test.ts › rejects truncated output even when its text is valid JSON
 #[tokio::test]
 async fn rejects_truncated_output_even_when_its_text_is_valid_json() {
     let mut body = fixture();
@@ -252,7 +248,6 @@ async fn rejects_truncated_output_even_when_its_text_is_valid_json() {
     );
 }
 
-/// upstream: @ai-sdk/openai src/openai-evaluation.test.ts › rejects a refusal instead of returning partial answers
 #[tokio::test]
 async fn rejects_a_refusal_instead_of_returning_partial_answers() {
     let mut body = fixture();

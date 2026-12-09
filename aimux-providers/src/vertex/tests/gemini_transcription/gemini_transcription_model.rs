@@ -436,7 +436,6 @@ mod do_generate {
         );
     }
 
-    /// upstream: @ai-sdk/google-vertex src/gemini-transcription/google-vertex-gemini-transcription-model.test.ts › doGenerate › exposes word timings when word granularity is requested
     #[tokio::test]
     async fn exposes_word_timings_when_word_granularity_is_requested() {
         let server = test_server(json!({
@@ -469,7 +468,7 @@ mod do_generate {
         assert!(result.warnings.is_empty());
     }
 
-    /// upstream: @ai-sdk/google-vertex src/gemini-transcription/google-vertex-gemini-transcription-model.test.ts › doGenerate › warns that segment granularity is unsupported
+    /// upstream: @ai-sdk/google-vertex src/gemini-transcription/google-vertex-gemini-transcription-model.test.ts › doGenerate › maps shared word timings and warns that caption segments are unavailable
     #[tokio::test]
     async fn warns_that_segment_granularity_is_unsupported() {
         let server = default_server();

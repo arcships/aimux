@@ -443,7 +443,7 @@ mod xai_video_model {
             );
         }
 
-        /// upstream: @ai-sdk/xai src/xai-video-model.test.ts › XaiVideoModel › doStart › sends output.upload_url
+        /// upstream: @ai-sdk/xai src/xai-video-model.test.ts › XaiVideoModel › upload delivery › sends output.upload_url
         #[tokio::test]
         async fn should_send_output_upload_url() {
             let options = with_xai(
@@ -1392,7 +1392,6 @@ mod xai_video_model {
             );
         }
 
-        /// upstream: @ai-sdk/xai src/xai-video-model.test.ts › XaiVideoModel › doStatus › should return completed with uploaded video data when an upload URL was requested
         #[tokio::test]
         async fn should_return_completed_with_uploaded_video_data_when_requested() {
             let fetch = MockFetch::new(vec![Canned::json(&json!({

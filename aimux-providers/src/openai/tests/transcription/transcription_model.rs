@@ -12,7 +12,7 @@ use aimux_provider::transcription_model::{
 
 const TRANSCRIPTIONS_URL: &str = "https://api.openai.com/v1/audio/transcriptions";
 const BASE_URL: &str = "https://api.openai.com/v1";
-const PINNED_USER_AGENT: &str = "ai-sdk-openai/4.0.83";
+const PINNED_USER_AGENT: &str = "ai-sdk-openai/4.0.130";
 
 fn audio_data() -> Vec<u8> {
     include_bytes!("fixtures/transcription-test.mp3").to_vec()
@@ -498,7 +498,6 @@ mod do_generate {
         );
     }
 
-    /// upstream: @ai-sdk/openai src/transcription/openai-transcription-model.test.ts › doGenerate › should not set pass response_format to "verbose_json" when model is "gpt-4o-transcribe"
     #[tokio::test]
     async fn should_not_set_pass_response_format_to_verbose_json_for_gpt_4o_transcribe() {
         let mock = MockFetch::new(vec![json_response(&fixture("openai-transcription"), &[])]);

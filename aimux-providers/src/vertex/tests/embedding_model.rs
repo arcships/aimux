@@ -20,7 +20,7 @@ const MOCK_MODEL_ID: &str = "textembedding-gecko@001";
 const TEST_VALUES: [&str; 2] = ["test text one", "test text two"];
 
 /// The pinned user-agent part of the package (upstream mocks `0.0.0-test`).
-const USER_AGENT_PART: &str = "ai-sdk-google-vertex/5.0.100";
+const USER_AGENT_PART: &str = "ai-sdk-google-vertex/5.0.155";
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("fixtures/google-vertex-embedding.json")).unwrap()

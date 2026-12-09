@@ -28,7 +28,7 @@ use crate::test_support::mock_fetch::{Canned, MockFetch};
 
 /// The user-agent part the provider headers carry: the pinned
 /// `ai-sdk-openai-compatible/<version>` (upstream mocks `0.0.0-test`).
-const USER_AGENT: &str = "ai-sdk-openai-compatible/3.0.62";
+const USER_AGENT: &str = "ai-sdk-openai-compatible/3.0.100";
 
 fn header_opt_map(entries: &[(&str, &str)]) -> aimux_provider_utils::HeaderMapOpt {
     entries

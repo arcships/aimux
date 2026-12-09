@@ -429,7 +429,7 @@ mod do_generate {
         assert_eq!(header("content-type"), "application/json");
         assert_eq!(header("custom-provider-header"), "provider-header-value");
         assert_eq!(header("custom-request-header"), "request-header-value");
-        assert!(header("user-agent").contains("ai-sdk-xai/5.0.12"));
+        assert!(header("user-agent").contains("ai-sdk-xai/5.0.57"));
     }
 
     /// upstream: @ai-sdk/xai src/xai-speech-model.test.ts › doGenerate › should return binary audio data

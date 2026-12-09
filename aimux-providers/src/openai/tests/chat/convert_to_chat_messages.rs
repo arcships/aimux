@@ -764,7 +764,7 @@ mod tool_calls {
         );
     }
 
-    /// upstream: @ai-sdk/openai src/chat/convert-to-openai-chat-messages.test.ts › tool calls › should normalize malformed tool call input and preserve the tool error
+    /// upstream: @ai-sdk/openai src/chat/convert-to-openai-chat-messages.test.ts › tool calls › should normalize malformed tool call input and preserve the tool error semantics
     #[test]
     fn should_normalize_malformed_tool_call_input_and_preserve_the_tool_error() {
         let result = convert(&prompt(json!([

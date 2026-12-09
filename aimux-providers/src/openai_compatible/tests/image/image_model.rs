@@ -29,7 +29,7 @@ const EDITS_URL: &str = "https://api.example.com/dall-e-3/images/edits";
 /// The provider-utils part of the user agent the openai-compatible package
 /// pins (upstream's helper layer adds it; its test server lists headers
 /// without it).
-const USER_AGENT: &str = "ai-sdk-provider-utils/5.0.53";
+const USER_AGENT: &str = "ai-sdk-provider-utils/5.0.88";
 
 fn json_response(body: Value) -> Canned {
     Canned::json(&body)

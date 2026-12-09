@@ -14,7 +14,7 @@ use crate::test_support::mock_fetch::{Canned, MockFetch};
 const BASE_URL: &str = "https://api.openai.com/v1";
 const COMPLETIONS_URL: &str = "https://api.openai.com/v1/completions";
 /// The pinned user agent (upstream mocks the version as `0.0.0-test`).
-const USER_AGENT: &str = "ai-sdk-openai/4.0.83";
+const USER_AGENT: &str = "ai-sdk-openai/4.0.130";
 
 const COMPLETION_TEXT_JSON: &str = include_str!("fixtures/openai-completion-text.json");
 const COMPLETION_TEXT_CHUNKS: &str = include_str!("fixtures/openai-completion-text.chunks.txt");

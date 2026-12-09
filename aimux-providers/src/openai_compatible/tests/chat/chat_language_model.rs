@@ -23,7 +23,7 @@ use aimux_provider_utils::{AuthScheme, Credential, ProviderHeaders};
 
 /// The user agent aimux pins (upstream's test server sees `0.0.0-test`
 /// versions and its header snapshots leave the header out).
-const USER_AGENT: &str = "ai-sdk-openai-compatible/3.0.62 ai-sdk-provider-utils/5.0.53";
+const USER_AGENT: &str = "ai-sdk-openai-compatible/3.0.100 ai-sdk-provider-utils/5.0.88";
 
 const TEST_SCHEMA_VALUE: &str = r#"{"type":"object","properties":{"value":{"type":"string"}},"required":["value"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"}"#;
 
@@ -1833,7 +1833,7 @@ mod do_generate {
             assert_eq!(request_body(&fetch)["reasoning_effort"], "high");
         }
 
-        /// upstream: @ai-sdk/openai-compatible src/chat/openai-compatible-chat-language-model.test.ts › doGenerate › should send reasoningEffort null as reasoning_effort null
+        /// upstream: @ai-sdk/openai-compatible src/chat/openai-compatible-chat-language-model.test.ts › doGenerate › response format › should send reasoningEffort null as reasoning_effort null
         #[tokio::test]
         async fn should_send_reasoning_effort_null_as_reasoning_effort_null() {
             let fetch = MockFetch::new(vec![prepare_json_response(json!({ "content": "test" }))]);
@@ -1851,7 +1851,7 @@ mod do_generate {
             assert_eq!(request_body(&fetch)["reasoning_effort"], Value::Null);
         }
 
-        /// upstream: @ai-sdk/openai-compatible src/chat/openai-compatible-chat-language-model.test.ts › doGenerate › should not overwrite a raw reasoning_effort passthrough
+        /// upstream: @ai-sdk/openai-compatible src/chat/openai-compatible-chat-language-model.test.ts › doGenerate › response format › should not overwrite a raw reasoning_effort provider option
         #[tokio::test]
         async fn should_not_overwrite_a_raw_reasoning_effort_passthrough() {
             let fetch = MockFetch::new(vec![prepare_json_response(json!({ "content": "test" }))]);

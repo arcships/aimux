@@ -17,7 +17,7 @@
     "headers": {
       "authorization": "<redacted>",
       "content-type": "application/json",
-      "user-agent": "ai/7.0.127 ai-sdk-provider-utils/5.0.53 node.js/22"
+      "user-agent": "ai/7.1.1 ai-sdk-provider-utils/5.0.88 node.js/22"
     },
     "method": "POST",
     "url": "https://api.openai.com/v1/embeddings"
@@ -82,5 +82,5 @@
     },
     "operation": "embedMany"
   },
-  "version": "4.0.83"
+  "version": "4.0.130"
 }

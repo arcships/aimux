@@ -150,11 +150,11 @@ async fn observed_fetch_sits_after_sigv4_and_user_agent_decorators_and_never_dou
     .with_clock(fixed_time);
     let auth_fetch: FetchFunction = Arc::new(
         SigV4AuthFetch::new(signing, leaf.clone(), HeaderName::from_static("x-api-key"))
-            .with_user_agent("5.0.51", "ai-sdk-amazon-bedrock/4.0.0"),
+            .with_user_agent("5.0.88", "ai-sdk-amazon-bedrock/5.0.155"),
     );
     let decorated: FetchFunction = Arc::new(UserAgentFetch {
         inner: Some(auth_fetch),
-        provider_utils: Some("5.0.51"),
+        provider_utils: Some("5.0.88"),
         suffix: Some("extra-agent/1.0".into()),
     });
     // Wrapping an already-observed decorator chain must be a no-op.
@@ -175,7 +175,7 @@ async fn observed_fetch_sits_after_sigv4_and_user_agent_decorators_and_never_dou
     );
     req.headers.insert(
         http::header::USER_AGENT,
-        HeaderValue::from_static("ai-sdk-provider-utils/5.0.53"),
+        HeaderValue::from_static("ai-sdk-provider-utils/5.0.87"),
     );
     req.headers.insert(
         http::header::CONTENT_TYPE,

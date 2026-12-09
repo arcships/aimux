@@ -45,7 +45,6 @@ mod supports_reasoning_effort {
     }
 }
 
-/// upstream: @ai-sdk/xai src/supports-reasoning-effort.test.ts › supportsNoneReasoningEffort
 #[allow(
     clippy::module_inception,
     reason = "the upstream describe level keeps its name"

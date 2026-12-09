@@ -120,11 +120,11 @@ async fn should_include_user_agent_header() {
         .to_str()
         .unwrap();
     assert!(
-        user_agent.contains("ai-sdk-elevenlabs/3.0.54"),
+        user_agent.contains("ai-sdk-elevenlabs/3.0.93"),
         "{user_agent}"
     );
     assert!(
-        user_agent.contains("ai-sdk-provider-utils/5.0.53"),
+        user_agent.contains("ai-sdk-provider-utils/5.0.88"),
         "{user_agent}"
     );
 }

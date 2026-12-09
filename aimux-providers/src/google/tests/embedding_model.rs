@@ -9,7 +9,7 @@ use crate::google::{GoogleEmbeddingModel, GoogleProviderSettings, create_google}
 use crate::test_support::mock_fetch::{Canned, MockFetch};
 
 /// The pinned user agent (upstream mocks `0.0.0-test`).
-const PINNED_USER_AGENT: &str = "ai-sdk-google/4.0.87 ai-sdk-provider-utils/5.0.53";
+const PINNED_USER_AGENT: &str = "ai-sdk-google/4.0.133 ai-sdk-provider-utils/5.0.88";
 
 const TEST_VALUES: [&str; 2] = ["sunny day at the beach", "rainy day in the city"];
 

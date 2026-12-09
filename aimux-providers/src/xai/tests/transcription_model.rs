@@ -649,7 +649,7 @@ mod do_generate {
         options
     }
 
-    /// upstream: @ai-sdk/xai src/xai-transcription-model.test.ts › doGenerate › should expose word timings
+    /// upstream: @ai-sdk/xai src/xai-transcription-model.test.ts › doGenerate › should expose word timings separately from segments
     #[tokio::test]
     async fn should_expose_word_timings() {
         let server = MockServer::start().await;
@@ -672,7 +672,6 @@ mod do_generate {
         assert!(result.warnings.is_empty());
     }
 
-    /// upstream: @ai-sdk/xai src/xai-transcription-model.test.ts › doGenerate › should warn that segment timings are unsupported
     #[tokio::test]
     async fn should_warn_that_segment_timings_are_unsupported() {
         let server = MockServer::start().await;
@@ -696,7 +695,7 @@ mod do_generate {
         );
     }
 
-    /// upstream: @ai-sdk/xai src/xai-transcription-model.test.ts › doGenerate › should warn when the requested word timings are omitted
+    /// upstream: @ai-sdk/xai src/xai-transcription-model.test.ts › doGenerate › should warn when a nonempty response omits requested word timings ($words)
     #[tokio::test]
     async fn should_warn_when_the_requested_word_timings_are_omitted() {
         let server = MockServer::start().await;

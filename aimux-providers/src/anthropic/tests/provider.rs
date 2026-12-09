@@ -839,7 +839,7 @@ mod older_remaining {
         mod auth_token_option {
             use super::*;
 
-            /// upstream: @ai-sdk/anthropic src/anthropic-provider.test.ts › anthropic provider - authentication › authToken option › sends Authorization Bearer header when authToken is provided
+            /// upstream: @ai-sdk/anthropic src/anthropic-provider.test.ts › anthropic provider - authentication › authToken option › preserves static bearer authentication without enabling OAuth betas
             #[tokio::test]
             #[serial_test::serial]
             async fn sends_authorization_bearer_when_auth_token_provided() {

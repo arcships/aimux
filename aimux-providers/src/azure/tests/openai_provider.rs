@@ -1786,7 +1786,7 @@ mod responses {
         mod web_search_preview_tool {
             use super::*;
 
-            /// upstream: @ai-sdk/azure src/azure-openai-provider.test.ts › responses › doGenerate › web search preview tool › should stream web search preview results include
+            /// upstream: @ai-sdk/azure src/azure-openai-provider.test.ts › responses › doGenerate › web search preview tool › should retain web search preview citation sources
             #[tokio::test]
             async fn should_stream_web_search_preview_results_include() {
                 let fetch = MockFetch::new(vec![fixture_json(
@@ -2188,7 +2188,7 @@ mod responses {
         mod web_search_preview_tool {
             use super::*;
 
-            /// upstream: @ai-sdk/azure src/azure-openai-provider.test.ts › responses › doStream › web search preview tool › should stream web search preview results include
+            /// upstream: @ai-sdk/azure src/azure-openai-provider.test.ts › responses › doStream › web search preview tool › should retain streamed web search preview citation sources
             #[tokio::test]
             async fn should_stream_web_search_preview_results_include() {
                 let fetch = MockFetch::new(vec![chunks_canned(

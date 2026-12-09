@@ -1471,7 +1471,6 @@ mod convert_to_openai_responses_input {
             assert_eq!(tool_search_call["execution"], "client");
         }
 
-        /// upstream: @ai-sdk/openai src/responses/convert-to-openai-responses-input.test.ts › convertToOpenAIResponsesInput › provider-defined tools › should exclude provider-executed tool calls and results from prompt with store: false
         #[tokio::test]
         async fn should_exclude_provider_executed_tool_calls_and_results_from_prompt_with_store_f()
         {

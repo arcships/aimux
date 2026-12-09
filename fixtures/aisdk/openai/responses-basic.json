@@ -23,7 +23,7 @@
     "headers": {
       "authorization": "<redacted>",
       "content-type": "application/json",
-      "user-agent": "ai/7.0.127 ai-sdk-provider-utils/5.0.53 node.js/22"
+      "user-agent": "ai/7.1.1 ai-sdk-provider-utils/5.0.88 node.js/22"
     },
     "method": "POST",
     "url": "https://api.openai.com/v1/responses"
@@ -106,6 +106,17 @@
         "textTokens": 9
       },
       "outputTokens": 9,
+      "raw": {
+        "input_tokens": 12,
+        "input_tokens_details": {
+          "cached_tokens": 0
+        },
+        "output_tokens": 9,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 21
+      },
       "totalTokens": 21
     },
     "warnings": []
@@ -116,5 +127,5 @@
     },
     "operation": "generateText"
   },
-  "version": "4.0.83"
+  "version": "4.0.130"
 }

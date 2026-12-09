@@ -864,7 +864,7 @@ mod tool_messages {
         );
     }
 
-    /// upstream: @ai-sdk/google src/convert-to-google-messages.test.ts › tool messages › should preserve the status of tool output
+    /// upstream: @ai-sdk/google src/convert-to-google-messages.test.ts › tool messages › should preserve the status of tool output $output
     #[test]
     fn should_preserve_the_status_of_tool_output() {
         for (output, expected) in [
@@ -930,7 +930,6 @@ mod tool_messages {
         }
     }
 
-    /// upstream: @ai-sdk/google src/convert-to-google-messages.test.ts › tool messages › should parse a JSON-string tool call input
     #[test]
     fn should_parse_a_json_string_tool_call_input() {
         let result = convert(json!([

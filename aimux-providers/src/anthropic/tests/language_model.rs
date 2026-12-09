@@ -27,7 +27,7 @@ use crate::anthropic::{
 use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
 
 /// The pinned user agent aimux sends (upstream mocks `0.0.0-test`).
-const ANTHROPIC_PINNED_USER_AGENT: &str = "ai-sdk-anthropic/4.0.71 ai-sdk-provider-utils/5.0.53";
+const ANTHROPIC_PINNED_USER_AGENT: &str = "ai-sdk-anthropic/4.0.115 ai-sdk-provider-utils/5.0.88";
 
 /// Upstream's `TEST_PROMPT`.
 fn anthropic_test_prompt() -> Value {
@@ -305,7 +305,7 @@ fn assert_anthropic_json_eq(actual: &Value, expected: &Value) {
     assert!(out.is_empty(), "JSON differs:\n{}", out.join("\n"));
 }
 /// The user agent aimux pins (upstream mocks `0.0.0-test`).
-const PINNED_USER_AGENT: &str = "ai-sdk-anthropic/4.0.71 ai-sdk-provider-utils/5.0.53";
+const PINNED_USER_AGENT: &str = "ai-sdk-anthropic/4.0.115 ai-sdk-provider-utils/5.0.88";
 
 /// `TEST_PROMPT`.
 fn test_prompt() -> Value {
@@ -1076,7 +1076,6 @@ mod anthropic_language_model {
                 assert_eq!(warnings, json!([]));
             }
 
-            /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doGenerate › top-level reasoning (newer models with adaptive thinking) › should map reasoning "xhigh" to adaptive thinking with effort "max"
             #[tokio::test]
             async fn should_map_reasoning_xhigh_to_adaptive_thinking_with_effort_max() {
                 let (body, warnings) = generate_with_reasoning("claude-sonnet-4-6", "xhigh").await;
@@ -2472,7 +2471,7 @@ mod anthropic_language_model {
             );
             // Upstream checks `ai-sdk-anthropic/0.0.0-test` (mocked version); aimux
             // pins the released version.
-            assert!(seen.headers["user-agent"].contains("ai-sdk-anthropic/4.0.71"));
+            assert!(seen.headers["user-agent"].contains("ai-sdk-anthropic/4.0.115"));
             assert_anthropic_user_agent(&seen);
         }
 
@@ -12422,7 +12421,6 @@ mod claude_opus_4_7_specific_behavior {
         );
     }
 
-    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › claude-opus-4-7 specific behavior › should map xhigh reasoning effort to max for claude-opus-4-6
     #[tokio::test]
     async fn should_map_xhigh_reasoning_effort_to_max_for_claude_opus_4_6() {
         let (_, mock) = generate_text_fixture(
@@ -12988,7 +12986,7 @@ mod claude_opus_5_5_specific_behavior {
         assert_eq!(warnings_json(&result.warnings), json!([]));
     }
 
-    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › forced tool choice with thinking › should fall back to auto for manual thinking set through thinking
+    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doGenerate › forced tool choice with thinking › $type › should fall back to auto for manual thinking set through %s
     #[tokio::test]
     async fn should_fall_back_to_auto_tool_choice_for_manual_thinking() {
         let (result, mock) = generate_text_fixture(
@@ -13174,7 +13172,7 @@ mod claude_opus_5_5_specific_behavior {
         );
     }
 
-    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › claude-opus-5-5 specific behavior › should use auto tool choice for claude-fable-5-1 when tool choice is "required"
+    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › claude-opus-5-5 specific behavior › should use auto tool choice for %s when tool choice is "required"
     #[tokio::test]
     async fn should_use_auto_tool_choice_for_claude_fable_5_1_when_tool_choice_is_required() {
         let (result, mock) = generate_text_fixture(
@@ -13473,7 +13471,6 @@ mod claude_sonnet_5_5_specific_behavior {
         );
     }
 
-    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › claude-sonnet-5-5 specific behavior › should map reasoning "none" to between_tools thinking
     #[tokio::test]
     async fn should_map_reasoning_none_to_between_tools_thinking() {
         let (result, mock) = generate_text_fixture(
@@ -15667,7 +15664,7 @@ mod stream_metadata_and_lifecycle {
     ];
     const MESSAGE_DELTA: &str = r#"{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":2}}"#;
 
-    /// upstream: @ai-sdk/anthropic src/anthropic-service-tier.test.ts › should expose the applied tier from usage.service_tier
+    /// upstream: @ai-sdk/anthropic src/anthropic-service-tier.test.ts › Anthropic service-tier response metadata › reads the applied tier from usage in %s
     #[tokio::test]
     async fn should_expose_the_applied_service_tier_from_usage() {
         let mock = server(vec![sse_data(&[
@@ -15710,7 +15707,6 @@ mod stream_metadata_and_lifecycle {
         );
     }
 
-    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › doStream › should forward ping events when includePings is true
     #[tokio::test]
     async fn should_forward_pings_only_when_include_pings_is_set() {
         let events = [
@@ -15742,7 +15738,7 @@ mod stream_metadata_and_lifecycle {
         assert!(filter_parts(&parts, "ping").is_empty());
     }
 
-    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › doStream › interrupted responses › should report interrupted after partial output
+    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doStream › only emits an interrupted finish after output (%s)
     #[tokio::test]
     async fn should_report_interrupted_when_the_stream_ends_without_message_stop() {
         let mock = server(vec![sse_data(&[
@@ -15766,7 +15762,6 @@ mod stream_metadata_and_lifecycle {
         assert!(find_part(&parts, "finish").is_none(), "{parts:?}");
     }
 
-    /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › doGenerate › should expose the applied service tier from usage
     #[tokio::test]
     async fn should_expose_the_applied_service_tier_in_generate_metadata() {
         let (result, _) = anthropic_generate(

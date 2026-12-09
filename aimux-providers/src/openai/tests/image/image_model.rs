@@ -10,7 +10,7 @@ use aimux_provider::shared::{AspectRatio, SharedProviderOptions, Size};
 
 const PROMPT: &str = "A cute baby sea otter";
 const BASE_URL: &str = "https://api.openai.com/v1";
-const PINNED_USER_AGENT: &str = "ai-sdk-openai/4.0.83";
+const PINNED_USER_AGENT: &str = "ai-sdk-openai/4.0.130";
 
 fn fixture(name: &str) -> Value {
     let text = match name {
@@ -528,7 +528,7 @@ mod do_generate {
 mod do_generate_image_editing {
     use super::*;
 
-    // should forward the abort signal when downloading a URL %s: not ported
+    // should use the configured fetch and abort signal when downloading a URL %s: not ported
     // (ts-only: upstream stubs the global `fetch` used for downloads; aimux
     // downloads image URLs with `download_blob` on the process transport
     // behind the SSRF guard, which rejects loopback, so neither the mock

@@ -459,7 +459,7 @@ fn function_and_google_search() -> Option<Vec<Tool>> {
     ]))
 }
 
-/// upstream: @ai-sdk/google src/google-prepare-tools.test.ts › should warn when mixing function and provider-defined tools
+/// upstream: @ai-sdk/google src/google-prepare-tools.test.ts › should warn when mixing function and provider-defined tools for %s
 #[test]
 fn should_warn_when_mixing_function_and_provider_defined_tools() {
     let result = prepare(function_and_google_search(), None, "gemini-2.5-flash");

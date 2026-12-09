@@ -54,6 +54,7 @@
     "bindings/java/generated/ai/arcships/aimux/types/DecideUsage.java",
     "bindings/java/generated/ai/arcships/aimux/types/DecisionAnswer.java",
     "bindings/java/generated/ai/arcships/aimux/types/DecisionBooleanCriteria.java",
+    "bindings/java/generated/ai/arcships/aimux/types/DecisionBox.java",
     "bindings/java/generated/ai/arcships/aimux/types/DecisionDecideRequest.java",
     "bindings/java/generated/ai/arcships/aimux/types/DecisionInput.java",
     "bindings/java/generated/ai/arcships/aimux/types/DecisionQuestion.java",
@@ -306,6 +307,7 @@
     "bindings/java/generated/ai/arcships/aimux/types/TranscriptionSegment.java",
     "bindings/java/generated/ai/arcships/aimux/types/TranscriptionStartParams.java",
     "bindings/java/generated/ai/arcships/aimux/types/TranscriptionStreamPart.java",
+    "bindings/java/generated/ai/arcships/aimux/types/TranscriptionTimestampGranularity.java",
     "bindings/java/generated/ai/arcships/aimux/types/TransportParams.java",
     "bindings/java/generated/ai/arcships/aimux/types/TransportProxy.java",
     "bindings/java/generated/ai/arcships/aimux/types/TypedSource.java",
@@ -393,6 +395,7 @@
     "schema/types/DecideUsage.json",
     "schema/types/DecisionAnswer.json",
     "schema/types/DecisionBooleanCriteria.json",
+    "schema/types/DecisionBox.json",
     "schema/types/DecisionDecideRequest.json",
     "schema/types/DecisionInput.json",
     "schema/types/DecisionQuestion.json",
@@ -642,6 +645,7 @@
     "schema/types/TranscriptionSegment.json",
     "schema/types/TranscriptionStartParams.json",
     "schema/types/TranscriptionStreamPart.json",
+    "schema/types/TranscriptionTimestampGranularity.json",
     "schema/types/TransportParams.json",
     "schema/types/TransportProxy.json",
     "schema/types/TypedSource.json",
@@ -681,5 +685,5 @@
     "tools/aimux-web/web/src/types/generated/WireOptions.ts",
     "tools/aimux-web/web/src/types/generated/WireTool.ts"
   ],
-  "manifestDigest": "48b66a2fa14e0f1b3a195981cea3ccfdcde678df3494fc954985f579f7f44b4a"
+  "manifestDigest": "14630c0b7dc855481d1b862516371b3edbd4792fb368c2c336069d280e047c35"
 }

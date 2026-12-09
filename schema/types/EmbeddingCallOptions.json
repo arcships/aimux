@@ -5,6 +5,15 @@
   "additionalProperties": false,
   "description": "Options passed to [`EmbeddingModel::do_embed`].\n\nAligned with V4 `EmbeddingModelV4CallOptions`.",
   "properties": {
+    "dimensions": {
+      "description": "The requested number of dimensions for the output embeddings.\nSupport and allowed values depend on the model and provider.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "headers": {
       "additionalProperties": {
         "type": "string"

@@ -49,7 +49,7 @@ mod anthropic_files {
     mod upload_file {
         use super::*;
 
-        /// upstream: @ai-sdk/anthropic src/anthropic-files.test.ts › AnthropicFiles › uploadFile › sends POST to /v1/files with correct beta header
+        /// upstream: @ai-sdk/anthropic src/files/anthropic-files.test.ts › AnthropicFiles › uploadFile › sends POST to /v1/files with correct beta header
         #[tokio::test]
         async fn sends_post_to_v1_files_with_correct_beta_header() {
             let server = MockFetch::new(vec![Canned::json(&successful_response())]);
@@ -70,7 +70,7 @@ mod anthropic_files {
             );
         }
 
-        /// upstream: @ai-sdk/anthropic src/anthropic-files.test.ts › AnthropicFiles › uploadFile › returns providerReference with anthropic key set to file ID
+        /// upstream: @ai-sdk/anthropic src/files/anthropic-files.test.ts › AnthropicFiles › uploadFile › returns providerReference with anthropic key set to file ID
         #[tokio::test]
         async fn returns_provider_reference_with_anthropic_key_set_to_file_id() {
             let server = MockFetch::new(vec![Canned::json(&successful_response())]);
@@ -87,7 +87,7 @@ mod anthropic_files {
             );
         }
 
-        /// upstream: @ai-sdk/anthropic src/anthropic-files.test.ts › AnthropicFiles › uploadFile › returns providerMetadata with response data
+        /// upstream: @ai-sdk/anthropic src/files/anthropic-files.test.ts › AnthropicFiles › uploadFile › returns providerMetadata with response data
         #[tokio::test]
         async fn returns_provider_metadata_with_response_data() {
             let server = MockFetch::new(vec![Canned::json(&successful_response())]);
@@ -112,7 +112,7 @@ mod anthropic_files {
             );
         }
 
-        /// upstream: @ai-sdk/anthropic src/anthropic-files.test.ts › AnthropicFiles › uploadFile › handles base64 string data
+        /// upstream: @ai-sdk/anthropic src/files/anthropic-files.test.ts › AnthropicFiles › uploadFile › handles base64 string data
         #[tokio::test]
         async fn handles_base64_string_data() {
             let server = MockFetch::new(vec![Canned::json(&successful_response())]);
@@ -221,7 +221,7 @@ mod older_files {
                 );
             }
 
-            /// upstream: @ai-sdk/anthropic src/anthropic-files.test.ts › AnthropicFiles › uploadFile › sends x-api-key header
+            /// upstream: @ai-sdk/anthropic src/files/anthropic-files.test.ts › AnthropicFiles › uploadFile › sends x-api-key header
             #[tokio::test]
             async fn sends_x_api_key_header() {
                 let server = MockServer::start().await;
@@ -246,7 +246,7 @@ mod older_files {
                 );
             }
 
-            /// upstream: @ai-sdk/anthropic src/anthropic-files.test.ts › AnthropicFiles › uploadFile › sends multipart form data with file
+            /// upstream: @ai-sdk/anthropic src/files/anthropic-files.test.ts › AnthropicFiles › uploadFile › sends multipart form data with file
             #[tokio::test]
             async fn sends_multipart_form_data_with_file() {
                 let server = MockServer::start().await;
@@ -269,7 +269,7 @@ mod older_files {
                 );
             }
 
-            /// upstream: @ai-sdk/anthropic src/anthropic-files.test.ts › AnthropicFiles › uploadFile › uses default filename "blob" when not specified
+            /// upstream: @ai-sdk/anthropic src/files/anthropic-files.test.ts › AnthropicFiles › uploadFile › uses default filename "blob" when not specified
             #[tokio::test]
             async fn uses_default_filename_blob_when_not_specified() {
                 let server = MockServer::start().await;
@@ -292,7 +292,7 @@ mod older_files {
                 );
             }
 
-            /// upstream: @ai-sdk/anthropic src/anthropic-files.test.ts › AnthropicFiles › uploadFile › uses custom filename from spec options
+            /// upstream: @ai-sdk/anthropic src/files/anthropic-files.test.ts › AnthropicFiles › uploadFile › uses custom filename from spec options
             #[tokio::test]
             async fn uses_custom_filename_from_options() {
                 let server = MockServer::start().await;
@@ -317,7 +317,7 @@ mod older_files {
                 );
             }
 
-            /// upstream: @ai-sdk/anthropic src/anthropic-files.test.ts › AnthropicFiles › uploadFile › uses mediaType from spec options
+            /// upstream: @ai-sdk/anthropic src/files/anthropic-files.test.ts › AnthropicFiles › uploadFile › uses mediaType from spec options
             #[tokio::test]
             async fn uses_media_type_from_options() {
                 let server = MockServer::start().await;
@@ -387,7 +387,7 @@ mod older_files {
                 assert_eq!(anthropic["downloadable"], true);
             }
 
-            /// upstream: @ai-sdk/anthropic src/anthropic-files.test.ts › AnthropicFiles › uploadFile › omits downloadable from providerMetadata when null
+            /// upstream: @ai-sdk/anthropic src/files/anthropic-files.test.ts › AnthropicFiles › uploadFile › omits downloadable from providerMetadata when null
             #[tokio::test]
             async fn omits_downloadable_when_null() {
                 let server = MockServer::start().await;
@@ -450,7 +450,7 @@ mod older_files {
                 );
             }
 
-            /// upstream: @ai-sdk/anthropic src/anthropic-files.test.ts › AnthropicFiles › uploadFile › has specificationVersion v4
+            /// upstream: @ai-sdk/anthropic src/files/anthropic-files.test.ts › AnthropicFiles › uploadFile › has specificationVersion v4
             #[tokio::test]
             async fn has_specification_version_v4() {
                 let provider = create_anthropic(AnthropicProviderSettings {
@@ -463,7 +463,7 @@ mod older_files {
                 assert_eq!(files.specification_version(), "v4");
             }
 
-            /// upstream: @ai-sdk/anthropic src/anthropic-files.test.ts › AnthropicFiles › uploadFile › has correct provider name
+            /// upstream: @ai-sdk/anthropic src/files/anthropic-files.test.ts › AnthropicFiles › uploadFile › has correct provider name
             #[tokio::test]
             async fn has_correct_provider_name() {
                 let provider = create_anthropic(AnthropicProviderSettings {

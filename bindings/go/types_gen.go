@@ -3212,11 +3212,16 @@ type CustomPart struct {
 // (`ai@7.0.128 src/decide/decide.ts:53-61`).
 type DecideOptions struct {
 	Headers map[string]string `json:"headers,omitzero"`
+	// Maximum output tokens for supported models.
+	MaxOutputTokens *uint32 `json:"maxOutputTokens,omitzero"`
 	// Maximum retries for transient provider failures. Defaults to 2.
 	MaxRetries      *uint32                               `json:"maxRetries,omitzero"`
 	ProviderOptions map[string]map[string]json.RawMessage `json:"providerOptions,omitzero"`
 	Questions       map[string]DecisionQuestion           `json:"questions"`
-	State           DecisionInput                         `json:"state"`
+	// Reasoning effort for supported models. Language-model adapters default
+	// to `none`.
+	Reasoning *ReasoningEffort `json:"reasoning,omitzero"`
+	State     DecisionInput    `json:"state"`
 	// Operation deadline (aimux extension).
 	Timeout *TimeoutConfiguration `json:"timeout,omitzero"`
 }
@@ -3231,7 +3236,7 @@ func (v *DecideOptions) UnmarshalJSON(data []byte) error {
 	}
 	for key := range raw {
 		switch key {
-		case "headers", "maxRetries", "providerOptions", "questions", "state", "timeout":
+		case "headers", "maxOutputTokens", "maxRetries", "providerOptions", "questions", "reasoning", "state", "timeout":
 		default:
 			return fmt.Errorf("unknown field %q in DecideOptions", key)
 		}
@@ -3302,8 +3307,22 @@ func (v *DecisionAnswer) UnmarshalJSON(data []byte) error {
 		}
 		v.Value = next
 		return nil
+	case "box":
+		var next DecisionAnswerVariantBox
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
 	case "choice":
 		var next DecisionAnswerVariantChoice
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "refusal":
+		var next DecisionAnswerVariantRefusal
 		if err := json.Unmarshal(data, &next); err != nil {
 			return err
 		}
@@ -3356,6 +3375,21 @@ func (v DecisionAnswerVariantScore) MarshalJSON() ([]byte, error) {
 	}{Type: "score", plain: plain(v)})
 }
 
+type DecisionAnswerVariantBox struct {
+	// Edges in `[0, 1]`, measured from the image's top-left corner.
+	Box DecisionBox `json:"box"`
+}
+
+func (DecisionAnswerVariantBox) isDecisionAnswer() {}
+
+func (v DecisionAnswerVariantBox) MarshalJSON() ([]byte, error) {
+	type plain DecisionAnswerVariantBox
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "box", plain: plain(v)})
+}
+
 type DecisionAnswerVariantBoolean struct {
 	// Model-estimated P(true), in `[0, 1]`. Not confidence in either
 	// outcome.
@@ -3370,6 +3404,18 @@ func (v DecisionAnswerVariantBoolean) MarshalJSON() ([]byte, error) {
 		Type string `json:"type"`
 		plain
 	}{Type: "boolean", plain: plain(v)})
+}
+
+type DecisionAnswerVariantRefusal struct{}
+
+func (DecisionAnswerVariantRefusal) isDecisionAnswer() {}
+
+func (v DecisionAnswerVariantRefusal) MarshalJSON() ([]byte, error) {
+	type plain DecisionAnswerVariantRefusal
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "refusal", plain: plain(v)})
 }
 
 // The optional descriptions of a Boolean question's outcomes. An absent key
@@ -3403,6 +3449,14 @@ func (v *DecisionBooleanCriteria) UnmarshalJSON(data []byte) error {
 	}
 	*v = DecisionBooleanCriteria(tmp)
 	return nil
+}
+
+// Box edges in `[0, 1]`, measured from the image's top-left corner.
+type DecisionBox struct {
+	Bottom float64 `json:"bottom"`
+	Left   float64 `json:"left"`
+	Right  float64 `json:"right"`
+	Top    float64 `json:"top"`
 }
 
 // Runtime controls surround the canonical business options; only the control
@@ -3533,6 +3587,13 @@ func (v *DecisionQuestion) UnmarshalJSON(data []byte) error {
 		}
 		v.Value = next
 		return nil
+	case "box":
+		var next DecisionQuestionVariantBox
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
 	case "choice":
 		var next DecisionQuestionVariantChoice
 		if err := json.Unmarshal(data, &next); err != nil {
@@ -3554,8 +3615,10 @@ func (v *DecisionQuestion) UnmarshalJSON(data []byte) error {
 type DecisionQuestionVariantChoice struct {
 	// Nonempty map of option names to descriptions; `None` means no
 	// description. Insertion order is the option order.
-	Criteria     map[string]*DecisionInput `json:"criteria"`
-	Instructions DecisionInput             `json:"instructions"`
+	Criteria map[string]*DecisionInput `json:"criteria"`
+	// May be omitted or `null` when the provider supports criteria-only
+	// judgments.
+	Instructions *DecisionInput `json:"instructions,omitzero"`
 }
 
 func (DecisionQuestionVariantChoice) isDecisionQuestion() {}
@@ -3569,9 +3632,11 @@ func (v DecisionQuestionVariantChoice) MarshalJSON() ([]byte, error) {
 }
 
 type DecisionQuestionVariantScore struct {
-	// At least two ordered levels, indexed from zero.
-	Criteria     []*DecisionInput `json:"criteria"`
-	Instructions DecisionInput    `json:"instructions"`
+	// At least one ordered level, indexed from zero.
+	Criteria []*DecisionInput `json:"criteria"`
+	// May be omitted or `null` when the provider supports criteria-only
+	// judgments.
+	Instructions *DecisionInput `json:"instructions,omitzero"`
 }
 
 func (DecisionQuestionVariantScore) isDecisionQuestion() {}
@@ -3584,9 +3649,25 @@ func (v DecisionQuestionVariantScore) MarshalJSON() ([]byte, error) {
 	}{Type: "score", plain: plain(v)})
 }
 
+type DecisionQuestionVariantBox struct {
+	// May be omitted or `null` when the provider supports it.
+	Instructions *DecisionInput `json:"instructions,omitzero"`
+}
+
+func (DecisionQuestionVariantBox) isDecisionQuestion() {}
+
+func (v DecisionQuestionVariantBox) MarshalJSON() ([]byte, error) {
+	type plain DecisionQuestionVariantBox
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "box", plain: plain(v)})
+}
+
 type DecisionQuestionVariantBoolean struct {
-	Criteria     *DecisionBooleanCriteria `json:"criteria,omitzero"`
-	Instructions DecisionInput            `json:"instructions"`
+	Criteria *DecisionBooleanCriteria `json:"criteria,omitzero"`
+	// May be omitted or `null` when the criteria define the judgment.
+	Instructions *DecisionInput `json:"instructions,omitzero"`
 }
 
 func (DecisionQuestionVariantBoolean) isDecisionQuestion() {}
@@ -3611,6 +3692,9 @@ type DecisionRounding struct {
 //
 // Aligned with V4 `EmbeddingModelV4CallOptions`.
 type EmbeddingCallOptions struct {
+	// The requested number of dimensions for the output embeddings.
+	// Support and allowed values depend on the model and provider.
+	Dimensions *uint32 `json:"dimensions,omitzero"`
 	// Additional HTTP headers to send with the request.
 	Headers map[string]string `json:"headers,omitzero"`
 	// Maximum number of retries, the AI SDK's `maxRetries`; `Some(0)` disables
@@ -3634,7 +3718,7 @@ func (v *EmbeddingCallOptions) UnmarshalJSON(data []byte) error {
 	}
 	for key := range raw {
 		switch key {
-		case "headers", "maxRetries", "providerOptions", "timeout", "values":
+		case "dimensions", "headers", "maxRetries", "providerOptions", "timeout", "values":
 		default:
 			return fmt.Errorf("unknown field %q in EmbeddingCallOptions", key)
 		}
@@ -4113,6 +4197,7 @@ const (
 	FinishReasonUnifiedToolCalls     FinishReasonUnified = "tool-calls"
 	FinishReasonUnifiedError         FinishReasonUnified = "error"
 	FinishReasonUnifiedOther         FinishReasonUnified = "other"
+	FinishReasonUnifiedInterrupted   FinishReasonUnified = "interrupted"
 )
 
 func (v *FinishReasonUnified) UnmarshalJSON(data []byte) error {
@@ -4121,7 +4206,7 @@ func (v *FinishReasonUnified) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch FinishReasonUnified(s) {
-	case FinishReasonUnifiedStop, FinishReasonUnifiedLength, FinishReasonUnifiedContentFilter, FinishReasonUnifiedToolCalls, FinishReasonUnifiedError, FinishReasonUnifiedOther:
+	case FinishReasonUnifiedStop, FinishReasonUnifiedLength, FinishReasonUnifiedContentFilter, FinishReasonUnifiedToolCalls, FinishReasonUnifiedError, FinishReasonUnifiedOther, FinishReasonUnifiedInterrupted:
 		*v = FinishReasonUnified(s)
 		return nil
 	default:
@@ -7713,6 +7798,7 @@ const (
 	ReasoningEffortMedium          ReasoningEffort = "medium"
 	ReasoningEffortHigh            ReasoningEffort = "high"
 	ReasoningEffortXhigh           ReasoningEffort = "xhigh"
+	ReasoningEffortMax             ReasoningEffort = "max"
 )
 
 func (v *ReasoningEffort) UnmarshalJSON(data []byte) error {
@@ -7721,7 +7807,7 @@ func (v *ReasoningEffort) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch ReasoningEffort(s) {
-	case ReasoningEffortProviderDefault, ReasoningEffortNone, ReasoningEffortMinimal, ReasoningEffortLow, ReasoningEffortMedium, ReasoningEffortHigh, ReasoningEffortXhigh:
+	case ReasoningEffortProviderDefault, ReasoningEffortNone, ReasoningEffortMinimal, ReasoningEffortLow, ReasoningEffortMedium, ReasoningEffortHigh, ReasoningEffortXhigh, ReasoningEffortMax:
 		*v = ReasoningEffort(s)
 		return nil
 	default:
@@ -12314,13 +12400,17 @@ type TranscriptionCallOptions struct {
 	// retrying. `None` uses 2, the AI SDK default.
 	MaxRetries *uint32 `json:"maxRetries,omitzero"`
 	// The IANA media type of the audio data, e.g. `"audio/mp3"`. For a URL,
-	// the media type the download reports replaces it, as the AI SDK uses
-	// the downloaded media type (`transcribe.ts:227-233`).
+	// a downloaded `audio/<subtype>` media type replaces it, as the AI SDK
+	// uses the downloaded media type (`transcribe.ts:227-233`).
 	MediaType string `json:"mediaType"`
 	// Additional provider-specific options, keyed by provider name.
 	ProviderOptions map[string]map[string]json.RawMessage `json:"providerOptions,omitzero"`
 	// Per-call operation timeout.
 	Timeout *TimeoutConfiguration `json:"timeout,omitzero"`
+	// Word and segment timings to request. An empty array requests no
+	// additional timing detail; it does not suppress timings returned by
+	// default.
+	TimestampGranularities []TranscriptionTimestampGranularity `json:"timestampGranularities,omitzero"`
 }
 
 func (v *TranscriptionCallOptions) UnmarshalJSON(data []byte) error {
@@ -12333,7 +12423,7 @@ func (v *TranscriptionCallOptions) UnmarshalJSON(data []byte) error {
 	}
 	for key := range raw {
 		switch key {
-		case "audio", "headers", "maxRetries", "mediaType", "providerOptions", "timeout":
+		case "audio", "headers", "maxRetries", "mediaType", "providerOptions", "timeout", "timestampGranularities":
 		default:
 			return fmt.Errorf("unknown field %q in TranscriptionCallOptions", key)
 		}
@@ -12395,6 +12485,9 @@ type TranscriptionResult struct {
 	Text string `json:"text"`
 	// Warnings for the call, e.g. unsupported settings.
 	Warnings []Warning `json:"warnings"`
+	// Word-level timings reported by the provider, whether requested or
+	// returned by default.
+	Words []TranscriptionSegment `json:"words,omitzero"`
 }
 
 // A transcript segment with timing information.
@@ -12649,6 +12742,29 @@ func (v TranscriptionStreamPartVariantError) MarshalJSON() ([]byte, error) {
 		Type string `json:"type"`
 		plain
 	}{Type: "error", plain: plain(v)})
+}
+
+// Timing detail to request from a transcription model (`word` for word
+// highlighting, `segment` for caption-sized phrases).
+type TranscriptionTimestampGranularity string
+
+const (
+	TranscriptionTimestampGranularityWord    TranscriptionTimestampGranularity = "word"
+	TranscriptionTimestampGranularitySegment TranscriptionTimestampGranularity = "segment"
+)
+
+func (v *TranscriptionTimestampGranularity) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch TranscriptionTimestampGranularity(s) {
+	case TranscriptionTimestampGranularityWord, TranscriptionTimestampGranularitySegment:
+		*v = TranscriptionTimestampGranularity(s)
+		return nil
+	default:
+		return fmt.Errorf("invalid TranscriptionTimestampGranularity: %q", s)
+	}
 }
 
 type TransportParamsVariant interface{ isTransportParams() }
@@ -13610,6 +13726,13 @@ func (v *VideoData) UnmarshalJSON(data []byte) error {
 		}
 		v.Value = next
 		return nil
+	case "uploaded":
+		var next VideoDataVariantUploaded
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
 	case "url":
 		var next VideoDataVariantURL
 		if err := json.Unmarshal(data, &next); err != nil {
@@ -13619,6 +13742,20 @@ func (v *VideoData) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	return fmt.Errorf("VideoData: unknown type tag %q", tag.Type)
+}
+
+type VideoDataVariantUploaded struct {
+	MediaType string `json:"mediaType"`
+}
+
+func (VideoDataVariantUploaded) isVideoData() {}
+
+func (v VideoDataVariantUploaded) MarshalJSON() ([]byte, error) {
+	type plain VideoDataVariantUploaded
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "uploaded", plain: plain(v)})
 }
 
 type VideoDataVariantURL struct {
@@ -14036,6 +14173,8 @@ func NewDTO(name string) (any, error) {
 		return new(DecisionAnswer), nil
 	case "DecisionBooleanCriteria":
 		return new(DecisionBooleanCriteria), nil
+	case "DecisionBox":
+		return new(DecisionBox), nil
 	case "DecisionDecideRequest":
 		return new(DecisionDecideRequest), nil
 	case "DecisionInput":
@@ -14534,6 +14673,8 @@ func NewDTO(name string) (any, error) {
 		return new(TranscriptionStartParams), nil
 	case "TranscriptionStreamPart":
 		return new(TranscriptionStreamPart), nil
+	case "TranscriptionTimestampGranularity":
+		return new(TranscriptionTimestampGranularity), nil
 	case "TransportParams":
 		return new(TransportParams), nil
 	case "TransportProxy":

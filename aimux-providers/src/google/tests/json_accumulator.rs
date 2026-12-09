@@ -714,7 +714,7 @@ mod google_json_accumulator {
             assert_eq!(text, final_json);
         }
 
-        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › empty containers › (object terminator) should treat trailing {} object terminators as end of object
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › empty containers › should treat a path ending in {} as the end of an object
         #[test]
         fn should_treat_an_object_terminator_as_the_end_of_an_object() {
             let (_, text, final_json) = accumulate(vec![
@@ -756,7 +756,7 @@ mod google_json_accumulator {
             (final_json, text)
         }
 
-        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › nested paths › should skip dotted indexes that leave a gap in an existing array
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › array index bounds › should skip dotted indexes that leave a gap in an existing array
         #[test]
         fn should_skip_dotted_indexes_that_leave_a_gap_in_an_existing_array() {
             let (final_json, text) = accumulate(vec![
@@ -769,7 +769,7 @@ mod google_json_accumulator {
             assert_eq!(text, final_json);
         }
 
-        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › nested paths › should skip dotted indexes that leave a gap in nested arrays
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › array index bounds › should skip dotted indexes that leave a gap in nested arrays
         #[test]
         fn should_skip_dotted_indexes_that_leave_a_gap_in_nested_arrays() {
             let (final_json, text) = accumulate(vec![
@@ -783,7 +783,7 @@ mod google_json_accumulator {
             assert_eq!(text, final_json);
         }
 
-        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › nested paths › should skip dotted indexes that leave a gap in an empty array
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › array index bounds › should skip dotted indexes that leave a gap in an empty array
         #[test]
         fn should_skip_dotted_indexes_that_leave_a_gap_in_an_empty_array() {
             let (final_json, text) = accumulate(vec![
@@ -796,7 +796,7 @@ mod google_json_accumulator {
             assert_eq!(text, final_json);
         }
 
-        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › nested paths › should stream contiguous dotted indexes in existing arrays
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › array index bounds › should stream contiguous dotted indexes in existing arrays
         #[test]
         fn should_stream_contiguous_dotted_indexes_in_existing_arrays() {
             let (final_json, text) = accumulate(vec![
@@ -810,7 +810,7 @@ mod google_json_accumulator {
             assert_eq!(text, final_json);
         }
 
-        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › nested paths › should preserve dotted object key %s
+        /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › array index bounds › should preserve dotted object key %s
         #[test]
         fn should_preserve_dotted_object_keys() {
             for key in ["0", "3", "01", "-0", "1e0"] {

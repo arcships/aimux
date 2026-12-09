@@ -7,7 +7,7 @@
 //! model sends through a recording transport (`MockFetch` with no canned
 //! response: the request is recorded, then the call fails).
 //!
-//! The user-agent is aimux's pinned `ai-sdk-google/4.0.87` (upstream mocks
+//! The user-agent is aimux's pinned `ai-sdk-google/4.0.133` (upstream mocks
 //! `0.0.0-test`); on the wire the request also carries the provider-utils
 //! part, so the full pinned value is compared.
 
@@ -30,7 +30,7 @@ use crate::google::{GoogleImageSettings, GoogleProvider, GoogleProviderSettings,
 use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
 
 const DEFAULT_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta";
-const PINNED_USER_AGENT: &str = "ai-sdk-google/4.0.87 ai-sdk-provider-utils/5.0.53";
+const PINNED_USER_AGENT: &str = "ai-sdk-google/4.0.133 ai-sdk-provider-utils/5.0.88";
 
 /// `createGoogle({ apiKey: 'test-api-key', ...settings })` over a recording
 /// transport.

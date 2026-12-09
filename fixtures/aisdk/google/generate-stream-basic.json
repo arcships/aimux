@@ -21,7 +21,7 @@
     },
     "headers": {
       "content-type": "application/json",
-      "user-agent": "ai-sdk-google/4.0.87 ai-sdk-provider-utils/5.0.53 node.js/22",
+      "user-agent": "ai-sdk-google/4.0.133 ai-sdk-provider-utils/5.0.88 node.js/22",
       "x-goog-api-key": "<redacted>"
     },
     "method": "POST",
@@ -132,6 +132,7 @@
       {
         "finishReason": "stop",
         "rawFinishReason": "STOP",
+        "stoppedBy": "model",
         "totalUsage": {
           "inputTokenDetails": {
             "cacheReadTokens": 0,
@@ -143,6 +144,11 @@
             "textTokens": 2
           },
           "outputTokens": 2,
+          "raw": {
+            "candidatesTokenCount": 2,
+            "promptTokenCount": 4,
+            "totalTokenCount": 6
+          },
           "totalTokens": 6
         },
         "type": "finish"
@@ -159,6 +165,11 @@
         "textTokens": 2
       },
       "outputTokens": 2,
+      "raw": {
+        "candidatesTokenCount": 2,
+        "promptTokenCount": 4,
+        "totalTokenCount": 6
+      },
       "totalTokens": 6
     }
   },
@@ -168,5 +179,5 @@
     },
     "operation": "streamText"
   },
-  "version": "4.0.87"
+  "version": "4.0.133"
 }

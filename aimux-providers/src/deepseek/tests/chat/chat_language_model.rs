@@ -718,7 +718,7 @@ mod deep_seek_chat_language_model {
                 assert!(body.get("reasoning_effort").is_none());
             }
 
-            /// upstream: @ai-sdk/deepseek src/chat/deepseek-chat-language-model.test.ts › DeepSeekChatLanguageModel › doGenerate › top-level reasoning › should map top-level reasoning xhigh to reasoning_effort max
+            /// upstream: @ai-sdk/deepseek src/chat/deepseek-chat-language-model.test.ts › DeepSeekChatLanguageModel › doGenerate › top-level reasoning › should map top-level reasoning xhigh to reasoning_effort high
             #[tokio::test]
             async fn top_level_reasoning_xhigh_should_map_to_reasoning_effort_high() {
                 let result = generate_result(
@@ -758,7 +758,7 @@ mod deep_seek_chat_language_model {
     );
             }
 
-            /// upstream: @ai-sdk/deepseek src/chat/deepseek-chat-language-model.test.ts › DeepSeekChatLanguageModel › doGenerate › top-level reasoning › should map top-level reasoning medium to reasoning_effort high with a compatibility warning
+            /// upstream: @ai-sdk/deepseek src/chat/deepseek-chat-language-model.test.ts › DeepSeekChatLanguageModel › doGenerate › top-level reasoning › should map top-level reasoning medium to reasoning_effort low with a compatibility warning
             #[tokio::test]
             async fn top_level_reasoning_medium_should_map_to_reasoning_effort_low_with_a_compatibility_warning()
              {
@@ -962,7 +962,6 @@ mod deep_seek_chat_language_model {
     mod do_stream {
         use super::*;
 
-        /// upstream: @ai-sdk/deepseek src/chat/deepseek-chat-language-model.test.ts › DeepSeekChatLanguageModel › doStream › should report an interrupted finish reason when the body ends without a finish_reason
         #[tokio::test]
         async fn should_report_interrupted_when_the_stream_ends_without_a_finish_reason() {
             let chunk = json!({

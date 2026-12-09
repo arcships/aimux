@@ -213,7 +213,7 @@ fn assert_sent_headers(fetch: &MockFetch, expected: &[(&str, &str)]) {
     let user_agent = headers.remove("user-agent").expect("user-agent is sent");
     assert_eq!(headers, map(expected));
     assert!(
-        user_agent.contains("ai-sdk-groq/4.0.52"),
+        user_agent.contains("ai-sdk-groq/4.0.91"),
         "user-agent was {user_agent}"
     );
 }
@@ -1270,7 +1270,6 @@ mod do_generate {
 mod do_stream {
     use super::*;
 
-    /// upstream: @ai-sdk/groq src/groq-chat-language-model.test.ts › doStream › should report an interrupted finish reason when the body ends without a finish_reason
     #[tokio::test]
     async fn should_report_interrupted_when_the_stream_ends_without_a_finish_reason() {
         let frame = json!({

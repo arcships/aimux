@@ -2184,7 +2184,7 @@ mod openai_responses_language_model {
                 assert_json_eq(&r.warnings(), &json!([]));
             }
 
-            /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › should preserve disabled reasoning for %s
+            /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › should preserve sampling parameters when reasoning is disabled for %s
             #[tokio::test]
             async fn should_preserve_disabled_reasoning_for() {
                 for model_id in ["gpt-6-sol", "gpt-6-luna"] {
@@ -2213,7 +2213,6 @@ mod openai_responses_language_model {
                 }
             }
 
-            /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › should omit unsupported GPT-6 reasoning effort %s
             #[tokio::test]
             async fn should_omit_unsupported_gpt_6_reasoning_effort() {
                 for reasoning_effort in ["none", "minimal"] {
@@ -2492,7 +2491,7 @@ mod openai_responses_language_model {
                     );
                 }
 
-                /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › top-level reasoning option › should map top-level reasoning=%s to reasoning effort
+                /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › top-level reasoning option › should map top-level reasoning=%s to reasoning effort %s
                 #[tokio::test]
                 async fn should_map_top_level_reasoning_to_reasoning_effort() {
                     for reasoning_value in ["none", "minimal", "low", "medium", "high", "xhigh"] {
@@ -3052,7 +3051,7 @@ mod openai_responses_language_model {
                 assert_json_eq(&r.warnings(), &json!([]));
             }
 
-            /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › should omit reasoning effort updates for models before GPT-6
+            /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › should omit reasoning effort updates for models without configuration updates
             #[tokio::test]
             async fn should_omit_reasoning_effort_updates_for_models_before_gpt_6() {
                 let r = run(
@@ -7602,7 +7601,6 @@ mod openai_responses_language_model {
             );
         }
 
-        /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › should handle mixed url_citation and file_citation annotations
         #[tokio::test]
         async fn should_handle_mixed_url_citation_and_file_citation_annotations() {
             let r = generate(
@@ -12047,7 +12045,6 @@ mod openai_responses_language_model {
             json!({ "prompt": test_prompt(), "includeRawChunks": false })
         }
 
-        /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › mixed citation types › should handle both url_citation and file_citation annotations
         #[tokio::test]
         async fn should_handle_both_url_citation_and_file_citation_annotations() {
             let chunks: &[&str] = &[

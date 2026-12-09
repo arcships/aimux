@@ -4,7 +4,7 @@
 //! run against a capturing mock fetch, sends for Converse (API key and
 //! SigV4), Anthropic-on-Bedrock and Mantle alike:
 //!
-//! `ai-sdk-amazon-bedrock/5.0.100 ai-sdk-provider-utils/5.0.51 node.js/v20.19.2 ai-sdk-amazon-bedrock/5.0.100 node.js/v20.19.2`
+//! `ai-sdk-amazon-bedrock/5.0.155 ai-sdk-provider-utils/5.0.88 node.js/v20.19.2 ai-sdk-amazon-bedrock/5.0.155 node.js/v20.19.2`
 //!
 //! `getHeaders` adds the first part (amazon-bedrock-provider.ts:294,
 //! bedrock-mantle-provider.ts:237), `postToApi` the provider-utils part, and
@@ -34,7 +34,7 @@ use aimux_providers::{
 
 /// What `@ai-sdk/amazon-bedrock@5.0.100` sends, runtime fragments removed.
 const BEDROCK_UA: &str =
-    "ai-sdk-amazon-bedrock/5.0.100 ai-sdk-provider-utils/5.0.51 ai-sdk-amazon-bedrock/5.0.100";
+    "ai-sdk-amazon-bedrock/5.0.155 ai-sdk-provider-utils/5.0.88 ai-sdk-amazon-bedrock/5.0.155";
 
 async fn sent_user_agent(server: &MockServer) -> String {
     let requests = server.received_requests().await.unwrap();
@@ -215,9 +215,9 @@ async fn bedrock_mantle_preset_user_agent_matches_the_ai_sdk() {
 /// Anthropic-AWS (Claude Platform on AWS, `aws-external-anthropic`) is not
 /// Bedrock. `@ai-sdk/anthropic-aws@2.0.63`, run against a capturing mock
 /// fetch, sends (API key and SigV4 alike)
-/// `ai-sdk-provider-utils/5.0.53 node.js/v20.19.2 ai-sdk-anthropic-aws/2.0.63 node.js/v20.19.2`,
+/// `ai-sdk-provider-utils/5.0.88 node.js/v20.19.2 ai-sdk-anthropic-aws/2.0.108 node.js/v20.19.2`,
 /// a caller user-agent first; aimux leaves out the runtime fragments.
-const ANTHROPIC_AWS_UA: &str = "ai-sdk-provider-utils/5.0.53 ai-sdk-anthropic-aws/2.0.63";
+const ANTHROPIC_AWS_UA: &str = "ai-sdk-provider-utils/5.0.88 ai-sdk-anthropic-aws/2.0.108";
 
 async fn anthropic_aws_user_agent(auth: AnthropicAwsAuth) -> (String, Option<String>) {
     anthropic_aws_user_agent_with(auth, None).await

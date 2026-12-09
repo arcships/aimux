@@ -1467,7 +1467,7 @@ mod xai_responses_language_model {
                     assert_eq!(request_body(&fetch, 0)["reasoning"]["effort"], "none");
                 }
 
-                /// upstream: @ai-sdk/xai src/responses/xai-responses-language-model.test.ts › XaiResponsesLanguageModel › doGenerate › settings and options › top-level reasoning › should map top-level reasoning none to the lowest effort where none is not supported
+                /// upstream: @ai-sdk/xai src/responses/xai-responses-language-model.test.ts › XaiResponsesLanguageModel › doGenerate › settings and options › top-level reasoning › should map top-level reasoning none to the lowest effort for grok-4.7
                 #[tokio::test]
                 async fn should_map_top_level_reasoning_none_to_low_where_none_is_not_supported() {
                     let fetch = json_fetch(&empty_response(
@@ -1491,7 +1491,7 @@ mod xai_responses_language_model {
                     )));
                 }
 
-                /// upstream: @ai-sdk/xai src/responses/xai-responses-language-model.test.ts › XaiResponsesLanguageModel › doGenerate › settings and options › top-level reasoning › should coerce top-level reasoning xhigh to reasoning effort "high"
+                /// upstream: @ai-sdk/xai src/responses/xai-responses-language-model.test.ts › XaiResponsesLanguageModel › doGenerate › settings and options › top-level reasoning › should coerce top-level reasoning xhigh to reasoning effort "high" for unlisted models
                 #[tokio::test]
                 async fn should_coerce_top_level_reasoning_xhigh_to_reasoning_effort_high() {
                     let fetch = json_fetch(&empty_response(
@@ -2872,7 +2872,6 @@ mod xai_responses_language_model {
     mod do_stream {
         use super::*;
 
-        /// upstream: @ai-sdk/xai src/responses/xai-responses-language-model.test.ts › XaiResponsesLanguageModel › doStream › should report an interrupted finish reason when the body ends without a completion signal
         #[tokio::test]
         async fn should_report_interrupted_when_the_stream_ends_without_a_completion_signal() {
             let fetch = MockFetch::new(vec![sse(&[json!({
@@ -2888,7 +2887,6 @@ mod xai_responses_language_model {
             );
         }
 
-        /// upstream: @ai-sdk/xai src/responses/xai-responses-language-model.test.ts › XaiResponsesLanguageModel › doStream › should map a completed response without a status to the other finish reason
         #[tokio::test]
         async fn should_map_a_completed_response_without_a_status_to_other() {
             let fetch = MockFetch::new(vec![sse(&[json!({

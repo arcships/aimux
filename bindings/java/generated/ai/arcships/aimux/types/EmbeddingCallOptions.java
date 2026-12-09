@@ -17,6 +17,12 @@ import java.util.*;
 @JsonAutoDetect(getterVisibility = JsonAutoDetect.Visibility.NONE, isGetterVisibility = JsonAutoDetect.Visibility.NONE)
 public final class EmbeddingCallOptions {
     /**
+     * The requested number of dimensions for the output embeddings.
+     * Support and allowed values depend on the model and provider.
+     */
+    @JsonProperty("dimensions")
+    private final Long dimensions;
+    /**
      * Additional HTTP headers to send with the request.
      */
     @JsonProperty("headers")
@@ -45,11 +51,13 @@ public final class EmbeddingCallOptions {
 
     @JsonCreator
     public EmbeddingCallOptions(
+        @JsonProperty(value = "dimensions") Long dimensions,
         @JsonProperty(value = "headers") Map<String, String> headers,
         @JsonProperty(value = "maxRetries") Long maxRetries,
         @JsonProperty(value = "providerOptions") Map<String, Map<String, JsonNode>> providerOptions,
         @JsonProperty(value = "timeout") TimeoutConfiguration timeout,
         @JsonProperty(value = "values", required = true) List<String> values) {
+        this.dimensions = dimensions;
         this.headers = headers == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(headers));
         this.maxRetries = maxRetries;
         this.providerOptions = providerOptions == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(providerOptions));
@@ -58,6 +66,7 @@ public final class EmbeddingCallOptions {
     }
 
     public static Builder builder() { return new Builder(); }
+    public Long getDimensions() { return dimensions; }
     public Map<String, String> getHeaders() { return headers; }
     public Long getMaxRetries() { return maxRetries; }
     public Map<String, Map<String, JsonNode>> getProviderOptions() { return providerOptions; }
@@ -65,11 +74,17 @@ public final class EmbeddingCallOptions {
     public List<String> getValues() { return values; }
 
     public static final class Builder {
+        private Long dimensions;
         private Map<String, String> headers;
         private Long maxRetries;
         private Map<String, Map<String, JsonNode>> providerOptions;
         private TimeoutConfiguration timeout;
         private List<String> values;
+
+        public Builder dimensions(Long value) {
+            this.dimensions = value;
+            return this;
+        }
 
         public Builder headers(Map<String, String> value) {
             this.headers = value;
@@ -96,6 +111,6 @@ public final class EmbeddingCallOptions {
             return this;
         }
 
-        public EmbeddingCallOptions build() { return new EmbeddingCallOptions(headers, maxRetries, providerOptions, timeout, values); }
+        public EmbeddingCallOptions build() { return new EmbeddingCallOptions(dimensions, headers, maxRetries, providerOptions, timeout, values); }
     }
 }

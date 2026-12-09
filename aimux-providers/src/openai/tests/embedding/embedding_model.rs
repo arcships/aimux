@@ -11,7 +11,7 @@ use aimux_provider::shared::SharedProviderOptions;
 const TEST_VALUES: [&str; 2] = ["sunny day at the beach", "rainy day in the city"];
 const EMBEDDINGS_URL: &str = "https://api.openai.com/v1/embeddings";
 const BASE_URL: &str = "https://api.openai.com/v1";
-const PINNED_USER_AGENT: &str = "ai-sdk-openai/4.0.83";
+const PINNED_USER_AGENT: &str = "ai-sdk-openai/4.0.130";
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("fixtures/openai-embedding.json")).unwrap()

@@ -261,7 +261,6 @@ mod do_generate {
             assert_eq!(result.text, "Hello from the Vercel AI SDK.");
         }
 
-        /// upstream: @ai-sdk/elevenlabs src/elevenlabs-transcription-model.test.ts › doGenerate › transcription › should send diarize true by default
         #[tokio::test]
         async fn should_send_diarize_true_by_default() {
             let fetch = fixture_fetch();

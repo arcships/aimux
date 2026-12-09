@@ -105,6 +105,8 @@ Object? roundTripDto(String type, Object? value) {
     case 'DecisionBooleanCriteria':
       return DecisionBooleanCriteria.fromJson(value as Map<String, dynamic>)
           .toJson();
+    case 'DecisionBox':
+      return DecisionBox.fromJson(value as Map<String, dynamic>).toJson();
     case 'DecisionDecideRequest':
       return DecisionDecideRequest.fromJson(value as Map<String, dynamic>)
           .toJson();
@@ -686,6 +688,8 @@ Object? roundTripDto(String type, Object? value) {
     case 'TranscriptionStreamPart':
       return TranscriptionStreamPart.fromJson(value as Map<String, dynamic>)
           .toJson();
+    case 'TranscriptionTimestampGranularity':
+      return TranscriptionTimestampGranularity.fromJson(value).toJson();
     case 'TransportParams':
       return TransportParams.fromJson(value as Map<String, dynamic>).toJson();
     case 'TransportProxy':

@@ -885,7 +885,6 @@ mod prepare_tools {
         assert_eq!(result.tool_choice, Some(json!({ "type": "any" })));
     }
 
-    /// upstream: @ai-sdk/anthropic src/anthropic-prepare-tools.test.ts › prepareTools › should handle tool choice "none"
     #[test]
     fn should_handle_tool_choice_none() {
         let result = prepare_choice(test_tool(), json!({ "type": "none" }));

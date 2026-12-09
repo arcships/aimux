@@ -936,7 +936,6 @@ mod do_stream {
     mod text {
         use super::super::*;
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doStream › should report an interrupted finish reason when the body ends without a message-end event
         #[tokio::test]
         async fn should_report_interrupted_when_the_stream_ends_without_a_message_end_event() {
             let fetch = stream_fetch(

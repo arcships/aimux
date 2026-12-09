@@ -369,7 +369,7 @@ mod labels {
         .unwrap()
     }
 
-    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › should send the labels header on generate and stream
+    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › %s Vertex Anthropic labels › %s › sends labels in the header and preserves authentication and other headers
     #[tokio::test]
     async fn should_send_the_labels_header_on_generate_and_stream() {
         for stream in [false, true] {
@@ -395,7 +395,7 @@ mod labels {
         }
     }
 
-    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › should send an empty JSON object for empty labels
+    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › %s Vertex Anthropic labels › %s › encodes an empty labels map
     #[tokio::test]
     async fn should_send_an_empty_json_object_for_empty_labels() {
         let fetch = MockFetch::new(vec![messages_response()]);
@@ -410,7 +410,7 @@ mod labels {
         assert_eq!(fetch.seen()[0].headers["x-vertex-ai-labels"], "e30=");
     }
 
-    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › should prefer an explicit header regardless of casing
+    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › %s Vertex Anthropic labels › %s › preserves an explicit provider labels header
     #[tokio::test]
     async fn should_prefer_an_explicit_header_regardless_of_casing() {
         for name in ["x-vertex-ai-labels", "X-Vertex-AI-Labels"] {
@@ -436,7 +436,7 @@ mod labels {
         }
     }
 
-    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › should not send the labels header without labels
+    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › %s Vertex Anthropic labels › %s › omits the header when labels are absent (%j)
     #[tokio::test]
     async fn should_not_send_the_labels_header_without_labels() {
         let fetch = MockFetch::new(vec![messages_response()]);
@@ -451,7 +451,7 @@ mod labels {
         assert!(!fetch.seen()[0].headers.contains_key("x-vertex-ai-labels"));
     }
 
-    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › rejects invalid labels before sending a request
+    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › %s Vertex Anthropic labels › %s › rejects invalid labels ($labels) before sending a request
     #[tokio::test]
     async fn should_reject_invalid_labels_before_sending_a_request() {
         for labels in [

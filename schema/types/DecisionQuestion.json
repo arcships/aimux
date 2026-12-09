@@ -21,7 +21,15 @@
           "type": "object"
         },
         "instructions": {
-          "$ref": "DecisionInput.json"
+          "anyOf": [
+            {
+              "$ref": "DecisionInput.json"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "May be omitted or `null` when the provider supports criteria-only\njudgments."
         },
         "type": {
           "const": "choice",
@@ -30,7 +38,6 @@
       },
       "required": [
         "type",
-        "instructions",
         "criteria"
       ],
       "type": "object"
@@ -38,7 +45,7 @@
     {
       "properties": {
         "criteria": {
-          "description": "At least two ordered levels, indexed from zero.",
+          "description": "At least one ordered level, indexed from zero.",
           "items": {
             "anyOf": [
               {
@@ -52,7 +59,15 @@
           "type": "array"
         },
         "instructions": {
-          "$ref": "DecisionInput.json"
+          "anyOf": [
+            {
+              "$ref": "DecisionInput.json"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "May be omitted or `null` when the provider supports criteria-only\njudgments."
         },
         "type": {
           "const": "score",
@@ -61,8 +76,30 @@
       },
       "required": [
         "type",
-        "instructions",
         "criteria"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "instructions": {
+          "anyOf": [
+            {
+              "$ref": "DecisionInput.json"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "May be omitted or `null` when the provider supports it."
+        },
+        "type": {
+          "const": "box",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
       ],
       "type": "object"
     },
@@ -79,7 +116,15 @@
           ]
         },
         "instructions": {
-          "$ref": "DecisionInput.json"
+          "anyOf": [
+            {
+              "$ref": "DecisionInput.json"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "May be omitted or `null` when the criteria define the judgment."
         },
         "type": {
           "const": "boolean",
@@ -87,8 +132,7 @@
         }
       },
       "required": [
-        "type",
-        "instructions"
+        "type"
       ],
       "type": "object"
     }

@@ -14,7 +14,7 @@ use crate::test_support::mock_fetch::{Canned, MockFetch};
 const BASE_URL: &str = "https://api.openai.com/v1";
 const CHAT_URL: &str = "https://api.openai.com/v1/chat/completions";
 /// The pinned user agent (upstream mocks the version as `0.0.0-test`).
-const USER_AGENT: &str = "ai-sdk-openai/4.0.83";
+const USER_AGENT: &str = "ai-sdk-openai/4.0.130";
 
 const OPENAI_TEXT_JSON: &str = include_str!("fixtures/openai-text.json");
 const OPENAI_TEXT_CHUNKS: &str = include_str!("fixtures/openai-text.chunks.txt");
@@ -1389,7 +1389,6 @@ mod do_generate {
             }
         }
 
-        /// upstream: @ai-sdk/openai src/chat/openai-chat-language-model.test.ts › doGenerate › reasoning models › should omit unsupported GPT-6 reasoning effort %s
         #[tokio::test]
         async fn should_omit_unsupported_gpt_6_reasoning_effort() {
             for effort in ["none", "minimal"] {

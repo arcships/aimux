@@ -544,7 +544,6 @@ mod hugging_face_responses_language_model {
     mod do_stream {
         use super::*;
 
-        /// upstream: @ai-sdk/huggingface src/responses/huggingface-responses-language-model.test.ts › HuggingFaceResponsesLanguageModel › doStream › should report an interrupted finish reason when the body ends without a completion signal
         #[tokio::test]
         async fn should_report_interrupted_when_the_stream_ends_without_a_completion_signal() {
             let fetch = sse_fetch(&[
@@ -1464,7 +1463,7 @@ mod hugging_face_responses_language_model {
             );
         }
 
-        /// upstream: @ai-sdk/huggingface src/responses/huggingface-responses-language-model.test.ts › HuggingFaceResponsesLanguageModel › tool preparation › should handle auto and required tool choices
+        /// upstream: @ai-sdk/huggingface src/responses/huggingface-responses-language-model.test.ts › HuggingFaceResponsesLanguageModel › tool preparation › should forward tool choice %s
         #[tokio::test]
         async fn should_handle_auto_and_required_tool_choices() {
             let server = MockServer::start().await;

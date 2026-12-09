@@ -2117,7 +2117,7 @@ mod do_generate {
         // Upstream mocks the package version as `0.0.0-test`; aimux pins
         // `4.0.87`.
         let user_agent = call.headers.get("user-agent").cloned().unwrap_or_default();
-        assert!(user_agent.contains("ai-sdk-google/4.0.87"), "{user_agent}");
+        assert!(user_agent.contains("ai-sdk-google/4.0.133"), "{user_agent}");
     }
 
     /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › should pass response format
@@ -2936,7 +2936,7 @@ mod do_generate {
         );
     }
 
-    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › should associate each server tool response with its own id (parallel calls)
+    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › should preserve distinct toolResponse.id for parallel server-side tool calls
     #[tokio::test]
     async fn should_associate_each_server_tool_response_with_its_own_id() {
         let mock = generate_mock_with_body(&json!({
@@ -3992,7 +3992,7 @@ mod do_generate {
         mod provider_options_precedence {
             use super::*;
 
-            /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › providerOptions precedence › should use providerOptions thinkingConfig when both reasoning and providerOptions are set
+            /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › providerOptions precedence › should not combine a resolved thinkingLevel with an explicit thinkingBudget
             #[tokio::test]
             async fn should_use_provider_options_thinking_config_when_both_reasoning_and_provider_options_are_set()
              {
@@ -4491,7 +4491,7 @@ mod url_context_metadata {
 mod do_stream {
     use super::*;
 
-    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doStream › should report an interrupted finish reason when the body ends without a completion signal
+    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doStream › reports interruption when an automatically continued stream ends without a finish reason
     #[tokio::test]
     async fn should_report_interrupted_when_the_stream_ends_without_a_completion_signal() {
         let mock = sse_stream_mock(vec![sse_data_chunk(&json!({
@@ -8390,7 +8390,6 @@ mod in_stream_error {
         assert!(matches!(parts.last(), Some(StreamPart::Finish { .. })));
     }
 
-    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doStream › should surface an error document inside the stream
     #[tokio::test]
     async fn an_error_inside_a_chunk_becomes_an_error_part_and_the_finish_reason() {
         let error = json!({
@@ -8482,8 +8481,7 @@ mod provider_options_schema {
     }
 
     /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › should pass AUDIO responseModalities in provider options
-    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › should pass the %s safety category
-    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › Gemini 4 › passes reasoning "xhigh"
+    /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › top-level reasoning option › Gemini 4 Hydrogen › passes an explicit xhigh thinking level instead of portable reasoning
     #[tokio::test]
     async fn the_added_option_values_reach_the_request_body() {
         for (google, expected) in [

@@ -374,7 +374,6 @@ mod do_embed {
             })
         );
     }
-    /// upstream: @ai-sdk/cohere src/cohere-embedding-model.test.ts › doEmbed › should pass the embedding_type setting
     #[tokio::test]
     async fn should_pass_the_embedding_type_setting() {
         let fetch = MockFetch::new(vec![Canned::json(&json!({
@@ -393,7 +392,6 @@ mod do_embed {
         assert_eq!(result.embeddings, vec![vec![1.0, 2.0, 3.0]]);
     }
 
-    /// upstream: @ai-sdk/cohere src/cohere-embedding-model.test.ts › doEmbed › should support 768 and 2048 output dimensions
     #[tokio::test]
     async fn should_support_768_and_2048_output_dimensions() {
         for dimension in [768, 2048] {

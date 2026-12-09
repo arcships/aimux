@@ -19,7 +19,7 @@
     "headers": {
       "authorization": "<redacted>",
       "content-type": "application/json",
-      "user-agent": "ai-sdk-openai-compatible/3.0.62 ai-sdk-provider-utils/5.0.53 node.js/22"
+      "user-agent": "ai-sdk-openai-compatible/3.0.100 ai-sdk-provider-utils/5.0.88 node.js/22"
     },
     "method": "POST",
     "url": "https://api.groq.com/openai/v1/chat/completions"
@@ -117,6 +117,7 @@
       {
         "finishReason": "stop",
         "rawFinishReason": "stop",
+        "stoppedBy": "model",
         "totalUsage": {
           "inputTokenDetails": {
             "cacheReadTokens": 0,
@@ -128,6 +129,11 @@
             "textTokens": 2
           },
           "outputTokens": 2,
+          "raw": {
+            "completion_tokens": 2,
+            "prompt_tokens": 12,
+            "total_tokens": 14
+          },
           "totalTokens": 14
         },
         "type": "finish"
@@ -144,6 +150,11 @@
         "textTokens": 2
       },
       "outputTokens": 2,
+      "raw": {
+        "completion_tokens": 2,
+        "prompt_tokens": 12,
+        "total_tokens": 14
+      },
       "totalTokens": 14
     }
   },
@@ -153,5 +164,5 @@
     },
     "operation": "streamText"
   },
-  "version": "3.0.62"
+  "version": "3.0.100"
 }

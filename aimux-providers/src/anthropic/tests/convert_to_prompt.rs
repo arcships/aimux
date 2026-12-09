@@ -2768,7 +2768,6 @@ mod assistant_messages {
         assert_eq!(warnings(&result), json!([]));
     }
 
-    /// upstream: @ai-sdk/anthropic src/convert-to-anthropic-prompt.test.ts › assistant messages › should convert a failed tool_search_tool_regex error-json result
     #[test]
     fn should_convert_a_failed_tool_search_error_json_result() {
         let result = convert(
@@ -2800,7 +2799,6 @@ mod assistant_messages {
         assert_eq!(warnings(&result), json!([]));
     }
 
-    /// upstream: @ai-sdk/anthropic src/convert-to-anthropic-prompt.test.ts › assistant messages › should convert a persisted failed tool_search_tool_bm25 result
     #[test]
     fn should_convert_a_persisted_failed_tool_search_result() {
         let result = convert(
@@ -3584,7 +3582,6 @@ mod cache_control {
     mod system_message {
         use super::*;
 
-        /// upstream: @ai-sdk/anthropic src/convert-to-anthropic-prompt.test.ts › cache control › system message › should set cache_control on the last tool change of a system message without text
         #[test]
         fn should_set_cache_control_on_the_last_tool_change_without_text() {
             let result = convert(

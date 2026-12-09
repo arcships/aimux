@@ -10,7 +10,7 @@ use aimux_provider::speech_model::{SpeechCallOptions, SpeechModel};
 
 const SPEECH_URL: &str = "https://api.openai.com/v1/audio/speech";
 const BASE_URL: &str = "https://api.openai.com/v1";
-const PINNED_USER_AGENT: &str = "ai-sdk-openai/4.0.83";
+const PINNED_USER_AGENT: &str = "ai-sdk-openai/4.0.130";
 
 /// The test server's `binary` response: 100 zero bytes as `audio/{format}`.
 fn audio_response(format: &str) -> Canned {

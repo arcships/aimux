@@ -782,7 +782,7 @@ mod older_files {
                 .headers
                 .get("user-agent")
                 .and_then(|v| v.to_str().ok()),
-            Some("ai-sdk-google/4.0.87")
+            Some("ai-sdk-google/4.0.133")
         );
         assert_eq!(requests[1].url.path(), "/resume");
         assert_eq!(requests[1].headers.get("user-agent"), None);

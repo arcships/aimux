@@ -274,7 +274,7 @@ mod do_generate {
         assert_eq!(values(&parts, "language"), ["en"]);
     }
 
-    /// upstream: @ai-sdk/mistral src/mistral-transcription-model.test.ts › doGenerate › should reject language combined with timestamp granularities
+    /// upstream: @ai-sdk/mistral src/mistral-transcription-model.test.ts › doGenerate › should reject language combined with timestamps for %s
     #[tokio::test]
     async fn should_reject_language_combined_with_timestamp_granularities() {
         let fetch = MockFetch::new(vec![]);

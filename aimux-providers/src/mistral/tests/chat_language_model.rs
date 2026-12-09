@@ -247,7 +247,7 @@ fn assert_sent_headers(fetch: &MockFetch, expected: &[(&str, &str)]) {
     let user_agent = headers.remove("user-agent").expect("user-agent is sent");
     assert_eq!(headers, map(expected));
     assert!(
-        user_agent.contains("ai-sdk-mistral/4.0.55"),
+        user_agent.contains("ai-sdk-mistral/4.0.95"),
         "user-agent was {user_agent}"
     );
 }
@@ -869,7 +869,7 @@ mod do_generate {
             }
         }
 
-        /// upstream: @ai-sdk/mistral src/mistral-chat-language-model.test.ts › doGenerate › reasoning_effort › should map low, high and max for GLM-5.3 models
+        /// upstream: @ai-sdk/mistral src/mistral-chat-language-model.test.ts › doGenerate › reasoning_effort › low, high, and max reasoning effort model %s › should map reasoning %s to reasoning_effort %s
         #[tokio::test]
         async fn should_map_low_high_and_max_for_glm_5_3_models() {
             for (reasoning, effort, warned) in [
@@ -902,7 +902,7 @@ mod do_generate {
             }
         }
 
-        /// upstream: @ai-sdk/mistral src/mistral-chat-language-model.test.ts › doGenerate › reasoning_effort › should map reasoning none to low for GLM-5.3 models
+        /// upstream: @ai-sdk/mistral src/mistral-chat-language-model.test.ts › doGenerate › reasoning_effort › low, high, and max reasoning effort model %s › should map reasoning none to reasoning_effort low with a warning
         #[tokio::test]
         async fn should_map_reasoning_none_to_low_for_glm_5_3_models() {
             let body = body_for_reasoning("zai-glm-5-3", ReasoningEffort::None).await;
@@ -916,7 +916,6 @@ mod do_generate {
 mod do_stream {
     use super::*;
 
-    /// upstream: @ai-sdk/mistral src/mistral-chat-language-model.test.ts › doStream › should report an interrupted finish reason when the body ends without a finish_reason
     #[tokio::test]
     async fn should_report_interrupted_when_the_stream_ends_without_a_finish_reason() {
         let chunk = json!({
