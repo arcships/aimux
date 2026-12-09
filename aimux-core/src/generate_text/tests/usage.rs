@@ -51,11 +51,12 @@ fn provider_usage_converts_as_the_ai_sdk() {
     assert_eq!(output_only.input_tokens, None);
 }
 
-/// `addLanguageModelUsage` (`types/usage.ts:122-155`) sums each count,
-/// keeps a count unknown only when both sides are (`addTokenCounts`,
-/// `:157-164`), and returns no `raw`. The JSON is the AI SDK's
-/// `LanguageModelUsage` (`:10-67`) through `JSON.stringify`: camelCase
-/// counts and detail objects, an unknown (`undefined`) count absent.
+/// `addLanguageModelUsage` (`types/usage.ts`) sums each count,
+/// keeps a count unknown only when both sides are (`addTokenCounts`),
+/// preserves `raw` when one side is null/empty (single-step total), and
+/// drops `raw` when summing two non-null usages. The JSON is the AI SDK's
+/// `LanguageModelUsage` through `JSON.stringify`: camelCase counts and
+/// detail objects, an unknown (`undefined`) count absent.
 #[test]
 fn usages_add_as_the_ai_sdk() {
     let step = as_language_model_usage(&provider_usage());
@@ -63,12 +64,13 @@ fn usages_add_as_the_ai_sdk() {
     assert_eq!(total.input_tokens, Some(10));
     assert_eq!(total.input_token_details.cache_write_tokens, None);
     assert_eq!(total.total_tokens, Some(15));
-    assert_eq!(total.raw, None);
+    assert_eq!(total.raw, step.raw);
 
     let twice = add_language_model_usage(&total, &step);
     assert_eq!(twice.input_tokens, Some(20));
     assert_eq!(twice.output_token_details.reasoning_tokens, Some(4));
     assert_eq!(twice.total_tokens, Some(30));
+    assert_eq!(twice.raw, None);
 
     assert_eq!(
         serde_json::to_value(&total).unwrap(),
@@ -78,6 +80,7 @@ fn usages_add_as_the_ai_sdk() {
             "outputTokens": 5,
             "outputTokenDetails": { "textTokens": 3, "reasoningTokens": 2 },
             "totalTokens": 15,
+            "raw": { "prompt_tokens": 10 },
         })
     );
     // An unknown usage keeps its detail objects, empty.

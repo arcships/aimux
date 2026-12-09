@@ -96,12 +96,21 @@ pub fn as_language_model_usage(usage: &Usage) -> LanguageModelUsage {
 }
 
 /// Sum two usages, as the AI SDK's `addLanguageModelUsage`
-/// (`types/usage.ts:122-155`). The sum carries no `raw` value.
+/// (`types/usage.ts`). Preserves `raw` when one operand is null/empty
+/// (single-step total), and drops `raw` when both operands carry usage.
 #[must_use]
 pub fn add_language_model_usage(
     usage1: &LanguageModelUsage,
     usage2: &LanguageModelUsage,
 ) -> LanguageModelUsage {
+    let raw = if is_null_language_model_usage(usage1) {
+        usage2.raw.clone()
+    } else if is_null_language_model_usage(usage2) {
+        usage1.raw.clone()
+    } else {
+        None
+    };
+
     LanguageModelUsage {
         input_tokens: add_token_counts(usage1.input_tokens, usage2.input_tokens),
         input_token_details: InputTokenDetails {
@@ -130,6 +139,18 @@ pub fn add_language_model_usage(
             ),
         },
         total_tokens: add_token_counts(usage1.total_tokens, usage2.total_tokens),
-        raw: None,
+        raw,
     }
+}
+
+fn is_null_language_model_usage(usage: &LanguageModelUsage) -> bool {
+    usage.input_tokens.is_none()
+        && usage.input_token_details.no_cache_tokens.is_none()
+        && usage.input_token_details.cache_read_tokens.is_none()
+        && usage.input_token_details.cache_write_tokens.is_none()
+        && usage.output_tokens.is_none()
+        && usage.output_token_details.text_tokens.is_none()
+        && usage.output_token_details.reasoning_tokens.is_none()
+        && usage.total_tokens.is_none()
+        && usage.raw.is_none()
 }
