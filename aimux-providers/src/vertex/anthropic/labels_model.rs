@@ -24,11 +24,10 @@ use aimux_provider::options::CallOptions;
 use aimux_provider::result::{GenerateResult, StreamResult};
 use aimux_provider_utils::optional_field;
 
+use crate::google::internal::VERTEX;
+
 /// The header that carries the labels.
 const LABELS_HEADER: &str = "x-vertex-ai-labels";
-
-/// The namespace the provider reads its own options from.
-const NAMESPACE: &str = "vertex";
 
 /// `googleVertexAnthropicProviderOptions` (`google-vertex-anthropic-options.ts`).
 #[derive(Debug, Default, Deserialize)]
@@ -61,7 +60,7 @@ impl VertexAnthropicLabelsModel {
         let resolved =
             aimux_provider_utils::resolve_provider_options::<VertexAnthropicProviderOptions>(
                 options.provider_options.as_ref(),
-                &[NAMESPACE],
+                &[VERTEX],
                 aimux_provider_utils::ProviderOptionsResolution::First,
             )?;
         let Some(labels) = resolved.options.and_then(|options| options.labels) else {
