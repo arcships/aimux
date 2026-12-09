@@ -5,6 +5,23 @@
   "description": "Generated video data: a URL, base64-encoded string, or binary data.\n\nAligned with V4 `VideoModelV4VideoData`. Most providers return URLs due to\nlarge file sizes.",
   "oneOf": [
     {
+      "description": "The provider completed delivery to caller-managed storage; no URL or\nbytes are available to the SDK.",
+      "properties": {
+        "mediaType": {
+          "type": "string"
+        },
+        "type": {
+          "const": "uploaded",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "mediaType"
+      ],
+      "type": "object"
+    },
+    {
       "description": "Video available as a URL (most common).",
       "properties": {
         "mediaType": {

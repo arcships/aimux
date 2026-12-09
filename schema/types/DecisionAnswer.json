@@ -63,6 +63,23 @@
     },
     {
       "properties": {
+        "box": {
+          "$ref": "DecisionBox.json",
+          "description": "Edges in `[0, 1]`, measured from the image's top-left corner."
+        },
+        "type": {
+          "const": "box",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "box"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
         "probability": {
           "description": "Model-estimated P(true), in `[0, 1]`. Not confidence in either\noutcome.",
           "format": "double",
@@ -76,6 +93,19 @@
       "required": [
         "type",
         "probability"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "The model declined to answer this question. Valid for any question\ntype.",
+      "properties": {
+        "type": {
+          "const": "refusal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
       ],
       "type": "object"
     }

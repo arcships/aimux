@@ -22,5 +22,7 @@ public enum FinishReasonUnified {
     @JsonProperty("error")
     ERROR,
     @JsonProperty("other")
-    OTHER
+    OTHER,
+    @JsonProperty("interrupted")
+    INTERRUPTED
 }

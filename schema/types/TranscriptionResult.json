@@ -62,6 +62,16 @@
         "$ref": "Warning.json"
       },
       "type": "array"
+    },
+    "words": {
+      "description": "Word-level timings reported by the provider, whether requested or\nreturned by default.",
+      "items": {
+        "$ref": "TranscriptionSegment.json"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
     }
   },
   "required": [

@@ -1310,14 +1310,19 @@ class CustomPart(_Wire):
 class DecideOptions(_Wire):
     model_config = ConfigDict(extra="forbid")
     headers: Optional[Dict[str, str]] = Field(default=None, alias="headers")
+    #: Maximum output tokens for supported models.
+    max_output_tokens: Optional[U32] = Field(default=None, alias="maxOutputTokens")
     #: Maximum retries for transient provider failures. Defaults to 2.
     max_retries: Optional[U32] = Field(default=None, alias="maxRetries")
     provider_options: Optional[Dict[str, Dict[str, Any]]] = Field(default=None, alias="providerOptions")
     questions: Dict[str, "_dto.DecisionQuestion"] = Field(alias="questions")
+    #: Reasoning effort for supported models. Language-model adapters default
+    #: to `none`.
+    reasoning: Optional["_dto.ReasoningEffort"] = Field(default=None, alias="reasoning")
     state: "_dto.DecisionInput" = Field(alias="state")
     #: Operation deadline (aimux extension).
     timeout: Optional["_dto.TimeoutConfiguration"] = Field(default=None, alias="timeout")
-    _omit_null: ClassVar[frozenset[str]] = frozenset(["headers", "max_retries", "provider_options", "timeout"])
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["headers", "max_output_tokens", "max_retries", "provider_options", "reasoning", "timeout"])
 
 
 #: The result of [`decide`] (`DecisionResult` of
@@ -1364,6 +1369,12 @@ class DecisionAnswerScore(_Wire):
     _omit_null: ClassVar[frozenset[str]] = frozenset(["probabilities"])
 
 
+class DecisionAnswerBox(_Wire):
+    type: Literal["box"] = Field(default="box", alias="type")
+    #: Edges in `[0, 1]`, measured from the image's top-left corner.
+    box: "_dto.DecisionBox" = Field(alias="box")
+
+
 class DecisionAnswerBoolean(_Wire):
     type: Literal["boolean"] = Field(default="boolean", alias="type")
     #: Model-estimated P(true), in `[0, 1]`. Not confidence in either
@@ -1371,8 +1382,12 @@ class DecisionAnswerBoolean(_Wire):
     probability: float = Field(alias="probability")
 
 
+class DecisionAnswerRefusal(_Wire):
+    type: Literal["refusal"] = Field(default="refusal", alias="type")
+
+
 #: The answer to one question (`DecisionModelV4Answer`).
-DecisionAnswer = TypeAliasType("DecisionAnswer", Annotated[Union["DecisionAnswerChoice", "DecisionAnswerScore", "DecisionAnswerBoolean"], Field(discriminator="type")])
+DecisionAnswer = TypeAliasType("DecisionAnswer", Annotated[Union["DecisionAnswerChoice", "DecisionAnswerScore", "DecisionAnswerBox", "DecisionAnswerBoolean", "DecisionAnswerRefusal"], Field(discriminator="type")])
 
 #: The optional descriptions of a Boolean question's outcomes. An absent key
 #: and an explicit `null` differ: `Some(None)` is `null` (no description).
@@ -1382,6 +1397,14 @@ class DecisionBooleanCriteria(_Wire):
     model_config = ConfigDict(extra="forbid")
     false: Optional["_dto.DecisionInput"] = Field(default=None, alias="false")
     true: Optional["_dto.DecisionInput"] = Field(default=None, alias="true")
+
+
+#: Box edges in `[0, 1]`, measured from the image's top-left corner.
+class DecisionBox(_Wire):
+    bottom: float = Field(alias="bottom")
+    left: float = Field(alias="left")
+    right: float = Field(alias="right")
+    top: float = Field(alias="top")
 
 
 #: Runtime controls surround the canonical business options; only the control
@@ -1403,25 +1426,39 @@ class DecisionQuestionChoice(_Wire):
     #: Nonempty map of option names to descriptions; `None` means no
     #: description. Insertion order is the option order.
     criteria: Dict[str, Optional["_dto.DecisionInput"]] = Field(alias="criteria")
-    instructions: "_dto.DecisionInput" = Field(alias="instructions")
+    #: May be omitted or `null` when the provider supports criteria-only
+    #: judgments.
+    instructions: Optional["_dto.DecisionInput"] = Field(default=None, alias="instructions")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["instructions"])
 
 
 class DecisionQuestionScore(_Wire):
     type: Literal["score"] = Field(default="score", alias="type")
-    #: At least two ordered levels, indexed from zero.
+    #: At least one ordered level, indexed from zero.
     criteria: List[Optional["_dto.DecisionInput"]] = Field(alias="criteria")
-    instructions: "_dto.DecisionInput" = Field(alias="instructions")
+    #: May be omitted or `null` when the provider supports criteria-only
+    #: judgments.
+    instructions: Optional["_dto.DecisionInput"] = Field(default=None, alias="instructions")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["instructions"])
+
+
+class DecisionQuestionBox(_Wire):
+    type: Literal["box"] = Field(default="box", alias="type")
+    #: May be omitted or `null` when the provider supports it.
+    instructions: Optional["_dto.DecisionInput"] = Field(default=None, alias="instructions")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["instructions"])
 
 
 class DecisionQuestionBoolean(_Wire):
     type: Literal["boolean"] = Field(default="boolean", alias="type")
     criteria: Optional["_dto.DecisionBooleanCriteria"] = Field(default=None, alias="criteria")
-    instructions: "_dto.DecisionInput" = Field(alias="instructions")
-    _omit_null: ClassVar[frozenset[str]] = frozenset(["criteria"])
+    #: May be omitted or `null` when the criteria define the judgment.
+    instructions: Optional["_dto.DecisionInput"] = Field(default=None, alias="instructions")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["criteria", "instructions"])
 
 
 #: A judgment to make about the shared state (`DecisionModelV4Question`).
-DecisionQuestion = TypeAliasType("DecisionQuestion", Annotated[Union["DecisionQuestionChoice", "DecisionQuestionScore", "DecisionQuestionBoolean"], Field(discriminator="type")])
+DecisionQuestion = TypeAliasType("DecisionQuestion", Annotated[Union["DecisionQuestionChoice", "DecisionQuestionScore", "DecisionQuestionBox", "DecisionQuestionBoolean"], Field(discriminator="type")])
 
 #: Decimal places the provider rounded its output to; omit for full
 #: precision. Validation allows half a unit in the last place per rounded
@@ -1437,6 +1474,9 @@ class DecisionRounding(_Wire):
 #: Aligned with V4 `EmbeddingModelV4CallOptions`.
 class EmbeddingCallOptions(_Wire):
     model_config = ConfigDict(extra="forbid")
+    #: The requested number of dimensions for the output embeddings.
+    #: Support and allowed values depend on the model and provider.
+    dimensions: Optional[U32] = Field(default=None, alias="dimensions")
     #: Additional HTTP headers to send with the request.
     headers: Optional[Dict[str, str]] = Field(default=None, alias="headers")
     #: Maximum number of retries, the AI SDK's `maxRetries`; `Some(0)` disables
@@ -1448,7 +1488,7 @@ class EmbeddingCallOptions(_Wire):
     timeout: Optional["_dto.TimeoutConfiguration"] = Field(default=None, alias="timeout")
     #: List of text values to generate embeddings for.
     values: List[str] = Field(alias="values")
-    _omit_null: ClassVar[frozenset[str]] = frozenset(["headers", "max_retries", "provider_options", "timeout"])
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["dimensions", "headers", "max_retries", "provider_options", "timeout"])
 
 
 #: Debugging response info specific to embedding calls.
@@ -1592,7 +1632,7 @@ class Fingerprint(_Wire):
 
 
 #: Unified finish reason enum (aligned with V4 `LanguageModelV4FinishReason`).
-FinishReasonUnified = TypeAliasType("FinishReasonUnified", Literal["stop", "length", "content-filter", "tool-calls", "error", "other"])
+FinishReasonUnified = TypeAliasType("FinishReasonUnified", Literal["stop", "length", "content-filter", "tool-calls", "error", "other", "interrupted"])
 
 #: A tool definition passed to the model in `CallOptions.tools`.
 class FunctionTool(_Wire):
@@ -3055,7 +3095,7 @@ class RawToolCall(_Wire):
 #:
 #: Controls how much reasoning/thinking the model performs. Maps to
 #: OpenAI `reasoning_effort` and Anthropic `thinking` config.
-ReasoningEffort = TypeAliasType("ReasoningEffort", Literal["provider-default", "none", "minimal", "low", "medium", "high", "xhigh"])
+ReasoningEffort = TypeAliasType("ReasoningEffort", Literal["provider-default", "none", "minimal", "low", "medium", "high", "xhigh", "max"])
 
 #: A file generated as part of reasoning.
 class ReasoningFilePart(_Wire):
@@ -4967,14 +5007,18 @@ class TranscriptionCallOptions(_Wire):
     #: retrying. `None` uses 2, the AI SDK default.
     max_retries: Optional[U32] = Field(default=None, alias="maxRetries")
     #: The IANA media type of the audio data, e.g. `"audio/mp3"`. For a URL,
-    #: the media type the download reports replaces it, as the AI SDK uses
-    #: the downloaded media type (`transcribe.ts:227-233`).
+    #: a downloaded `audio/<subtype>` media type replaces it, as the AI SDK
+    #: uses the downloaded media type (`transcribe.ts:227-233`).
     media_type: str = Field(alias="mediaType")
     #: Additional provider-specific options, keyed by provider name.
     provider_options: Optional[Dict[str, Dict[str, Any]]] = Field(default=None, alias="providerOptions")
     #: Per-call operation timeout.
     timeout: Optional["_dto.TimeoutConfiguration"] = Field(default=None, alias="timeout")
-    _omit_null: ClassVar[frozenset[str]] = frozenset(["headers", "max_retries", "provider_options", "timeout"])
+    #: Word and segment timings to request. An empty array requests no
+    #: additional timing detail; it does not suppress timings returned by
+    #: default.
+    timestamp_granularities: Optional[List["_dto.TranscriptionTimestampGranularity"]] = Field(default=None, alias="timestampGranularities")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["headers", "max_retries", "provider_options", "timeout", "timestamp_granularities"])
 
 
 #: Optional request information for a transcription call.
@@ -5017,7 +5061,10 @@ class TranscriptionResult(_Wire):
     text: str = Field(alias="text")
     #: Warnings for the call, e.g. unsupported settings.
     warnings: List["_dto.Warning"] = Field(alias="warnings")
-    _omit_null: ClassVar[frozenset[str]] = frozenset(["duration_in_seconds", "language", "provider_metadata", "request"])
+    #: Word-level timings reported by the provider, whether requested or
+    #: returned by default.
+    words: Optional[List["_dto.TranscriptionSegment"]] = Field(default=None, alias="words")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["duration_in_seconds", "language", "provider_metadata", "request", "words"])
 
 
 #: A transcript segment with timing information.
@@ -5109,6 +5156,10 @@ class TranscriptionStreamPartError(_Wire):
 #:
 #: Aligned with V4 `TranscriptionModelV4StreamPart`.
 TranscriptionStreamPart = TypeAliasType("TranscriptionStreamPart", Annotated[Union["TranscriptionStreamPartStreamStart", "TranscriptionStreamPartTranscriptDelta", "TranscriptionStreamPartTranscriptPartial", "TranscriptionStreamPartTranscriptFinal", "TranscriptionStreamPartResponseMetadata", "TranscriptionStreamPartFinish", "TranscriptionStreamPartRaw", "TranscriptionStreamPartError"], Field(discriminator="type")])
+
+#: Timing detail to request from a transcription model (`word` for word
+#: highlighting, `segment` for caption-sized phrases).
+TranscriptionTimestampGranularity = TypeAliasType("TranscriptionTimestampGranularity", Literal["word", "segment"])
 
 class TransportParamsFetch(_Wire):
     model_config = ConfigDict(extra="forbid")
@@ -5451,6 +5502,11 @@ class VideoCallOptions(_Wire):
     _omit_null: ClassVar[frozenset[str]] = frozenset(["aspect_ratio", "duration", "fps", "frame_images", "generate_audio", "headers", "image", "input_references", "max_retries", "n", "poll", "prompt", "provider_options", "resolution", "seed", "timeout"])
 
 
+class VideoDataUploaded(_Wire):
+    type: Literal["uploaded"] = Field(default="uploaded", alias="type")
+    media_type: str = Field(alias="mediaType")
+
+
 class VideoDataUrl(_Wire):
     type: Literal["url"] = Field(default="url", alias="type")
     media_type: str = Field(alias="mediaType")
@@ -5473,7 +5529,7 @@ class VideoDataBinary(_Wire):
 #:
 #: Aligned with V4 `VideoModelV4VideoData`. Most providers return URLs due to
 #: large file sizes.
-VideoData = TypeAliasType("VideoData", Annotated[Union["VideoDataUrl", "VideoDataBase64", "VideoDataBinary"], Field(discriminator="type")])
+VideoData = TypeAliasType("VideoData", Annotated[Union["VideoDataUploaded", "VideoDataUrl", "VideoDataBase64", "VideoDataBinary"], Field(discriminator="type")])
 
 class VideoFileFile(_Wire):
     type: Literal["file"] = Field(default="file", alias="type")
@@ -5703,11 +5759,15 @@ DecideResult.model_rebuild(_types_namespace=globals())
 DecideUsage.model_rebuild(_types_namespace=globals())
 DecisionAnswerChoice.model_rebuild(_types_namespace=globals())
 DecisionAnswerScore.model_rebuild(_types_namespace=globals())
+DecisionAnswerBox.model_rebuild(_types_namespace=globals())
 DecisionAnswerBoolean.model_rebuild(_types_namespace=globals())
+DecisionAnswerRefusal.model_rebuild(_types_namespace=globals())
 DecisionBooleanCriteria.model_rebuild(_types_namespace=globals())
+DecisionBox.model_rebuild(_types_namespace=globals())
 DecisionDecideRequest.model_rebuild(_types_namespace=globals())
 DecisionQuestionChoice.model_rebuild(_types_namespace=globals())
 DecisionQuestionScore.model_rebuild(_types_namespace=globals())
+DecisionQuestionBox.model_rebuild(_types_namespace=globals())
 DecisionQuestionBoolean.model_rebuild(_types_namespace=globals())
 DecisionRounding.model_rebuild(_types_namespace=globals())
 EmbeddingCallOptions.model_rebuild(_types_namespace=globals())
@@ -6027,6 +6087,7 @@ UserPartText.model_rebuild(_types_namespace=globals())
 UserPartFile.model_rebuild(_types_namespace=globals())
 Verdict.model_rebuild(_types_namespace=globals())
 VideoCallOptions.model_rebuild(_types_namespace=globals())
+VideoDataUploaded.model_rebuild(_types_namespace=globals())
 VideoDataUrl.model_rebuild(_types_namespace=globals())
 VideoDataBase64.model_rebuild(_types_namespace=globals())
 VideoDataBinary.model_rebuild(_types_namespace=globals())
@@ -6086,6 +6147,7 @@ DTO_TYPES = {
     "DecideUsage": DecideUsage,
     "DecisionAnswer": DecisionAnswer,
     "DecisionBooleanCriteria": DecisionBooleanCriteria,
+    "DecisionBox": DecisionBox,
     "DecisionDecideRequest": DecisionDecideRequest,
     "DecisionInput": DecisionInput,
     "DecisionQuestion": DecisionQuestion,
@@ -6335,6 +6397,7 @@ DTO_TYPES = {
     "TranscriptionSegment": TranscriptionSegment,
     "TranscriptionStartParams": TranscriptionStartParams,
     "TranscriptionStreamPart": TranscriptionStreamPart,
+    "TranscriptionTimestampGranularity": TranscriptionTimestampGranularity,
     "TransportParams": TransportParams,
     "TransportProxy": TransportProxy,
     "TypedSource": TypedSource,
@@ -6501,13 +6564,17 @@ __all__ = [
     "DecisionAnswer",
     "DecisionAnswerChoice",
     "DecisionAnswerScore",
+    "DecisionAnswerBox",
     "DecisionAnswerBoolean",
+    "DecisionAnswerRefusal",
     "DecisionBooleanCriteria",
+    "DecisionBox",
     "DecisionDecideRequest",
     "DecisionInput",
     "DecisionQuestion",
     "DecisionQuestionChoice",
     "DecisionQuestionScore",
+    "DecisionQuestionBox",
     "DecisionQuestionBoolean",
     "DecisionRounding",
     "EmbeddingCallOptions",
@@ -6877,6 +6944,7 @@ __all__ = [
     "TranscriptionStreamPartFinish",
     "TranscriptionStreamPartRaw",
     "TranscriptionStreamPartError",
+    "TranscriptionTimestampGranularity",
     "TransportParams",
     "TransportParamsFetch",
     "TransportParamsWs",
@@ -6908,6 +6976,7 @@ __all__ = [
     "VerdictKind",
     "VideoCallOptions",
     "VideoData",
+    "VideoDataUploaded",
     "VideoDataUrl",
     "VideoDataBase64",
     "VideoDataBinary",

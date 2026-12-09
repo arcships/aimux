@@ -1,6 +1,6 @@
 {
   "abiVersion": 65536,
-  "digest": "cae68e8fe63165696142623792dae7c26f656d7c28bc4c6a5ddb041acd5cae46",
+  "digest": "5690c739a31525b83f765177491f24617fa413911fb8414165f82e7e0d110bb7",
   "errorCodes": [
     {
       "aliases": [],
@@ -245,7 +245,7 @@
       "name": "HandleExhausted"
     }
   ],
-  "generatorVersion": "0.7.0",
+  "generatorVersion": "0.8.1",
   "handleKinds": [
     "Provider",
     "Registry",
@@ -271,7 +271,7 @@
     "SessionStore",
     "ReplaySession"
   ],
-  "inputHash": "cae68e8fe63165696142623792dae7c26f656d7c28bc4c6a5ddb041acd5cae46",
+  "inputHash": "5690c739a31525b83f765177491f24617fa413911fb8414165f82e7e0d110bb7",
   "manifestRevision": "1",
   "ops": [
     {

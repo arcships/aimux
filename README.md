@@ -6,10 +6,12 @@
 
 > **A unified LLM access layer written in Rust. One API for [330 provider names](docs/api/providers.md).**
 
-> **0.7.0 is a breaking release** for the Rust API and for the Swift / Flutter
-> `cause` type; the wire protocol and C ABI stay compatible with 0.6. See
-> [Upgrading to 0.7](docs/upgrading-to-0.7.md) before moving a 0.6 integration
-> (and [Upgrading to 0.6](docs/upgrading-to-0.6.md) if you are coming from 0.5).
+> **0.8.0 is a breaking release** for the Rust crate graph: `aimux-stream` is
+> removed, `aimux-provider` is new, and the provider specification layer moved
+> out of `aimux-core` without compatibility re-exports. The C ABI, bindings and
+> wire protocol are unchanged. See [Upgrading to 0.8](docs/upgrading-to-0.8.md)
+> before moving a 0.7 integration (and [Upgrading to 0.7](docs/upgrading-to-0.7.md)
+> if you are coming from 0.6).
 
 [![CI](https://github.com/arcships/aimux/actions/workflows/ci.yml/badge.svg)](https://github.com/arcships/aimux/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -67,6 +69,35 @@ For planned milestones and their current status, see the [roadmap](ROADMAP.md).
   and trace visualization (RFC-0029).
 - **Hermetic tests** — 2,800+ cassettes replay real API responses; no network
   or API keys required.
+
+## Upgrading from 0.7
+
+0.8.0 is a breaking release for the Rust crate graph only. The main changes:
+
+- **`aimux-stream` is gone.** `SseStream`, `SseEvent`, `SseError` and
+  `extract_lines` now live in `aimux-provider-utils` (re-exported at its root).
+- **`aimux-provider` is new** and holds the V4 specification layer: provider
+  traits, `LanguageModel` and friends, `AiMuxError` / `ApiCallError`,
+  `AbortSignal`, prompt / content / result / stream-part / tool / options
+  types, `RuntimeModel`, and the download callback interfaces.
+- **`aimux-core` no longer re-exports any of it** (RFC-0044 §9), so
+  `aimux_core::{provider, language_model, error, tool, result, …}` paths must
+  be rewritten to `aimux_provider::…`. Call-layer paths (`generate_text`,
+  `embed`, `decide`, `prelude::…`) are unchanged.
+- **`aimux-provider-utils` no longer depends on `aimux-core`**: `message`,
+  `download_guard`, `model_catalogue` and `redaction` moved into it, and
+  `RecordingContext` / `ScopedStream` are replaced by `DiagnosticScope` /
+  `ScopedDiagnosticStream`.
+- **Two signature changes:** `StreamPart::into_text_stream_part` is a free
+  function (`aimux_core::generate_text::into_text_stream_part`), and
+  `ToolChoice` / `prepare_tool_choice` moved from `options` to `prompt`.
+- **`aimux_ops::TypeRef::schema`** is behind the `runtime-manifest` feature;
+  default builds serve the precomputed manifest.
+- **New:** `GoogleProvider::per_user_quota` (Gemini Interactions over a
+  caller-supplied OAuth bearer) and the `morse` OpenAI-compatible preset.
+
+Read the full [0.8 upgrade guide](docs/upgrading-to-0.8.md) before moving an
+integration.
 
 ## Upgrading from 0.6
 
@@ -404,6 +435,7 @@ Tests run on cassette playback — no network and no keys. See
 | Doc | Contents |
 |-----|----------|
 | [docs/API.md](docs/API.md) | **API overview** — shared reference + links to per-language guides |
+| [docs/upgrading-to-0.8.md](docs/upgrading-to-0.8.md) | **0.8 migration guide** — crate graph (`aimux-stream` removed, `aimux-provider` added), moved `aimux_core::` spec paths, `DiagnosticScope`, compact text-result JSON |
 | [docs/upgrading-to-0.7.md](docs/upgrading-to-0.7.md) | **0.7 migration guide** — Rust `chrono`→`jiff`, shared `tools`, typed Swift/Flutter `cause`, strict `provider.create` settings |
 | [docs/upgrading-to-0.6.md](docs/upgrading-to-0.6.md) | **0.6 migration guide** — the operations-ABI switch, by language |
 | [docs/api/reference.md](docs/api/reference.md) | **API reference** — public types & functions lookup |

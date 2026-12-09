@@ -500,3 +500,17 @@ trace`. Omit the `logging` member to leave logging unchanged; an empty or
 - `retry` (warn) / `failed` (error) events with status, attempt, delay, reason
 - Stream events at `debug`: `stream_connected`, `stream_first_byte` (TTFB),
   `stream_end` (chunk count + duration)
+
+### Google AI Ultra plan
+
+`create_google(settings)?.per_user_quota(model_id, user_agent)` creates a
+streaming Gemini Interactions model. Supply the application's own user agent
+and an authorized Google OAuth access token in the per-call
+`Authorization: Bearer …` header. The caller owns consent and token refresh.
+The client needs Google's `generative-language.peruserquota` scope and the
+user needs an eligible plan.
+
+The model posts the supplied conversation to `interactions:createPerUserQuota`
+with `store: false`. It supports text, inline images and local function
+calls. Plan requests exclude API keys and Cloud billing-project headers.
+Authorization and quota errors are returned to the caller.

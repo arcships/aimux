@@ -14,6 +14,15 @@
         "null"
       ]
     },
+    "maxOutputTokens": {
+      "description": "Maximum output tokens for supported models.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "maxRetries": {
       "description": "Maximum retries for transient provider failures. Defaults to 2.",
       "format": "uint32",
@@ -38,6 +47,17 @@
         "$ref": "DecisionQuestion.json"
       },
       "type": "object"
+    },
+    "reasoning": {
+      "anyOf": [
+        {
+          "$ref": "ReasoningEffort.json"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Reasoning effort for supported models. Language-model adapters default\nto `none`."
     },
     "state": {
       "$ref": "DecisionInput.json"

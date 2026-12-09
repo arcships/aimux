@@ -3,13 +3,22 @@
   "$id": "https://aimux.dev/schema/types/FinishReasonUnified.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Unified finish reason enum (aligned with V4 `LanguageModelV4FinishReason`).",
-  "enum": [
-    "stop",
-    "length",
-    "content-filter",
-    "tool-calls",
-    "error",
-    "other"
-  ],
-  "type": "string"
+  "oneOf": [
+    {
+      "enum": [
+        "stop",
+        "length",
+        "content-filter",
+        "tool-calls",
+        "error",
+        "other"
+      ],
+      "type": "string"
+    },
+    {
+      "const": "interrupted",
+      "description": "The provider stream ended without a completion signal; output may be\nincomplete.",
+      "type": "string"
+    }
+  ]
 }

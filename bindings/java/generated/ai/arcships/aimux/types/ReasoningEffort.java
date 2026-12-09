@@ -27,5 +27,7 @@ public enum ReasoningEffort {
     @JsonProperty("high")
     HIGH,
     @JsonProperty("xhigh")
-    XHIGH
+    XHIGH,
+    @JsonProperty("max")
+    MAX
 }

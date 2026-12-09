@@ -1295,11 +1295,20 @@ export interface CustomPart {
 export interface DecideOptions {
   headers?: Record<string, string> | null
   /**
+   * Maximum output tokens for supported models.
+   */
+  maxOutputTokens?: number | null
+  /**
    * Maximum retries for transient provider failures. Defaults to 2.
    */
   maxRetries?: number | null
   providerOptions?: Record<string, Record<string, unknown>> | null
   questions: Record<string, DecisionQuestion>
+  /**
+   * Reasoning effort for supported models. Language-model adapters default
+   * to `none`.
+   */
+  reasoning?: ReasoningEffort | null
   state: DecisionInput
   /**
    * Operation deadline (aimux extension).
@@ -1364,12 +1373,22 @@ export type DecisionAnswer =
     score: number
   }
   | {
+    type: "box"
+    /**
+     * Edges in `[0, 1]`, measured from the image's top-left corner.
+     */
+    box: DecisionBox
+  }
+  | {
     type: "boolean"
     /**
      * Model-estimated P(true), in `[0, 1]`. Not confidence in either
      * outcome.
      */
     probability: number
+  }
+  | {
+    type: "refusal"
   }
 
 /**
@@ -1381,6 +1400,16 @@ export type DecisionAnswer =
 export interface DecisionBooleanCriteria {
   false?: DecisionInput | null
   true?: DecisionInput | null
+}
+
+/**
+ * Box edges in `[0, 1]`, measured from the image's top-left corner.
+ */
+export interface DecisionBox {
+  bottom: number
+  left: number
+  right: number
+  top: number
 }
 
 /**
@@ -1410,20 +1439,38 @@ export type DecisionQuestion =
      * description. Insertion order is the option order.
      */
     criteria: Record<string, DecisionInput | null>
-    instructions: DecisionInput
+    /**
+     * May be omitted or `null` when the provider supports criteria-only
+     * judgments.
+     */
+    instructions?: DecisionInput | null
   }
   | {
     type: "score"
     /**
-     * At least two ordered levels, indexed from zero.
+     * At least one ordered level, indexed from zero.
      */
     criteria: Array<DecisionInput | null>
-    instructions: DecisionInput
+    /**
+     * May be omitted or `null` when the provider supports criteria-only
+     * judgments.
+     */
+    instructions?: DecisionInput | null
+  }
+  | {
+    type: "box"
+    /**
+     * May be omitted or `null` when the provider supports it.
+     */
+    instructions?: DecisionInput | null
   }
   | {
     type: "boolean"
     criteria?: DecisionBooleanCriteria | null
-    instructions: DecisionInput
+    /**
+     * May be omitted or `null` when the criteria define the judgment.
+     */
+    instructions?: DecisionInput | null
   }
 
 /**
@@ -1442,6 +1489,11 @@ export interface DecisionRounding {
  * Aligned with V4 `EmbeddingModelV4CallOptions`.
  */
 export interface EmbeddingCallOptions {
+  /**
+   * The requested number of dimensions for the output embeddings.
+   * Support and allowed values depend on the model and provider.
+   */
+  dimensions?: number | null
   /**
    * Additional HTTP headers to send with the request.
    */
@@ -1644,7 +1696,7 @@ export interface Fingerprint {
 /**
  * Unified finish reason enum (aligned with V4 `LanguageModelV4FinishReason`).
  */
-export type FinishReasonUnified = "stop" | "length" | "content-filter" | "tool-calls" | "error" | "other"
+export type FinishReasonUnified = "stop" | "length" | "content-filter" | "tool-calls" | "error" | "other" | "interrupted"
 
 /**
  * A tool definition passed to the model in `CallOptions.tools`.
@@ -3271,7 +3323,7 @@ export interface RawToolCall {
  * Controls how much reasoning/thinking the model performs. Maps to
  * OpenAI `reasoning_effort` and Anthropic `thinking` config.
  */
-export type ReasoningEffort = "provider-default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh"
+export type ReasoningEffort = "provider-default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
 
 /**
  * A file generated as part of reasoning.
@@ -5617,8 +5669,8 @@ export interface TranscriptionCallOptions {
   maxRetries?: number | null
   /**
    * The IANA media type of the audio data, e.g. `"audio/mp3"`. For a URL,
-   * the media type the download reports replaces it, as the AI SDK uses
-   * the downloaded media type (`transcribe.ts:227-233`).
+   * a downloaded `audio/<subtype>` media type replaces it, as the AI SDK
+   * uses the downloaded media type (`transcribe.ts:227-233`).
    */
   mediaType: string
   /**
@@ -5629,6 +5681,12 @@ export interface TranscriptionCallOptions {
    * Per-call operation timeout.
    */
   timeout?: TimeoutConfiguration | null
+  /**
+   * Word and segment timings to request. An empty array requests no
+   * additional timing detail; it does not suppress timings returned by
+   * default.
+   */
+  timestampGranularities?: Array<TranscriptionTimestampGranularity> | null
 }
 
 /**
@@ -5701,6 +5759,11 @@ export interface TranscriptionResult {
    * Warnings for the call, e.g. unsupported settings.
    */
   warnings: Array<Warning>
+  /**
+   * Word-level timings reported by the provider, whether requested or
+   * returned by default.
+   */
+  words?: Array<TranscriptionSegment> | null
 }
 
 /**
@@ -5787,6 +5850,12 @@ export type TranscriptionStreamPart =
     type: "error"
     error: unknown
   }
+
+/**
+ * Timing detail to request from a transcription model (`word` for word
+ * highlighting, `segment` for caption-sized phrases).
+ */
+export type TranscriptionTimestampGranularity = "word" | "segment"
 
 export type TransportParams =
   | {
@@ -6235,6 +6304,10 @@ export interface VideoCallOptions {
  * large file sizes.
  */
 export type VideoData =
+  | {
+    type: "uploaded"
+    mediaType: string
+  }
   | {
     type: "url"
     mediaType: string

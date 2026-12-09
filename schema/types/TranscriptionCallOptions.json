@@ -29,7 +29,7 @@
       ]
     },
     "mediaType": {
-      "description": "The IANA media type of the audio data, e.g. `\"audio/mp3\"`. For a URL,\nthe media type the download reports replaces it, as the AI SDK uses\nthe downloaded media type (`transcribe.ts:227-233`).",
+      "description": "The IANA media type of the audio data, e.g. `\"audio/mp3\"`. For a URL,\na downloaded `audio/<subtype>` media type replaces it, as the AI SDK\nuses the downloaded media type (`transcribe.ts:227-233`).",
       "type": "string"
     },
     "providerOptions": {
@@ -53,6 +53,16 @@
         }
       ],
       "description": "Per-call operation timeout."
+    },
+    "timestampGranularities": {
+      "description": "Word and segment timings to request. An empty array requests no\nadditional timing detail; it does not suppress timings returned by\ndefault.",
+      "items": {
+        "$ref": "TranscriptionTimestampGranularity.json"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
     }
   },
   "required": [

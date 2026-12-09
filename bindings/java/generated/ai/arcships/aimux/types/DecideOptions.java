@@ -18,6 +18,11 @@ public final class DecideOptions {
     @JsonProperty("headers")
     private final Map<String, String> headers;
     /**
+     * Maximum output tokens for supported models.
+     */
+    @JsonProperty("maxOutputTokens")
+    private final Long maxOutputTokens;
+    /**
      * Maximum retries for transient provider failures. Defaults to 2.
      */
     @JsonProperty("maxRetries")
@@ -26,6 +31,12 @@ public final class DecideOptions {
     private final Map<String, Map<String, JsonNode>> providerOptions;
     @JsonProperty("questions")
     private final Map<String, DecisionQuestion> questions;
+    /**
+     * Reasoning effort for supported models. Language-model adapters default
+     * to `none`.
+     */
+    @JsonProperty("reasoning")
+    private final ReasoningEffort reasoning;
     @JsonProperty("state")
     private final DecisionInput state;
     /**
@@ -37,37 +48,50 @@ public final class DecideOptions {
     @JsonCreator
     public DecideOptions(
         @JsonProperty(value = "headers") Map<String, String> headers,
+        @JsonProperty(value = "maxOutputTokens") Long maxOutputTokens,
         @JsonProperty(value = "maxRetries") Long maxRetries,
         @JsonProperty(value = "providerOptions") Map<String, Map<String, JsonNode>> providerOptions,
         @JsonProperty(value = "questions", required = true) Map<String, DecisionQuestion> questions,
+        @JsonProperty(value = "reasoning") ReasoningEffort reasoning,
         @JsonProperty(value = "state", required = true) DecisionInput state,
         @JsonProperty(value = "timeout") TimeoutConfiguration timeout) {
         this.headers = headers == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+        this.maxOutputTokens = maxOutputTokens;
         this.maxRetries = maxRetries;
         this.providerOptions = providerOptions == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(providerOptions));
         this.questions = questions == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(questions));
+        this.reasoning = reasoning;
         this.state = state;
         this.timeout = timeout;
     }
 
     public static Builder builder() { return new Builder(); }
     public Map<String, String> getHeaders() { return headers; }
+    public Long getMaxOutputTokens() { return maxOutputTokens; }
     public Long getMaxRetries() { return maxRetries; }
     public Map<String, Map<String, JsonNode>> getProviderOptions() { return providerOptions; }
     public Map<String, DecisionQuestion> getQuestions() { return questions; }
+    public ReasoningEffort getReasoning() { return reasoning; }
     public DecisionInput getState() { return state; }
     public TimeoutConfiguration getTimeout() { return timeout; }
 
     public static final class Builder {
         private Map<String, String> headers;
+        private Long maxOutputTokens;
         private Long maxRetries;
         private Map<String, Map<String, JsonNode>> providerOptions;
         private Map<String, DecisionQuestion> questions;
+        private ReasoningEffort reasoning;
         private DecisionInput state;
         private TimeoutConfiguration timeout;
 
         public Builder headers(Map<String, String> value) {
             this.headers = value;
+            return this;
+        }
+
+        public Builder maxOutputTokens(Long value) {
+            this.maxOutputTokens = value;
             return this;
         }
 
@@ -86,6 +110,11 @@ public final class DecideOptions {
             return this;
         }
 
+        public Builder reasoning(ReasoningEffort value) {
+            this.reasoning = value;
+            return this;
+        }
+
         public Builder state(DecisionInput value) {
             this.state = value;
             return this;
@@ -96,6 +125,6 @@ public final class DecideOptions {
             return this;
         }
 
-        public DecideOptions build() { return new DecideOptions(headers, maxRetries, providerOptions, questions, state, timeout); }
+        public DecideOptions build() { return new DecideOptions(headers, maxOutputTokens, maxRetries, providerOptions, questions, reasoning, state, timeout); }
     }
 }

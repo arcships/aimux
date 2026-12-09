@@ -15,7 +15,9 @@ import java.util.*;
 @JsonSubTypes({
     @JsonSubTypes.Type(value = DecisionAnswer.Choice.class, name = "choice"),
     @JsonSubTypes.Type(value = DecisionAnswer.Score.class, name = "score"),
-    @JsonSubTypes.Type(value = DecisionAnswer.BooleanVariant.class, name = "boolean")
+    @JsonSubTypes.Type(value = DecisionAnswer.Box.class, name = "box"),
+    @JsonSubTypes.Type(value = DecisionAnswer.BooleanVariant.class, name = "boolean"),
+    @JsonSubTypes.Type(value = DecisionAnswer.Refusal.class, name = "refusal")
 })
 // clang-format on
 @JsonAutoDetect(getterVisibility = JsonAutoDetect.Visibility.NONE, isGetterVisibility = JsonAutoDetect.Visibility.NONE)
@@ -27,9 +29,12 @@ public abstract class DecisionAnswer {
     public String getChoice() { return null; }
     public Map<String, BigDecimal> getProbabilities() { return null; }
     public BigDecimal getScore() { return null; }
+    public DecisionBox getBox() { return null; }
     public BigDecimal getProbability() { return null; }
     public final boolean isBoolean_() { return "boolean".equals(getType()); }
+    public final boolean isBox() { return "box".equals(getType()); }
     public final boolean isChoice() { return "choice".equals(getType()); }
+    public final boolean isRefusal() { return "refusal".equals(getType()); }
     public final boolean isScore() { return "score".equals(getType()); }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -141,6 +146,43 @@ public abstract class DecisionAnswer {
     @JsonAutoDetect(getterVisibility = JsonAutoDetect.Visibility.NONE, isGetterVisibility = JsonAutoDetect.Visibility.NONE)
     @JsonTypeInfo(use = JsonTypeInfo.Id.NONE)
     @JsonDeserialize(using = JsonDeserializer.None.class)
+    public static final class Box extends DecisionAnswer {
+        /**
+         * Edges in `[0, 1]`, measured from the image's top-left corner.
+         */
+        @JsonProperty("box")
+        private final DecisionBox box;
+
+        @JsonCreator
+        public Box(
+            @JsonProperty(value = "box", required = true) DecisionBox box) {
+            this.box = box;
+        }
+
+        public static Builder builder() { return new Builder(); }
+
+        @Override
+        @JsonProperty("type")
+        public String getType() { return "box"; }
+        public DecisionBox getBox() { return box; }
+
+        public static final class Builder {
+            private DecisionBox box;
+
+            public Builder box(DecisionBox value) {
+                this.box = value;
+                return this;
+            }
+
+            public Box build() { return new Box(box); }
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonAutoDetect(getterVisibility = JsonAutoDetect.Visibility.NONE, isGetterVisibility = JsonAutoDetect.Visibility.NONE)
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NONE)
+    @JsonDeserialize(using = JsonDeserializer.None.class)
     public static final class BooleanVariant extends DecisionAnswer {
         /**
          * Model-estimated P(true), in `[0, 1]`. Not confidence in either
@@ -171,6 +213,28 @@ public abstract class DecisionAnswer {
             }
 
             public BooleanVariant build() { return new BooleanVariant(probability); }
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonAutoDetect(getterVisibility = JsonAutoDetect.Visibility.NONE, isGetterVisibility = JsonAutoDetect.Visibility.NONE)
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NONE)
+    @JsonDeserialize(using = JsonDeserializer.None.class)
+    public static final class Refusal extends DecisionAnswer {
+
+        @JsonCreator
+        public Refusal() {}
+
+        public static Builder builder() { return new Builder(); }
+
+        @Override
+        @JsonProperty("type")
+        public String getType() { return "refusal"; }
+
+        public static final class Builder {
+
+            public Refusal build() { return new Refusal(); }
         }
     }
 }
