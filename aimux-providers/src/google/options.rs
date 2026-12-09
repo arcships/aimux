@@ -48,14 +48,12 @@ impl Namespace {
         self,
         provider_options: Option<&SharedProviderOptions>,
     ) -> Result<Option<T>, aimux_provider::AiMuxError> {
-        for key in self.read_keys() {
-            if let Some(options) =
-                aimux_provider_utils::parse_provider_options(key, provider_options)?
-            {
-                return Ok(Some(options));
-            }
-        }
-        Ok(None)
+        let resolved = aimux_provider_utils::resolve_provider_options(
+            provider_options,
+            self.read_keys(),
+            aimux_provider_utils::ProviderOptionsResolution::First,
+        )?;
+        Ok(resolved.options)
     }
 
     /// The keys response metadata is written under.

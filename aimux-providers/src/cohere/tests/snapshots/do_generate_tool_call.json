@@ -98,8 +98,9 @@
   },
   "usage": {
     "inputTokens": {
-      "noCache": 1549,
-      "total": 1549
+      "noCache": 557,
+      "total": 1549,
+      "cacheRead": 992
     },
     "outputTokens": {
       "text": 103,

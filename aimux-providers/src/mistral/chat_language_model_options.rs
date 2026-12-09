@@ -45,20 +45,24 @@ pub(crate) struct MistralChatOptions {
     pub(crate) reasoning_effort: Option<MistralReasoningEffort>,
 }
 
-/// `z.enum(['high', 'none'])`.
+/// `z.enum(['low', 'high', 'none', 'max'])`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum MistralReasoningEffort {
+    Low,
     High,
     None,
+    Max,
 }
 
 impl MistralReasoningEffort {
     /// The wire value.
     pub(crate) fn as_str(self) -> &'static str {
         match self {
+            Self::Low => "low",
             Self::High => "high",
             Self::None => "none",
+            Self::Max => "max",
         }
     }
 }

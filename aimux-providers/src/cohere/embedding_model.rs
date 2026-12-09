@@ -63,7 +63,10 @@ impl EmbeddingModel for CohereEmbeddingModel {
 
         let mut body = Map::new();
         body.insert("model".to_string(), json!(self.model_id));
-        body.insert("embedding_types".to_string(), json!(["float"]));
+        let embedding_type = cohere_options
+            .embedding_type
+            .map_or("float", |kind| kind.as_str());
+        body.insert("embedding_types".to_string(), json!([embedding_type]));
         body.insert("texts".to_string(), json!(options.values));
         // Default input_type is "search_query" when not provided.
         body.insert(
@@ -95,7 +98,16 @@ impl EmbeddingModel for CohereEmbeddingModel {
 
         let raw_value = resp.raw_value;
         let data = resp.value;
-        let embeddings = data.embeddings.float;
+        let embeddings = data.embeddings;
+        let embeddings = embeddings
+            .into_iter()
+            .find(|(kind, _)| kind == embedding_type)
+            .map(|(_, vectors)| vectors)
+            .ok_or_else(|| {
+                AiMuxError::invalid_response_data(format!(
+                    "the response has no {embedding_type} embeddings"
+                ))
+            })?;
         let usage = EmbeddingUsage {
             tokens: data.meta.billed_units.input_tokens as u32,
         };
@@ -115,13 +127,8 @@ impl EmbeddingModel for CohereEmbeddingModel {
 
 #[derive(Deserialize)]
 struct CohereEmbeddingResponse {
-    embeddings: CohereFloatEmbeddings,
+    embeddings: std::collections::HashMap<String, Vec<Vec<f32>>>,
     meta: CohereEmbeddingMeta,
-}
-
-#[derive(Deserialize)]
-struct CohereFloatEmbeddings {
-    float: Vec<Vec<f32>>,
 }
 
 #[derive(Deserialize)]

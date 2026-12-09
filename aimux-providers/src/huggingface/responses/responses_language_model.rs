@@ -21,7 +21,7 @@ use aimux_provider::types::{FinishReason, FinishReasonUnified, Warning};
 
 use aimux_provider_utils::{Transformer, pipe_through};
 
-use crate::stream::{Controller, Emit, FINISH_OTHER, StreamContext};
+use crate::stream::{Controller, Emit, StreamContext};
 
 use crate::shared::EndpointConfig;
 
@@ -270,7 +270,10 @@ impl LanguageModel for HuggingFaceResponsesModel {
                     ..StreamContext::default()
                 },
                 terminal_seen: false,
-                finish_reason: FINISH_OTHER,
+                finish_reason: FinishReason {
+                    unified: FinishReasonUnified::Interrupted,
+                    raw: None,
+                },
                 response_id: None,
                 usage_raw: None,
                 finished: false,
@@ -580,10 +583,14 @@ impl HuggingFaceResponsesStream {
                 }
             }
             Err(error) => {
-                *finish_reason = FinishReason {
-                    unified: FinishReasonUnified::Error,
-                    raw: None,
-                };
+                // A clean end without the provider's completion signal is
+                // interrupted; an error before one is an error.
+                if finish_reason.unified == FinishReasonUnified::Interrupted {
+                    *finish_reason = FinishReason {
+                        unified: FinishReasonUnified::Error,
+                        raw: None,
+                    };
+                }
                 if error.is_recoverable_stream_error() {
                     controller.enqueue_error(error);
                 } else {

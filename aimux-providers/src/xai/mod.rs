@@ -29,7 +29,7 @@ pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{XAIProvider, XAIProviderSettings, create_xai, xai};
 pub use responses::XaiResponsesModel;
 pub use speech_model::XaiSpeechModel;
-pub use supports_reasoning_effort::supports_reasoning_effort;
+pub use supports_reasoning_effort::{supports_none_reasoning_effort, supports_reasoning_effort};
 pub use transcription_model::XaiTranscriptionModel;
 pub use video_model::XaiVideoModel;
 

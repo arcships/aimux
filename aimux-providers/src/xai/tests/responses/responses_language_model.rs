@@ -1467,6 +1467,30 @@ mod xai_responses_language_model {
                     assert_eq!(request_body(&fetch, 0)["reasoning"]["effort"], "none");
                 }
 
+                /// upstream: @ai-sdk/xai src/responses/xai-responses-language-model.test.ts › XaiResponsesLanguageModel › doGenerate › settings and options › top-level reasoning › should map top-level reasoning none to the lowest effort where none is not supported
+                #[tokio::test]
+                async fn should_map_top_level_reasoning_none_to_low_where_none_is_not_supported() {
+                    let fetch = json_fetch(&empty_response(
+                        json!({ "input_tokens": 10, "output_tokens": 5 }),
+                    ));
+
+                    let mut options = CallOptions::new(test_prompt());
+                    options.reasoning = Some(ReasoningEffort::None);
+                    let result = create_model(&fetch, "grok-4.5")
+                        .do_generate(&options)
+                        .await
+                        .expect("should succeed");
+
+                    assert_eq!(request_body(&fetch, 0)["reasoning"]["effort"], "low");
+                    assert!(result.warnings.iter().any(|warning| matches!(
+                        warning,
+                        aimux_provider::types::Warning::Compatibility { feature, details }
+                            if feature == "reasoning"
+                                && details.as_deref()
+                                    == Some("reasoning \"none\" is not directly supported by this model. mapped to effort \"low\".")
+                    )));
+                }
+
                 /// upstream: @ai-sdk/xai src/responses/xai-responses-language-model.test.ts › XaiResponsesLanguageModel › doGenerate › settings and options › top-level reasoning › should coerce top-level reasoning xhigh to reasoning effort "high"
                 #[tokio::test]
                 async fn should_coerce_top_level_reasoning_xhigh_to_reasoning_effort_high() {
@@ -2847,6 +2871,35 @@ mod xai_responses_language_model {
 
     mod do_stream {
         use super::*;
+
+        /// upstream: @ai-sdk/xai src/responses/xai-responses-language-model.test.ts › XaiResponsesLanguageModel › doStream › should report an interrupted finish reason when the body ends without a completion signal
+        #[tokio::test]
+        async fn should_report_interrupted_when_the_stream_ends_without_a_completion_signal() {
+            let fetch = MockFetch::new(vec![sse(&[json!({
+                "type": "response.output_text.delta",
+                "delta": "hi",
+            })])]);
+            let parts =
+                run_stream(&fetch, DEFAULT_MODEL_ID, &CallOptions::new(test_prompt())).await;
+            let finish = parts_of_type(&parts, "finish");
+            assert_eq!(
+                finish[0]["finishReason"],
+                json!({ "unified": "interrupted" })
+            );
+        }
+
+        /// upstream: @ai-sdk/xai src/responses/xai-responses-language-model.test.ts › XaiResponsesLanguageModel › doStream › should map a completed response without a status to the other finish reason
+        #[tokio::test]
+        async fn should_map_a_completed_response_without_a_status_to_other() {
+            let fetch = MockFetch::new(vec![sse(&[json!({
+                "type": "response.completed",
+                "response": { "id": "resp_1" },
+            })])]);
+            let parts =
+                run_stream(&fetch, DEFAULT_MODEL_ID, &CallOptions::new(test_prompt())).await;
+            let finish = parts_of_type(&parts, "finish");
+            assert_eq!(finish[0]["finishReason"], json!({ "unified": "other" }));
+        }
 
         /// upstream: @ai-sdk/xai src/responses/xai-responses-language-model.test.ts › XaiResponsesLanguageModel › doStream › should warn about unsupported sampling settings
         #[tokio::test]

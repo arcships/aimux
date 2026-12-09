@@ -331,14 +331,29 @@ struct GoogleLanguageModelStream {
     // Source dedup across chunks (url sources only).
     emitted_source_urls: HashSet<String>,
     source_id: usize,
-    // Associates code-execution results / server tool responses with their
-    // preceding call.
+    // Associates code-execution results with their preceding call.
     last_code_execution_tool_call_id: Option<String>,
-    last_server_tool_call_id: Option<String>,
 }
 
 impl GoogleLanguageModelStream {
     fn transform_chunk(&mut self, chunk: StreamChunk<'_>, controller: &mut Controller) {
+        // An error document can arrive inside the event stream. Report it as
+        // an error part; the stream keeps its order and ends afterwards.
+        if let Some(error) = &chunk.error {
+            if self.final_finish_reason.is_none() {
+                self.final_finish_reason = Some(FINISH_ERROR);
+            }
+            controller.enqueue(StreamPart::Error {
+                error: super::error::google_stream_error(
+                    error,
+                    &self.ctx.url,
+                    self.ctx.request_body.clone(),
+                    self.ctx.response_headers.clone(),
+                ),
+            });
+            return;
+        }
+
         // Emit ResponseMetadata from the first chunk that has
         // a responseId (matches TS behaviour).
         if !self.response_metadata_emitted
@@ -535,7 +550,6 @@ impl GoogleLanguageModelStream {
                         .filter(|id| !id.is_empty())
                         .map(std::string::ToString::to_string)
                         .unwrap_or_else(|| (self.ctx.generate_id)());
-                    self.last_server_tool_call_id = Some(id.clone());
                     let args = tc.get("args").cloned().unwrap_or(json!({}));
                     let server_meta =
                         server_tool_metadata(self.namespace, &id, tool_type, signature);
@@ -551,15 +565,14 @@ impl GoogleLanguageModelStream {
                 } else if let Some(tr) = part.get("toolResponse") {
                     // Server-side tool response.
                     let tool_type = tr.get("toolType").and_then(|v| v.as_str()).unwrap_or("");
-                    let id = self
-                        .last_server_tool_call_id
-                        .take()
-                        .or_else(|| {
-                            tr.get("id")
-                                .and_then(|v| v.as_str())
-                                .map(std::string::ToString::to_string)
-                        })
+                    // A response's id belongs to that response; a parallel
+                    // server tool call must not take the id of the call before
+                    // it.
+                    let id = tr
+                        .get("id")
+                        .and_then(|v| v.as_str())
                         .filter(|id| !id.is_empty())
+                        .map(std::string::ToString::to_string)
                         .unwrap_or_else(|| (self.ctx.generate_id)());
                     let response = tr.get("response").cloned().unwrap_or(json!({}));
                     let server_meta =
@@ -862,10 +875,15 @@ impl GoogleLanguageModelStream {
         })));
 
         controller.enqueue(StreamPart::Finish {
-            finish_reason: if self.stream_errored {
-                FINISH_ERROR
-            } else {
-                self.final_finish_reason.take().unwrap_or(FINISH_OTHER)
+            // A clean end without the provider's completion signal is
+            // interrupted; an error before any completion signal is an error.
+            finish_reason: match self.final_finish_reason.take() {
+                Some(reason) => reason,
+                None if self.stream_errored => FINISH_ERROR,
+                None => FinishReason {
+                    unified: FinishReasonUnified::Interrupted,
+                    raw: None,
+                },
             },
             usage: if self.stream_errored {
                 Usage::default()
@@ -945,10 +963,8 @@ fn extract_content_from_candidate(
     let mut has_tool_calls = false;
     let mut source_id = 0usize;
 
-    // Associates code-execution results / server tool responses with
-    // their preceding call.
+    // Associates code-execution results with their preceding call.
     let mut last_code_execution_tool_call_id: Option<String> = None;
-    let mut last_server_tool_call_id: Option<String> = None;
 
     let parts = candidate.content.as_ref().and_then(|c| c.parts.as_ref());
 
@@ -1087,7 +1103,6 @@ fn extract_content_from_candidate(
                     .filter(|id| !id.is_empty())
                     .map(str::to_owned)
                     .unwrap_or_else(generate_id);
-                last_server_tool_call_id = Some(id.clone());
                 let input = tc.get("args").cloned().unwrap_or(json!({}));
                 let server_meta = server_tool_metadata(
                     namespace,
@@ -1107,14 +1122,13 @@ fn extract_content_from_candidate(
             } else if let Some(tr) = part.get("toolResponse") {
                 // Server-side tool response (upstream :512-533).
                 let tool_type = tr.get("toolType").and_then(|v| v.as_str()).unwrap_or("");
-                let id = last_server_tool_call_id
-                    .take()
-                    .or_else(|| {
-                        tr.get("id")
-                            .and_then(|v| v.as_str())
-                            .map(std::string::ToString::to_string)
-                    })
+                // A response's id belongs to that response; a parallel server
+                // tool call must not take the id of the call before it.
+                let id = tr
+                    .get("id")
+                    .and_then(|v| v.as_str())
                     .filter(|id| !id.is_empty())
+                    .map(str::to_owned)
                     .unwrap_or_else(generate_id);
                 let response = tr.get("response").cloned().unwrap_or(json!({}));
                 let server_meta = server_tool_metadata(
@@ -1132,7 +1146,6 @@ fn extract_content_from_candidate(
                     dynamic: None,
                     provider_metadata: Some(server_meta),
                 }));
-                last_server_tool_call_id = None;
             }
         }
     }
@@ -1669,7 +1682,10 @@ fn resolve_thinking(
         && !model_id.contains("gemini-3-pro-image")
     {
         let name = lower.rsplit('/').next().unwrap_or(&lower);
-        let minimum = if name == "gemini-flash-latest"
+        // Gemini 4 models and the newer Gemini 3 flash models start at "low".
+        let minimum = if lower.contains("gemini-4")
+            || name.contains("-pro")
+            || name == "gemini-flash-latest"
             || name
                 .strip_prefix("gemini-")
                 .and_then(|s| s.split_once("-flash"))
@@ -1689,25 +1705,29 @@ fn resolve_thinking(
         } else {
             "minimal"
         };
-        if reasoning == R::None {
-            // It's not possible to fully disable thinking with Gemini 3.
-            return Some(Map::from_iter([("thinkingLevel".into(), json!(minimum))]));
+        // It's not possible to fully disable thinking with Gemini 3, so
+        // reasoning `none` maps to the lowest supported thinking level. The
+        // map holds only the levels the model supports; another level warns
+        // and maps to the closest one.
+        let mut effort_map = vec![(R::Low, "low"), (R::Medium, "medium"), (R::High, "high")];
+        if minimum == "minimal" {
+            effort_map.insert(0, (R::Minimal, "minimal"));
+        }
+        if lower.contains("gemini-4") {
+            effort_map.push((R::Xhigh, "xhigh"));
         }
         let level = aimux_provider_utils::map_reasoning_to_provider_effort(
             reasoning,
-            &[
-                (R::Minimal, minimum),
-                (R::Low, "low"),
-                (R::Medium, "medium"),
-                (R::High, "high"),
-                (R::Xhigh, "high"),
-            ],
+            &effort_map,
             None,
             warnings,
         )?;
         return Some(Map::from_iter([("thinkingLevel".into(), json!(level))]));
     }
-    if reasoning == R::None {
+    // Gemini 2.5 Pro cannot disable thinking and requires a budget of at least
+    // 128 tokens; other Gemini 2.5 models can disable it with a budget of 0.
+    let min_budget = if lower.contains("2.5-pro") { 128 } else { 0 };
+    if reasoning == R::None && min_budget == 0 {
         return Some(Map::from_iter([("thinkingBudget".into(), json!(0))]));
     }
     let max = if lower.contains("2.5-pro") || lower.contains("gemini-3-pro-image") {
@@ -1719,7 +1739,7 @@ fn resolve_thinking(
         reasoning,
         65536,
         max,
-        0,
+        min_budget,
         aimux_provider_utils::DEFAULT_REASONING_BUDGET_PERCENTAGES,
         warnings,
     );

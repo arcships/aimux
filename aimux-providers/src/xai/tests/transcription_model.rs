@@ -37,7 +37,7 @@ use aimux_provider::shared::{SharedProviderOptions, Warning};
 use aimux_provider::transcription_model::{
     AudioChunk, AudioInput, InputAudioFormat, TranscriptionCallOptions, TranscriptionModel,
     TranscriptionResponse, TranscriptionResult, TranscriptionStreamOptions,
-    TranscriptionStreamPart,
+    TranscriptionStreamPart, TranscriptionTimestampGranularity,
 };
 use futures::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -639,6 +639,87 @@ mod do_generate {
         assert_eq!(result.duration_in_seconds, None);
         assert!(result.segments.is_empty());
         assert!(result.warnings.is_empty());
+    }
+
+    fn with_granularities(
+        mut options: TranscriptionCallOptions,
+        granularities: &[TranscriptionTimestampGranularity],
+    ) -> TranscriptionCallOptions {
+        options.timestamp_granularities = Some(granularities.to_vec());
+        options
+    }
+
+    /// upstream: @ai-sdk/xai src/xai-transcription-model.test.ts › doGenerate › should expose word timings
+    #[tokio::test]
+    async fn should_expose_word_timings() {
+        let server = MockServer::start().await;
+        mock_stt(&server, json_response(wiremock_default_body(), &[])).await;
+
+        let options = with_granularities(
+            call(None, "audio/wav"),
+            &[TranscriptionTimestampGranularity::Word],
+        );
+        let result = generate(&server, &options, None).await;
+
+        let words: Vec<_> = result
+            .words
+            .as_ref()
+            .expect("word timings")
+            .iter()
+            .map(|word| (word.text.as_str(), word.start_second, word.end_second))
+            .collect();
+        assert_eq!(words, [("Hello", 0.0, 1.0), ("from the AI SDK!", 1.0, 2.5)]);
+        assert!(result.warnings.is_empty());
+    }
+
+    /// upstream: @ai-sdk/xai src/xai-transcription-model.test.ts › doGenerate › should warn that segment timings are unsupported
+    #[tokio::test]
+    async fn should_warn_that_segment_timings_are_unsupported() {
+        let server = MockServer::start().await;
+        mock_stt(&server, json_response(wiremock_default_body(), &[])).await;
+
+        let options = with_granularities(
+            call(None, "audio/wav"),
+            &[TranscriptionTimestampGranularity::Segment],
+        );
+        let result = generate(&server, &options, None).await;
+
+        assert_eq!(
+            result.warnings,
+            [Warning::Unsupported {
+                feature: "timestampGranularities".to_owned(),
+                details: Some(
+                    "xAI transcription returns word timings and does not provide separate caption segments."
+                        .to_owned()
+                ),
+            }]
+        );
+    }
+
+    /// upstream: @ai-sdk/xai src/xai-transcription-model.test.ts › doGenerate › should warn when the requested word timings are omitted
+    #[tokio::test]
+    async fn should_warn_when_the_requested_word_timings_are_omitted() {
+        let server = MockServer::start().await;
+        mock_stt(
+            &server,
+            json_response(json!({ "text": "Hello from the AI SDK!" }), &[]),
+        )
+        .await;
+
+        let options = with_granularities(
+            call(None, "audio/wav"),
+            &[TranscriptionTimestampGranularity::Word],
+        );
+        let result = generate(&server, &options, None).await;
+
+        assert!(result.words.is_none());
+        assert_eq!(
+            result.warnings,
+            [Warning::Other {
+                message: "The xAI transcription response omitted the requested word timings."
+                    .to_owned(),
+            }]
+        );
     }
 }
 

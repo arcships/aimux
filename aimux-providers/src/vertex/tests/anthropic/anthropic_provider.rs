@@ -313,3 +313,167 @@ mod google_vertex_anthropic_provider {
         assert_eq!(model.provider(), "googleVertex.anthropic.messages");
     }
 }
+
+// `google-vertex-anthropic-labels.test.ts`: `providerOptions.vertex.labels`
+// becomes a base64 JSON `x-vertex-ai-labels` header on every request.
+mod labels {
+    use super::*;
+
+    use serde_json::Value;
+
+    const EXPECTED_HEADER: &str = "eyJ0ZWFtIjoiZGF0YS1wbGF0Zm9ybSIsImZlYXR1cmUiOiJteS1hcHAifQ==";
+
+    fn labels_options(labels: Value) -> CallOptions {
+        let mut options = prompt();
+        options.provider_options = Some(
+            [(
+                "vertex".to_owned(),
+                json!({ "labels": labels }).as_object().unwrap().clone(),
+            )]
+            .into_iter()
+            .collect(),
+        );
+        options
+    }
+
+    /// The Messages API SSE stream: one text delta, then the terminal events.
+    fn messages_stream_response() -> Canned {
+        let message = json!({
+            "id": "msg_1", "type": "message", "role": "assistant", "model": "claude",
+            "content": [], "stop_reason": null, "stop_sequence": null,
+            "usage": {"input_tokens": 1, "output_tokens": 0}
+        });
+        let body = [
+            format!("data: {}\n\n", json!({ "type": "message_start", "message": message })),
+            "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n".to_owned(),
+            "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":1}}\n\n".to_owned(),
+            "data: {\"type\":\"message_stop\"}\n\n".to_owned(),
+        ]
+        .concat();
+        Canned {
+            status: 200,
+            headers: vec![("content-type".into(), "text/event-stream".into())],
+            body: body.into_bytes(),
+        }
+    }
+
+    fn provider(fetch: &Arc<MockFetch>) -> VertexAnthropicProvider {
+        create_google_vertex_anthropic(VertexAnthropicProviderSettings {
+            project: Some("test-project".into()),
+            location: Some("us-east5".into()),
+            headers: Some(Resolvable::Value(
+                [("x-custom-header".to_owned(), Some("preserved".to_owned()))].into(),
+            )),
+            ..settings(fetch)
+        })
+        .unwrap()
+    }
+
+    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › should send the labels header on generate and stream
+    #[tokio::test]
+    async fn should_send_the_labels_header_on_generate_and_stream() {
+        for stream in [false, true] {
+            let fetch = MockFetch::new(vec![if stream {
+                messages_stream_response()
+            } else {
+                messages_response()
+            }]);
+            let provider = provider(&fetch);
+            let model = provider.call("claude-sonnet-4-6@default");
+            let options = labels_options(json!({ "team": "data-platform", "feature": "my-app" }));
+            if stream {
+                let result = model.do_stream(&options).await.unwrap();
+                let _: Vec<_> = futures::StreamExt::collect(result.stream).await;
+            } else {
+                model.do_generate(&options).await.unwrap();
+            }
+
+            let seen = fetch.seen();
+            assert_eq!(seen.len(), 1);
+            assert_eq!(seen[0].headers["x-vertex-ai-labels"], EXPECTED_HEADER);
+            assert_eq!(seen[0].headers["x-custom-header"], "preserved");
+        }
+    }
+
+    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › should send an empty JSON object for empty labels
+    #[tokio::test]
+    async fn should_send_an_empty_json_object_for_empty_labels() {
+        let fetch = MockFetch::new(vec![messages_response()]);
+        let provider = provider(&fetch);
+
+        provider
+            .call("claude-sonnet-4-6@default")
+            .do_generate(&labels_options(json!({})))
+            .await
+            .unwrap();
+
+        assert_eq!(fetch.seen()[0].headers["x-vertex-ai-labels"], "e30=");
+    }
+
+    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › should prefer an explicit header regardless of casing
+    #[tokio::test]
+    async fn should_prefer_an_explicit_header_regardless_of_casing() {
+        for name in ["x-vertex-ai-labels", "X-Vertex-AI-Labels"] {
+            let fetch = MockFetch::new(vec![messages_response()]);
+            let provider = provider(&fetch);
+            let mut options = labels_options(json!({ "team": "data-platform" }));
+            options.headers = Some(
+                [(name.to_owned(), "provider-labels".to_owned())]
+                    .into_iter()
+                    .collect(),
+            );
+
+            provider
+                .call("claude-sonnet-4-6@default")
+                .do_generate(&options)
+                .await
+                .unwrap();
+
+            assert_eq!(
+                fetch.seen()[0].headers["x-vertex-ai-labels"],
+                "provider-labels"
+            );
+        }
+    }
+
+    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › should not send the labels header without labels
+    #[tokio::test]
+    async fn should_not_send_the_labels_header_without_labels() {
+        let fetch = MockFetch::new(vec![messages_response()]);
+        let provider = provider(&fetch);
+
+        provider
+            .call("claude-sonnet-4-6@default")
+            .do_generate(&prompt())
+            .await
+            .unwrap();
+
+        assert!(!fetch.seen()[0].headers.contains_key("x-vertex-ai-labels"));
+    }
+
+    /// upstream: @ai-sdk/google-vertex src/anthropic/google-vertex-anthropic-labels.test.ts › rejects invalid labels before sending a request
+    #[tokio::test]
+    async fn should_reject_invalid_labels_before_sending_a_request() {
+        for labels in [
+            json!(null),
+            json!("invalid"),
+            json!({ "team": 123 }),
+            json!(["team"]),
+        ] {
+            let fetch = MockFetch::new(vec![]);
+            let provider = provider(&fetch);
+
+            let error = provider
+                .call("claude-sonnet-4-6@default")
+                .do_generate(&labels_options(labels.clone()))
+                .await
+                .err()
+                .unwrap_or_else(|| panic!("labels {labels} are rejected"));
+            assert!(
+                matches!(error, AiMuxError::InvalidArgument { .. }),
+                "labels {labels}: {error:?}"
+            );
+            assert!(fetch.seen().is_empty());
+        }
+    }
+}

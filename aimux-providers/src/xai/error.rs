@@ -168,9 +168,92 @@ where
     })
 }
 
+/// `response.completed` repeats every output item, including base64 image
+/// generation results, so it can be much larger than the default maximum event
+/// size. The limit is about the maximum length of a string in V8.
+pub(crate) const MAX_RESPONSES_EVENT_SIZE: usize = 512 * 1024 * 1024;
+
+/// The SSE `data` frames of `input`, decoded with `max_event_size` as the limit
+/// of one event.
+fn event_frames_with_max_event_size(
+    input: aimux_provider_utils::ResponseHandlerInput,
+    body_source: aimux_provider_utils::RequestBodySource,
+    max_event_size: usize,
+) -> (
+    std::collections::HashMap<String, String>,
+    impl futures::Stream<Item = Result<String, AiMuxError>> + Send + 'static,
+) {
+    use futures::StreamExt as _;
+
+    let output_headers = aimux_provider_utils::extract_response_headers::extract_response_headers(
+        input.response.headers(),
+    );
+    let stream_headers = output_headers.clone();
+    let url = input.url;
+    let signal = input.abort_signal;
+    let redacted_body = body_source.into_redacted_arc();
+    let sse = aimux_provider_utils::SseStream::with_max_event_size(
+        input.response.bytes_stream(),
+        max_event_size,
+    );
+    let stream = async_stream::stream! {
+        futures::pin_mut!(sse);
+        loop {
+            let item = match signal.as_ref() {
+                Some(signal) => tokio::select! {
+                    biased;
+                    () = signal.cancelled() => {
+                        yield Err(AiMuxError::from_abort_signal(signal));
+                        break;
+                    }
+                    item = sse.next() => item,
+                },
+                None => sse.next().await,
+            };
+            let Some(item) = item else {
+                break;
+            };
+            match item {
+                Ok(event) if event.data == "[DONE]" => break,
+                Ok(event) => yield Ok(event.data),
+                Err(aimux_provider_utils::SseError::Stream(error)) => {
+                    yield Err(AiMuxError::ApiCall(Box::new(aimux_provider::ApiCallError {
+                        response_headers: Some(stream_headers.clone()),
+                        is_retryable: true,
+                        cause: Some(aimux_provider::ErrorCause::source(error.as_ref())),
+                        origin: aimux_provider::ApiCallErrorOrigin::Transport,
+                        ..aimux_provider::ApiCallError::new(
+                            error.to_string(),
+                            url.clone(),
+                            (*redacted_body).clone(),
+                        )
+                    })));
+                    break;
+                }
+                Err(error) => {
+                    yield Err(AiMuxError::ApiCall(Box::new(aimux_provider::ApiCallError {
+                        response_headers: Some(stream_headers.clone()),
+                        is_retryable: false,
+                        cause: Some(aimux_provider::ErrorCause::source(&error)),
+                        origin: aimux_provider::ApiCallErrorOrigin::StreamEvent,
+                        ..aimux_provider::ApiCallError::new(
+                            error.to_string(),
+                            url.clone(),
+                            (*redacted_body).clone(),
+                        )
+                    })));
+                    break;
+                }
+            }
+        }
+    };
+    (output_headers, stream)
+}
+
 /// xAI occasionally returns a JSON error document with a successful status
 /// where an SSE response was requested. Classify that response before handing
-/// the body to the standard typed event-source handler.
+/// the body to the typed event-source decoder, which reads events of up to
+/// [`MAX_RESPONSES_EVENT_SIZE`] bytes.
 pub(crate) fn xai_event_source_response_handler<T>()
 -> aimux_provider_utils::ResponseHandler<futures::stream::BoxStream<'static, Result<T, AiMuxError>>>
 where
@@ -184,9 +267,19 @@ where
             .and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.contains("application/json"));
         if !is_json {
-            return aimux_provider_utils::create_event_source_response_handler::<T>()
-                .handle_with_source(input, Some(body_source))
-                .await;
+            use futures::StreamExt as _;
+
+            let (output_headers, stream) =
+                event_frames_with_max_event_size(input, body_source, MAX_RESPONSES_EVENT_SIZE);
+            let value: futures::stream::BoxStream<'static, Result<T, AiMuxError>> =
+                Box::pin(stream.map(|item| {
+                    item.and_then(|data| aimux_provider_utils::parse_sse_json::<T>(&data))
+                }));
+            return Ok(aimux_provider_utils::ResponseHandlerOutput {
+                value,
+                raw_value: None,
+                response_headers: output_headers,
+            });
         }
 
         let status = input.response.status().as_u16();
@@ -225,4 +318,71 @@ where
         )))
     })
     .streaming()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use bytes::Bytes;
+    use futures::StreamExt as _;
+
+    fn input(body: &str) -> aimux_provider_utils::ResponseHandlerInput {
+        let response = aimux_provider_utils::FetchResponse::from_bytes(
+            reqwest::StatusCode::OK,
+            reqwest::header::HeaderMap::new(),
+            reqwest::Url::parse("https://api.x.ai/v1/responses").unwrap(),
+            Bytes::from(body.to_owned()),
+        );
+        aimux_provider_utils::ResponseHandlerInput {
+            url: "https://api.x.ai/v1/responses".to_owned(),
+            request_body_values: serde_json::json!({}),
+            response,
+            abort_signal: None,
+            max_json_response_bytes: None,
+        }
+    }
+
+    fn frames(
+        body: &str,
+        max_event_size: usize,
+    ) -> impl futures::Stream<Item = Result<String, AiMuxError>> + Send + 'static {
+        let (_, stream) = event_frames_with_max_event_size(
+            input(body),
+            aimux_provider_utils::RequestBodySource::Redacted(std::sync::Arc::new(
+                serde_json::json!({}),
+            )),
+            max_event_size,
+        );
+        stream
+    }
+
+    /// The Responses endpoint reads events up to 512 MiB, because
+    /// `response.completed` repeats every output item.
+    #[tokio::test]
+    async fn the_responses_handler_accepts_events_above_the_default_limit() {
+        let event = format!(
+            "data: {{\"value\":\"{}\"}}\n\n",
+            "x".repeat(65 * 1024 * 1024)
+        );
+        let mut stream = Box::pin(frames(&event, MAX_RESPONSES_EVENT_SIZE));
+        let frame = stream.next().await.expect("one frame").expect("a frame");
+        assert!(frame.contains(&"x".repeat(1024)));
+    }
+
+    /// An event above the limit fails the stream with the size error.
+    #[tokio::test]
+    async fn an_event_above_the_limit_fails_the_stream() {
+        let mut stream = Box::pin(frames("data: {\"value\":\"xx\"}\n\n", 8));
+        let error = stream
+            .next()
+            .await
+            .expect("one error")
+            .expect_err("the event is too large");
+        let AiMuxError::ApiCall(error) = error else {
+            panic!("expected an ApiCall error");
+        };
+        assert!(!error.is_retryable);
+        assert!(error.message.contains("exceeded the maximum size"));
+    }
 }

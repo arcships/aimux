@@ -131,12 +131,23 @@ impl GoogleJsonAccumulator {
         let mut delta = String::new();
 
         for arg in args {
-            let raw_path = arg.json_path.strip_prefix("$.").unwrap_or(&arg.json_path);
-            if raw_path.is_empty() {
+            let resolved = arg.resolve();
+            // Vertex terminates an array with a value-less `$.path[]` entry and
+            // an object with a value-less `$.path{}` entry. For an empty
+            // container, that terminator is the only entry sent for the path.
+            let is_array_terminator = resolved.is_none() && arg.json_path.ends_with("[]");
+            let is_object_terminator = resolved.is_none() && arg.json_path.ends_with("{}");
+            let json_path = if is_array_terminator || is_object_terminator {
+                &arg.json_path[..arg.json_path.len() - 2]
+            } else {
+                arg.json_path.as_str()
+            };
+            let raw_path = json_path.strip_prefix("$.").unwrap_or(json_path);
+            if raw_path.is_empty() || raw_path == "$" {
                 continue;
             }
 
-            let segments = parse_path(raw_path);
+            let mut segments = parse_path(raw_path);
 
             // Malformed/empty path (e.g. `$.[]`) parses to no segments; without
             // this guard `emit_navigation_to` would slice `[..len-1]` on an
@@ -145,21 +156,52 @@ impl GoogleJsonAccumulator {
                 continue;
             }
 
-            let existing = get_nested_value(&self.accumulated, &segments);
-
-            if let (Some(s), Some(existing_val)) = (&arg.string_value, existing) {
-                // String continuation chunk.
-                let escaped = escape_json_string_inner(s);
-                let new_val = match existing_val {
-                    Value::String(prev) => Value::String(format!("{prev}{s}")),
-                    _ => Value::String(s.clone()),
-                };
-                set_nested_value(&mut self.accumulated, &segments, new_val)?;
-                delta.push_str(&escaped);
+            // Dotted array indexes (`$.items.0`) address an existing array; a
+            // gap would make `finalize` serialize one `null` per hole, so that
+            // argument is skipped rather than failing the whole stream.
+            if !normalize_and_check_indexes(&self.accumulated, &mut segments) {
                 continue;
             }
 
-            let Some((value, value_json)) = arg.resolve() else {
+            let existing = get_nested_value(&self.accumulated, &segments);
+
+            if let (Some(s), Some(Value::String(prev))) = (&arg.string_value, existing.as_ref()) {
+                // String continuation chunk.
+                let escaped = escape_json_string_inner(s);
+                let new_val = Value::String(format!("{prev}{s}"));
+                set_nested_value(&mut self.accumulated, &segments, new_val)?;
+                delta.push_str(&escaped);
+                if arg.will_continue != Some(true) {
+                    delta.push_str(self.close_open_string());
+                }
+                continue;
+            }
+
+            let Some((value, value_json)) = resolved else {
+                // A value-less entry for a path without a value is an empty
+                // container (an empty container has no leaves to stream).
+                // Value-less entries for existing paths are string, array, or
+                // object terminators: a string terminator closes the open
+                // string, container terminators are ignored.
+                if existing.is_some() {
+                    if existing.as_ref().is_some_and(Value::is_string)
+                        && arg.will_continue != Some(true)
+                    {
+                        delta.push_str(self.close_open_string());
+                    }
+                    continue;
+                }
+                if arg.will_continue == Some(true) {
+                    continue;
+                }
+
+                let empty = if is_array_terminator {
+                    Value::Array(Vec::new())
+                } else {
+                    Value::Object(Map::new())
+                };
+                set_nested_value(&mut self.accumulated, &segments, empty)?;
+                delta.push_str(&self.emit_container(&segments, is_array_terminator));
                 continue;
             };
 
@@ -191,6 +233,17 @@ impl GoogleJsonAccumulator {
         }
     }
 
+    /// Close an open string value (one whose closing quote was deferred), or
+    /// emit nothing when no string is open.
+    fn close_open_string(&mut self) -> &'static str {
+        if self.string_open {
+            self.string_open = false;
+            "\""
+        } else {
+            ""
+        }
+    }
+
     fn ensure_root(&mut self) -> &'static str {
         if self.path_stack.is_empty() {
             self.path_stack.push(StackEntry {
@@ -210,12 +263,7 @@ impl GoogleJsonAccumulator {
         arg: &PartialArg,
         value_json: &str,
     ) -> String {
-        let mut fragment = String::new();
-
-        if self.string_open {
-            fragment.push('"');
-            self.string_open = false;
-        }
+        let mut fragment = String::from(self.close_open_string());
 
         fragment.push_str(self.ensure_root());
 
@@ -226,6 +274,31 @@ impl GoogleJsonAccumulator {
         fragment.push_str(&self.close_down_to(common_depth));
         fragment.push_str(&self.open_down_to(target_container, leaf));
         fragment.push_str(&self.emit_leaf(leaf, arg, value_json));
+
+        fragment
+    }
+
+    /// Navigate to `target_segments` and open a container there. The container
+    /// stays open so later entries for its children continue inside it; it is
+    /// closed by subsequent navigation or by [`Self::finalize`].
+    ///
+    /// Input: `target_segments=[nested, tags]`, `is_array=true` →
+    /// `{"nested":{"tags":[`
+    fn emit_container(&mut self, target_segments: &[Segment], is_array: bool) -> String {
+        let mut fragment = String::from(self.close_open_string());
+
+        fragment.push_str(self.ensure_root());
+
+        let common_depth = self.find_common_stack_depth(target_segments);
+        fragment.push_str(&self.close_down_to(common_depth));
+        // `open_down_to` infers the innermost container type from the leaf
+        // segment type.
+        let leaf = if is_array {
+            Segment::Index(0)
+        } else {
+            Segment::Key(String::new())
+        };
+        fragment.push_str(&self.open_down_to(target_segments, &leaf));
 
         fragment
     }
@@ -313,6 +386,63 @@ impl GoogleJsonAccumulator {
 
         fragment
     }
+}
+
+/// A canonical array-index key: digits only, no leading zeros, below
+/// `2^32 - 1` (the AI SDK's `String(Number(key)) === key` check).
+fn canonical_index(key: &str) -> Option<usize> {
+    if key.is_empty()
+        || key.len() > 10
+        || !key.bytes().all(|byte| byte.is_ascii_digit())
+        || (key.len() > 1 && key.starts_with('0'))
+    {
+        return None;
+    }
+    let index: u64 = key.parse().ok()?;
+    usize::try_from(index)
+        .ok()
+        .filter(|index| *index < (1 << 32) - 1)
+}
+
+/// Normalize dotted array indexes in place and check that every array index is
+/// an existing element or the next one.
+///
+/// Arrays are streamed in order, and a sparse index would make `finalize`
+/// serialize one `null` per hole, so a tiny response could allocate without
+/// bound. A missing or `null` parent is replaced with a new array, so it starts
+/// at 0.
+///
+/// Only canonical array-index keys are converted while the container is an
+/// array; object keys such as `01` or `1e0` keep their string form.
+fn normalize_and_check_indexes(value: &Value, segments: &mut [Segment]) -> bool {
+    let mut current: Option<&Value> = Some(value);
+    for segment in segments.iter_mut() {
+        if let (Some(Value::Array(_)), Segment::Key(key)) = (current, &*segment)
+            && let Some(index) = canonical_index(key)
+        {
+            *segment = Segment::Index(index);
+        }
+
+        if let Segment::Index(index) = segment {
+            // `None` (a non-array, non-null container) skips the range check,
+            // as the AI SDK does.
+            let length = match current {
+                Some(Value::Array(items)) => Some(items.len()),
+                None => Some(0),
+                Some(_) => None,
+            };
+            if length.is_some_and(|length| *index > length) {
+                return false;
+            }
+        }
+
+        current = match segment {
+            Segment::Key(key) => current.and_then(|value| value.as_object()?.get(key)),
+            Segment::Index(index) => current.and_then(|value| value.as_array()?.get(*index)),
+            Segment::Root => None,
+        };
+    }
+    true
 }
 
 /// Parse a dotted/bracketed JSON path like `recipe.ingredients[0].name` into

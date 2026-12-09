@@ -1,6 +1,7 @@
 //! Anthropic partner models on Vertex AI (`src/anthropic/`).
 
 mod anthropic_provider;
+mod labels_model;
 
 pub use anthropic_provider::{
     VertexAnthropicModel, VertexAnthropicProvider, VertexAnthropicProviderSettings,

@@ -182,7 +182,7 @@ impl VideoModel for GoogleVideoModel {
                 }),
             );
         }
-        if let Some(seed) = options.seed.filter(|v| *v != 0) {
+        if let Some(seed) = options.seed {
             parameters.insert("seed".into(), json!(seed));
         }
         if let Some(duration) = options.duration.filter(|v| *v != 0) {

@@ -339,7 +339,7 @@ mod do_generate {
                         }
                     }
                 }],
-                "tool_choice": "any"
+                "tool_choice": {"type": "function", "function": {"name": "test-tool"}}
             })
         );
     }
@@ -868,6 +868,46 @@ mod do_generate {
                 assert_match_object(&body, &json!({"reasoning_effort": "high"}));
             }
         }
+
+        /// upstream: @ai-sdk/mistral src/mistral-chat-language-model.test.ts › doGenerate › reasoning_effort › should map low, high and max for GLM-5.3 models
+        #[tokio::test]
+        async fn should_map_low_high_and_max_for_glm_5_3_models() {
+            for (reasoning, effort, warned) in [
+                (ReasoningEffort::Low, "low", false),
+                (ReasoningEffort::Medium, "low", true),
+                (ReasoningEffort::High, "high", false),
+                (ReasoningEffort::Xhigh, "high", true),
+                (ReasoningEffort::Max, "max", false),
+            ] {
+                let fetch = json_fetch(&json_value(TEXT_FIXTURE));
+                let mut opts = options();
+                opts.reasoning = Some(reasoning);
+                let result = provider(&fetch)
+                    .chat("zai-glm-5-3")
+                    .do_generate(&opts)
+                    .await
+                    .unwrap();
+                assert_match_object(
+                    &fetch.seen()[0].json_body(),
+                    &json!({"reasoning_effort": effort}),
+                );
+                let compatibility = result.warnings.iter().any(|warning| {
+                    matches!(
+                        warning,
+                        aimux_provider::shared::Warning::Compatibility { feature, .. }
+                            if feature == "reasoning"
+                    )
+                });
+                assert_eq!(compatibility, warned, "{reasoning}");
+            }
+        }
+
+        /// upstream: @ai-sdk/mistral src/mistral-chat-language-model.test.ts › doGenerate › reasoning_effort › should map reasoning none to low for GLM-5.3 models
+        #[tokio::test]
+        async fn should_map_reasoning_none_to_low_for_glm_5_3_models() {
+            let body = body_for_reasoning("zai-glm-5-3", ReasoningEffort::None).await;
+            assert_match_object(&body, &json!({"reasoning_effort": "low"}));
+        }
     }
 }
 
@@ -875,6 +915,32 @@ mod do_generate {
 
 mod do_stream {
     use super::*;
+
+    /// upstream: @ai-sdk/mistral src/mistral-chat-language-model.test.ts › doStream › should report an interrupted finish reason when the body ends without a finish_reason
+    #[tokio::test]
+    async fn should_report_interrupted_when_the_stream_ends_without_a_finish_reason() {
+        let chunk = json!({
+            "id": "chatcmpl-1",
+            "object": "chat.completion.chunk",
+            "created": 1,
+            "model": MODEL,
+            "choices": [{"index": 0, "delta": {"content": "Hi"}, "finish_reason": null}],
+        });
+        let fetch = stream_fetch(&[&chunk.to_string()]);
+        let parts = stream_parts(
+            provider(&fetch)
+                .chat(MODEL)
+                .do_stream(&options())
+                .await
+                .unwrap(),
+        )
+        .await;
+        let finish = parts
+            .iter()
+            .find(|part| part["type"] == "finish")
+            .expect("a finish part");
+        assert_eq!(finish["finishReason"], json!({"unified": "interrupted"}));
+    }
 
     mod tool_call {
         use super::super::*;

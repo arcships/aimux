@@ -17,12 +17,14 @@ use aimux_provider::result::{
 };
 use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider::stream_part::StreamPart;
-use aimux_provider::types::{FinishReason, ReasoningEffort, ResponseMetadata, Usage, Warning};
+use aimux_provider::types::{
+    FinishReason, FinishReasonUnified, ReasoningEffort, ResponseMetadata, Usage, Warning,
+};
 
 use aimux_provider_utils::{Transformer, pipe_through};
 
 use crate::shared::EndpointConfig;
-use crate::stream::{Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext};
+use crate::stream::{Controller, Emit, FINISH_ERROR, StreamContext};
 
 use super::api_types::{ChatResponse, StreamEvent};
 use super::convert_to_chat_prompt::convert_prompt_to_cohere;
@@ -201,7 +203,10 @@ impl LanguageModel for CohereModel {
         }
 
         let finish_reason = parse_finish_reason(&data.finish_reason);
-        let usage = convert_usage(&data.usage);
+        let usage = data
+            .usage
+            .as_ref()
+            .map_or_else(aimux_provider::types::Usage::default, convert_usage);
 
         Ok(GenerateResult {
             structured_output_text: None,
@@ -439,7 +444,12 @@ impl Transformer for CohereChatStream {
             return;
         }
         controller.enqueue(StreamPart::Finish {
-            finish_reason: self.finish_reason.unwrap_or(FINISH_OTHER),
+            // A clean end without the provider's completion signal is
+            // interrupted.
+            finish_reason: self.finish_reason.unwrap_or(FinishReason {
+                unified: FinishReasonUnified::Interrupted,
+                raw: None,
+            }),
             usage: self.final_usage,
             provider_metadata: None,
         });
