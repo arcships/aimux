@@ -223,7 +223,7 @@ async fn observed_fetch_sits_after_sigv4_and_user_agent_decorators_and_never_dou
     assert!(
         headers
             .iter()
-            .any(|(k, v)| k == "user-agent" && v.contains("ai-sdk-amazon-bedrock/4.0.0"))
+            .any(|(k, v)| k == "user-agent" && v.contains("ai-sdk-amazon-bedrock/5.0.155"))
     );
     assert!(
         headers
