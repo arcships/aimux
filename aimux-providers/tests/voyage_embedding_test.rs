@@ -45,6 +45,7 @@ fn test_values() -> Vec<String> {
 
 fn default_options(values: Vec<String>) -> EmbeddingCallOptions {
     EmbeddingCallOptions {
+        dimensions: None,
         values,
         abort_signal: None,
         provider_options: None,
@@ -195,6 +196,7 @@ async fn should_pass_input_type_setting() {
         aimux_provider::shared::provider_namespace("voyage", json!({"inputType": "document"}))
             .unwrap();
     let options = EmbeddingCallOptions {
+        dimensions: None,
         values: test_values(),
         abort_signal: None,
         provider_options: Some(provider_options),
@@ -227,6 +229,7 @@ async fn should_pass_output_dimension_setting() {
         aimux_provider::shared::provider_namespace("voyage", json!({"outputDimension": 256}))
             .unwrap();
     let options = EmbeddingCallOptions {
+        dimensions: None,
         values: test_values(),
         abort_signal: None,
         provider_options: Some(provider_options),
@@ -262,6 +265,7 @@ async fn should_pass_headers() {
     );
 
     let options = EmbeddingCallOptions {
+        dimensions: None,
         values: test_values(),
         abort_signal: None,
         provider_options: None,

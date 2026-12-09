@@ -98,10 +98,11 @@ struct ScoreLevel {
     description: Option<String>,
 }
 
-fn text(input: &DecisionInput) -> Result<&str, AiMuxError> {
+fn text(input: Option<&DecisionInput>) -> Result<Option<&str>, AiMuxError> {
     match input {
-        DecisionInput::Text(text) => Ok(text),
-        _ => Err(AiMuxError::UnsupportedFunctionality(
+        None => Ok(None),
+        Some(DecisionInput::Text(text)) => Ok(Some(text)),
+        Some(_) => Err(AiMuxError::UnsupportedFunctionality(
             "OpenAI decisions require text instructions and criteria descriptions".into(),
         )),
     }
@@ -197,6 +198,11 @@ fn request_body(model: &str, options: &DecisionCallOptions) -> Result<Request, A
     let mut values = HashMap::new();
     for (id, question) in &options.questions {
         let mut wire = match question {
+            DecisionQuestion::Box { .. } => {
+                return Err(AiMuxError::UnsupportedFunctionality(
+                    "OpenAI decisions do not support box questions".into(),
+                ));
+            }
             DecisionQuestion::Boolean {
                 instructions,
                 criteria,
@@ -206,7 +212,7 @@ fn request_body(model: &str, options: &DecisionCallOptions) -> Result<Request, A
                         "OpenAI predicates do not accept true/false criteria".into(),
                     ));
                 }
-                json!({"type":"predicate", "instructions":text(instructions)?})
+                json!({"type":"predicate", "instructions":text(instructions.as_ref())?})
             }
             DecisionQuestion::Choice {
                 instructions,
@@ -240,13 +246,13 @@ fn request_body(model: &str, options: &DecisionCallOptions) -> Result<Request, A
                     .map(|(description, (_, value))| {
                         let mut choice = json!({"value": value});
                         if let Some(description) = description {
-                            choice["description"] = json!(text(description)?);
+                            choice["description"] = json!(text(Some(description))?);
                         }
                         Ok(choice)
                     })
                     .collect::<Result<Vec<Value>, AiMuxError>>()?;
                 values.insert(id.clone(), native);
-                json!({"type":"choice", "instructions":text(instructions)?, "choices":choices})
+                json!({"type":"choice", "instructions":text(instructions.as_ref())?, "choices":choices})
             }
             DecisionQuestion::Score {
                 instructions,
@@ -262,7 +268,7 @@ fn request_body(model: &str, options: &DecisionCallOptions) -> Result<Request, A
                         "duplicate OpenAI score level label",
                     ));
                 }
-                json!({"type":"score", "instructions":text(instructions)?, "levels":levels})
+                json!({"type":"score", "instructions":text(instructions.as_ref())?, "levels":levels})
             }
         };
         wire["name"] = json!(id);
@@ -481,7 +487,7 @@ impl DecisionModel for OpenAIDecisionModel {
         &self.model_id
     }
     fn supported_question_types(&self) -> &[DecisionQuestionType] {
-        DecisionQuestionType::ALL
+        DecisionQuestionType::LANGUAGE_MODEL
     }
     async fn do_decide(&self, options: &DecisionCallOptions) -> Result<DecisionResult, AiMuxError> {
         let Request { body, values } = request_body(&self.model_id, options)?;

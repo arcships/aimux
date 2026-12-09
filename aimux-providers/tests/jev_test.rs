@@ -455,7 +455,10 @@ fn official_defaults_and_model_properties() {
     assert_eq!(model.specification_version(), "v4");
     assert_eq!(model.provider(), "jev");
     assert_eq!(model.model_id(), "jev-latest");
-    assert_eq!(model.supported_question_types(), DecisionQuestionType::ALL);
+    assert_eq!(
+        model.supported_question_types(),
+        DecisionQuestionType::LANGUAGE_MODEL
+    );
 }
 
 #[tokio::test]
@@ -468,7 +471,7 @@ async fn official_requests_accept_single_and_255_choices_and_more_than_20_questi
         questions.insert(
             id.into(),
             DecisionQuestion::Choice {
-                instructions: "a".repeat(1001).into(),
+                instructions: Some("a".repeat(1001).into()),
                 criteria: labels.iter().map(|label| (label.clone(), None)).collect(),
             },
         );
@@ -487,7 +490,7 @@ async fn official_requests_accept_single_and_255_choices_and_more_than_20_questi
             questions.insert(
                 id.clone(),
                 DecisionQuestion::Boolean {
-                    instructions: "Urgent?".into(),
+                    instructions: Some("Urgent?".into()),
                     criteria: None,
                 },
             );

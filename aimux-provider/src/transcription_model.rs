@@ -100,6 +100,15 @@ pub struct TranscriptionSegment {
     pub end_second: f64,
 }
 
+/// Timing detail to request from a transcription model (`word` for word
+/// highlighting, `segment` for caption-sized phrases).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TranscriptionTimestampGranularity {
+    Word,
+    Segment,
+}
+
 /// Options passed to [`TranscriptionModel::do_generate`].
 ///
 /// Aligned with V4 `TranscriptionModelV4CallOptions`.
@@ -111,9 +120,15 @@ pub struct TranscriptionCallOptions {
     pub audio: AudioInput,
 
     /// The IANA media type of the audio data, e.g. `"audio/mp3"`. For a URL,
-    /// the media type the download reports replaces it, as the AI SDK uses
-    /// the downloaded media type (`transcribe.ts:227-233`).
+    /// a downloaded `audio/<subtype>` media type replaces it, as the AI SDK
+    /// uses the downloaded media type (`transcribe.ts:227-233`).
     pub media_type: String,
+
+    /// Word and segment timings to request. An empty array requests no
+    /// additional timing detail; it does not suppress timings returned by
+    /// default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp_granularities: Option<Vec<TranscriptionTimestampGranularity>>,
 
     /// Additional provider-specific options, keyed by provider name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -151,6 +166,7 @@ impl TranscriptionCallOptions {
         Self {
             audio,
             media_type: media_type.into(),
+            timestamp_granularities: None,
             provider_options: None,
             abort_signal: None,
             max_retries: None,
@@ -172,6 +188,11 @@ pub struct TranscriptionResult {
 
     /// Transcript segments with timing information.
     pub segments: Vec<TranscriptionSegment>,
+
+    /// Word-level timings reported by the provider, whether requested or
+    /// returned by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<Vec<TranscriptionSegment>>,
 
     /// The detected language (ISO 639-1 code, e.g. `"en"`), if detected.
     #[serde(default, skip_serializing_if = "Option::is_none")]

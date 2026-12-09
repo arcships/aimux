@@ -15,6 +15,7 @@ import java.util.*;
 @JsonSubTypes({
     @JsonSubTypes.Type(value = DecisionQuestion.Choice.class, name = "choice"),
     @JsonSubTypes.Type(value = DecisionQuestion.Score.class, name = "score"),
+    @JsonSubTypes.Type(value = DecisionQuestion.Box.class, name = "box"),
     @JsonSubTypes.Type(value = DecisionQuestion.BooleanVariant.class, name = "boolean")
 })
 // clang-format on
@@ -26,6 +27,7 @@ public abstract class DecisionQuestion {
     public abstract String getType();
     public DecisionInput getInstructions() { return null; }
     public final boolean isBoolean_() { return "boolean".equals(getType()); }
+    public final boolean isBox() { return "box".equals(getType()); }
     public final boolean isChoice() { return "choice".equals(getType()); }
     public final boolean isScore() { return "score".equals(getType()); }
 
@@ -41,13 +43,17 @@ public abstract class DecisionQuestion {
          */
         @JsonProperty("criteria")
         private final Map<String, DecisionInput> criteria;
+        /**
+         * May be omitted or `null` when the provider supports criteria-only
+         * judgments.
+         */
         @JsonProperty("instructions")
         private final DecisionInput instructions;
 
         @JsonCreator
         public Choice(
             @JsonProperty(value = "criteria", required = true) Map<String, DecisionInput> criteria,
-            @JsonProperty(value = "instructions", required = true) DecisionInput instructions) {
+            @JsonProperty(value = "instructions") DecisionInput instructions) {
             this.criteria = criteria == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(criteria));
             this.instructions = instructions;
         }
@@ -85,17 +91,21 @@ public abstract class DecisionQuestion {
     @JsonDeserialize(using = JsonDeserializer.None.class)
     public static final class Score extends DecisionQuestion {
         /**
-         * At least two ordered levels, indexed from zero.
+         * At least one ordered level, indexed from zero.
          */
         @JsonProperty("criteria")
         private final List<DecisionInput> criteria;
+        /**
+         * May be omitted or `null` when the provider supports criteria-only
+         * judgments.
+         */
         @JsonProperty("instructions")
         private final DecisionInput instructions;
 
         @JsonCreator
         public Score(
             @JsonProperty(value = "criteria", required = true) List<DecisionInput> criteria,
-            @JsonProperty(value = "instructions", required = true) DecisionInput instructions) {
+            @JsonProperty(value = "instructions") DecisionInput instructions) {
             this.criteria = criteria == null ? null : Collections.unmodifiableList(new ArrayList<>(criteria));
             this.instructions = instructions;
         }
@@ -131,16 +141,56 @@ public abstract class DecisionQuestion {
     @JsonAutoDetect(getterVisibility = JsonAutoDetect.Visibility.NONE, isGetterVisibility = JsonAutoDetect.Visibility.NONE)
     @JsonTypeInfo(use = JsonTypeInfo.Id.NONE)
     @JsonDeserialize(using = JsonDeserializer.None.class)
+    public static final class Box extends DecisionQuestion {
+        /**
+         * May be omitted or `null` when the provider supports it.
+         */
+        @JsonProperty("instructions")
+        private final DecisionInput instructions;
+
+        @JsonCreator
+        public Box(
+            @JsonProperty(value = "instructions") DecisionInput instructions) {
+            this.instructions = instructions;
+        }
+
+        public static Builder builder() { return new Builder(); }
+
+        @Override
+        @JsonProperty("type")
+        public String getType() { return "box"; }
+        public DecisionInput getInstructions() { return instructions; }
+
+        public static final class Builder {
+            private DecisionInput instructions;
+
+            public Builder instructions(DecisionInput value) {
+                this.instructions = value;
+                return this;
+            }
+
+            public Box build() { return new Box(instructions); }
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonAutoDetect(getterVisibility = JsonAutoDetect.Visibility.NONE, isGetterVisibility = JsonAutoDetect.Visibility.NONE)
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NONE)
+    @JsonDeserialize(using = JsonDeserializer.None.class)
     public static final class BooleanVariant extends DecisionQuestion {
         @JsonProperty("criteria")
         private final DecisionBooleanCriteria criteria;
+        /**
+         * May be omitted or `null` when the criteria define the judgment.
+         */
         @JsonProperty("instructions")
         private final DecisionInput instructions;
 
         @JsonCreator
         public BooleanVariant(
             @JsonProperty(value = "criteria") DecisionBooleanCriteria criteria,
-            @JsonProperty(value = "instructions", required = true) DecisionInput instructions) {
+            @JsonProperty(value = "instructions") DecisionInput instructions) {
             this.criteria = criteria;
             this.instructions = instructions;
         }

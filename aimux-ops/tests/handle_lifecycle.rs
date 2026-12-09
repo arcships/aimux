@@ -73,6 +73,7 @@ impl LanguageModel for Model {
                 reenter_registry();
             }
             Ok(GenerateResult {
+                structured_output_text: None,
                 content: vec![GenerateContent::Text {
                     text: "still alive".into(),
                     provider_metadata: None,

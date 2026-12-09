@@ -243,6 +243,7 @@ impl LanguageModel for OpenAICompatibleCompletionModel {
             .map(parse_finish_reason)
             .unwrap_or(FINISH_OTHER);
         Ok(GenerateResult {
+            structured_output_text: None,
             content: if !choice.text.is_empty() {
                 vec![GenerateContent::Text {
                     text: choice.text,

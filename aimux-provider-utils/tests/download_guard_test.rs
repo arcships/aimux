@@ -72,6 +72,25 @@ async fn rejects_non_public_literal_urls_before_connecting() {
 }
 
 #[tokio::test]
+async fn rejects_internal_hostnames_before_connecting() {
+    for url in [
+        "http://metadata.google.internal/file",
+        "https://service.namespace.internal/file",
+        "https://SERVICE.INTERNAL/file",
+        "https://service.internal./file",
+        "http://service.internal:8080/file",
+    ] {
+        let error = download(url.into(), None, None)
+            .await
+            .expect_err(".internal hostnames must be rejected");
+        assert!(
+            matches!(error, AiMuxError::InvalidArgument { message: ref m, .. } if m.contains("disallowed hostname")),
+            "unexpected error for {url}: {error:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn trusted_origin_download_succeeds_and_keeps_auth_headers() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))

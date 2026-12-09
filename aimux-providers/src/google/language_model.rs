@@ -233,6 +233,7 @@ impl LanguageModel for GoogleModel {
         })));
 
         Ok(GenerateResult {
+            structured_output_text: None,
             content,
             finish_reason,
             usage,
@@ -1701,6 +1702,7 @@ fn resolve_thinking(
                 (R::High, "high"),
                 (R::Xhigh, "high"),
             ],
+            None,
             warnings,
         )?;
         return Some(Map::from_iter([("thinkingLevel".into(), json!(level))]));
@@ -1720,7 +1722,7 @@ fn resolve_thinking(
         0,
         aimux_provider_utils::DEFAULT_REASONING_BUDGET_PERCENTAGES,
         warnings,
-    )?;
+    );
     Some(Map::from_iter([("thinkingBudget".into(), json!(budget))]))
 }
 

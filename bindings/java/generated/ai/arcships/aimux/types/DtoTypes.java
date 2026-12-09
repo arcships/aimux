@@ -99,6 +99,8 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, DecisionAnswer.class));
             case "DecisionBooleanCriteria":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, DecisionBooleanCriteria.class));
+            case "DecisionBox":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, DecisionBox.class));
             case "DecisionDecideRequest":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, DecisionDecideRequest.class));
             case "DecisionInput":
@@ -597,6 +599,8 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, TranscriptionStartParams.class));
             case "TranscriptionStreamPart":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, TranscriptionStreamPart.class));
+            case "TranscriptionTimestampGranularity":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, TranscriptionTimestampGranularity.class));
             case "TransportParams":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, TransportParams.class));
             case "TransportProxy":

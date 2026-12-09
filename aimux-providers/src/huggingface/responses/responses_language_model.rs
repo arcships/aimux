@@ -211,6 +211,7 @@ impl LanguageModel for HuggingFaceResponsesModel {
             .map(std::string::ToString::to_string);
 
         Ok(GenerateResult {
+            structured_output_text: None,
             content,
             finish_reason,
             usage,

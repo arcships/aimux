@@ -209,6 +209,7 @@ impl LanguageModel for MistralModel {
         let usage = convert_usage(&data.usage);
 
         Ok(GenerateResult {
+            structured_output_text: None,
             content,
             finish_reason,
             usage,
@@ -648,6 +649,7 @@ fn resolve_reasoning_effort(
             (ReasoningEffort::High, "high"),
             (ReasoningEffort::Xhigh, "high"),
         ],
+        None,
         warnings,
     )
     .map(|effort| json!(effort))

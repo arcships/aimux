@@ -6,11 +6,12 @@ use serde_json::Value;
 use super::super::convert_to_language_model_prompt::convert_with_warnings;
 use super::super::download_assets::DownloadedAssets;
 use super::super::file_part_data::base64;
+use aimux_provider::download::DownloadedFile;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model_message::{
     FilePart, LanguageModelMessage, ToolPart, ToolResultContent, ToolResultOutput, UserPart,
 };
-use aimux_provider::shared::{FileData, SharedProviderReference};
+use aimux_provider::shared::{FileBytes, FileData, SharedProviderReference};
 use aimux_provider::types::Warning;
 use aimux_provider_utils::message::ModelMessage;
 use serde_json::json;
@@ -195,13 +196,13 @@ fn file_url_without_media_type_infers_it_from_the_url() {
             deprecated(
                 "\"tool-result\" content of type \"file-url\"",
                 &format!(
-                    "The \"file-url\" tool result content part with URL \"HTTPS://example.com/photo.JPG\" is missing a \"mediaType\". Inferred media type 'image/jpeg' from URL. {tail}"
+                    "A \"file-url\" tool result content part is missing a \"mediaType\". Inferred media type 'image/jpeg' from URL. {tail}"
                 ),
             ),
             deprecated(
                 "\"tool-result\" content of type \"file-url\"",
                 &format!(
-                    "The \"file-url\" tool result content part with URL \"https://example.com/download\" is missing a \"mediaType\". Unable to infer media type from URL. Defaulting to 'application/octet-stream'. {tail}"
+                    "A \"file-url\" tool result content part is missing a \"mediaType\". Unable to infer media type from URL. Defaulting to 'application/octet-stream'. {tail}"
                 ),
             ),
         ]
@@ -236,6 +237,59 @@ fn current_tool_output_items_log_no_warning() {
     .unwrap();
     assert_eq!(parts.len(), 2);
     assert!(warnings.is_empty());
+}
+
+// `933dae31f6`: the deprecated `file-url` / `image-url` items use the
+// downloaded bytes and media type exactly like a `file` item.
+#[test]
+fn deprecated_tool_urls_use_downloaded_assets_like_file_parts() {
+    let assets = DownloadedAssets::from([
+        (
+            "https://example.com/a.pdf".to_owned(),
+            DownloadedFile {
+                data: vec![1, 2, 3],
+                media_type: Some("application/pdf".to_owned()),
+            },
+        ),
+        (
+            "https://example.com/cat.png".to_owned(),
+            DownloadedFile {
+                data: vec![4, 5],
+                media_type: Some("image/png".to_owned()),
+            },
+        ),
+    ]);
+    let messages = tool_output(json!([
+        { "type": "file-url", "url": "https://example.com/a.pdf",
+          "mediaType": "application/pdf" },
+        { "type": "image-url", "url": "https://example.com/cat.png" },
+    ]));
+    let (prompt, _) = convert_with_warnings(&messages, None, None, &assets).unwrap();
+    let [LanguageModelMessage::Tool { content, .. }] = &prompt[..] else {
+        panic!()
+    };
+    let [ToolPart::ToolResult(result)] = &content[..] else {
+        panic!()
+    };
+    let ToolResultOutput::Content { value, .. } = &result.output else {
+        panic!()
+    };
+    let [
+        ToolResultContent::File(file_part),
+        ToolResultContent::File(image_part),
+    ] = &value[..]
+    else {
+        panic!("{value:?}")
+    };
+    assert_eq!(file_part.media_type, "application/pdf");
+    assert!(
+        matches!(&file_part.data, FileData::Data { data: FileBytes::Binary(bytes) } if bytes == &[1, 2, 3])
+    );
+    // The downloaded media type replaces the incomplete `image` type.
+    assert_eq!(image_part.media_type, "image/png");
+    assert!(
+        matches!(&image_part.data, FileData::Data { data: FileBytes::Binary(bytes) } if bytes == &[4, 5])
+    );
 }
 
 // `:229-238`: a user `image` part becomes a `file` part and logs a

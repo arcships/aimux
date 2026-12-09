@@ -38,6 +38,11 @@
       "const": "xhigh",
       "description": "Extra-high reasoning effort (maps to max on some providers).",
       "type": "string"
+    },
+    {
+      "const": "max",
+      "description": "Maximum reasoning effort.",
+      "type": "string"
     }
   ]
 }

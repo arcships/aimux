@@ -21,6 +21,13 @@ use aimux_provider::shared::{
 pub struct DecideOptions {
     pub state: DecisionInput,
     pub questions: DecisionQuestions,
+    /// Maximum output tokens for supported models.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_output_tokens: Option<u32>,
+    /// Reasoning effort for supported models. Language-model adapters default
+    /// to `none`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<aimux_provider::types::ReasoningEffort>,
     /// Maximum retries for transient provider failures. Defaults to 2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_retries: Option<u32>,
@@ -42,6 +49,8 @@ impl DecideOptions {
         Self {
             state: state.into(),
             questions,
+            max_output_tokens: None,
+            reasoning: None,
             max_retries: None,
             timeout: None,
             abort_signal: None,
@@ -113,6 +122,11 @@ pub async fn decide(
     options: DecideOptions,
 ) -> Result<DecideResult, AiMuxError> {
     validate_decision_input(&options.questions)?;
+    if options.max_output_tokens == Some(0) {
+        return Err(AiMuxError::invalid_argument(
+            "Invalid argument for parameter maxOutputTokens: maxOutputTokens must be >= 1",
+        ));
+    }
     for (id, question) in &options.questions {
         let question_type = question.question_type();
         if !model.supported_question_types().contains(&question_type) {
@@ -147,6 +161,8 @@ pub async fn decide(
     let call = DecisionCallOptions {
         state: options.state,
         questions: options.questions,
+        max_output_tokens: options.max_output_tokens,
+        reasoning: options.reasoning,
         abort_signal: abort_signal.clone(),
         headers: options.headers,
         provider_options: options.provider_options,

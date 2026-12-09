@@ -66,6 +66,7 @@ impl ScriptedModel {
     #[must_use]
     pub fn from_content(content: Vec<GenerateContent>, finish_reason: FinishReason) -> Self {
         let result = GenerateResult {
+            structured_output_text: None,
             content: content.clone(),
             finish_reason: finish_reason.clone(),
             usage: Usage::default(),

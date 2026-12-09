@@ -84,6 +84,7 @@ fn provider_with(fetch: &Arc<MockFetch>, settings: MistralProviderSettings) -> M
 
 fn options(audio: AudioInput, media_type: &str) -> TranscriptionCallOptions {
     TranscriptionCallOptions {
+        timestamp_granularities: None,
         audio,
         media_type: media_type.into(),
         provider_options: None,

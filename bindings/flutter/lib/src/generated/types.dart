@@ -4202,24 +4202,33 @@ final class CustomPart {
 final class DecideOptions {
   final Map<String, String>? headers;
 
+  /// Maximum output tokens for supported models.
+  final int? maxOutputTokens;
+
   /// Maximum retries for transient provider failures. Defaults to 2.
   final int? maxRetries;
   final Map<String, Map<String, Object?>>? providerOptions;
   final Map<String, DecisionQuestion> questions;
+
+  /// Reasoning effort for supported models. Language-model adapters default
+  /// to `none`.
+  final ReasoningEffort? reasoning;
   final DecisionInput state;
 
   /// Operation deadline (aimux extension).
   final TimeoutConfiguration? timeout;
   const DecideOptions({
     this.headers,
+    this.maxOutputTokens,
     this.maxRetries,
     this.providerOptions,
     required this.questions,
+    this.reasoning,
     required this.state,
     this.timeout,
   });
   factory DecideOptions.fromJson(Map<String, dynamic> json) {
-    const allowedKeys = <String>{'headers', 'maxRetries', 'providerOptions', 'questions', 'state', 'timeout'};
+    const allowedKeys = <String>{'headers', 'maxOutputTokens', 'maxRetries', 'providerOptions', 'questions', 'reasoning', 'state', 'timeout'};
     for (final key in json.keys) {
       if (!allowedKeys.contains(key)) {
         throw FormatException('Unknown field $key for DecideOptions');
@@ -4229,6 +4238,7 @@ final class DecideOptions {
       headers: json['headers'] == null
           ? null
           : Map<String, String>.from(json['headers'] as Map),
+      maxOutputTokens: json['maxOutputTokens'] as int?,
       maxRetries: json['maxRetries'] as int?,
       providerOptions: json['providerOptions'] == null
           ? null
@@ -4237,6 +4247,9 @@ final class DecideOptions {
       questions: (json['questions'] as Map).map((key, item) => MapEntry(
           key as String,
           DecisionQuestion.fromJson(item as Map<String, dynamic>))),
+      reasoning: json['reasoning'] == null
+          ? null
+          : ReasoningEffort.fromJson(json['reasoning']),
       state: DecisionInput.fromJson(json['state']),
       timeout: json['timeout'] == null
           ? null
@@ -4247,9 +4260,11 @@ final class DecideOptions {
 
   Map<String, dynamic> toJson() => {
         if (headers != null) 'headers': headers,
+        if (maxOutputTokens != null) 'maxOutputTokens': maxOutputTokens,
         if (maxRetries != null) 'maxRetries': maxRetries,
         if (providerOptions != null) 'providerOptions': providerOptions,
         'questions': questions.map((key, item) => MapEntry(key, item.toJson())),
+        if (reasoning != null) 'reasoning': reasoning!.toJson(),
         'state': state.toJson(),
         if (timeout != null) 'timeout': timeout!.toJson(),
       };
@@ -4342,8 +4357,12 @@ sealed class DecisionAnswer {
         return DecisionAnswerChoice.fromJson(json);
       case 'score':
         return DecisionAnswerScore.fromJson(json);
+      case 'box':
+        return DecisionAnswerBox.fromJson(json);
       case 'boolean':
         return DecisionAnswerBoolean.fromJson(json);
+      case 'refusal':
+        return DecisionAnswerRefusal.fromJson(json);
       default:
         throw FormatException('Unknown DecisionAnswer tag: ${json['type']}');
     }
@@ -4412,6 +4431,26 @@ final class DecisionAnswerScore extends DecisionAnswer {
       };
 }
 
+final class DecisionAnswerBox extends DecisionAnswer {
+  /// Edges in `[0, 1]`, measured from the image's top-left corner.
+  final DecisionBox box;
+  const DecisionAnswerBox({
+    required this.box,
+  });
+  @override
+  String get type => 'box';
+  factory DecisionAnswerBox.fromJson(Map<String, dynamic> json) {
+    return DecisionAnswerBox(
+      box: DecisionBox.fromJson(json['box'] as Map<String, dynamic>),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'box',
+        'box': box.toJson(),
+      };
+}
+
 final class DecisionAnswerBoolean extends DecisionAnswer {
   /// Model-estimated P(true), in `[0, 1]`. Not confidence in either
   /// outcome.
@@ -4430,6 +4469,19 @@ final class DecisionAnswerBoolean extends DecisionAnswer {
   Map<String, dynamic> toJson() => {
         'type': 'boolean',
         'probability': probability,
+      };
+}
+
+final class DecisionAnswerRefusal extends DecisionAnswer {
+  const DecisionAnswerRefusal();
+  @override
+  String get type => 'refusal';
+  factory DecisionAnswerRefusal.fromJson(Map<String, dynamic> json) {
+    return DecisionAnswerRefusal();
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'refusal',
       };
 }
 
@@ -4468,6 +4520,35 @@ final class DecisionBooleanCriteria {
   Map<String, dynamic> toJson() => {
         if (false_.isPresent) 'false': false_.value?.toJson(),
         if (true_.isPresent) 'true': true_.value?.toJson(),
+      };
+}
+
+/// Box edges in `[0, 1]`, measured from the image's top-left corner.
+final class DecisionBox {
+  final double bottom;
+  final double left;
+  final double right;
+  final double top;
+  const DecisionBox({
+    required this.bottom,
+    required this.left,
+    required this.right,
+    required this.top,
+  });
+  factory DecisionBox.fromJson(Map<String, dynamic> json) {
+    return DecisionBox(
+      bottom: (json['bottom'] as num).toDouble(),
+      left: (json['left'] as num).toDouble(),
+      right: (json['right'] as num).toDouble(),
+      top: (json['top'] as num).toDouble(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'bottom': bottom,
+        'left': left,
+        'right': right,
+        'top': top,
       };
 }
 
@@ -4550,13 +4631,15 @@ final class DecisionInputBranchList extends DecisionInput {
 sealed class DecisionQuestion {
   const DecisionQuestion();
   String get type;
-  DecisionInput get instructions;
+  DecisionInput? get instructions;
   factory DecisionQuestion.fromJson(Map<String, dynamic> json) {
     switch (json['type']) {
       case 'choice':
         return DecisionQuestionChoice.fromJson(json);
       case 'score':
         return DecisionQuestionScore.fromJson(json);
+      case 'box':
+        return DecisionQuestionBox.fromJson(json);
       case 'boolean':
         return DecisionQuestionBoolean.fromJson(json);
       default:
@@ -4571,10 +4654,13 @@ final class DecisionQuestionChoice extends DecisionQuestion {
   /// Nonempty map of option names to descriptions; `None` means no
   /// description. Insertion order is the option order.
   final Map<String, DecisionInput?> criteria;
-  final DecisionInput instructions;
+
+  /// May be omitted or `null` when the provider supports criteria-only
+  /// judgments.
+  final DecisionInput? instructions;
   const DecisionQuestionChoice({
     required this.criteria,
-    required this.instructions,
+    this.instructions,
   });
   @override
   String get type => 'choice';
@@ -4582,24 +4668,29 @@ final class DecisionQuestionChoice extends DecisionQuestion {
     return DecisionQuestionChoice(
       criteria: (json['criteria'] as Map).map((key, item) => MapEntry(
           key as String, item == null ? null : DecisionInput.fromJson(item))),
-      instructions: DecisionInput.fromJson(json['instructions']),
+      instructions: json['instructions'] == null
+          ? null
+          : DecisionInput.fromJson(json['instructions']),
     );
   }
 
   Map<String, dynamic> toJson() => {
         'type': 'choice',
         'criteria': criteria.map((key, item) => MapEntry(key, item?.toJson())),
-        'instructions': instructions.toJson(),
+        if (instructions != null) 'instructions': instructions!.toJson(),
       };
 }
 
 final class DecisionQuestionScore extends DecisionQuestion {
-  /// At least two ordered levels, indexed from zero.
+  /// At least one ordered level, indexed from zero.
   final List<DecisionInput?> criteria;
-  final DecisionInput instructions;
+
+  /// May be omitted or `null` when the provider supports criteria-only
+  /// judgments.
+  final DecisionInput? instructions;
   const DecisionQuestionScore({
     required this.criteria,
-    required this.instructions,
+    this.instructions,
   });
   @override
   String get type => 'score';
@@ -4608,23 +4699,49 @@ final class DecisionQuestionScore extends DecisionQuestion {
       criteria: (json['criteria'] as List)
           .map((item) => item == null ? null : DecisionInput.fromJson(item))
           .toList(),
-      instructions: DecisionInput.fromJson(json['instructions']),
+      instructions: json['instructions'] == null
+          ? null
+          : DecisionInput.fromJson(json['instructions']),
     );
   }
 
   Map<String, dynamic> toJson() => {
         'type': 'score',
         'criteria': criteria.map((item) => item?.toJson()).toList(),
-        'instructions': instructions.toJson(),
+        if (instructions != null) 'instructions': instructions!.toJson(),
+      };
+}
+
+final class DecisionQuestionBox extends DecisionQuestion {
+  /// May be omitted or `null` when the provider supports it.
+  final DecisionInput? instructions;
+  const DecisionQuestionBox({
+    this.instructions,
+  });
+  @override
+  String get type => 'box';
+  factory DecisionQuestionBox.fromJson(Map<String, dynamic> json) {
+    return DecisionQuestionBox(
+      instructions: json['instructions'] == null
+          ? null
+          : DecisionInput.fromJson(json['instructions']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'box',
+        if (instructions != null) 'instructions': instructions!.toJson(),
       };
 }
 
 final class DecisionQuestionBoolean extends DecisionQuestion {
   final DecisionBooleanCriteria? criteria;
-  final DecisionInput instructions;
+
+  /// May be omitted or `null` when the criteria define the judgment.
+  final DecisionInput? instructions;
   const DecisionQuestionBoolean({
     this.criteria,
-    required this.instructions,
+    this.instructions,
   });
   @override
   String get type => 'boolean';
@@ -4634,14 +4751,16 @@ final class DecisionQuestionBoolean extends DecisionQuestion {
           ? null
           : DecisionBooleanCriteria.fromJson(
               json['criteria'] as Map<String, dynamic>),
-      instructions: DecisionInput.fromJson(json['instructions']),
+      instructions: json['instructions'] == null
+          ? null
+          : DecisionInput.fromJson(json['instructions']),
     );
   }
 
   Map<String, dynamic> toJson() => {
         'type': 'boolean',
         if (criteria != null) 'criteria': criteria!.toJson(),
-        'instructions': instructions.toJson(),
+        if (instructions != null) 'instructions': instructions!.toJson(),
       };
 }
 
@@ -4673,6 +4792,10 @@ final class DecisionRounding {
 ///
 /// Aligned with V4 `EmbeddingModelV4CallOptions`.
 final class EmbeddingCallOptions {
+  /// The requested number of dimensions for the output embeddings.
+  /// Support and allowed values depend on the model and provider.
+  final int? dimensions;
+
   /// Additional HTTP headers to send with the request.
   final Map<String, String>? headers;
 
@@ -4689,6 +4812,7 @@ final class EmbeddingCallOptions {
   /// List of text values to generate embeddings for.
   final List<String> values_;
   const EmbeddingCallOptions({
+    this.dimensions,
     this.headers,
     this.maxRetries,
     this.providerOptions,
@@ -4696,13 +4820,14 @@ final class EmbeddingCallOptions {
     required this.values_,
   });
   factory EmbeddingCallOptions.fromJson(Map<String, dynamic> json) {
-    const allowedKeys = <String>{'headers', 'maxRetries', 'providerOptions', 'timeout', 'values'};
+    const allowedKeys = <String>{'dimensions', 'headers', 'maxRetries', 'providerOptions', 'timeout', 'values'};
     for (final key in json.keys) {
       if (!allowedKeys.contains(key)) {
         throw FormatException('Unknown field $key for EmbeddingCallOptions');
       }
     }
     return EmbeddingCallOptions(
+      dimensions: json['dimensions'] as int?,
       headers: json['headers'] == null
           ? null
           : Map<String, String>.from(json['headers'] as Map),
@@ -4720,6 +4845,7 @@ final class EmbeddingCallOptions {
   }
 
   Map<String, dynamic> toJson() => {
+        if (dimensions != null) 'dimensions': dimensions,
         if (headers != null) 'headers': headers,
         if (maxRetries != null) 'maxRetries': maxRetries,
         if (providerOptions != null) 'providerOptions': providerOptions,
@@ -5248,7 +5374,8 @@ enum FinishReasonUnified {
   contentFilter('content-filter'),
   toolCalls('tool-calls'),
   error('error'),
-  other('other');
+  other('other'),
+  interrupted('interrupted');
 
   const FinishReasonUnified(this.wireValue);
   final String wireValue;
@@ -10158,7 +10285,8 @@ enum ReasoningEffort {
   low('low'),
   medium('medium'),
   high('high'),
-  xhigh('xhigh');
+  xhigh('xhigh'),
+  max('max');
 
   const ReasoningEffort(this.wireValue);
   final String wireValue;
@@ -16751,8 +16879,8 @@ final class TranscriptionCallOptions {
   final int? maxRetries;
 
   /// The IANA media type of the audio data, e.g. `"audio/mp3"`. For a URL,
-  /// the media type the download reports replaces it, as the AI SDK uses
-  /// the downloaded media type (`transcribe.ts:227-233`).
+  /// a downloaded `audio/<subtype>` media type replaces it, as the AI SDK
+  /// uses the downloaded media type (`transcribe.ts:227-233`).
   final String mediaType;
 
   /// Additional provider-specific options, keyed by provider name.
@@ -16760,6 +16888,11 @@ final class TranscriptionCallOptions {
 
   /// Per-call operation timeout.
   final TimeoutConfiguration? timeout;
+
+  /// Word and segment timings to request. An empty array requests no
+  /// additional timing detail; it does not suppress timings returned by
+  /// default.
+  final List<TranscriptionTimestampGranularity>? timestampGranularities;
   const TranscriptionCallOptions({
     required this.audio,
     this.headers,
@@ -16767,9 +16900,10 @@ final class TranscriptionCallOptions {
     required this.mediaType,
     this.providerOptions,
     this.timeout,
+    this.timestampGranularities,
   });
   factory TranscriptionCallOptions.fromJson(Map<String, dynamic> json) {
-    const allowedKeys = <String>{'audio', 'headers', 'maxRetries', 'mediaType', 'providerOptions', 'timeout'};
+    const allowedKeys = <String>{'audio', 'headers', 'maxRetries', 'mediaType', 'providerOptions', 'timeout', 'timestampGranularities'};
     for (final key in json.keys) {
       if (!allowedKeys.contains(key)) {
         throw FormatException('Unknown field $key for TranscriptionCallOptions');
@@ -16790,6 +16924,11 @@ final class TranscriptionCallOptions {
           ? null
           : TimeoutConfiguration.fromJson(
               json['timeout'] as Map<String, dynamic>),
+      timestampGranularities: json['timestampGranularities'] == null
+          ? null
+          : (json['timestampGranularities'] as List)
+              .map((item) => TranscriptionTimestampGranularity.fromJson(item))
+              .toList(),
     );
   }
 
@@ -16800,6 +16939,9 @@ final class TranscriptionCallOptions {
         'mediaType': mediaType,
         if (providerOptions != null) 'providerOptions': providerOptions,
         if (timeout != null) 'timeout': timeout!.toJson(),
+        if (timestampGranularities != null)
+          'timestampGranularities':
+              timestampGranularities!.map((item) => item.toJson()).toList(),
       };
 }
 
@@ -16890,6 +17032,10 @@ final class TranscriptionResult {
 
   /// Warnings for the call, e.g. unsupported settings.
   final List<Warning> warnings;
+
+  /// Word-level timings reported by the provider, whether requested or
+  /// returned by default.
+  final List<TranscriptionSegment>? words;
   const TranscriptionResult({
     this.durationInSeconds,
     this.language,
@@ -16899,6 +17045,7 @@ final class TranscriptionResult {
     required this.segments,
     required this.text,
     required this.warnings,
+    this.words,
   });
   factory TranscriptionResult.fromJson(Map<String, dynamic> json) {
     return TranscriptionResult(
@@ -16924,6 +17071,12 @@ final class TranscriptionResult {
       warnings: (json['warnings'] as List)
           .map((item) => Warning.fromJson(item as Map<String, dynamic>))
           .toList(),
+      words: json['words'] == null
+          ? null
+          : (json['words'] as List)
+              .map((item) =>
+                  TranscriptionSegment.fromJson(item as Map<String, dynamic>))
+              .toList(),
     );
   }
 
@@ -16936,6 +17089,8 @@ final class TranscriptionResult {
         'segments': segments.map((item) => item.toJson()).toList(),
         'text': text,
         'warnings': warnings.map((item) => item.toJson()).toList(),
+        if (words != null)
+          'words': words!.map((item) => item.toJson()).toList(),
       };
 }
 
@@ -17325,6 +17480,19 @@ final class TranscriptionStreamPartError extends TranscriptionStreamPart {
         'type': 'error',
         'error': error,
       };
+}
+
+/// Timing detail to request from a transcription model (`word` for word
+/// highlighting, `segment` for caption-sized phrases).
+enum TranscriptionTimestampGranularity {
+  word('word'),
+  segment('segment');
+
+  const TranscriptionTimestampGranularity(this.wireValue);
+  final String wireValue;
+  static TranscriptionTimestampGranularity fromJson(Object? value) =>
+      values.firstWhere((item) => item.wireValue == value);
+  String toJson() => wireValue;
 }
 
 sealed class TransportParams {
@@ -18510,6 +18678,8 @@ sealed class VideoData {
   String get mediaType;
   factory VideoData.fromJson(Map<String, dynamic> json) {
     switch (json['type']) {
+      case 'uploaded':
+        return VideoDataUploaded.fromJson(json);
       case 'url':
         return VideoDataUrl.fromJson(json);
       case 'base64':
@@ -18522,6 +18692,25 @@ sealed class VideoData {
   }
 
   Map<String, dynamic> toJson();
+}
+
+final class VideoDataUploaded extends VideoData {
+  final String mediaType;
+  const VideoDataUploaded({
+    required this.mediaType,
+  });
+  @override
+  String get type => 'uploaded';
+  factory VideoDataUploaded.fromJson(Map<String, dynamic> json) {
+    return VideoDataUploaded(
+      mediaType: json['mediaType'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'uploaded',
+        'mediaType': mediaType,
+      };
 }
 
 final class VideoDataUrl extends VideoData {

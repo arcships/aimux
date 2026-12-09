@@ -40,6 +40,7 @@ impl LanguageModel for MockChild {
             return Err(retryable_error(self.name));
         }
         Ok(GenerateResult {
+            structured_output_text: None,
             content: vec![aimux_provider::result::GenerateContent::Text {
                 text: self.text.clone(),
                 provider_metadata: None,

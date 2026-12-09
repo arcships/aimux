@@ -255,6 +255,7 @@ impl TranscriptionModel for RevaiTranscriptionModel {
         let timestamp = aimux_provider::Timestamp::now();
 
         Ok(TranscriptionResult {
+            words: None,
             text: full_text,
             segments,
             language,

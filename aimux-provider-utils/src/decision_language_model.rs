@@ -44,7 +44,7 @@ fn invalid(message: impl Into<String>) -> AiMuxError {
 
 fn criteria_error(id: &str) -> AiMuxError {
     AiMuxError::invalid_argument(format!(
-        "Invalid argument for parameter questions.{id}.criteria: Choice requires at least one option; Score requires at least two levels."
+        "Invalid argument for parameter questions.{id}.criteria: Choice requires at least one option; Score requires at least one level."
     ))
 }
 
@@ -66,7 +66,7 @@ impl DecisionModel for DecisionLanguageModel {
     }
 
     fn supported_question_types(&self) -> &[DecisionQuestionType] {
-        DecisionQuestionType::ALL
+        DecisionQuestionType::LANGUAGE_MODEL
     }
 
     async fn do_decide(&self, options: &DecisionCallOptions) -> Result<DecisionResult, AiMuxError> {
@@ -101,7 +101,7 @@ impl DecisionModel for DecisionLanguageModel {
                 DecisionQuestion::Choice { criteria, .. } if criteria.is_empty() => {
                     return Err(criteria_error(id));
                 }
-                DecisionQuestion::Score { criteria, .. } if criteria.len() < 2 => {
+                DecisionQuestion::Score { criteria, .. } if criteria.is_empty() => {
                     return Err(criteria_error(id));
                 }
                 _ => {}
@@ -129,14 +129,20 @@ impl DecisionModel for DecisionLanguageModel {
                             )
                         })
                         .collect();
+                    let mut rubric = Map::from_iter([
+                        ("id".to_string(), json!(id)),
+                        ("type".to_string(), json!("choice")),
+                        ("criteria".to_string(), Value::Object(rubric_criteria)),
+                    ]);
+                    if let Some(instructions) = instructions {
+                        rubric.insert(
+                            "instructions".to_string(),
+                            serde_json::to_value(instructions)?,
+                        );
+                    }
                     (
                         json!({ "type": "string", "enum": codes }),
-                        json!({
-                            "id": id,
-                            "type": "choice",
-                            "instructions": instructions,
-                            "criteria": rubric_criteria,
-                        }),
+                        Value::Object(rubric),
                     )
                 }
                 _ => {
@@ -183,7 +189,8 @@ impl DecisionModel for DecisionLanguageModel {
                 provider_options: None,
             },
         ]);
-        call.reasoning = Some(ReasoningEffort::None);
+        call.reasoning = Some(options.reasoning.unwrap_or(ReasoningEffort::None));
+        call.max_output_tokens = options.max_output_tokens;
         // `@ai-sdk/openai@4.0.83 src/openai-evaluation.test.ts:77`.
         call.response_format = Some(ResponseFormat::Json {
             schema: Some(schema),
@@ -231,6 +238,11 @@ impl DecisionModel for DecisionLanguageModel {
                 DecisionQuestion::Choice { criteria, .. } => {
                     let selected = (0..criteria.len())
                         .find(|i| value.as_str() == Some(&format!("c{i}")))
+                        .or_else(|| {
+                            value
+                                .as_str()
+                                .and_then(|label| criteria.get_index_of(label))
+                        })
                         .and_then(|i| criteria.get_index(i))
                         .ok_or_else(|| invalid(format!("Question \"{id}\" selected an unknown option.")))?;
                     DecisionAnswer::Choice {
@@ -251,6 +263,14 @@ impl DecisionModel for DecisionLanguageModel {
                     })?,
                     probabilities: None,
                 },
+                DecisionQuestion::Box { .. } => {
+                    return Err(unsupported_question_type_error(
+                        id,
+                        DecisionQuestionType::Box,
+                        &self.provider,
+                        self.model_id(),
+                    ));
+                }
             };
             answers.insert((*id).clone(), answer);
         }

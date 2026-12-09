@@ -359,13 +359,24 @@ impl TryFrom<GenerateTextResultFacts> for GenerateTextResult {
 pub(super) fn generate_output(
     step: &StepResult,
     output: Option<&Output>,
+    structured_output_text: Option<&str>,
 ) -> Result<OutputState, AiMuxError> {
     let text = step.text();
     if step.finish_reason == FinishReasonUnified::Stop
         || (step.finish_reason != FinishReasonUnified::ToolCalls && !text.is_empty())
     {
+        // A JSON output parses the provider's selected text when it supplies
+        // one, without changing the step's text or content (`generate-text.ts:1631-1640`).
+        let text_for_output = match output.map(Output::response_format) {
+            Some(aimux_provider::options::ResponseFormat::Json { .. }) => {
+                structured_output_text.unwrap_or(&text)
+            }
+            _ => &text,
+        };
         match output {
-            Some(spec) => spec.parse_complete_output(&text).map(OutputState::Parsed),
+            Some(spec) => spec
+                .parse_complete_output(text_for_output)
+                .map(OutputState::Parsed),
             None => Ok(OutputState::PlainText(Value::String(text))),
         }
     } else {

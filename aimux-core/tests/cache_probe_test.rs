@@ -489,6 +489,7 @@ impl LanguageModel for MockModel {
 
     async fn do_generate(&self, _options: &CallOptions) -> Result<GenerateResult, AiMuxError> {
         Ok(GenerateResult {
+            structured_output_text: None,
             content: vec![],
             finish_reason: stop(),
             usage: self.usage.clone(),

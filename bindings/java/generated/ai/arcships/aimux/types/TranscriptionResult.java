@@ -56,6 +56,12 @@ public final class TranscriptionResult {
      */
     @JsonProperty("warnings")
     private final List<Warning> warnings;
+    /**
+     * Word-level timings reported by the provider, whether requested or
+     * returned by default.
+     */
+    @JsonProperty("words")
+    private final List<TranscriptionSegment> words;
 
     @JsonCreator
     public TranscriptionResult(
@@ -66,7 +72,8 @@ public final class TranscriptionResult {
         @JsonProperty(value = "response", required = true) TranscriptionResponse response,
         @JsonProperty(value = "segments", required = true) List<TranscriptionSegment> segments,
         @JsonProperty(value = "text", required = true) String text,
-        @JsonProperty(value = "warnings", required = true) List<Warning> warnings) {
+        @JsonProperty(value = "warnings", required = true) List<Warning> warnings,
+        @JsonProperty(value = "words") List<TranscriptionSegment> words) {
         this.durationInSeconds = durationInSeconds;
         this.language = language;
         this.providerMetadata = providerMetadata == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(providerMetadata));
@@ -75,6 +82,7 @@ public final class TranscriptionResult {
         this.segments = segments == null ? null : Collections.unmodifiableList(new ArrayList<>(segments));
         this.text = text;
         this.warnings = warnings == null ? null : Collections.unmodifiableList(new ArrayList<>(warnings));
+        this.words = words == null ? null : Collections.unmodifiableList(new ArrayList<>(words));
     }
 
     public static Builder builder() { return new Builder(); }
@@ -86,6 +94,7 @@ public final class TranscriptionResult {
     public List<TranscriptionSegment> getSegments() { return segments; }
     public String getText() { return text; }
     public List<Warning> getWarnings() { return warnings; }
+    public List<TranscriptionSegment> getWords() { return words; }
 
     public static final class Builder {
         private BigDecimal durationInSeconds;
@@ -96,6 +105,7 @@ public final class TranscriptionResult {
         private List<TranscriptionSegment> segments;
         private String text;
         private List<Warning> warnings;
+        private List<TranscriptionSegment> words;
 
         public Builder durationInSeconds(BigDecimal value) {
             this.durationInSeconds = value;
@@ -137,6 +147,11 @@ public final class TranscriptionResult {
             return this;
         }
 
-        public TranscriptionResult build() { return new TranscriptionResult(durationInSeconds, language, providerMetadata, request, response, segments, text, warnings); }
+        public Builder words(List<TranscriptionSegment> value) {
+            this.words = value;
+            return this;
+        }
+
+        public TranscriptionResult build() { return new TranscriptionResult(durationInSeconds, language, providerMetadata, request, response, segments, text, warnings, words); }
     }
 }

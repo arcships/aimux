@@ -166,6 +166,7 @@ impl TranscriptionModel for CartesiaTranscriptionModel {
         let timestamp = aimux_provider::Timestamp::now();
 
         Ok(TranscriptionResult {
+            words: None,
             text: parsed.text,
             segments,
             language: parsed.language,

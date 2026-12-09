@@ -1,6 +1,6 @@
 {
   "abiVersion": 65536,
-  "digest": "cd2d3ce186416ee88893583a04c388079ace0bfe135545f7fa217e5ff0bdc215",
+  "digest": "5690c739a31525b83f765177491f24617fa413911fb8414165f82e7e0d110bb7",
   "errorCodes": [
     {
       "aliases": [],
@@ -271,7 +271,7 @@
     "SessionStore",
     "ReplaySession"
   ],
-  "inputHash": "cd2d3ce186416ee88893583a04c388079ace0bfe135545f7fa217e5ff0bdc215",
+  "inputHash": "5690c739a31525b83f765177491f24617fa413911fb8414165f82e7e0d110bb7",
   "manifestRevision": "1",
   "ops": [
     {
@@ -4035,6 +4035,15 @@
               "null"
             ]
           },
+          "maxOutputTokens": {
+            "description": "Maximum output tokens for supported models.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "maxRetries": {
             "description": "Maximum retries for transient provider failures. Defaults to 2.",
             "format": "uint32",
@@ -4059,6 +4068,17 @@
               "$ref": "#/typeDefs/input/DecisionQuestion"
             },
             "type": "object"
+          },
+          "reasoning": {
+            "anyOf": [
+              {
+                "$ref": "#/typeDefs/input/ReasoningEffort"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reasoning effort for supported models. Language-model adapters default\nto `none`."
           },
           "state": {
             "$ref": "#/typeDefs/input/DecisionInput"
@@ -4170,7 +4190,15 @@
                 "type": "object"
               },
               "instructions": {
-                "$ref": "#/typeDefs/input/DecisionInput"
+                "anyOf": [
+                  {
+                    "$ref": "#/typeDefs/input/DecisionInput"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "May be omitted or `null` when the provider supports criteria-only\njudgments."
               },
               "type": {
                 "const": "choice",
@@ -4179,7 +4207,6 @@
             },
             "required": [
               "type",
-              "instructions",
               "criteria"
             ],
             "type": "object"
@@ -4187,7 +4214,7 @@
           {
             "properties": {
               "criteria": {
-                "description": "At least two ordered levels, indexed from zero.",
+                "description": "At least one ordered level, indexed from zero.",
                 "items": {
                   "anyOf": [
                     {
@@ -4201,7 +4228,15 @@
                 "type": "array"
               },
               "instructions": {
-                "$ref": "#/typeDefs/input/DecisionInput"
+                "anyOf": [
+                  {
+                    "$ref": "#/typeDefs/input/DecisionInput"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "May be omitted or `null` when the provider supports criteria-only\njudgments."
               },
               "type": {
                 "const": "score",
@@ -4210,8 +4245,30 @@
             },
             "required": [
               "type",
-              "instructions",
               "criteria"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "instructions": {
+                "anyOf": [
+                  {
+                    "$ref": "#/typeDefs/input/DecisionInput"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "May be omitted or `null` when the provider supports it."
+              },
+              "type": {
+                "const": "box",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
             ],
             "type": "object"
           },
@@ -4228,7 +4285,15 @@
                 ]
               },
               "instructions": {
-                "$ref": "#/typeDefs/input/DecisionInput"
+                "anyOf": [
+                  {
+                    "$ref": "#/typeDefs/input/DecisionInput"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "May be omitted or `null` when the criteria define the judgment."
               },
               "type": {
                 "const": "boolean",
@@ -4236,8 +4301,7 @@
               }
             },
             "required": [
-              "type",
-              "instructions"
+              "type"
             ],
             "type": "object"
           }
@@ -4247,6 +4311,15 @@
         "additionalProperties": false,
         "description": "Options passed to [`EmbeddingModel::do_embed`].\n\nAligned with V4 `EmbeddingModelV4CallOptions`.",
         "properties": {
+          "dimensions": {
+            "description": "The requested number of dimensions for the output embeddings.\nSupport and allowed values depend on the model and provider.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "headers": {
             "additionalProperties": {
               "type": "string"
@@ -4451,15 +4524,24 @@
       },
       "FinishReasonUnified": {
         "description": "Unified finish reason enum (aligned with V4 `LanguageModelV4FinishReason`).",
-        "enum": [
-          "stop",
-          "length",
-          "content-filter",
-          "tool-calls",
-          "error",
-          "other"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "stop",
+              "length",
+              "content-filter",
+              "tool-calls",
+              "error",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "interrupted",
+            "description": "The provider stream ended without a completion signal; output may be\nincomplete.",
+            "type": "string"
+          }
+        ]
       },
       "FunctionTool": {
         "description": "A tool definition passed to the model in `CallOptions.tools`.",
@@ -7114,6 +7196,11 @@
             "const": "xhigh",
             "description": "Extra-high reasoning effort (maps to max on some providers).",
             "type": "string"
+          },
+          {
+            "const": "max",
+            "description": "Maximum reasoning effort.",
+            "type": "string"
           }
         ]
       },
@@ -9387,7 +9474,7 @@
             ]
           },
           "mediaType": {
-            "description": "The IANA media type of the audio data, e.g. `\"audio/mp3\"`. For a URL,\nthe media type the download reports replaces it, as the AI SDK uses\nthe downloaded media type (`transcribe.ts:227-233`).",
+            "description": "The IANA media type of the audio data, e.g. `\"audio/mp3\"`. For a URL,\na downloaded `audio/<subtype>` media type replaces it, as the AI SDK\nuses the downloaded media type (`transcribe.ts:227-233`).",
             "type": "string"
           },
           "providerOptions": {
@@ -9411,6 +9498,16 @@
               }
             ],
             "description": "Per-call operation timeout."
+          },
+          "timestampGranularities": {
+            "description": "Word and segment timings to request. An empty array requests no\nadditional timing detail; it does not suppress timings returned by\ndefault.",
+            "items": {
+              "$ref": "#/typeDefs/input/TranscriptionTimestampGranularity"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -9477,6 +9574,14 @@
           }
         },
         "type": "object"
+      },
+      "TranscriptionTimestampGranularity": {
+        "description": "Timing detail to request from a transcription model (`word` for word\nhighlighting, `segment` for caption-sized phrases).",
+        "enum": [
+          "word",
+          "segment"
+        ],
+        "type": "string"
       },
       "TransportParams": {
         "oneOf": [
@@ -12126,6 +12231,23 @@
           },
           {
             "properties": {
+              "box": {
+                "$ref": "#/typeDefs/output/DecisionBox",
+                "description": "Edges in `[0, 1]`, measured from the image's top-left corner."
+              },
+              "type": {
+                "const": "box",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "box"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
               "probability": {
                 "description": "Model-estimated P(true), in `[0, 1]`. Not confidence in either\noutcome.",
                 "format": "double",
@@ -12141,8 +12263,49 @@
               "probability"
             ],
             "type": "object"
+          },
+          {
+            "description": "The model declined to answer this question. Valid for any question\ntype.",
+            "properties": {
+              "type": {
+                "const": "refusal",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
           }
         ]
+      },
+      "DecisionBox": {
+        "description": "Box edges in `[0, 1]`, measured from the image's top-left corner.",
+        "properties": {
+          "bottom": {
+            "format": "double",
+            "type": "number"
+          },
+          "left": {
+            "format": "double",
+            "type": "number"
+          },
+          "right": {
+            "format": "double",
+            "type": "number"
+          },
+          "top": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "top",
+          "bottom",
+          "left",
+          "right"
+        ],
+        "type": "object"
       },
       "DecisionRounding": {
         "description": "Decimal places the provider rounded its output to; omit for full\nprecision. Validation allows half a unit in the last place per rounded\nvalue (`decision-model-v4-result.ts:39-42`).",
@@ -12489,15 +12652,24 @@
       },
       "FinishReasonUnified": {
         "description": "Unified finish reason enum (aligned with V4 `LanguageModelV4FinishReason`).",
-        "enum": [
-          "stop",
-          "length",
-          "content-filter",
-          "tool-calls",
-          "error",
-          "other"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "stop",
+              "length",
+              "content-filter",
+              "tool-calls",
+              "error",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "interrupted",
+            "description": "The provider stream ended without a completion signal; output may be\nincomplete.",
+            "type": "string"
+          }
+        ]
       },
       "FunctionTool": {
         "description": "A tool definition passed to the model in `CallOptions.tools`.",
@@ -18678,6 +18850,16 @@
               "$ref": "#/typeDefs/output/Warning"
             },
             "type": "array"
+          },
+          "words": {
+            "description": "Word-level timings reported by the provider, whether requested or\nreturned by default.",
+            "items": {
+              "$ref": "#/typeDefs/output/TranscriptionSegment"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -19605,6 +19787,23 @@
         "description": "Generated video data: a URL, base64-encoded string, or binary data.\n\nAligned with V4 `VideoModelV4VideoData`. Most providers return URLs due to\nlarge file sizes.",
         "oneOf": [
           {
+            "description": "The provider completed delivery to caller-managed storage; no URL or\nbytes are available to the SDK.",
+            "properties": {
+              "mediaType": {
+                "type": "string"
+              },
+              "type": {
+                "const": "uploaded",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "mediaType"
+            ],
+            "type": "object"
+          },
+          {
             "description": "Video available as a URL (most common).",
             "properties": {
               "mediaType": {
@@ -19939,14 +20138,14 @@
       "output": "DecideResult",
       "revision": "1",
       "rustPath": "aimux_core::decide::DecideResult",
-      "schemaHash": "3b8844d07881f01915a4821f7fd43afa5b3872fcb419e6d8ec573a07bc84bf84"
+      "schemaHash": "fe003b427e1e9443be0af61241a39ca399a01eebf3dffd8f0e1b10be9f1abe01"
     },
     {
       "id": "aimux_core::generate_object::GenerateObjectResult",
       "output": "GenerateObjectResult",
       "revision": "1",
       "rustPath": "aimux_core::generate_object::GenerateObjectResult",
-      "schemaHash": "bbf8712e323801a120f0424032d3659e94877ff2ab690409dcbc31c829fc4250"
+      "schemaHash": "9bb9e495696328599e60a6bf90e47340d1bb76077f2163c17ff2785ccaf07edb"
     },
     {
       "id": "aimux_core::generate_text::content_part::ReasoningPart",
@@ -19974,21 +20173,21 @@
       "output": "GenerateTextResult",
       "revision": "1",
       "rustPath": "aimux_core::generate_text::generate_text_result::GenerateTextResult",
-      "schemaHash": "1b8cf2dd895731ce6fa3c01b5c582edc6c99ae50839311107793bf78af824bdf"
+      "schemaHash": "823fbb73b4a0532236b988e1173419431cc59528d7af486d0e945220f7a95022"
     },
     {
       "id": "aimux_core::generate_text::text_stream_part::TextStreamPart",
       "output": "TextStreamPart",
       "revision": "1",
       "rustPath": "aimux_core::generate_text::text_stream_part::TextStreamPart",
-      "schemaHash": "9c1769a28d9da55b1ce8f667e40fa9dd7dd024f486ceca3849fa209d8bec3db7"
+      "schemaHash": "da9256334857fe2e34c03d43d299c9da8ff2aeedf67d4f7a52d0545cf6078756"
     },
     {
       "id": "aimux_core::generate_text::tool_call::ToolCall",
       "output": "ToolCall",
       "revision": "1",
       "rustPath": "aimux_core::generate_text::tool_call::ToolCall",
-      "schemaHash": "029eb8ef7afe12cd8485ed68c323461da105ba3c20b2e02391119174a732b892"
+      "schemaHash": "e3e03db2d9dab18743d81685404cb9c2c59861309bedb788c915427547c3bf0f"
     },
     {
       "id": "aimux_core::openai_output::ChatCompletion",
@@ -20037,7 +20236,7 @@
       "output": "StreamFrame",
       "revision": "1",
       "rustPath": "aimux_ops::frame::StreamFrame",
-      "schemaHash": "f47ee35bada11f912d8f8c74ab1c93556307b0b0ab4ae23e96ab80b0521e55ed"
+      "schemaHash": "379986157e6ac439ae5fcecc7bbbb2fbaf64ce5bee285dc1108b263fb03d537a"
     },
     {
       "id": "aimux_ops::handle::HandleId",
@@ -20079,7 +20278,7 @@
       "input": "DecisionDecideRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::decision::DecisionDecideRequest",
-      "schemaHash": "e2a9893b9dfa971db96e94eaf7b853f0daebeb152500d9c4851127abfde5802d"
+      "schemaHash": "8dc6c7e5e9b6863b74440f046949a664521b0a0898ca68fa693fb18445a63269"
     },
     {
       "id": "aimux_ops::ops::files::UploadFileParams",
@@ -20135,35 +20334,35 @@
       "input": "OpenAiOutputRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::misc::OpenAiOutputRequest",
-      "schemaHash": "aff91e1a7070619cf9e711ef782788b521032b1e409cb8c66149e156178df929"
+      "schemaHash": "faf00a7c88a57da70eac795884b29479cfaf2e2fac46c74593fc82f146fb12bb"
     },
     {
       "id": "aimux_ops::ops::misc::ToolRepairApplyRequest",
       "input": "ToolRepairApplyRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::misc::ToolRepairApplyRequest",
-      "schemaHash": "0b2e3156dcf9aeea853ccb544b4d4c724ac4358dbf3df5006ab66e532f2842dc"
+      "schemaHash": "4d2bfd0d8d1240dea7cdf4550de18ce9902be8225d43a4562e4a9788bf305a0e"
     },
     {
       "id": "aimux_ops::ops::misc::ToolRepairApplyResultRequest",
       "input": "ToolRepairApplyResultRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::misc::ToolRepairApplyResultRequest",
-      "schemaHash": "41ae0054c1a5000e2898aa6ccc0dfb6782c9df8abce11258a296c7e05e58c9ef"
+      "schemaHash": "613b8923a0036ddc24103eff5ad204d68f8d23b999743c1408a011974998d041"
     },
     {
       "id": "aimux_ops::ops::misc::ToolRepairContextRequest",
       "input": "ToolRepairContextRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::misc::ToolRepairContextRequest",
-      "schemaHash": "929fda5a2cb212d09fe45c190b7b6f7ed57cb5f98d5fcb95700db3ada91d044f"
+      "schemaHash": "61c6ee83c6fe33928e948a7f07663ea9bae3b0ce056fc83ab381136e13f82a58"
     },
     {
       "id": "aimux_ops::ops::misc::ToolRepairContextResult",
       "output": "ToolRepairContextResult",
       "revision": "1",
       "rustPath": "aimux_ops::ops::misc::ToolRepairContextResult",
-      "schemaHash": "05e763e9492715e13db37dcb5be310f60a62b26090ba96dc3e01d2915f39f2ef"
+      "schemaHash": "38a9f917c213e1c2de29d006d9239325fd361c6fdd9ca793bb90ced894c694b2"
     },
     {
       "id": "aimux_ops::ops::operation::EmptyParams",
@@ -20394,7 +20593,7 @@
       "output": "ReplayLiveResult",
       "revision": "1",
       "rustPath": "aimux_ops::ops::replay::ReplayLiveResult",
-      "schemaHash": "bca1287b02fea9c084aa54371157129db96193acd2ec53c7de65d15ac1575315"
+      "schemaHash": "e92c20752a92f31b4c5e94a7de73a7a00765d9570c9939e0f74c2ed54b56bc62"
     },
     {
       "id": "aimux_ops::ops::replay::ReplayPlan",
@@ -20450,14 +20649,14 @@
       "input": "OpenAiTextRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::text::OpenAiTextRequest",
-      "schemaHash": "d5afbf2b24ab74b82433d344afb190c18f8aef52988c54ab8b5388579c212f67"
+      "schemaHash": "fc8dba6819a1db731974c930f38d3e5dd8dc1ba883b43d7efc5cadaec06f6fbc"
     },
     {
       "id": "aimux_ops::ops::text::TextRequest",
       "input": "TextRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::text::TextRequest",
-      "schemaHash": "eb0c25fcbf741834943882d7f901af7439ba30923a391b273526d1887ed156ab"
+      "schemaHash": "cf6b0baf7acd2766ec2acca6a4926f54972a6997a624234801cbe5c62b99bb8b"
     },
     {
       "id": "aimux_ops::ops::trace::TraceAggregateParams",
@@ -20485,7 +20684,7 @@
       "input": "EmbeddingCallOptions",
       "revision": "1",
       "rustPath": "aimux_provider::embedding_model::EmbeddingCallOptions",
-      "schemaHash": "cfed9672f58d2b09b3fc423991d915561e81cddc1d5b500105596e283f858d05"
+      "schemaHash": "b5be74c6f824a8e4d536d81bb9a328cdb4ab99f6c0f0f7f7ac4d200d9259409e"
     },
     {
       "id": "aimux_provider::embedding_model::EmbeddingResult",
@@ -20562,14 +20761,14 @@
       "input": "TranscriptionCallOptions",
       "revision": "1",
       "rustPath": "aimux_provider::transcription_model::TranscriptionCallOptions",
-      "schemaHash": "90338c0458d3d2467e2e081baf3a652ffe8b7f71238a0ea431c1f717b5cc7e48"
+      "schemaHash": "031fe23cc303fc18e2a742aca43cb0064c6b1e3cc0ee786929c93268c2ca3525"
     },
     {
       "id": "aimux_provider::transcription_model::TranscriptionResult",
       "output": "TranscriptionResult",
       "revision": "1",
       "rustPath": "aimux_provider::transcription_model::TranscriptionResult",
-      "schemaHash": "49ca81096de19384d55aae9b05d06b298d58ba776d810035a57f1ea8adc44a49"
+      "schemaHash": "c7f356cc70138e1f3061c96f849c2d45c92ff87598378bdfb2f9d965f09a8d20"
     },
     {
       "id": "aimux_provider::video_model::VideoCallOptions",
@@ -20583,7 +20782,7 @@
       "output": "VideoResult",
       "revision": "1",
       "rustPath": "aimux_provider::video_model::VideoResult",
-      "schemaHash": "7a44d19ad043ca656ebac2579b5857b744ebd2193c9ec1b03c1d282f5e2a2fa2"
+      "schemaHash": "3a0f19953df93807021ba07d6615760022293fc53f9fb06a456a592ffb62a328"
     },
     {
       "id": "aimux_providers::catalogue::Catalogue",

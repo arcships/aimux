@@ -279,6 +279,7 @@ async fn generate_in_operation(
     //    repair and file resolution are part of the user operation: the
     //    outcome is recorded once this phase has completed within the same
     //    deadline/cancellation scope as the provider call.
+    let structured_output_text = result.structured_output_text.clone();
     let step = async {
         let mut tool_calls = Vec::new();
         for content in &result.content {
@@ -333,7 +334,7 @@ async fn generate_in_operation(
     }
     .await;
     let outcome = step.and_then(|step| {
-        let output = generate_output(&step, output.as_ref())?;
+        let output = generate_output(&step, output.as_ref(), structured_output_text.as_deref())?;
         Ok(GenerateTextResult::from_steps(vec![step], output))
     });
     if let Some(rec) = &recorder {

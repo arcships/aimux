@@ -313,6 +313,11 @@ pub(super) fn tool_choice_violation_error<'a>(
     content: impl FnOnce() -> Vec<GenerateContent>,
 ) -> Option<AiMuxError> {
     use aimux_provider::tool::LanguageModelV4ToolChoice as Choice;
+    // An interrupted stream has no completion signal; it cannot satisfy a
+    // tool choice and must not be reported as a violation either.
+    if finish_reason == aimux_provider::types::FinishReasonUnified::Interrupted {
+        return None;
+    }
     let tool_choice = tool_choice?;
     let satisfied = match tool_choice {
         Choice::Required => tool_names.into_iter().next().is_some(),

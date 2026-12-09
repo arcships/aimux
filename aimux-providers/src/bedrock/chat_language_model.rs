@@ -180,6 +180,7 @@ impl LanguageModel for BedrockModel {
             .or_else(|| response_headers.get("x-amzn-request-id").cloned());
 
         Ok(GenerateResult {
+            structured_output_text: None,
             content,
             finish_reason,
             usage,
@@ -1099,6 +1100,7 @@ pub fn build_request_body_checked(
                 let level = aimux_provider_utils::map_reasoning_to_provider_effort(
                     *effort,
                     AMAZON_BEDROCK_REASONING_EFFORT_MAP,
+                    None,
                     &mut compatibility,
                 );
                 if anthropic {

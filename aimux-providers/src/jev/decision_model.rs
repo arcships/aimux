@@ -48,7 +48,7 @@ impl DecisionModel for JevDecisionModel {
         &self.model_id
     }
     fn supported_question_types(&self) -> &[DecisionQuestionType] {
-        DecisionQuestionType::ALL
+        DecisionQuestionType::LANGUAGE_MODEL
     }
 
     async fn do_decide(&self, options: &DecisionCallOptions) -> Result<DecisionResult, AiMuxError> {
@@ -65,7 +65,7 @@ impl DecisionModel for JevDecisionModel {
             let over_limit = match question {
                 DecisionQuestion::Choice { criteria, .. } => criteria.len() > MAX_CHOICES,
                 DecisionQuestion::Score { criteria, .. } => criteria.len() > MAX_SCORE_LEVELS,
-                DecisionQuestion::Boolean { .. } => false,
+                DecisionQuestion::Box { .. } | DecisionQuestion::Boolean { .. } => false,
             };
             if over_limit {
                 return Err(AiMuxError::invalid_argument(format!(

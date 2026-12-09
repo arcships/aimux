@@ -290,6 +290,7 @@ impl LanguageModel for OpenResponsesModel {
         );
 
         Ok(GenerateResult {
+            structured_output_text: None,
             content,
             finish_reason,
             usage,
@@ -1078,13 +1079,12 @@ fn build_request_body(
 
     // `providerOptions.<name>.reasoningEffort`, else the top-level reasoning.
     let provider_reasoning_effort = open_responses_options.reasoning_effort;
-    let resolved_reasoning_effort: Option<String> = if provider_reasoning_effort.is_some() {
-        provider_reasoning_effort
-    } else if let Some(reasoning) = options.reasoning.filter(|r| r.is_custom()) {
-        if reasoning == ReasoningEffort::None {
-            Some("none".to_string())
-        } else {
-            aimux_provider_utils::map_reasoning_to_provider_effort(
+    let resolved_reasoning_effort: Option<String> =
+        match options.reasoning.filter(|reasoning| reasoning.is_custom()) {
+            Some(ReasoningEffort::None) if provider_reasoning_effort.is_none() => {
+                Some("none".to_string())
+            }
+            Some(reasoning) => aimux_provider_utils::map_reasoning_to_provider_effort(
                 reasoning,
                 &[
                     (ReasoningEffort::Minimal, "low"),
@@ -1093,13 +1093,12 @@ fn build_request_body(
                     (ReasoningEffort::High, "high"),
                     (ReasoningEffort::Xhigh, "xhigh"),
                 ],
+                provider_reasoning_effort.as_deref(),
                 &mut warnings,
             )
-            .map(str::to_owned)
-        }
-    } else {
-        None
-    };
+            .map(str::to_owned),
+            None => provider_reasoning_effort,
+        };
 
     // Resolve reasoning summary from provider options.
     let reasoning_summary = open_responses_options.reasoning_summary;

@@ -223,3 +223,39 @@ async fn stream_text_ends_with_the_violation() {
     };
     assert_eq!(*finish_reason, FinishReasonUnified::Stop);
 }
+
+/// `10026d15b3`: an `interrupted` finish reason keeps partial output and does
+/// not raise the required-tool error on either path.
+#[tokio::test]
+async fn an_interrupted_finish_reason_is_not_a_tool_choice_violation() {
+    let reason = || FinishReason {
+        unified: FinishReasonUnified::Interrupted,
+        raw: Some("interrupted".into()),
+    };
+    let prompt = || ModelPrompt::Messages(vec![ModelMessage::user("weather?")]);
+
+    let model = ScriptedModel::from_content(vec![text("partial")], reason());
+    generate_text(&model, prompt(), options(ToolChoice::Required))
+        .await
+        .expect("an interrupted response is not a tool-choice violation");
+
+    let model = ScriptedModel::from_content(vec![text("partial")], reason());
+    let result = stream_text(&model, prompt(), options(ToolChoice::Required))
+        .await
+        .unwrap();
+    let parts: Vec<_> = result.stream.collect().await;
+    let parts: Vec<_> = parts.into_iter().map(Result::unwrap).collect();
+    assert!(
+        !parts
+            .iter()
+            .any(|part| matches!(part, TextStreamPart::Error { .. })),
+        "{parts:#?}"
+    );
+    assert!(matches!(
+        parts.last(),
+        Some(TextStreamPart::Finish {
+            finish_reason: FinishReasonUnified::Interrupted,
+            ..
+        })
+    ));
+}

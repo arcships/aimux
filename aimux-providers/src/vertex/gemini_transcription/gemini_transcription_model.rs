@@ -164,6 +164,7 @@ impl TranscriptionModel for VertexGeminiTranscriptionModel {
             }
         }
         Ok(TranscriptionResult {
+            words: None,
             text,
             segments,
             language,

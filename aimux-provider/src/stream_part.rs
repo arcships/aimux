@@ -63,6 +63,8 @@ pub enum StreamPart<C = RawToolCall, A = RawToolApprovalRequest, R = LanguageMod
     Error {
         error: AiMuxError,
     },
+    /// A keep-alive event for the stream connection.
+    Ping,
 
     // ── P1: tool calls ──
     /// Start of a tool call's input streaming.
@@ -191,6 +193,7 @@ impl<C, A, R> StreamPart<C, A, R> {
                     StreamPart::ToolCall(value) => StreamPart::ToolCall(call(value)),
                     StreamPart::ToolApprovalRequest(value) => StreamPart::ToolApprovalRequest(approval(value)),
                     StreamPart::ToolResult(result) => StreamPart::ToolResult(result),
+                    StreamPart::Ping => StreamPart::Ping,
                     StreamPart::File(value) => StreamPart::File(file(value)),
                     StreamPart::ReasoningFile(value) => StreamPart::ReasoningFile(file(value)),
                     StreamPart::ResponseMetadata(meta) => StreamPart::ResponseMetadata(meta),

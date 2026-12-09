@@ -321,6 +321,7 @@ impl TranscriptionModel for AssemblyAITranscriptionModel {
         let timestamp = aimux_provider::Timestamp::now();
 
         Ok(TranscriptionResult {
+            words: None,
             text,
             segments,
             language,

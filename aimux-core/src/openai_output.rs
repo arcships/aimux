@@ -1286,6 +1286,7 @@ fn finish_reason_to_openai(unified: FinishReasonUnified, raw: Option<&str>) -> O
         FinishReasonUnified::ContentFilter => Some("content_filter".to_string()),
         FinishReasonUnified::ToolCalls => Some("tool_calls".to_string()),
         FinishReasonUnified::Error => Some("stop".to_string()),
+        FinishReasonUnified::Interrupted => Some(raw.unwrap_or("stop").to_string()),
         FinishReasonUnified::Other => Some(raw.unwrap_or("stop").to_string()),
     }
 }
@@ -1399,6 +1400,7 @@ mod tests {
 
     fn make_result(content: Vec<GenerateContent>) -> GenerateResult {
         GenerateResult {
+            structured_output_text: None,
             content,
             finish_reason: FinishReason {
                 unified: FinishReasonUnified::Stop,

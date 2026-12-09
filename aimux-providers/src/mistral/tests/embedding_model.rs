@@ -40,6 +40,7 @@ fn test_values() -> Vec<String> {
 
 fn default_options(values: Vec<String>) -> EmbeddingCallOptions {
     EmbeddingCallOptions {
+        dimensions: None,
         values,
         abort_signal: None,
         provider_options: None,
@@ -221,6 +222,7 @@ mod do_embed {
         );
 
         let options = EmbeddingCallOptions {
+            dimensions: None,
             values: test_values(),
             abort_signal: None,
             provider_options: None,

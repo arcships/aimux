@@ -35,8 +35,8 @@ public final class TranscriptionCallOptions {
     private final Long maxRetries;
     /**
      * The IANA media type of the audio data, e.g. `"audio/mp3"`. For a URL,
-     * the media type the download reports replaces it, as the AI SDK uses
-     * the downloaded media type (`transcribe.ts:227-233`).
+     * a downloaded `audio/<subtype>` media type replaces it, as the AI SDK
+     * uses the downloaded media type (`transcribe.ts:227-233`).
      */
     @JsonProperty("mediaType")
     private final String mediaType;
@@ -50,6 +50,13 @@ public final class TranscriptionCallOptions {
      */
     @JsonProperty("timeout")
     private final TimeoutConfiguration timeout;
+    /**
+     * Word and segment timings to request. An empty array requests no
+     * additional timing detail; it does not suppress timings returned by
+     * default.
+     */
+    @JsonProperty("timestampGranularities")
+    private final List<TranscriptionTimestampGranularity> timestampGranularities;
 
     @JsonCreator
     public TranscriptionCallOptions(
@@ -58,13 +65,15 @@ public final class TranscriptionCallOptions {
         @JsonProperty(value = "maxRetries") Long maxRetries,
         @JsonProperty(value = "mediaType", required = true) String mediaType,
         @JsonProperty(value = "providerOptions") Map<String, Map<String, JsonNode>> providerOptions,
-        @JsonProperty(value = "timeout") TimeoutConfiguration timeout) {
+        @JsonProperty(value = "timeout") TimeoutConfiguration timeout,
+        @JsonProperty(value = "timestampGranularities") List<TranscriptionTimestampGranularity> timestampGranularities) {
         this.audio = audio;
         this.headers = headers == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(headers));
         this.maxRetries = maxRetries;
         this.mediaType = mediaType;
         this.providerOptions = providerOptions == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(providerOptions));
         this.timeout = timeout;
+        this.timestampGranularities = timestampGranularities == null ? null : Collections.unmodifiableList(new ArrayList<>(timestampGranularities));
     }
 
     public static Builder builder() { return new Builder(); }
@@ -74,6 +83,7 @@ public final class TranscriptionCallOptions {
     public String getMediaType() { return mediaType; }
     public Map<String, Map<String, JsonNode>> getProviderOptions() { return providerOptions; }
     public TimeoutConfiguration getTimeout() { return timeout; }
+    public List<TranscriptionTimestampGranularity> getTimestampGranularities() { return timestampGranularities; }
 
     public static final class Builder {
         private AudioInput audio;
@@ -82,6 +92,7 @@ public final class TranscriptionCallOptions {
         private String mediaType;
         private Map<String, Map<String, JsonNode>> providerOptions;
         private TimeoutConfiguration timeout;
+        private List<TranscriptionTimestampGranularity> timestampGranularities;
 
         public Builder audio(AudioInput value) {
             this.audio = value;
@@ -113,6 +124,11 @@ public final class TranscriptionCallOptions {
             return this;
         }
 
-        public TranscriptionCallOptions build() { return new TranscriptionCallOptions(audio, headers, maxRetries, mediaType, providerOptions, timeout); }
+        public Builder timestampGranularities(List<TranscriptionTimestampGranularity> value) {
+            this.timestampGranularities = value;
+            return this;
+        }
+
+        public TranscriptionCallOptions build() { return new TranscriptionCallOptions(audio, headers, maxRetries, mediaType, providerOptions, timeout, timestampGranularities); }
     }
 }

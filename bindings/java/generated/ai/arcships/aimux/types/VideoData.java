@@ -16,6 +16,7 @@ import java.util.*;
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "type")
 // clang-format off
 @JsonSubTypes({
+    @JsonSubTypes.Type(value = VideoData.Uploaded.class, name = "uploaded"),
     @JsonSubTypes.Type(value = VideoData.Url.class, name = "url"),
     @JsonSubTypes.Type(value = VideoData.Base64.class, name = "base64"),
     @JsonSubTypes.Type(value = VideoData.Binary.class, name = "binary")
@@ -31,7 +32,42 @@ public abstract class VideoData {
     public String getUrl() { return null; }
     public final boolean isBase64() { return "base64".equals(getType()); }
     public final boolean isBinary() { return "binary".equals(getType()); }
+    public final boolean isUploaded() { return "uploaded".equals(getType()); }
     public final boolean isUrl() { return "url".equals(getType()); }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonAutoDetect(getterVisibility = JsonAutoDetect.Visibility.NONE, isGetterVisibility = JsonAutoDetect.Visibility.NONE)
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NONE)
+    @JsonDeserialize(using = JsonDeserializer.None.class)
+    public static final class Uploaded extends VideoData {
+        @JsonProperty("mediaType")
+        private final String mediaType;
+
+        @JsonCreator
+        public Uploaded(
+            @JsonProperty(value = "mediaType", required = true) String mediaType) {
+            this.mediaType = mediaType;
+        }
+
+        public static Builder builder() { return new Builder(); }
+
+        @Override
+        @JsonProperty("type")
+        public String getType() { return "uploaded"; }
+        public String getMediaType() { return mediaType; }
+
+        public static final class Builder {
+            private String mediaType;
+
+            public Builder mediaType(String value) {
+                this.mediaType = value;
+                return this;
+            }
+
+            public Uploaded build() { return new Uploaded(mediaType); }
+        }
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     @JsonInclude(JsonInclude.Include.NON_NULL)

@@ -27,6 +27,7 @@ use crate::error::AiMuxError;
 use crate::shared::{
     JsonObject, ResponseInfo, SharedHeaders, SharedProviderMetadata, SharedProviderOptions, Warning,
 };
+use crate::types::ReasoningEffort;
 
 pub use validate::{validate_decision_answers, validate_decision_input};
 
@@ -59,19 +60,25 @@ impl From<String> for DecisionInput {
 pub enum DecisionQuestionType {
     Choice,
     Score,
+    Box,
     Boolean,
 }
 
 impl DecisionQuestionType {
-    /// Every question type, for models that support them all.
-    pub const ALL: &'static [Self] = &[Self::Choice, Self::Score, Self::Boolean];
+    /// Every question type.
+    pub const ALL: &'static [Self] = &[Self::Choice, Self::Score, Self::Box, Self::Boolean];
 
-    /// The wire name (`"choice"`, `"score"`, `"boolean"`).
+    /// The types a language-model adapter can answer: Choice, Score and
+    /// Boolean (`decision-language-model.ts:20`).
+    pub const LANGUAGE_MODEL: &'static [Self] = &[Self::Choice, Self::Score, Self::Boolean];
+
+    /// The wire name (`"choice"`, `"score"`, `"box"`, `"boolean"`).
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Choice => "choice",
             Self::Score => "score",
+            Self::Box => "box",
             Self::Boolean => "boolean",
         }
     }
@@ -115,18 +122,31 @@ where
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum DecisionQuestion {
     Choice {
-        instructions: DecisionInput,
+        /// May be omitted or `null` when the provider supports criteria-only
+        /// judgments.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        instructions: Option<DecisionInput>,
         /// Nonempty map of option names to descriptions; `None` means no
         /// description. Insertion order is the option order.
         criteria: IndexMap<String, Option<DecisionInput>>,
     },
     Score {
-        instructions: DecisionInput,
-        /// At least two ordered levels, indexed from zero.
+        /// May be omitted or `null` when the provider supports criteria-only
+        /// judgments.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        instructions: Option<DecisionInput>,
+        /// At least one ordered level, indexed from zero.
         criteria: Vec<Option<DecisionInput>>,
     },
+    Box {
+        /// May be omitted or `null` when the provider supports it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        instructions: Option<DecisionInput>,
+    },
     Boolean {
-        instructions: DecisionInput,
+        /// May be omitted or `null` when the criteria define the judgment.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        instructions: Option<DecisionInput>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         criteria: Option<DecisionBooleanCriteria>,
     },
@@ -139,17 +159,19 @@ impl DecisionQuestion {
         match self {
             Self::Choice { .. } => DecisionQuestionType::Choice,
             Self::Score { .. } => DecisionQuestionType::Score,
+            Self::Box { .. } => DecisionQuestionType::Box,
             Self::Boolean { .. } => DecisionQuestionType::Boolean,
         }
     }
 
     /// The question's instructions.
     #[must_use]
-    pub fn instructions(&self) -> &DecisionInput {
+    pub fn instructions(&self) -> Option<&DecisionInput> {
         match self {
             Self::Choice { instructions, .. }
             | Self::Score { instructions, .. }
-            | Self::Boolean { instructions, .. } => instructions,
+            | Self::Box { instructions }
+            | Self::Boolean { instructions, .. } => instructions.as_ref(),
         }
     }
 }
@@ -164,8 +186,20 @@ pub type DecisionQuestions = IndexMap<String, DecisionQuestion>;
 #[serde(rename_all = "camelCase")]
 pub struct DecisionCallOptions {
     /// One shared state, even when the value is an array.
+    ///
+    /// Upstream 4.0.40 types this as `DecisionModelV4StatePart[]`; aimux keeps
+    /// the 4.0.22 `DecisionInput` shape because switching to multimodal parts
+    /// changes every decision provider's wire input and the public
+    /// `DecideOptions.state` contract.
     pub state: DecisionInput,
     pub questions: DecisionQuestions,
+    /// Maximum number of output tokens for the decision call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_output_tokens: Option<u32>,
+    /// Reasoning effort for supported models. Language-model adapters default
+    /// to `none` when this is unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<ReasoningEffort>,
     /// Abort signal for cancelling the call.
     #[serde(skip)]
     pub abort_signal: Option<AbortSignal>,
@@ -182,6 +216,8 @@ impl DecisionCallOptions {
         Self {
             state: state.into(),
             questions,
+            max_output_tokens: None,
+            reasoning: None,
             abort_signal: None,
             headers: None,
             provider_options: None,
@@ -209,11 +245,29 @@ pub enum DecisionAnswer {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         probabilities: Option<IndexMap<String, f64>>,
     },
+    Box {
+        /// Edges in `[0, 1]`, measured from the image's top-left corner.
+        #[serde(rename = "box")]
+        box_: DecisionBox,
+    },
     Boolean {
         /// Model-estimated P(true), in `[0, 1]`. Not confidence in either
         /// outcome.
         probability: f64,
     },
+    /// The model declined to answer this question. Valid for any question
+    /// type.
+    Refusal,
+}
+
+/// Box edges in `[0, 1]`, measured from the image's top-left corner.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DecisionBox {
+    pub top: f64,
+    pub bottom: f64,
+    pub left: f64,
+    pub right: f64,
 }
 
 /// Decimal places the provider rounded its output to; omit for full

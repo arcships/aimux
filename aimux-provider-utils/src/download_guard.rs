@@ -77,6 +77,7 @@ pub fn validate_download_url(url: &str) -> Result<url::Url, AiMuxError> {
     if normalized_host == "localhost"
         || normalized_host.ends_with(".local")
         || normalized_host.ends_with(".localhost")
+        || normalized_host.ends_with(".internal")
     {
         return Err(AiMuxError::invalid_argument(format!(
             "download URL targets a disallowed hostname: {normalized_host}"

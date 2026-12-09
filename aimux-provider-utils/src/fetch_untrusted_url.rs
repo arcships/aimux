@@ -81,6 +81,11 @@ pub enum UntrustedDownloadError {
         scheme: String,
         sanitized_target: String,
     },
+    /// Redirect downgraded HTTPS to HTTP.
+    HttpsDowngrade {
+        status: http::StatusCode,
+        sanitized_target: String,
+    },
     /// Redirect chain exceeded [`MAX_DOWNLOAD_REDIRECTS`].
     TooManyRedirects {
         status: http::StatusCode,
@@ -132,6 +137,10 @@ pub(crate) enum RedirectLoopError {
         scheme: String,
         sanitized_target: String,
     },
+    HttpsDowngrade {
+        status: http::StatusCode,
+        sanitized_target: String,
+    },
     TooManyRedirects {
         status: http::StatusCode,
         max_redirects: usize,
@@ -157,6 +166,13 @@ impl From<RedirectLoopError> for UntrustedDownloadError {
             } => Self::NonHttpRedirectScheme {
                 status,
                 scheme,
+                sanitized_target,
+            },
+            RedirectLoopError::HttpsDowngrade {
+                status,
+                sanitized_target,
+            } => Self::HttpsDowngrade {
+                status,
                 sanitized_target,
             },
             RedirectLoopError::TooManyRedirects {
@@ -388,6 +404,12 @@ pub(crate) async fn send_following_redirects(
             return Err(RedirectLoopError::NonHttpRedirectScheme {
                 status,
                 scheme: next_url.scheme().to_owned(),
+                sanitized_target: sanitize_url(&next_url),
+            });
+        }
+        if base.scheme() == "https" && next_url.scheme() == "http" {
+            return Err(RedirectLoopError::HttpsDowngrade {
+                status,
                 sanitized_target: sanitize_url(&next_url),
             });
         }

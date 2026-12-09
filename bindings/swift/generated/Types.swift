@@ -2225,27 +2225,36 @@ public struct CustomPart: Codable, Equatable, Sendable {
 /// (`ai@7.0.128 src/decide/decide.ts:53-61`).
 public struct DecideOptions: Codable, Equatable, Sendable {
     public var headers: [String: String]?
+    /// Maximum output tokens for supported models.
+    public var maxOutputTokens: UInt32?
     /// Maximum retries for transient provider failures. Defaults to 2.
     public var maxRetries: UInt32?
     public var providerOptions: [String: [String: JSONValue]]?
     public var questions: [String: DecisionQuestion]
+    /// Reasoning effort for supported models. Language-model adapters default
+    /// to `none`.
+    public var reasoning: ReasoningEffort?
     public var state: DecisionInput
     /// Operation deadline (aimux extension).
     public var timeout: TimeoutConfiguration?
 
-    public init(headers: [String: String]? = nil, maxRetries: UInt32? = nil, providerOptions: [String: [String: JSONValue]]? = nil, questions: [String: DecisionQuestion], state: DecisionInput, timeout: TimeoutConfiguration? = nil) {
+    public init(headers: [String: String]? = nil, maxOutputTokens: UInt32? = nil, maxRetries: UInt32? = nil, providerOptions: [String: [String: JSONValue]]? = nil, questions: [String: DecisionQuestion], reasoning: ReasoningEffort? = nil, state: DecisionInput, timeout: TimeoutConfiguration? = nil) {
         self.headers = headers
+        self.maxOutputTokens = maxOutputTokens
         self.maxRetries = maxRetries
         self.providerOptions = providerOptions
         self.questions = questions
+        self.reasoning = reasoning
         self.state = state
         self.timeout = timeout
     }
     private enum CodingKeys: String, CodingKey {
         case headers = "headers"
+        case maxOutputTokens = "maxOutputTokens"
         case maxRetries = "maxRetries"
         case providerOptions = "providerOptions"
         case questions = "questions"
+        case reasoning = "reasoning"
         case state = "state"
         case timeout = "timeout"
     }
@@ -2258,18 +2267,22 @@ public struct DecideOptions: Codable, Equatable, Sendable {
         }
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.headers = try c.decodeIfPresent([String: String].self, forKey: .headers)
+        self.maxOutputTokens = try c.decodeIfPresent(UInt32.self, forKey: .maxOutputTokens)
         self.maxRetries = try c.decodeIfPresent(UInt32.self, forKey: .maxRetries)
         self.providerOptions = try c.decodeIfPresent([String: [String: JSONValue]].self, forKey: .providerOptions)
         self.questions = try c.decode([String: DecisionQuestion].self, forKey: .questions)
+        self.reasoning = try c.decodeIfPresent(ReasoningEffort.self, forKey: .reasoning)
         self.state = try c.decode(DecisionInput.self, forKey: .state)
         self.timeout = try c.decodeIfPresent(TimeoutConfiguration.self, forKey: .timeout)
     }
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(self.headers, forKey: .headers)
+        try c.encodeIfPresent(self.maxOutputTokens, forKey: .maxOutputTokens)
         try c.encodeIfPresent(self.maxRetries, forKey: .maxRetries)
         try c.encodeIfPresent(self.providerOptions, forKey: .providerOptions)
         try c.encode(self.questions, forKey: .questions)
+        try c.encodeIfPresent(self.reasoning, forKey: .reasoning)
         try c.encode(self.state, forKey: .state)
         try c.encodeIfPresent(self.timeout, forKey: .timeout)
     }
@@ -2322,10 +2335,14 @@ public indirect enum DecisionAnswer: Codable, Equatable, Sendable {
     /// strings; when supplied, `score` is its probability-weighted mean.
     /// score: Fractional position in `[0, levels - 1]`.
     case score(probabilities: [String: Double]?, score: Double)
+    /// box: Edges in `[0, 1]`, measured from the image's top-left corner.
+    case box(box: DecisionBox)
     /// probability: Model-estimated P(true), in `[0, 1]`. Not confidence in either
     /// outcome.
     case boolean(probability: Double)
+    case refusal
     private enum CodingKeys: String, CodingKey {
+        case box = "box"
         case choice = "choice"
         case probabilities = "probabilities"
         case probability = "probability"
@@ -2339,8 +2356,14 @@ public indirect enum DecisionAnswer: Codable, Equatable, Sendable {
         case "boolean":
             self = .boolean(probability: try c.decode(Double.self, forKey: .probability))
             return
+        case "box":
+            self = .box(box: try c.decode(DecisionBox.self, forKey: .box))
+            return
         case "choice":
             self = .choice(choice: try c.decode(String.self, forKey: .choice), probabilities: try c.decodeIfPresent([String: Double].self, forKey: .probabilities))
+            return
+        case "refusal":
+            self = .refusal
             return
         case "score":
             self = .score(probabilities: try c.decodeIfPresent([String: Double].self, forKey: .probabilities), score: try c.decode(Double.self, forKey: .score))
@@ -2359,9 +2382,14 @@ public indirect enum DecisionAnswer: Codable, Equatable, Sendable {
             try c.encode("score", forKey: .type)
             try c.encodeIfPresent(v0, forKey: .probabilities)
             try c.encode(v1, forKey: .score)
+        case .box(let v0):
+            try c.encode("box", forKey: .type)
+            try c.encode(v0, forKey: .box)
         case .boolean(let v0):
             try c.encode("boolean", forKey: .type)
             try c.encode(v0, forKey: .probability)
+        case .refusal:
+            try c.encode("refusal", forKey: .type)
         }
     }
 }
@@ -2397,6 +2425,21 @@ public struct DecisionBooleanCriteria: Codable, Equatable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodePresence(self.`false`, forKey: .`false`)
         try c.encodePresence(self.`true`, forKey: .`true`)
+    }
+}
+
+/// Box edges in `[0, 1]`, measured from the image's top-left corner.
+public struct DecisionBox: Codable, Equatable, Sendable {
+    public var bottom: Double
+    public var left: Double
+    public var right: Double
+    public var top: Double
+
+    public init(bottom: Double, left: Double, right: Double, top: Double) {
+        self.bottom = bottom
+        self.left = left
+        self.right = right
+        self.top = top
     }
 }
 
@@ -2459,10 +2502,17 @@ public indirect enum DecisionInput: Codable, Equatable, Sendable {
 public indirect enum DecisionQuestion: Codable, Equatable, Sendable {
     /// criteria: Nonempty map of option names to descriptions; `None` means no
     /// description. Insertion order is the option order.
-    case choice(criteria: [String: DecisionInput?], instructions: DecisionInput)
-    /// criteria: At least two ordered levels, indexed from zero.
-    case score(criteria: [DecisionInput?], instructions: DecisionInput)
-    case boolean(criteria: DecisionBooleanCriteria?, instructions: DecisionInput)
+    /// instructions: May be omitted or `null` when the provider supports criteria-only
+    /// judgments.
+    case choice(criteria: [String: DecisionInput?], instructions: DecisionInput?)
+    /// criteria: At least one ordered level, indexed from zero.
+    /// instructions: May be omitted or `null` when the provider supports criteria-only
+    /// judgments.
+    case score(criteria: [DecisionInput?], instructions: DecisionInput?)
+    /// instructions: May be omitted or `null` when the provider supports it.
+    case box(instructions: DecisionInput?)
+    /// instructions: May be omitted or `null` when the criteria define the judgment.
+    case boolean(criteria: DecisionBooleanCriteria?, instructions: DecisionInput?)
     private enum CodingKeys: String, CodingKey {
         case criteria = "criteria"
         case instructions = "instructions"
@@ -2473,13 +2523,16 @@ public indirect enum DecisionQuestion: Codable, Equatable, Sendable {
         let tag = try c.decode(String.self, forKey: .type)
         switch tag {
         case "boolean":
-            self = .boolean(criteria: try c.decodeIfPresent(DecisionBooleanCriteria.self, forKey: .criteria), instructions: try c.decode(DecisionInput.self, forKey: .instructions))
+            self = .boolean(criteria: try c.decodeIfPresent(DecisionBooleanCriteria.self, forKey: .criteria), instructions: try c.decodeIfPresent(DecisionInput.self, forKey: .instructions))
+            return
+        case "box":
+            self = .box(instructions: try c.decodeIfPresent(DecisionInput.self, forKey: .instructions))
             return
         case "choice":
-            self = .choice(criteria: try c.decode([String: DecisionInput?].self, forKey: .criteria), instructions: try c.decode(DecisionInput.self, forKey: .instructions))
+            self = .choice(criteria: try c.decode([String: DecisionInput?].self, forKey: .criteria), instructions: try c.decodeIfPresent(DecisionInput.self, forKey: .instructions))
             return
         case "score":
-            self = .score(criteria: try c.decode([DecisionInput?].self, forKey: .criteria), instructions: try c.decode(DecisionInput.self, forKey: .instructions))
+            self = .score(criteria: try c.decode([DecisionInput?].self, forKey: .criteria), instructions: try c.decodeIfPresent(DecisionInput.self, forKey: .instructions))
             return
         default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown DecisionQuestion tag \(tag)"))
         }
@@ -2490,15 +2543,18 @@ public indirect enum DecisionQuestion: Codable, Equatable, Sendable {
         case .choice(let v0, let v1):
             try c.encode("choice", forKey: .type)
             try c.encode(v0, forKey: .criteria)
-            try c.encode(v1, forKey: .instructions)
+            try c.encodeIfPresent(v1, forKey: .instructions)
         case .score(let v0, let v1):
             try c.encode("score", forKey: .type)
             try c.encode(v0, forKey: .criteria)
-            try c.encode(v1, forKey: .instructions)
+            try c.encodeIfPresent(v1, forKey: .instructions)
+        case .box(let v0):
+            try c.encode("box", forKey: .type)
+            try c.encodeIfPresent(v0, forKey: .instructions)
         case .boolean(let v0, let v1):
             try c.encode("boolean", forKey: .type)
             try c.encodeIfPresent(v0, forKey: .criteria)
-            try c.encode(v1, forKey: .instructions)
+            try c.encodeIfPresent(v1, forKey: .instructions)
         }
     }
 }
@@ -2520,6 +2576,9 @@ public struct DecisionRounding: Codable, Equatable, Sendable {
 ///
 /// Aligned with V4 `EmbeddingModelV4CallOptions`.
 public struct EmbeddingCallOptions: Codable, Equatable, Sendable {
+    /// The requested number of dimensions for the output embeddings.
+    /// Support and allowed values depend on the model and provider.
+    public var dimensions: UInt32?
     /// Additional HTTP headers to send with the request.
     public var headers: [String: String]?
     /// Maximum number of retries, the AI SDK's `maxRetries`; `Some(0)` disables
@@ -2532,7 +2591,8 @@ public struct EmbeddingCallOptions: Codable, Equatable, Sendable {
     /// List of text values to generate embeddings for.
     public var values: [String]
 
-    public init(headers: [String: String]? = nil, maxRetries: UInt32? = nil, providerOptions: [String: [String: JSONValue]]? = nil, timeout: TimeoutConfiguration? = nil, values: [String]) {
+    public init(dimensions: UInt32? = nil, headers: [String: String]? = nil, maxRetries: UInt32? = nil, providerOptions: [String: [String: JSONValue]]? = nil, timeout: TimeoutConfiguration? = nil, values: [String]) {
+        self.dimensions = dimensions
         self.headers = headers
         self.maxRetries = maxRetries
         self.providerOptions = providerOptions
@@ -2540,6 +2600,7 @@ public struct EmbeddingCallOptions: Codable, Equatable, Sendable {
         self.values = values
     }
     private enum CodingKeys: String, CodingKey {
+        case dimensions = "dimensions"
         case headers = "headers"
         case maxRetries = "maxRetries"
         case providerOptions = "providerOptions"
@@ -2554,6 +2615,7 @@ public struct EmbeddingCallOptions: Codable, Equatable, Sendable {
             }
         }
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.dimensions = try c.decodeIfPresent(UInt32.self, forKey: .dimensions)
         self.headers = try c.decodeIfPresent([String: String].self, forKey: .headers)
         self.maxRetries = try c.decodeIfPresent(UInt32.self, forKey: .maxRetries)
         self.providerOptions = try c.decodeIfPresent([String: [String: JSONValue]].self, forKey: .providerOptions)
@@ -2562,6 +2624,7 @@ public struct EmbeddingCallOptions: Codable, Equatable, Sendable {
     }
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(self.dimensions, forKey: .dimensions)
         try c.encodeIfPresent(self.headers, forKey: .headers)
         try c.encodeIfPresent(self.maxRetries, forKey: .maxRetries)
         try c.encodeIfPresent(self.providerOptions, forKey: .providerOptions)
@@ -2883,6 +2946,7 @@ public enum FinishReasonUnified: String, Codable, Equatable, Sendable {
     case toolCalls = "tool-calls"
     case error = "error"
     case other = "other"
+    case interrupted = "interrupted"
 }
 
 /// A tool definition passed to the model in `CallOptions.tools`.
@@ -6223,6 +6287,7 @@ public enum ReasoningEffort: String, Codable, Equatable, Sendable {
     case medium = "medium"
     case high = "high"
     case xhigh = "xhigh"
+    case max = "max"
 }
 
 /// A file generated as part of reasoning.
@@ -10275,21 +10340,26 @@ public struct TranscriptionCallOptions: Codable, Equatable, Sendable {
     /// retrying. `None` uses 2, the AI SDK default.
     public var maxRetries: UInt32?
     /// The IANA media type of the audio data, e.g. `"audio/mp3"`. For a URL,
-    /// the media type the download reports replaces it, as the AI SDK uses
-    /// the downloaded media type (`transcribe.ts:227-233`).
+    /// a downloaded `audio/<subtype>` media type replaces it, as the AI SDK
+    /// uses the downloaded media type (`transcribe.ts:227-233`).
     public var mediaType: String
     /// Additional provider-specific options, keyed by provider name.
     public var providerOptions: [String: [String: JSONValue]]?
     /// Per-call operation timeout.
     public var timeout: TimeoutConfiguration?
+    /// Word and segment timings to request. An empty array requests no
+    /// additional timing detail; it does not suppress timings returned by
+    /// default.
+    public var timestampGranularities: [TranscriptionTimestampGranularity]?
 
-    public init(audio: AudioInput, headers: [String: String]? = nil, maxRetries: UInt32? = nil, mediaType: String, providerOptions: [String: [String: JSONValue]]? = nil, timeout: TimeoutConfiguration? = nil) {
+    public init(audio: AudioInput, headers: [String: String]? = nil, maxRetries: UInt32? = nil, mediaType: String, providerOptions: [String: [String: JSONValue]]? = nil, timeout: TimeoutConfiguration? = nil, timestampGranularities: [TranscriptionTimestampGranularity]? = nil) {
         self.audio = audio
         self.headers = headers
         self.maxRetries = maxRetries
         self.mediaType = mediaType
         self.providerOptions = providerOptions
         self.timeout = timeout
+        self.timestampGranularities = timestampGranularities
     }
     private enum CodingKeys: String, CodingKey {
         case audio = "audio"
@@ -10298,6 +10368,7 @@ public struct TranscriptionCallOptions: Codable, Equatable, Sendable {
         case mediaType = "mediaType"
         case providerOptions = "providerOptions"
         case timeout = "timeout"
+        case timestampGranularities = "timestampGranularities"
     }
     public init(from decoder: any Decoder) throws {
         let raw = try decoder.container(keyedBy: WireKey.self)
@@ -10313,6 +10384,7 @@ public struct TranscriptionCallOptions: Codable, Equatable, Sendable {
         self.mediaType = try c.decode(String.self, forKey: .mediaType)
         self.providerOptions = try c.decodeIfPresent([String: [String: JSONValue]].self, forKey: .providerOptions)
         self.timeout = try c.decodeIfPresent(TimeoutConfiguration.self, forKey: .timeout)
+        self.timestampGranularities = try c.decodeIfPresent([TranscriptionTimestampGranularity].self, forKey: .timestampGranularities)
     }
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -10322,6 +10394,7 @@ public struct TranscriptionCallOptions: Codable, Equatable, Sendable {
         try c.encode(self.mediaType, forKey: .mediaType)
         try c.encodeIfPresent(self.providerOptions, forKey: .providerOptions)
         try c.encodeIfPresent(self.timeout, forKey: .timeout)
+        try c.encodeIfPresent(self.timestampGranularities, forKey: .timestampGranularities)
     }
 }
 
@@ -10394,8 +10467,11 @@ public struct TranscriptionResult: Codable, Equatable, Sendable {
     public var text: String
     /// Warnings for the call, e.g. unsupported settings.
     public var warnings: [Warning]
+    /// Word-level timings reported by the provider, whether requested or
+    /// returned by default.
+    public var words: [TranscriptionSegment]?
 
-    public init(durationInSeconds: Double? = nil, language: String? = nil, providerMetadata: [String: [String: JSONValue]]? = nil, request: TranscriptionRequest? = nil, response: TranscriptionResponse, segments: [TranscriptionSegment], text: String, warnings: [Warning]) {
+    public init(durationInSeconds: Double? = nil, language: String? = nil, providerMetadata: [String: [String: JSONValue]]? = nil, request: TranscriptionRequest? = nil, response: TranscriptionResponse, segments: [TranscriptionSegment], text: String, warnings: [Warning], words: [TranscriptionSegment]? = nil) {
         self.durationInSeconds = durationInSeconds
         self.language = language
         self.providerMetadata = providerMetadata
@@ -10404,6 +10480,7 @@ public struct TranscriptionResult: Codable, Equatable, Sendable {
         self.segments = segments
         self.text = text
         self.warnings = warnings
+        self.words = words
     }
 }
 
@@ -10584,6 +10661,13 @@ public indirect enum TranscriptionStreamPart: Codable, Equatable, Sendable {
             try c.encode(v0, forKey: .error)
         }
     }
+}
+
+/// Timing detail to request from a transcription model (`word` for word
+/// highlighting, `segment` for caption-sized phrases).
+public enum TranscriptionTimestampGranularity: String, Codable, Equatable, Sendable {
+    case word = "word"
+    case segment = "segment"
 }
 
 public indirect enum TransportParams: Codable, Equatable, Sendable {
@@ -11382,6 +11466,7 @@ public struct VideoCallOptions: Codable, Equatable, Sendable {
 /// Aligned with V4 `VideoModelV4VideoData`. Most providers return URLs due to
 /// large file sizes.
 public indirect enum VideoData: Codable, Equatable, Sendable {
+    case uploaded(mediaType: String)
     case url(mediaType: String, url: String)
     case base64(data: String, mediaType: String)
     case binary(data: String, mediaType: String)
@@ -11401,6 +11486,9 @@ public indirect enum VideoData: Codable, Equatable, Sendable {
         case "binary":
             self = .binary(data: try c.decode(String.self, forKey: .data), mediaType: try c.decode(String.self, forKey: .mediaType))
             return
+        case "uploaded":
+            self = .uploaded(mediaType: try c.decode(String.self, forKey: .mediaType))
+            return
         case "url":
             self = .url(mediaType: try c.decode(String.self, forKey: .mediaType), url: try c.decode(String.self, forKey: .url))
             return
@@ -11410,6 +11498,9 @@ public indirect enum VideoData: Codable, Equatable, Sendable {
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         switch self {
+        case .uploaded(let v0):
+            try c.encode("uploaded", forKey: .type)
+            try c.encode(v0, forKey: .mediaType)
         case .url(let v0, let v1):
             try c.encode("url", forKey: .type)
             try c.encode(v0, forKey: .mediaType)

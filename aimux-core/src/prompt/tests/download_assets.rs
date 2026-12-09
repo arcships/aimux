@@ -97,8 +97,12 @@ async fn user_file_urls_and_tool_output_files_are_planned_in_prompt_order() {
                 url: "https://cdn.test/c.pdf".into(),
                 is_url_supported_by_model: false,
             },
+            PlannedDownload {
+                url: "https://cdn.test/c.pdf".into(),
+                is_url_supported_by_model: false,
+            },
         ],
-        "no data: URL, no assistant file part, no deprecated file-url item"
+        "no data: URL, no assistant file part; the deprecated file-url item is planned"
     );
 }
 
@@ -128,7 +132,7 @@ async fn prompts_without_file_parts_plan_no_download() {
                       ] } }
                 ] }
             ]),
-            false,
+            true,
         ),
         (
             json!([{ "role": "user", "content": [
@@ -231,6 +235,7 @@ async fn downloaded_urls_become_inline_data_and_the_others_stay_urls() {
     // A full media type is kept.
     assert_eq!(file.data, bytes(b"https://cdn.test/c.pdf"));
     assert_eq!(file.media_type, "application/pdf");
-    // The deprecated file-url item is not downloaded.
-    assert_eq!(deprecated.data, url("https://cdn.test/c.pdf"));
+    // The deprecated file-url item is downloaded like the file item.
+    assert_eq!(deprecated.data, bytes(b"https://cdn.test/c.pdf"));
+    assert_eq!(deprecated.media_type, "application/pdf");
 }

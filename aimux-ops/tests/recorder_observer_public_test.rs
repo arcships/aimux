@@ -215,6 +215,7 @@ impl LanguageModel for MockModel {
             .await?;
             Ok(GenerateResult {
                 content: Vec::new(),
+                structured_output_text: None,
                 finish_reason: FinishReason {
                     unified: FinishReasonUnified::Stop,
                     raw: None,

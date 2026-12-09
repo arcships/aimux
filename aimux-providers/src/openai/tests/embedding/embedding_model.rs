@@ -46,6 +46,7 @@ fn provider(mock: &Arc<MockFetch>) -> OpenAIProvider {
 
 fn options() -> EmbeddingCallOptions {
     EmbeddingCallOptions {
+        dimensions: None,
         values: TEST_VALUES.iter().map(ToString::to_string).collect(),
         ..EmbeddingCallOptions::new("")
     }
@@ -123,6 +124,7 @@ mod do_embed {
 
         model
             .do_embed(&EmbeddingCallOptions {
+                dimensions: None,
                 provider_options: Some(provider_options(json!({ "openai": { "dimensions": 64 } }))),
                 ..options()
             })
@@ -160,6 +162,7 @@ mod do_embed {
         provider
             .embedding("text-embedding-3-large")
             .do_embed(&EmbeddingCallOptions {
+                dimensions: None,
                 headers: Some(HashMap::from([(
                     "Custom-Request-Header".to_string(),
                     "request-header-value".to_string(),
@@ -257,6 +260,7 @@ mod older_embedding {
 
     fn default_options(values: Vec<String>) -> EmbeddingCallOptions {
         EmbeddingCallOptions {
+            dimensions: None,
             values,
             abort_signal: None,
             provider_options: None,
@@ -526,6 +530,7 @@ mod older_embedding {
         );
 
         let options = EmbeddingCallOptions {
+            dimensions: None,
             values: test_values(),
             abort_signal: None,
             provider_options: None,
@@ -577,6 +582,7 @@ async fn invalid_options_fail_with_the_parse_provider_options_message() {
         let error = provider(&mock)
             .embedding("text-embedding-3-large")
             .do_embed(&EmbeddingCallOptions {
+                dimensions: None,
                 provider_options: Some(provider_options(json!({ "openai": openai.clone() }))),
                 ..options()
             })

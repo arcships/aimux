@@ -147,6 +147,7 @@ impl GroqChatLanguageModel {
                         (ReasoningEffort::High, "high"),
                         (ReasoningEffort::Xhigh, "high"),
                     ],
+                    None,
                     &mut warnings,
                 )
                 .map(|effort| match effort {
@@ -319,6 +320,7 @@ impl LanguageModel for GroqChatLanguageModel {
         }
 
         Ok(GenerateResult {
+            structured_output_text: None,
             content,
             finish_reason: FinishReason {
                 unified: map_groq_finish_reason(choice.finish_reason.as_deref()),

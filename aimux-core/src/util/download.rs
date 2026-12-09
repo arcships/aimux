@@ -110,6 +110,11 @@ pub(super) fn map_operation_download_error(error: UntrustedDownloadError) -> AiM
         } => AiMuxError::invalid_argument(format!(
             "download URL must use HTTP or HTTPS: {sanitized_target}"
         )),
+        UntrustedDownloadError::HttpsDowngrade {
+            sanitized_target, ..
+        } => AiMuxError::invalid_argument(format!(
+            "download redirect from HTTPS to HTTP was blocked: {sanitized_target}"
+        )),
         UntrustedDownloadError::TooManyRedirects { max_redirects, .. } => {
             AiMuxError::other(format!("download exceeded {max_redirects} redirects"))
         }

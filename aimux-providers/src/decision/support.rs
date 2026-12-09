@@ -226,6 +226,7 @@ pub(crate) fn candidate_count(question: &DecisionQuestion) -> usize {
     match question {
         DecisionQuestion::Choice { criteria, .. } => criteria.len(),
         DecisionQuestion::Score { criteria, .. } => criteria.len(),
+        DecisionQuestion::Box { .. } => 0,
         DecisionQuestion::Boolean { .. } => 2,
     }
 }

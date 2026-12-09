@@ -47,6 +47,7 @@ impl LanguageModel for MockChild {
             return Err(retryable_error(self.name));
         }
         Ok(GenerateResult {
+            structured_output_text: None,
             content: vec![GenerateContent::Text {
                 text: self.text.clone(),
                 provider_metadata: None,

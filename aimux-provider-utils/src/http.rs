@@ -377,6 +377,15 @@ fn map_provider_redirect_error(request: &PreparedRequest, error: RedirectLoopErr
             status,
             None,
         ),
+        RedirectLoopError::HttpsDowngrade {
+            status,
+            sanitized_target,
+        } => redirect_error(
+            request,
+            format!("redirect from HTTPS to HTTP was blocked: {sanitized_target}"),
+            status,
+            None,
+        ),
         RedirectLoopError::TooManyRedirects { status, .. } => {
             redirect_error(request, "too many redirects", status, None)
         }

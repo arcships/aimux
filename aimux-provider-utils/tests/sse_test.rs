@@ -761,6 +761,33 @@ mod aimux {
     }
 
     #[tokio::test]
+    async fn an_event_over_the_configured_limit_is_a_terminal_error() {
+        let chunks: Vec<Result<Bytes, std::io::Error>> = vec![
+            Ok(Bytes::from_static(b"data: ")),
+            Ok(Bytes::from_static(b"0123456789abcdef")),
+        ];
+        let results = SseStream::with_max_event_size(stream::iter(chunks), 16)
+            .collect::<Vec<_>>()
+            .await;
+        assert_eq!(results.len(), 1);
+        assert!(matches!(
+            results[0],
+            Err(SseError::EventTooLarge { max_event_size: 16 })
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_complete_event_within_the_configured_limit_is_dispatched() {
+        let chunks: Vec<Result<Bytes, std::io::Error>> =
+            vec![Ok(Bytes::from_static(b"data: hi\n\n"))];
+        let results = SseStream::with_max_event_size(stream::iter(chunks), 16)
+            .collect::<Vec<_>>()
+            .await;
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].as_ref().unwrap().data, "hi");
+    }
+
+    #[tokio::test]
     async fn transport_error_is_reported_as_a_stream_error() {
         let items: Vec<Result<Bytes, std::io::Error>> = vec![
             Ok(Bytes::from_static(b"data: a\n\n")),
