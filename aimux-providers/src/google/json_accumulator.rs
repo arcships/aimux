@@ -399,9 +399,10 @@ fn canonical_index(key: &str) -> Option<usize> {
         return None;
     }
     let index: u64 = key.parse().ok()?;
-    usize::try_from(index)
-        .ok()
-        .filter(|index| *index < (1 << 32) - 1)
+    if index >= u64::from(u32::MAX) {
+        return None;
+    }
+    usize::try_from(index).ok()
 }
 
 /// Normalize dotted array indexes in place and check that every array index is
