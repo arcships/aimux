@@ -338,6 +338,7 @@ fn ok_generate(text: &str) -> GenerateResult {
         request: None,
         response: None,
         provider_metadata: None,
+        structured_output_text: None,
     }
 }
 
@@ -426,6 +427,7 @@ impl LanguageModel for MockLanguageModel {
                 request: None,
                 response: None,
                 provider_metadata: None,
+                structured_output_text: None,
             });
         }
         Ok(ok_generate(r#"{"ok":true}"#))
@@ -686,6 +688,7 @@ impl TranscriptionModel for MockTranscriptionModel {
         Ok(TranscriptionResult {
             text: "transcribed".into(),
             segments: Vec::new(),
+            words: None,
             language: Some("en".into()),
             duration_in_seconds: Some(1.5),
             warnings: Vec::new(),
@@ -947,7 +950,7 @@ async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
     questions.insert(
         "q1".into(),
         DecisionQuestion::Boolean {
-            instructions: "is it valid?".into(),
+            instructions: Some("is it valid?".into()),
             criteria: None,
         },
     );
