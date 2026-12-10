@@ -44,6 +44,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `aimux_provider_utils::redaction`, and gated `AIMUX_LOG_BODY` reads behind
   `tracing::enabled!(TRACE)`.
 
+### Changed
+
+- Removed `[dev-dependencies] aimux-core` and `tokio/test-util` from
+  `aimux-providers` by refactoring 13 pure protocol test files to call
+  `aimux-provider` traits directly, moving cross-layer `aimux-core` integration
+  tests and `examples/perf_data_plane.rs` into `aimux-ops` (switching the moved
+  `FetchResponse` helpers to `http = "1"` without adding `reqwest` to
+  `aimux-ops` dev-dependencies and adding `"examples/**"` to `aimux-ops`
+  `package.exclude`), removing `ALLOW_PROVIDERS_DEV_DEP_ON_CORE` in
+  `scripts/check_crate_deps.py` so Rule 9 permanently rejects any
+  `aimux-providers` normal/dev/build or transitive dependency on `aimux-core` or
+  `aimux-devtools`, and removing `aimux-core` from `aimux-providers`'s publish
+  wait dependencies in `.github/workflows/release.yml` (RFC-0051 / RFC-0044 C6b).
+
 ### Breaking
 
 - Removed process-wide recording/session globals (`RECORDER`, `SESSION_STORE`,

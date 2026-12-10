@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use aimux_core::decide::{DecideOptions, DecideUsage, decide};
 use aimux_provider::decision_model::*;
 use aimux_provider::{AiMuxError, Provider};
 use aimux_providers::{JevConfig, JevProvider};
@@ -30,25 +29,24 @@ async fn optional_usage_counts_do_not_discard_valid_answers() {
         let mut response = fixture();
         response["usage"] = usage.clone();
         mount(&server, 200, response).await;
-        let result = decide(model(&server).as_ref(), options()).await.unwrap();
+        let result = model(&server).do_decide(&options()).await.unwrap();
         assert_eq!(result.answers.len(), 3);
         let input = usage["input_tokens"].as_u64().map(|n| n as u32);
         let output = usage["output_tokens"].as_u64().map(|n| n as u32);
         assert_eq!(
             result.usage,
-            DecideUsage {
+            Some(DecisionUsage {
                 input_tokens: input,
                 output_tokens: output,
-                total_tokens: input.zip(output).map(|(i, o)| i + o),
-            }
+            })
         );
-        assert_eq!(result.response.body.unwrap()["usage"], usage);
+        assert_eq!(result.response.unwrap().body.unwrap()["usage"], usage);
     }
     let server = MockServer::start().await;
     let mut response = fixture();
     response.as_object_mut().unwrap().remove("usage");
     mount(&server, 200, response).await;
-    assert!(decide(model(&server).as_ref(), options()).await.is_err());
+    assert!(model(&server).do_decide(&options()).await.is_err());
 }
 
 #[tokio::test]
@@ -85,7 +83,7 @@ async fn official_choice_requires_a_maximum_probability_and_accepts_ties() {
         response["answers"]["department"]["probabilities"] = probabilities;
         response["answers"]["department"]["choice"] = json!(selected);
         mount(&server, 200, response).await;
-        let result = decide(model(&server).as_ref(), options()).await;
+        let result = model(&server).do_decide(&options()).await;
         assert_eq!(result.is_ok(), valid);
         if !valid {
             let AiMuxError::ApiCall(error) = result.unwrap_err() else {
@@ -130,9 +128,9 @@ fn questions() -> DecisionQuestions {
     .unwrap()
 }
 
-fn options() -> DecideOptions {
+fn options() -> DecisionCallOptions {
     let state: DecisionInput = serde_json::from_value(json!({"ticket": "Billed twice"})).unwrap();
-    DecideOptions::new(state, questions())
+    DecisionCallOptions::new(state, questions())
 }
 
 fn model(server: &MockServer) -> Arc<dyn DecisionModel> {
@@ -161,7 +159,7 @@ async fn official_contract_round_trip_preserves_types_and_raw_metadata() {
     let server = MockServer::start().await;
     mount(&server, 200, fixture()).await;
     let model = model(&server);
-    let result = decide(model.as_ref(), options()).await.unwrap();
+    let result = model.do_decide(&options()).await.unwrap();
     assert_eq!(
         result.answers.keys().collect::<Vec<_>>(),
         ["is_urgent", "department", "frustration"]
@@ -192,14 +190,14 @@ async fn official_contract_round_trip_preserves_types_and_raw_metadata() {
             ])),
         }
     );
-    assert_eq!(result.response.model_id.as_deref(), Some("jev-1.13.0"));
+    let response = result.response.as_ref().unwrap();
+    assert_eq!(response.model_id.as_deref(), Some("jev-1.13.0"));
     assert_eq!(
         result.usage,
-        DecideUsage {
+        Some(DecisionUsage {
             input_tokens: Some(392),
             output_tokens: Some(65),
-            total_tokens: Some(457),
-        }
+        })
     );
     assert_eq!(
         result.rounding,
@@ -208,7 +206,7 @@ async fn official_contract_round_trip_preserves_types_and_raw_metadata() {
             score_decimals: Some(2),
         })
     );
-    assert_eq!(result.response.body.as_ref().unwrap(), &fixture());
+    assert_eq!(response.body.as_ref().unwrap(), &fixture());
     assert_eq!(
         Value::Object(result.provider_metadata.as_ref().unwrap()["jev"].clone()),
         json!({
@@ -217,7 +215,7 @@ async fn official_contract_round_trip_preserves_types_and_raw_metadata() {
         })
     );
     assert_eq!(
-        result.response.headers.as_ref().unwrap()["x-request-id"],
+        response.headers.as_ref().unwrap()["x-request-id"],
         "test-request"
     );
     let requests = server.received_requests().await.unwrap();
@@ -296,9 +294,7 @@ async fn malformed_answers_fail_with_http_context_without_retry() {
     for response in responses {
         let server = MockServer::start().await;
         mount(&server, 200, response).await;
-        let error = decide(model(&server).as_ref(), options())
-            .await
-            .unwrap_err();
+        let error = model(&server).do_decide(&options()).await.unwrap_err();
         let AiMuxError::ApiCall(error) = error else {
             panic!("expected contextual API error")
         };
@@ -309,116 +305,6 @@ async fn malformed_answers_fail_with_http_context_without_retry() {
         assert!(!error.is_retryable);
         assert_eq!(server.received_requests().await.unwrap().len(), 1);
     }
-}
-
-#[tokio::test]
-async fn invalid_requests_never_reach_http() {
-    let server = MockServer::start().await;
-    let mut empty_choice = options();
-    if let Some(DecisionQuestion::Choice { criteria, .. }) =
-        empty_choice.questions.get_mut("department")
-    {
-        criteria.clear();
-    }
-    let mut too_many_choices = options();
-    if let Some(DecisionQuestion::Choice { criteria, .. }) =
-        too_many_choices.questions.get_mut("department")
-    {
-        *criteria = (0..256)
-            .map(|index| (format!("option{index}"), None))
-            .collect();
-    }
-    let mut too_many_levels = options();
-    if let Some(DecisionQuestion::Score { criteria, .. }) =
-        too_many_levels.questions.get_mut("frustration")
-    {
-        *criteria = (0..11)
-            .map(|index| Some(format!("level{index}").into()))
-            .collect();
-    }
-    let mut no_questions = options();
-    no_questions.questions.clear();
-    for options in [
-        empty_choice,
-        too_many_choices,
-        too_many_levels,
-        no_questions,
-    ] {
-        assert!(matches!(
-            decide(model(&server).as_ref(), options).await,
-            Err(AiMuxError::InvalidArgument { .. })
-        ));
-    }
-    let mut provider_options = options();
-    provider_options.provider_options = Some(
-        [(
-            "jev".to_string(),
-            json!({"x": 1}).as_object().unwrap().clone(),
-        )]
-        .into(),
-    );
-    assert!(matches!(
-        decide(model(&server).as_ref(), provider_options).await,
-        Err(AiMuxError::UnsupportedFunctionality(_))
-    ));
-    assert!(server.received_requests().await.unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn official_provider_failures_use_standard_retry_rules_and_preserve_codes() {
-    for (status, code, attempts) in [
-        (401, "authentication_error", 1),
-        (422, "validation_error", 1),
-        (429, "rate_limit", 3),
-        (529, "overloaded", 3),
-        (503, "unavailable", 3),
-        (499, "cancelled", 1),
-    ] {
-        let server = MockServer::start().await;
-        mount(
-            &server,
-            status,
-            json!({"error":{"message":"test failure", "code":code}}),
-        )
-        .await;
-        let error = decide(model(&server).as_ref(), options())
-            .await
-            .unwrap_err();
-        let error = match error {
-            AiMuxError::Retry(error) => error.last_error().clone(),
-            error => error,
-        };
-        let AiMuxError::ApiCall(error) = error else {
-            panic!("expected API error")
-        };
-        assert_eq!(error.status_code, Some(status));
-        assert_eq!(error.provider_code.as_deref(), Some(code));
-        assert_eq!(server.received_requests().await.unwrap().len(), attempts);
-    }
-}
-
-/// `ai@7.0.128 src/decide/decision-provider.ts:7-11`: a provider without
-/// decision models offers none, and the registry reports `NoSuchModel`
-/// (`src/registry/provider-registry.ts:447-461`).
-#[test]
-fn non_decision_provider_offers_no_decision_model() {
-    let provider = aimux_providers::create_provider(
-        "deepseek",
-        aimux_providers::PresetSettings {
-            api_key: Some("test".to_string().into()),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    assert!(provider.decision_model("gpt-test").is_none());
-    let registry = aimux_core::create_provider_registry(
-        std::collections::BTreeMap::from([("deepseek".to_string(), provider)]),
-        Default::default(),
-    );
-    assert!(matches!(
-        registry.decision_model("deepseek:gpt-test"),
-        Err(AiMuxError::NoSuchModel { model_type, .. }) if model_type == "decisionModel"
-    ));
 }
 
 /// `@ai-sdk/provider@4.0.22 src/decision-model/v4/decision-model-v4.ts:6-16`.
@@ -482,12 +368,10 @@ async fn official_requests_accept_single_and_255_choices_and_more_than_20_questi
             "usage":{"input_tokens":100,"output_tokens":10}}),
         )
         .await;
-        decide(
-            model(&server).as_ref(),
-            DecideOptions::new(state, questions),
-        )
-        .await
-        .unwrap();
+        model(&server)
+            .do_decide(&DecisionCallOptions::new(state, questions))
+            .await
+            .unwrap();
         let requests = server.received_requests().await.unwrap();
         assert_eq!(requests.len(), 1);
         let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
@@ -506,11 +390,11 @@ async fn structured_official_fields_and_legends_survive_without_stringification(
         "../../contract-tests/fixtures/decision-native.json"
     ))
     .unwrap();
-    let request: DecideOptions = serde_json::from_value(fixture["request"].clone()).unwrap();
+    let request: DecisionCallOptions = serde_json::from_value(fixture["request"].clone()).unwrap();
     let server = MockServer::start().await;
     mount(&server, 200, fixture["response"].clone()).await;
     let model = model(&server);
-    let result = decide(model.as_ref(), request).await.unwrap();
+    let result = model.do_decide(&request).await.unwrap();
     assert_eq!(result.rounding.unwrap().probability_decimals, Some(2));
     let requests = server.received_requests().await.unwrap();
     let body: Value = serde_json::from_slice(&requests[0].body).unwrap();

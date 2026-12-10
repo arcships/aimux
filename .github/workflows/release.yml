@@ -776,7 +776,7 @@ jobs:
               aimux-provider-utils) deps=(aimux-provider) ;;
               aimux-core) deps=(aimux-provider aimux-provider-utils) ;;
               aimux-devtools) deps=(aimux-provider aimux-provider-utils aimux-core) ;;
-              aimux-providers) deps=(aimux-provider aimux-core aimux-provider-utils) ;;
+              aimux-providers) deps=(aimux-provider aimux-provider-utils) ;;
               aimux-ops) deps=(aimux-provider aimux-core aimux-devtools aimux-provider-utils aimux-providers) ;;
               aimux-ffi) deps=(aimux-provider aimux-ops aimux-core) ;;
               *) deps=() ;;

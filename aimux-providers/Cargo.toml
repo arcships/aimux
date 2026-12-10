@@ -46,15 +46,11 @@ realtime = ["aimux-provider-utils/ws"]
 test-support = ["dep:wiremock"]
 
 [dev-dependencies]
-# Temporary dev-only dependency until RFC-0051 C6b migrates remaining non-recording provider tests.
-aimux-core = { workspace = true }
 aimux-providers = { path = ".", default-features = false, features = ["test-support"] }
 # WebSocket server side for realtime transcription integration tests.
 tokio-tungstenite = { workspace = true }
 serde_json = { workspace = true }
 base64 = "0.22"
-# `test-util`: paused-clock tests of slow synchronous generations (#527).
-tokio = { workspace = true, features = ["test-util"] }
 wiremock = "0.6"
 futures = { workspace = true }
 serial_test = { workspace = true }

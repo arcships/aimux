@@ -6,55 +6,35 @@
 //! async polling loop without a real delay.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::generate_video::generate_video;
-use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
-use aimux_provider::video_model::{VideoCallOptions, VideoModel};
+use aimux_provider::video_model::{
+    VideoCallOptions, VideoData, VideoModel, VideoOperationStatus, VideoResult,
+};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{RunwaymlProviderSettings, create_runwayml};
 
 const MODEL_ID: &str = "gen3a_turbo";
 const VIDEO_URL: &str = "https://cdn.runwayml.com/video.mp4";
 
-fn fast_poll() -> Option<aimux_provider::video_model::VideoPollOptions> {
-    Some(aimux_provider::video_model::VideoPollOptions {
-        interval_ms: Some(1),
-        timeout_ms: Some(10_000),
-    })
-}
-
-fn options(prompt: &str) -> VideoCallOptions {
-    let mut o = VideoCallOptions::new(prompt);
-    o.poll = fast_poll();
-    o.download = Some(recording_download(Arc::default()));
-    o
-}
-
-/// The bytes the test download returns for every video URL.
-const VIDEO_BYTES: &[u8] = b"video bytes";
-
-/// A download that fetches nothing: it records each URL `generate_video`
-/// asks for and returns [`VIDEO_BYTES`].
-fn recording_download(requests: Arc<Mutex<Vec<String>>>) -> Download {
-    Download::new(move |request: DownloadRequest| {
-        requests.lock().unwrap().push(request.url);
-        async {
-            Ok(DownloadedFile {
-                data: VIDEO_BYTES.to_vec(),
-                media_type: None,
-            })
+async fn start_and_poll_until_completed(
+    model: &dyn VideoModel,
+    opts: &VideoCallOptions,
+) -> VideoResult {
+    let started = model.do_start(opts).await.unwrap();
+    for _ in 0..8 {
+        match model.do_status(&started.operation, opts).await.unwrap() {
+            VideoOperationStatus::Pending => continue,
+            VideoOperationStatus::Completed(result) => return result,
         }
-    })
+    }
+    panic!("video operation did not complete within 8 polls");
 }
 
-/// A config pointed at the mock server. Poll pacing is a per-call option
-/// ([`fast_poll`]), as the AI SDK's `generateVideo` `poll`. Uses a dummy,
-/// non-secret API key.
+/// A config pointed at the mock server. Uses a dummy, non-secret API key.
 fn config(server_uri: String) -> RunwaymlProviderSettings {
     RunwaymlProviderSettings {
         api_key: Some(Resolvable::Value("test-api-key".to_string())),
@@ -112,20 +92,29 @@ async fn should_generate_video_from_prompt() {
     let provider = create_runwayml(config(server.uri())).unwrap();
     let model = provider.video(MODEL_ID);
 
-    let requests = Arc::new(Mutex::new(Vec::new()));
-    let mut opts = options("A cat playing");
-    opts.download = Some(recording_download(requests.clone()));
-    let result = generate_video(&model, opts).await.unwrap();
+    let opts = VideoCallOptions::new("A cat playing");
+    let started = model.do_start(&opts).await.unwrap();
+    assert!(matches!(
+        model.do_status(&started.operation, &opts).await.unwrap(),
+        VideoOperationStatus::Pending
+    ));
+    assert!(matches!(
+        model.do_status(&started.operation, &opts).await.unwrap(),
+        VideoOperationStatus::Pending
+    ));
+    let VideoOperationStatus::Completed(result) =
+        model.do_status(&started.operation, &opts).await.unwrap()
+    else {
+        panic!("expected completed video on third poll");
+    };
 
-    // `generate_video` downloads the returned URL, as the AI SDK does.
-    assert_eq!(*requests.lock().unwrap(), [VIDEO_URL]);
     assert_eq!(result.videos.len(), 1);
     match &result.videos[0] {
-        aimux_provider::video_model::VideoData::Binary { data, media_type } => {
-            assert_eq!(data, VIDEO_BYTES);
+        VideoData::Url { url, media_type } => {
+            assert_eq!(url, VIDEO_URL);
             assert_eq!(media_type, "video/mp4");
         }
-        v => panic!("expected the downloaded video, got: {v:?}"),
+        v => panic!("expected completed video URL, got: {v:?}"),
     }
     assert!(result.response.timestamp.is_some());
     assert_eq!(result.response.model_id, Some(MODEL_ID.to_string()));
@@ -139,9 +128,7 @@ async fn should_post_to_text_to_video_endpoint() {
     let provider = create_runwayml(config(server.uri())).unwrap();
     let model = provider.video(MODEL_ID);
 
-    generate_video(&model, options("A cat playing"))
-        .await
-        .unwrap();
+    start_and_poll_until_completed(&model, &VideoCallOptions::new("A cat playing")).await;
 
     let requests = server.received_requests().await.unwrap();
     // The first request is the task submission.
@@ -160,7 +147,7 @@ async fn should_send_auth_and_version_headers() {
     let provider = create_runwayml(config(server.uri())).unwrap();
     let model = provider.video(MODEL_ID);
 
-    generate_video(&model, options("test")).await.unwrap();
+    start_and_poll_until_completed(&model, &VideoCallOptions::new("test")).await;
 
     let requests = server.received_requests().await.unwrap();
     // Submit request carries the bearer token and the required version header.
@@ -205,12 +192,12 @@ async fn should_pass_custom_headers() {
     let provider = create_runwayml(cfg).unwrap();
     let model = provider.video(MODEL_ID);
 
-    let mut opts = options("test");
+    let mut opts = VideoCallOptions::new("test");
     let mut request_headers = HashMap::new();
     request_headers.insert("Custom-Request-Header".to_string(), "req-val".to_string());
     opts.headers = Some(request_headers);
 
-    generate_video(&model, opts).await.unwrap();
+    start_and_poll_until_completed(&model, &opts).await;
 
     let requests = server.received_requests().await.unwrap();
     let h = &requests[0].headers;
@@ -239,7 +226,9 @@ async fn should_return_error_when_task_failed() {
     let provider = create_runwayml(config(server.uri())).unwrap();
     let model = provider.video(MODEL_ID);
 
-    let result = generate_video(&model, options("test")).await;
+    let opts = VideoCallOptions::new("test");
+    let started = model.do_start(&opts).await.unwrap();
+    let result = model.do_status(&started.operation, &opts).await;
     assert!(result.is_err());
     let err = result.unwrap_err().to_string();
     assert!(
@@ -260,7 +249,7 @@ async fn should_return_error_on_submit_failure() {
     let provider = create_runwayml(config(server.uri())).unwrap();
     let model = provider.video(MODEL_ID);
 
-    let result = generate_video(&model, options("test")).await;
+    let result = model.do_start(&VideoCallOptions::new("test")).await;
     assert!(result.is_err());
 }
 

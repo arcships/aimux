@@ -12,9 +12,11 @@ use aimux_providers::test_support::replay;
 use futures::StreamExt;
 use wiremock::MockServer;
 
-use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
-use aimux_core::generate_text::TextStreamPart;
 use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::GenerateContent;
+use aimux_provider::stream_part::StreamPart;
 use aimux_providers::deepseek::{DeepSeekProviderSettings, create_deepseek};
 use aimux_providers::groq::{GroqProviderSettings, create_groq};
 use aimux_providers::openai_compatible::{
@@ -58,8 +60,25 @@ fn chat_model(kind: Kind, base_url: String, model_id: &str) -> std::sync::Arc<dy
     }
 }
 
-/// Run generate_text + stream_text against a cassette directory.
-/// Hard asserts: must get a valid response with non-empty text and usage.
+fn hello_options() -> CallOptions {
+    CallOptions::new(vec![LanguageModelMessage::user_text("Hello")])
+}
+
+fn has_non_empty_text(content: &[GenerateContent]) -> bool {
+    content
+        .iter()
+        .any(|part| matches!(part, GenerateContent::Text { text, .. } if !text.is_empty()))
+}
+
+fn has_text_or_tool_call(content: &[GenerateContent]) -> bool {
+    content.iter().any(|part| {
+        matches!(part, GenerateContent::Text { text, .. } if !text.is_empty())
+            || matches!(part, GenerateContent::ToolCall(_))
+    })
+}
+
+/// Run do_generate + do_stream against a cassette directory.
+/// Hard asserts: must get a valid response with non-empty text or tool call.
 async fn replay_openai_compat(cassette_dir: &str, model_id: &str, base_path: &str, kind: Kind) {
     let server = MockServer::start().await;
     let n = replay::mount_cassettes(&server, cassette_dir).await;
@@ -72,33 +91,36 @@ async fn replay_openai_compat(cassette_dir: &str, model_id: &str, base_path: &st
     };
 
     let model = chat_model(kind, base_url, model_id);
+    let options = hello_options();
 
     // ── Non-streaming: hard assert ──
-    let result = generate_text(&*model, "Hello", GenerateTextOptions::default())
+    let result = model
+        .do_generate(&options)
         .await
-        .expect("{cassette_dir}: generate_text should succeed with cassette replay");
+        .unwrap_or_else(|e| panic!("{cassette_dir}: do_generate should succeed: {e}"));
     assert!(
-        !result.text().is_empty() || !result.tool_calls().is_empty(),
+        has_text_or_tool_call(&result.content),
         "{cassette_dir}: expected non-empty response"
     );
 
     // ── Streaming: hard assert ──
-    let result = stream_text(&*model, "Hello", GenerateTextOptions::default())
+    let result = model
+        .do_stream(&options)
         .await
-        .expect("{cassette_dir}: stream_text should succeed");
+        .unwrap_or_else(|e| panic!("{cassette_dir}: do_stream should succeed: {e}"));
     let mut stream = result.stream;
-    let mut got_start_step = false;
+    let mut got_stream_start = false;
     let mut got_finish = false;
     while let Some(part) = stream.next().await {
-        match part.expect("{cassette_dir}: stream part should be ok") {
-            TextStreamPart::StartStep { .. } => got_start_step = true,
-            TextStreamPart::Finish { .. } => got_finish = true,
+        match part.unwrap_or_else(|e| panic!("{cassette_dir}: stream part should be ok: {e}")) {
+            StreamPart::StreamStart { .. } => got_stream_start = true,
+            StreamPart::Finish { .. } => got_finish = true,
             _ => {}
         }
     }
     assert!(
-        got_start_step || got_finish,
-        "{cassette_dir}: expected StartStep or Finish in stream"
+        got_stream_start || got_finish,
+        "{cassette_dir}: expected StreamStart or Finish in stream"
     );
 }
 
@@ -381,21 +403,24 @@ async fn replay_anthropic() {
     .unwrap();
     let model = provider.messages("claude-sonnet-4-6");
 
-    let result = generate_text(&model, "Hello", GenerateTextOptions::default())
+    let options = hello_options();
+    let result = model
+        .do_generate(&options)
         .await
-        .expect("anthropic: generate_text should succeed");
+        .expect("anthropic: do_generate should succeed");
     assert!(
-        !result.text().is_empty(),
+        has_non_empty_text(&result.content),
         "anthropic: expected non-empty text"
     );
     assert!(
-        result.usage().input_tokens.unwrap_or(0) > 0,
+        result.usage.input_tokens.total.unwrap_or(0) > 0,
         "anthropic: expected non-zero input tokens"
     );
 
-    let result = stream_text(&model, "Hello", GenerateTextOptions::default())
+    let result = model
+        .do_stream(&options)
         .await
-        .expect("anthropic: stream_text should succeed");
+        .expect("anthropic: do_stream should succeed");
     let mut stream = result.stream;
     let mut got_parts = false;
     while let Some(part) = stream.next().await {
@@ -433,11 +458,12 @@ async fn replay_gemini() {
     .unwrap();
     let model = provider.chat("gemini-2.5-pro-preview-05-06");
 
-    let result = generate_text(&model, "Hello", GenerateTextOptions::default())
+    let result = model
+        .do_generate(&hello_options())
         .await
-        .expect("gemini: generate_text should succeed via OpenAI-compat endpoint");
+        .expect("gemini: do_generate should succeed via OpenAI-compat endpoint");
     assert!(
-        !result.text().is_empty() || !result.tool_calls().is_empty(),
+        has_text_or_tool_call(&result.content),
         "gemini: expected non-empty response (text or tool_calls)"
     );
 }
@@ -462,10 +488,14 @@ async fn replay_cohere() {
     .expect("valid settings");
     let model = provider.chat("command-r-plus");
 
-    let result = generate_text(&model, "Hello", GenerateTextOptions::default())
+    let result = model
+        .do_generate(&hello_options())
         .await
-        .expect("cohere: generate_text should succeed");
-    assert!(!result.text().is_empty(), "cohere: expected non-empty text");
+        .expect("cohere: do_generate should succeed");
+    assert!(
+        has_non_empty_text(&result.content),
+        "cohere: expected non-empty text"
+    );
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -490,11 +520,12 @@ async fn replay_bedrock() {
     .unwrap();
     let model = provider.chat("us.anthropic.claude-sonnet-4-20250514-v1:0");
 
-    let result = generate_text(&model, "Hello", GenerateTextOptions::default())
+    let result = model
+        .do_generate(&hello_options())
         .await
-        .expect("bedrock: generate_text should succeed");
+        .expect("bedrock: do_generate should succeed");
     assert!(
-        !result.text().is_empty() || !result.tool_calls().is_empty(),
+        has_text_or_tool_call(&result.content),
         "bedrock: expected non-empty response"
     );
 }
