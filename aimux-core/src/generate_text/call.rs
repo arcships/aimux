@@ -10,6 +10,7 @@ use super::convert_content::{
 use super::generate_text_result::{GenerateTextResult, generate_output};
 use super::options::GenerateTextOptions;
 use super::parse_tool_call::parse_tool_call;
+use crate::observation::{CallInput, CallOutcome, OperationKind, enter_operation};
 use crate::operation::OperationSettings;
 use crate::prompt::{
     convert_with_downloaded_assets, download_assets, may_need_downloads, standardize_prompt,
@@ -23,8 +24,8 @@ use aimux_provider::language_model::LanguageModel;
 use aimux_provider::language_model_message::LanguageModelPrompt;
 use aimux_provider::options::CallOptions;
 use aimux_provider::result::{GenerateContent, GenerateResult};
+use aimux_provider_utils::ExchangePhase;
 use aimux_provider_utils::message::{ModelMessage, ModelPrompt};
-use aimux_provider_utils::{DiagnosticScope, ExchangePhase};
 
 /// The provider id the prompt conversion gets: `'openai'` for `'openai.chat'`
 /// (upstream passes `model.provider.split('.')[0]`, `ai`
@@ -175,86 +176,89 @@ async fn generate_in_operation(
     options: GenerateTextOptions,
     settings: OperationSettings,
 ) -> Result<GenerateTextResult, AiMuxError> {
-    let include = options.include.unwrap_or_default();
-    let repair_tool_call = options.repair_tool_call.clone();
-    let tools = options.tools.clone();
-    let operation_instructions = options.instructions.clone();
-    let output = options.output.clone();
-    if let Some(output) = &output {
-        output.validate()?;
-    }
-    let operation_timeout = timeout::OperationTimeout::new(settings.timeout.unwrap_or_default())?;
-    let abort_signal = options.abort_signal.clone();
-
-    // Establish the operation's DiagnosticScope before prompt preparation so
-    // any prompt asset download runs under `ExchangePhase::Prepare` with this
-    // operation's `call_id` (and never leaks into an enclosing scope as
-    // `ExchangePhase::Model`).
-    let (scope, call_id, recorder) =
-        crate::recording::operation_scope("language-model", model.provider(), model.model_id());
-
-    // 1. Convert the user prompt to the provider-facing prompt.
-    let (lm_prompt, messages) = match prompt {
-        OperationPrompt::User(prompt) => {
-            DiagnosticScope::scope(
-                Some(scope.clone().with_phase(ExchangePhase::Prepare)),
-                prepare_prompt(
-                    model,
-                    prompt,
-                    operation_instructions.as_deref(),
-                    options.download.clone(),
-                    abort_signal.as_ref(),
-                    operation_timeout,
-                    repair_tool_call.is_some(),
-                ),
-            )
-            .await?
-        }
-        OperationPrompt::Model { prompt, messages } => (prompt, messages),
-    };
-
-    // 2. Build CallOptions.
-    let call_options = options.into_call_options(lm_prompt);
-    let retries = retry::prepare_retries(settings.max_retries, abort_signal.clone());
-
-    // 2a. Record schema-2 input/provider once the prompt is ready.
-    if let Some(rec) = &recorder {
-        rec.record_input(&call_id, &call_options, model.provider(), model.model_id());
-        rec.record_provider(
-            &call_id,
-            &crate::recording::ProviderRecord::from_model(model.provider(), model.model_id()),
-        );
-        rec.record_transport_closed(&call_id);
-    }
-
-    // 2b. Session grouping (RFC-0024): explicit session_id first, opt-in
-    //     prompt-prefix inference as fallback. Recorded before the call so
-    //     failures are still part of the session.
-    if let (Some((session_id, source)), Some(store)) = (
-        crate::session::resolve_session_id(settings.session_id.as_deref(), &call_options.prompt),
-        crate::session::session_store(),
-    ) {
-        let call = store.append(&session_id, Some(call_id.as_str()), source);
-        if let Some(rec) = &recorder {
-            rec.record_session(&call_id, &session_id, call.step);
-        }
-    }
-
-    // 3. Call provider, inside the "generate" span (RFC-0014 §4.1 span tree).
-    //    The http layer's `http_request` span nests under this one.
-    //    `stepStartTimestampMs` (generate-text.ts:1023) is taken before the
-    //    retry loop, so the response time includes retries (:1068).
-    let started = Instant::now();
-    let span = tracing::info_span!(
-        target: "aimux_core::generate",
-        "generate",
-        provider = %model.provider(),
-        model = %model.model_id(),
-        modality = "text",
+    let mut active = enter_operation(
+        OperationKind::LanguageModel,
+        model.provider(),
+        model.model_id(),
+        &settings,
     );
-    let operation = DiagnosticScope::scope(
-        Some(scope),
-        retries.retry(|| {
+    let recorder = crate::recording::attach_legacy_recorder(&mut active);
+    let call_id = active.call_id().to_owned();
+    let mut legacy_input_recorded = false;
+
+    let outcome = async {
+        let include = options.include.unwrap_or_default();
+        let repair_tool_call = options.repair_tool_call.clone();
+        let tools = options.tools.clone();
+        let operation_instructions = options.instructions.clone();
+        let output = options.output.clone();
+        if let Some(output) = &output {
+            output.validate()?;
+        }
+        let operation_timeout =
+            timeout::OperationTimeout::new(settings.timeout.unwrap_or_default())?;
+        let abort_signal = options.abort_signal.clone();
+
+        let (lm_prompt, messages) = match prompt {
+            OperationPrompt::User(prompt) => {
+                active
+                    .run_phase(
+                        ExchangePhase::Prepare,
+                        prepare_prompt(
+                            model,
+                            prompt,
+                            operation_instructions.as_deref(),
+                            options.download.clone(),
+                            abort_signal.as_ref(),
+                            operation_timeout,
+                            repair_tool_call.is_some(),
+                        ),
+                    )
+                    .await?
+            }
+            OperationPrompt::Model { prompt, messages } => (prompt, messages),
+        };
+
+        let call_options = options.into_call_options(lm_prompt);
+        let retries = retry::prepare_retries(settings.max_retries, abort_signal.clone());
+        active.emit_input(CallInput::LanguageModel {
+            options: &call_options,
+            settings: &settings,
+        });
+
+        if let Some(rec) = &recorder {
+            rec.record_input(&call_id, &call_options, model.provider(), model.model_id());
+            rec.record_provider(
+                &call_id,
+                &crate::recording::ProviderRecord::from_model(model.provider(), model.model_id()),
+            );
+            rec.record_transport_closed(&call_id);
+            legacy_input_recorded = true;
+        }
+
+        if let (Some((session_id, source)), Some(store)) = (
+            crate::session::resolve_session_id(
+                settings.session_id.as_deref(),
+                &call_options.prompt,
+            ),
+            crate::session::session_store(),
+        ) {
+            let call = store.append(&session_id, Some(call_id.as_str()), source);
+            if let Some(rec) = &recorder {
+                rec.record_session(&call_id, &session_id, call.step);
+            }
+        }
+
+        let started = Instant::now();
+        let span = tracing::info_span!(
+            target: "aimux_core::generate",
+            "generate",
+            provider = %model.provider(),
+            model = %model.model_id(),
+            modality = "text",
+            call_id = %call_id,
+        );
+        let operation = active.run_scoped(retries.retry(|| {
             do_generate_with_logging(
                 model,
                 &call_options,
@@ -262,30 +266,16 @@ async fn generate_in_operation(
                 span.clone(),
                 started,
             )
-        }),
-    );
-    let result = match timeout::run(operation, abort_signal.as_ref(), operation_timeout).await {
-        Ok(r) => r,
-        Err(e) => {
-            if let Some(rec) = &recorder {
-                rec.record_outcome(&call_id, &crate::recording::OutcomeRecord::from_error(&e));
-            }
-            return Err(e);
-        }
-    };
-    let response_time_ms = ms_between(started, Instant::now());
+        }));
+        let result = timeout::run(operation, abort_signal.as_ref(), operation_timeout).await?;
+        let response_time_ms = ms_between(started, Instant::now());
 
-    // 4. Parse tool calls, build the step and parse the output. Parsing,
-    //    repair and file resolution are part of the user operation: the
-    //    outcome is recorded once this phase has completed within the same
-    //    deadline/cancellation scope as the provider call.
-    let structured_output_text = result.structured_output_text.clone();
-    let step = async {
+        let structured_output_text = result.structured_output_text.clone();
         let mut tool_calls = Vec::new();
         for content in &result.content {
             if let GenerateContent::ToolCall(call) = content {
                 let parsed = timeout::run(
-                    async {
+                    active.run_scoped(async {
                         Ok(parse_tool_call(
                             call.clone(),
                             tools.as_deref(),
@@ -294,7 +284,7 @@ async fn generate_in_operation(
                             operation_instructions.as_deref(),
                         )
                         .await)
-                    },
+                    }),
                     abort_signal.as_ref(),
                     operation_timeout,
                 )
@@ -311,18 +301,20 @@ async fn generate_in_operation(
         ) {
             return Err(error);
         }
-        // The step time ends after tool handling and before content
-        // conversion (generate-text.ts:1382, :1437-1446).
         let step_time_ms = ms_between(started, Instant::now());
-        let content = convert_generated_content(
-            &result,
-            &tool_calls,
-            tools.as_deref(),
-            abort_signal.as_ref(),
-            operation_timeout,
-        )
-        .await?;
-        Ok::<_, AiMuxError>(build_generated_step(
+        let content = active
+            .run_phase(
+                ExchangePhase::Auxiliary,
+                convert_generated_content(
+                    &result,
+                    &tool_calls,
+                    tools.as_deref(),
+                    abort_signal.as_ref(),
+                    operation_timeout,
+                ),
+            )
+            .await?;
+        let step = build_generated_step(
             model,
             Some(call_id.clone()),
             result,
@@ -330,14 +322,13 @@ async fn generate_in_operation(
             response_time_ms,
             step_time_ms,
             include,
-        ))
-    }
-    .await;
-    let outcome = step.and_then(|step| {
+        );
         let output = generate_output(&step, output.as_ref(), structured_output_text.as_deref())?;
         Ok(GenerateTextResult::from_steps(vec![step], output))
-    });
-    if let Some(rec) = &recorder {
+    }
+    .await;
+
+    if legacy_input_recorded && let Some(rec) = &recorder {
         rec.record_outcome(
             &call_id,
             &match &outcome {
@@ -349,6 +340,10 @@ async fn generate_in_operation(
             },
         );
     }
+    active.finish_result(&outcome, |result| CallOutcome::LanguageModel {
+        finish_reason: result.finish_reason(),
+        usage: &result.final_step().usage,
+    });
     outcome
 }
 

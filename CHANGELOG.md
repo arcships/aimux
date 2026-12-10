@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added explicit call-layer observation in `aimux_core::observation` (`CallObserver`,
+  `CallScope`, `CallTargetRef`, `OperationKind`, `CallStartEvent`, `CallInput`,
+  `CallInputEvent`, `ModelCallEvent`, `CallOutcome`, `CallFinishEvent`) wired
+  across all 11 primary operations (`generate_text`, `stream_text`, `decide`,
+  `embed`, `generate_image`, `generate_speech`, `generate_video`, `transcribe`,
+  `stream_transcribe`, `rerank`, `search`) and `util::retry` (RFC-0051 /
+  RFC-0044 C5a).
+- Extended `aimux_provider_utils::DiagnosticScope` with composable RAII
+  `with_on_close`, `with_operation_observers`, `inherited_observer_count`,
+  `for_operation`, and `sync_scope`, fixed `next_attempt()` reusing `(seq, 1)`'s
+  exchange counter to prevent `Prepare` vs attempt-1 `"0.1.1"` collisions, fixed
+  `generate_video` concurrent batch/poll scoping and `ExchangePhase::Auxiliary`
+  downloads, added full scoping and stream lifecycle tracking to
+  `stream_transcribe`, moved pure redaction helpers into
+  `aimux_provider_utils::redaction`, and gated `AIMUX_LOG_BODY` reads behind
+  `tracing::enabled!(TRACE)`.
+
 ## [0.8.1] - 2026-12-08
 
 ### Added

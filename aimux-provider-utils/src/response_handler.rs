@@ -37,7 +37,7 @@ impl RequestBodySource {
     #[must_use]
     pub fn materialize(&self) -> serde_json::Value {
         match self {
-            Self::HttpBody(body) => crate::logging::redact_request_values(body),
+            Self::HttpBody(body) => crate::redaction::redact_request_values(body),
             Self::Redacted(value) => (**value).clone(),
         }
     }
@@ -51,9 +51,9 @@ impl RequestBodySource {
         match self {
             Self::HttpBody(arc_body) => {
                 let redacted = match std::sync::Arc::try_unwrap(arc_body) {
-                    Ok(HttpBody::Json(value)) => crate::logging::redact_error_context(value),
-                    Ok(other) => crate::logging::redact_request_values(&other),
-                    Err(shared) => crate::logging::redact_request_values(&shared),
+                    Ok(HttpBody::Json(value)) => crate::redaction::redact_error_context(value),
+                    Ok(other) => crate::redaction::redact_request_values(&other),
+                    Err(shared) => crate::redaction::redact_request_values(&shared),
                 };
                 std::sync::Arc::new(redacted)
             }
@@ -403,13 +403,13 @@ pub fn invalid_response_api_call(
             false,
         )),
         response_headers: Some(response_headers),
-        data: Some(crate::logging::redact_error_context(response_body)),
+        data: Some(crate::redaction::redact_error_context(response_body)),
         cause: Some(ErrorCause::source(error)),
         origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
         ..ApiCallError::new(
             error.to_string(),
             crate::http::sanitized_request_url(url),
-            crate::logging::redact_error_context(request_body_values),
+            crate::redaction::redact_error_context(request_body_values),
         )
     }))
 }
@@ -453,7 +453,7 @@ fn create_json_error_response_handler_dyn(
             provider_code: parts.provider_code,
             response_body: Some(response_body),
             response_headers: Some(headers.clone()),
-            data: parsed_data.map(crate::logging::redact_error_context),
+            data: parsed_data.map(crate::redaction::redact_error_context),
             is_retryable: aimux_provider::error::is_retryable_status(status),
             origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
             ..ApiCallError::new(message, input.url, body_source.materialize())

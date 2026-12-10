@@ -16,7 +16,7 @@
 
 | 编号 | 决定 | 后果 |
 |---|---|---|
-| L1 | 按 D17 新建 `aimux-provider`、`aimux-devtools`，`aimux-core` 拆空后改名 `aimux`；不留兼容 re-export（对齐文档 §2.1 约束 6、D31） | 每一步在同一个 PR 里改完 ops、FFI、四个工具、Node/Python 绑定（各自独立的 workspace，Python 测试里还有名为 `aimux-core` 的替身包）的全部 import |
+| L1 | 按 D17 新建 `aimux-provider`、`aimux-devtools`，保留 `aimux-core` crate 名（原 C7 改名 `aimux` 已取消）；不留兼容 re-export（对齐文档 §2.1 约束 6、D31） | 每一步在同一个 PR 里改完 ops、FFI、四个工具、Node/Python 绑定（各自独立的 workspace，Python 测试里还有名为 `aimux-core` 的替身包）的全部 import |
 | L2 | 先在 core 内部按层拆开混在一起的文件，再切 crate | crate 切分本身变成机械移动，评审只看依赖边 |
 | L3 | core 不再直接调用录制、session 存储、trace、具体下载实现；下载改为注入接口（§4）；传输层的调用关联用对齐文档 §3.5 的 `DiagnosticScope`（C3）；录制、session、trace 在调用层的接入方式由调用观测的后续 RFC 定（§4.1） | 去掉 4 个进程全局单例；关闭 RFC-0039 G-a |
 | L4 | 下载只保留一份实现：地址校验、重定向逐跳校验在 `aimux-provider-utils`，何时下载、大小上限在 `aimux` 的操作里 | 删除 core 自建的 reqwest client 和第二个重定向循环 |
@@ -240,7 +240,7 @@ trace、日志和 telemetry 怎么统一（倾向 Rig 的 span 方案）单独�
 
 1. 传输层由本文定：Fetch 观察点和 `DiagnosticScope`（上表第一行，C3）。录制、#270 的传输回放都建在它上面。
 2. 调用层（模型调用开始与结束、session 归组、缓存审计）不再由 core 直接调用，最终落在 `aimux-devtools`（§3.1、上表）。它们接到调用上的方式由后续 RFC 定，本文不先造一套之后要换掉的调用层事件接口（对齐文档 D31 不留过渡代码）。
-3. 因此 C5、C6 中“session、trace 搬进 devtools”这部分等后续 RFC 定稿再做；C1–C4、C7 不受影响。
+3. 因此 C5、C6 中“session、trace 搬进 devtools”这部分按 [RFC-0051](0051-call-observation-and-devtools.md) 实施；C1–C4 不受影响；C7（`aimux-core` 改名 `aimux`）已取消，保留 `aimux-core`。
 
 ### 4.2 `DiagnosticScope` 的内容
 
@@ -292,9 +292,9 @@ C4 是重构，不改各条下载路径现在可观察的行为。两份实现�
 | C4 | 下载归一（§4 下载一行）：video、transcribe、prompt、生成文件都走 provider-utils 的不可信 URL 下载，连接策略、UA、错误映射三个参数让各路径的代理、UA、错误照 §4.3 保持；删除 core 的 reqwest client | C3 |
 | C5 | 等调用观测的后续 RFC：按它把录制、session 归组接到调用上，去掉四个全局量 | C3、后续 RFC |
 | C6 | 新建 `aimux-devtools`，搬入录制、回放、trace、session；`rebuild_provider` 移到 ops；providers 不再依赖 core | C5 |
-| C7 | `aimux-core` 改名 `aimux`；发布顺序改为 provider → provider-utils → aimux → providers → ops → ffi（C6 之后在 providers 和 ops 之间加 devtools）：C7 可以在 C6 之前做，那时 providers 还依赖 `aimux`（C6 才去掉这条边），所以 `aimux` 先于 providers 发布；`aimux` 不依赖 providers（`aimux-core/Cargo.toml` 里没有 providers），这个顺序在 C6 前后都成立；生成物重新生成后检查不含 `aimux_core`（#268 删掉了 `aimux-ops/src/manifest/controls.rs` 和 `schema/ops/type-*.json`，master@`c0622ea4` 的 `schema/` 里已经没有 `aimux_core` 路径；ops 里 30 处 `TypeRef::of::<aimux_core::…>` 是 Rust 路径，随改名一起改）；CLI 的二进制也叫 `aimux`，给它设 `doc = false`，避免和库的文档目录冲突 | C4 |
+| C7（已取消） | ~~`aimux-core` 改名 `aimux`~~ — **已取消**：保留 `aimux-core` 目录与 crate 名（`aimux_core`），不再改名为 `aimux`；发布顺序保持 `aimux-provider` → `aimux-provider-utils` → `aimux-core` → `aimux-providers` →（C6 后 `aimux-devtools`）→ `aimux-ops` → `aimux-ffi` | — |
 
-C5、C6 要等调用观测的后续 RFC（§4.1）；改名 C7 不依赖它们，C4 之后就可以做，`aimux` 里暂时留着的录制、session、trace 在 C5、C6 再搬出。`aimux-providers` 内部的目录整理与 C 系列互不阻塞；它先做的话，C2/C3 改 import 时对着整理好的目录一次改完。
+C5、C6 按 [RFC-0051](0051-call-observation-and-devtools.md) 推进；原计划的 C7（`aimux-core` → `aimux` 改名）已取消，工作区继续保留 `aimux-core`。`aimux-providers` 内部的目录整理与 C 系列互不阻塞；它先做的话，C2/C3 改 import 时对着整理好的目录一次改完。
 
 与其他工作的关系：
 
@@ -328,7 +328,7 @@ C5、C6 要等调用观测的后续 RFC（§4.1）；改名 C7 不依赖它们�
 
 1. 依赖边检查（新增脚本，读 `cargo metadata`，进 CI）：`aimux-provider` 不依赖任何 aimux crate，也不依赖 reqwest、tokio 网络特性；`aimux-provider-utils` 只依赖 `aimux-provider`；workspace 里没有 `aimux-stream`；`aimux-providers` 不依赖 `aimux`、`aimux-devtools`；`aimux` 不依赖 `aimux-providers`、`aimux-devtools`；`aimux-devtools` 不依赖 `aimux-providers`。
 2. §4 列出的四个全局量不再存在。`aimux` 里其余的 `static` 可变全局都在允许列表里，每一项注明对应的上游全局（例如照上游做的全局 telemetry 注册：`ai/src/telemetry/telemetry-registry.ts:6`、`ai/src/global.ts:54`）；task-local 的操作设置和 `DiagnosticScope` 不算。
-3. workspace 里任何地方都不出现 `aimux_core`（C7 后）。
+3. ~~workspace 里任何地方都不出现 `aimux_core`（C7 后）。~~（C7 已取消，保留 `aimux-core` / `aimux_core`。）
 4. 每个 PR 的测试数量前后相等（`cargo test --workspace -- --list`），生成物重新生成后无 diff。
 5. 产物体积不超过 RFC-0043 记录的当前值。
 

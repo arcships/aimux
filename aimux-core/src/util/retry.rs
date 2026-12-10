@@ -7,7 +7,6 @@ use rand::Rng;
 
 use aimux_provider::AbortSignal;
 use aimux_provider::error::{AiMuxError, RetryError, RetryErrorReason};
-use aimux_provider_utils::DiagnosticScope;
 
 /// Default maximum number of retries after the initial attempt.
 pub(super) const DEFAULT_MAX_RETRIES: u32 = 2;
@@ -118,16 +117,16 @@ where
 {
     let mut errors = Vec::new();
     let mut exponential_delay = initial_delay_ms;
-    let base_scope = DiagnosticScope::current();
 
     loop {
-        let attempt_scope = base_scope.as_ref().map(DiagnosticScope::next_attempt);
+        if let Some(signal) = abort_signal
+            && signal.is_aborted()
+        {
+            return Err(AiMuxError::from_abort_signal(signal));
+        }
         let attempt_future = async {
             match abort_signal {
                 Some(signal) => {
-                    if signal.is_aborted() {
-                        return Err(AiMuxError::from_abort_signal(signal));
-                    }
                     tokio::select! {
                         biased;
                         () = signal.cancelled() => Err(AiMuxError::from_abort_signal(signal)),
@@ -137,10 +136,7 @@ where
                 None => operation().await,
             }
         };
-        let result = match attempt_scope {
-            Some(scope) => DiagnosticScope::scope(Some(scope), attempt_future).await,
-            None => attempt_future.await,
-        };
+        let result = crate::observation::run_attempt(attempt_future).await;
 
         match result {
             Ok(value) => return Ok(value),

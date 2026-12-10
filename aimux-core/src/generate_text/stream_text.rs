@@ -27,6 +27,7 @@ use super::text_stream_part::{
     widen_stream_part,
 };
 use super::tool_call::ToolCall;
+use crate::observation::{CallInput, ObservedStream, OperationKind, enter_operation, scope_call};
 use crate::operation::OperationSettings;
 use crate::util::{retry, timeout};
 use aimux_provider::error::AiMuxError;
@@ -95,92 +96,90 @@ async fn stream_in_operation(
     options: GenerateTextOptions,
     settings: OperationSettings,
 ) -> Result<StreamTextResult, AiMuxError> {
-    // 1. Convert user prompt to provider-facing prompt.
+    let mut active = enter_operation(
+        OperationKind::LanguageModel,
+        model.provider(),
+        model.model_id(),
+        &settings,
+    );
+    let recorder = crate::recording::attach_legacy_recorder(&mut active);
+    let call_id = active.call_id().to_owned();
+    let mut legacy_input_recorded = false;
+
     let include = options.include.unwrap_or_default();
     let repair_tool_call = options.repair_tool_call.clone();
     let tools = options.tools.clone();
     let operation_instructions = options.instructions.clone();
     let output = options.output.clone();
-    if let Some(output) = &output {
-        output.validate()?;
-    }
     let stream_timeout = settings.timeout.unwrap_or_default();
-    let operation_timeout = timeout::OperationTimeout::new(stream_timeout)?;
-    let (scope, call_id, recorder) =
-        crate::recording::operation_scope("language-model", model.provider(), model.model_id());
-    let (lm_prompt, messages) = DiagnosticScope::scope(
-        Some(scope.clone().with_phase(ExchangePhase::Prepare)),
-        prepare_prompt(
-            model,
-            prompt,
-            operation_instructions.as_deref(),
-            options.download.clone(),
-            options.abort_signal.as_ref(),
-            operation_timeout,
-            repair_tool_call.is_some(),
-        ),
-    )
-    .await?;
 
-    // 2. Build CallOptions.
-    let call_options = options.into_call_options(lm_prompt);
-    // Armed before the model call (after the prompt's downloads, which only
-    // the total and step deadlines bound): providers await their first SSE
-    // event inside do_stream, so the first-chunk budget must already be
-    // counting there — a 200-then-silence server is otherwise unbounded when
-    // only first_chunk_ms is configured.
-    let first_chunk_deadline = stream_timeout
-        .first_chunk_ms
-        .map(|duration_ms| timeout::TimeoutDeadline::from_now("First chunk", duration_ms))
-        .transpose()?;
-    let abort_signal = call_options.abort_signal.clone();
-    let retries = retry::prepare_retries(settings.max_retries, abort_signal.clone());
-
-    // 2a. Record schema-2 input/provider once the prompt is ready.
-    if let Some(rec) = &recorder {
-        rec.record_input(&call_id, &call_options, model.provider(), model.model_id());
-        rec.record_provider(
-            &call_id,
-            &crate::recording::ProviderRecord::from_model(model.provider(), model.model_id()),
-        );
-        rec.record_transport_closed(&call_id);
-    }
-    let step_call_id = call_id.clone();
-    let step_model = StepModel {
-        provider: model.provider().to_owned(),
-        model_id: model.model_id().to_owned(),
-    };
-
-    // 2b. Session grouping (RFC-0024): explicit session_id first, opt-in
-    //     prompt-prefix inference as fallback. Recorded before the call so
-    //     failures are still part of the session.
-    if let (Some((session_id, source)), Some(store)) = (
-        crate::session::resolve_session_id(settings.session_id.as_deref(), &call_options.prompt),
-        crate::session::session_store(),
-    ) {
-        let call = store.append(&session_id, Some(call_id.as_str()), source);
-        if let Some(rec) = &recorder {
-            rec.record_session(&call_id, &session_id, call.step);
+    let setup = async {
+        if let Some(output) = &output {
+            output.validate()?;
         }
-    }
+        let operation_timeout = timeout::OperationTimeout::new(stream_timeout)?;
+        let (lm_prompt, messages) = active
+            .run_phase(
+                ExchangePhase::Prepare,
+                prepare_prompt(
+                    model,
+                    prompt,
+                    operation_instructions.as_deref(),
+                    options.download.clone(),
+                    options.abort_signal.as_ref(),
+                    operation_timeout,
+                    repair_tool_call.is_some(),
+                ),
+            )
+            .await?;
 
-    // 3. Call provider, inside the "generate" span (RFC-0014 §4.1 span tree).
-    //    The step starts before the retry loop (`stepStartTimestampMs`,
-    //    stream-text.ts:2399); each attempt restarts the model call's clock
-    //    (`callStartTimestampMs`, stream-language-model-call.ts:348).
-    let span = tracing::info_span!(
-        target: "aimux_core::generate",
-        "generate",
-        provider = %model.provider(),
-        model = %model.model_id(),
-        modality = "text",
-    );
-    let step_started = Instant::now();
-    let attempt_started = Mutex::new(step_started);
-    let winning_scope = Mutex::new(scope.clone());
-    let operation = DiagnosticScope::scope(
-        Some(scope),
-        retries.retry(|| {
+        let call_options = options.into_call_options(lm_prompt);
+        let first_chunk_deadline = stream_timeout
+            .first_chunk_ms
+            .map(|duration_ms| timeout::TimeoutDeadline::from_now("First chunk", duration_ms))
+            .transpose()?;
+        let abort_signal = call_options.abort_signal.clone();
+        let retries = retry::prepare_retries(settings.max_retries, abort_signal.clone());
+        active.emit_input(CallInput::LanguageModel {
+            options: &call_options,
+            settings: &settings,
+        });
+
+        if let Some(rec) = &recorder {
+            rec.record_input(&call_id, &call_options, model.provider(), model.model_id());
+            rec.record_provider(
+                &call_id,
+                &crate::recording::ProviderRecord::from_model(model.provider(), model.model_id()),
+            );
+            rec.record_transport_closed(&call_id);
+            legacy_input_recorded = true;
+        }
+
+        if let (Some((session_id, source)), Some(store)) = (
+            crate::session::resolve_session_id(
+                settings.session_id.as_deref(),
+                &call_options.prompt,
+            ),
+            crate::session::session_store(),
+        ) {
+            let call = store.append(&session_id, Some(call_id.as_str()), source);
+            if let Some(rec) = &recorder {
+                rec.record_session(&call_id, &session_id, call.step);
+            }
+        }
+
+        let span = tracing::info_span!(
+            target: "aimux_core::generate",
+            "generate",
+            provider = %model.provider(),
+            model = %model.model_id(),
+            modality = "text",
+            call_id = %call_id,
+        );
+        let step_started = Instant::now();
+        let attempt_started = Mutex::new(step_started);
+        let winning_scope = Mutex::new(active.diagnostic_scope());
+        let operation = active.run_scoped(retries.retry(|| {
             if let Some(current) = DiagnosticScope::current() {
                 *winning_scope
                     .lock()
@@ -189,27 +188,60 @@ async fn stream_in_operation(
             *attempt_started
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = Instant::now();
-            // Call-level retry boundary: once do_stream returns a stream, retry
-            // no longer recreates the provider request; the returned stream is
-            // consumed by the stream-step timeout logic below.
             model.do_stream(&call_options).instrument(span.clone())
-        }),
-    );
-    let setup_deadline = timeout::min_deadline(operation_timeout.deadline(), first_chunk_deadline);
-    let result: StreamResult =
-        match timeout::run_until(operation, abort_signal.as_ref(), setup_deadline).await {
-            Ok(r) => r,
-            Err(e) => {
-                if let Some(rec) = &recorder {
-                    rec.record_outcome(&call_id, &crate::recording::OutcomeRecord::from_error(&e));
-                }
-                return Err(e);
+        }));
+        let setup_deadline =
+            timeout::min_deadline(operation_timeout.deadline(), first_chunk_deadline);
+        let result = timeout::run_until(operation, abort_signal.as_ref(), setup_deadline).await?;
+        let call_started = *attempt_started
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let stream_scope = winning_scope
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Ok::<_, AiMuxError>((
+            result,
+            operation_timeout,
+            first_chunk_deadline,
+            abort_signal,
+            messages,
+            call_options.tool_choice,
+            step_started,
+            call_started,
+            stream_scope,
+        ))
+    }
+    .await;
+
+    let (
+        result,
+        operation_timeout,
+        first_chunk_deadline,
+        abort_signal,
+        messages,
+        tool_choice,
+        step_started,
+        call_started,
+        stream_scope,
+    ) = match setup {
+        Ok(parts) => parts,
+        Err(error) => {
+            if legacy_input_recorded && let Some(rec) = &recorder {
+                rec.record_outcome(
+                    &call_id,
+                    &crate::recording::OutcomeRecord::from_error(&error),
+                );
             }
-        };
-    let call_started = *attempt_started
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // 解构避免部分 move(result 各字段去向不同)。
+            active.finish_error(&error);
+            return Err(error);
+        }
+    };
+
+    let step_call_id = call_id.clone();
+    let step_model = StepModel {
+        provider: model.provider().to_owned(),
+        model_id: model.model_id().to_owned(),
+    };
     let StreamResult {
         stream,
         request,
@@ -222,31 +254,9 @@ async fn stream_in_operation(
     let response_headers = response.headers;
     let response_body = response.body.filter(|_| include.response_body());
 
-    // The consumption phase keeps observing the same deadlines: the
-    // first-chunk budget armed at operation start continues until the first
-    // output chunk.
     let operation_deadline = operation_timeout.deadline();
-    // A pump task drives the provider stream, so the deadlines below measure
-    // when provider output *arrives*: a deadline observed only inside
-    // `poll_next` keeps elapsing while nobody polls, charging the provider
-    // for the consumer's latency. The channel is bounded to provide
-    // backpressure when a slow consumer lags behind a high-throughput stream;
-    // `chunk_deadline` is armed only after `tx.send` completes so consumer
-    // backpressure time is not charged against the provider chunk timeout, and
-    // any terminal timeout error that arrives while the channel is full is
-    // preserved in `overflow_error` and delivered once buffered items drain.
-    // Each item is stamped with its arrival time, which the step's performance
-    // uses.
-    //
-    // Spawned even with no abort signal or deadlines armed: the pump is also
-    // the stream's terminal fuse — `Finish` and non-recoverable errors must
-    // end the stream under every configuration, or a provider that keeps the
-    // connection open after `Finish` hangs a consumer reading to end-of-stream.
-    // The pump runs in its own task, which does not inherit the recording
-    // scope; the stream carries it into every poll.
-    let stream_scope = winning_scope
-        .into_inner()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut aux_scope = Some(stream_scope.clone());
+    let aux_call_scope = active.inner_call_scope();
     let provider_stream = DiagnosticScope::scope_stream(Some(stream_scope), stream);
     let (pump, mut rx, overflow_error) = spawn_stream_pump(
         provider_stream,
@@ -256,7 +266,6 @@ async fn stream_in_operation(
         stream_timeout.chunk_ms,
     );
     let file_abort_signal = abort_signal.clone();
-    let tool_choice = call_options.tool_choice.clone();
     let needs_streamed_content = matches!(
         tool_choice,
         Some(
@@ -279,8 +288,6 @@ async fn stream_in_operation(
             let _pump = pump;
             let mut step = StreamStep::new(call_started, response_metadata);
             let mut tool_calls: HashMap<String, ToolCall> = HashMap::new();
-            // The text and reasoning parts started and not yet ended
-            // (`activeTextContent`, `activeReasoningContent`).
             let mut active_text: Vec<String> = Vec::new();
             let mut active_reasoning: Vec<String> = Vec::new();
             let mut content = needs_streamed_content.then(StreamedContent::default);
@@ -289,6 +296,7 @@ async fn stream_in_operation(
                 let next = tokio::select! {
                     biased;
                     () = timeout::wait_for_abort(abort_signal.as_ref()) => {
+                        drop(aux_scope.take());
                         yield Ok(aborted_stream_part(abort_signal.as_ref()));
                         return;
                     }
@@ -305,13 +313,14 @@ async fn stream_in_operation(
                     Ok(part) => part,
                     Err(error) => {
                         let terminal = !error.is_recoverable_stream_error();
+                        if terminal {
+                            drop(aux_scope.take());
+                        }
                         yield Err(error);
                         if terminal { return; }
                         continue;
                     }
                 };
-                // `model-call-start` only carries the warnings; every other
-                // chunk first opens the step (stream-text.ts:2822-2840).
                 if !matches!(part, StreamPart::StreamStart { .. }) {
                     if !step.started {
                         step.started = true;
@@ -330,22 +339,25 @@ async fn stream_in_operation(
                         let parsed = tokio::select! {
                             biased;
                             () = timeout::wait_for_abort(abort_signal.as_ref()) => {
+                                drop(aux_scope.take());
                                 yield Ok(aborted_stream_part(abort_signal.as_ref()));
                                 return;
                             }
-                            // Poll parse_tool_call before the deadline so an
-                            // already-ready synchronous parse is not dropped
-                            // if the consumer polls slowly after pump exit,
-                            // while a pending async repair still loses to an
-                            // expired deadline.
-                            parsed = parse_tool_call(
-                                raw,
-                                tools.as_deref(),
-                                repair_tool_call.as_ref(),
-                                &messages,
-                                operation_instructions.as_deref(),
+                            parsed = scope_call(
+                                aux_call_scope.clone(),
+                                DiagnosticScope::scope(
+                                    aux_scope.clone(),
+                                    parse_tool_call(
+                                        raw,
+                                        tools.as_deref(),
+                                        repair_tool_call.as_ref(),
+                                        &messages,
+                                        operation_instructions.as_deref(),
+                                    ),
+                                ),
                             ) => parsed,
                             () = timeout::wait_for_deadline(operation_timeout.deadline()) => {
+                                drop(aux_scope.take());
                                 yield Err(exceeded_deadline_error(operation_timeout.deadline()));
                                 return;
                             }
@@ -358,7 +370,12 @@ async fn stream_in_operation(
                         }
                     }
                     StreamPartPayload::File(file) => {
-                        match timeout::run(resolve_file(file, file_abort_signal.as_ref()), file_abort_signal.as_ref(), operation_timeout).await {
+                        let file_scope = aux_scope.as_ref().map(|s| s.clone().with_phase(ExchangePhase::Auxiliary));
+                        match timeout::run(
+                            scope_call(aux_call_scope.clone(), DiagnosticScope::scope(file_scope, resolve_file(file, file_abort_signal.as_ref()))),
+                            file_abort_signal.as_ref(),
+                            operation_timeout,
+                        ).await {
                             Ok(output) => yield Ok(TextStreamPart::File(output)),
                             Err(error) => yield Ok(TextStreamPart::Error { error }),
                         }
@@ -376,7 +393,12 @@ async fn stream_in_operation(
                         }
                     }
                     StreamPartPayload::ReasoningFile(file) => {
-                        match timeout::run(resolve_file(file, file_abort_signal.as_ref()), file_abort_signal.as_ref(), operation_timeout).await {
+                        let file_scope = aux_scope.as_ref().map(|s| s.clone().with_phase(ExchangePhase::Auxiliary));
+                        match timeout::run(
+                            scope_call(aux_call_scope.clone(), DiagnosticScope::scope(file_scope, resolve_file(file, file_abort_signal.as_ref()))),
+                            file_abort_signal.as_ref(),
+                            operation_timeout,
+                        ).await {
                             Ok(output) => yield Ok(TextStreamPart::ReasoningFile(output)),
                             Err(error) => yield Ok(TextStreamPart::Error { error }),
                         }
@@ -384,10 +406,6 @@ async fn stream_in_operation(
                     StreamPartPayload::Other(part) => match part {
                         StreamPart::StreamStart { warnings } => step.warnings = warnings,
                         StreamPart::ResponseMetadata(metadata) => step.response_metadata(metadata),
-                        // `stream-language-model-call.ts:644-687`: a response that
-                        // breaks an enforced tool choice finishes the model call
-                        // with an `error` finish reason (the raw reason is kept),
-                        // followed by an error part.
                         StreamPart::Finish { mut finish_reason, usage, provider_metadata } => {
                             let violation = tool_choice_violation_error(
                                 tool_choice.as_ref(),
@@ -414,9 +432,6 @@ async fn stream_in_operation(
                             let input = tool_calls.get(&result.tool_call_id).map(|call| call.input.clone());
                             yield Ok(provider_tool_result_part(result, input));
                         }
-                        // An empty text delta without provider metadata is not
-                        // forwarded (stream-text.ts:2881-2891); providers emit
-                        // one, e.g. OpenAI chat's opening `"content": ""`.
                         StreamPart::TextDelta { delta, provider_metadata: None, .. } if delta.is_empty() => {}
                         part => {
                             if let Some(part) = into_text_stream_part(
@@ -442,9 +457,9 @@ async fn stream_in_operation(
                     },
                 }
             }
-            // An incomplete model stream without output is an error, not an
-            // empty step; one with partial output keeps it
-            // (stream-text.ts:3015-3030).
+            // Drop generator's DiagnosticScope clone before yielding terminal parts so
+            // `ObservedStream::poll_next` releases the final `ScopeCloseGuard` synchronously.
+            drop(aux_scope.take());
             if !step.terminal && !step.saw_output {
                 yield Ok(TextStreamPart::Error { error: AiMuxError::no_output_generated(
                     "No output generated. The model stream ended without a finish chunk.",
@@ -457,12 +472,23 @@ async fn stream_in_operation(
         },
     );
 
-    let stream = crate::recording::RecordingOutcomeStream::new(stream, recorder, call_id);
+    let stream: Pin<Box<dyn Stream<Item = Result<TextStreamPart, AiMuxError>> + Send>> =
+        if recorder.is_some() {
+            Box::pin(crate::recording::RecordingOutcomeStream::new(
+                stream, recorder, call_id,
+            ))
+        } else {
+            stream
+        };
+    let stream = if active.is_active() {
+        Box::pin(ObservedStream::new(stream, active.into_guard(), None))
+            as Pin<Box<dyn Stream<Item = Result<TextStreamPart, AiMuxError>> + Send>>
+    } else {
+        stream
+    };
 
-    // 4. Return wrapped stream to user (request_body/response_headers kept for
-    //    debugging / cache probing, RFC-0015).
     Ok(StreamTextResult {
-        stream: Box::pin(stream),
+        stream,
         request_body,
         response_headers,
         call_id: step_call_id,

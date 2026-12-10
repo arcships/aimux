@@ -29,7 +29,7 @@ use futures::{Stream, StreamExt, stream::BoxStream};
 
 use aimux_provider::AbortSignal;
 
-use crate::diagnostic_scope::{DiagnosticScope, ExchangeMeta};
+use crate::diagnostic_scope::{DiagnosticScope, ExchangeMeta, ScopeCloseGuard};
 use crate::fetch::{
     Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, ProcessDefaultFetch,
 };
@@ -204,6 +204,7 @@ async fn observe_exchange_with_scope(
 ) -> Result<FetchResponse, FetchError> {
     let meta = scope.next_exchange_meta();
     let observers = scope.observers_arc();
+    let close_guard = scope.close_guard_arc();
     let started = Instant::now();
     let signal = request.signal.clone();
 
@@ -220,6 +221,7 @@ async fn observe_exchange_with_scope(
     let mut guard = InFlightExchangeGuard {
         meta: Some(meta),
         observers: Some(observers),
+        close_guard,
         started,
         signal,
     };
@@ -227,20 +229,23 @@ async fn observe_exchange_with_scope(
     match leaf.fetch(request).await {
         Ok(response) => {
             let head_offset = started.elapsed();
-            let (meta, observers, signal) = guard.disarm();
             let observed_head = ObservedResponseHead {
                 status: response.status,
                 headers: &response.headers,
                 url: &response.url,
                 head_offset,
             };
-            for observer in observers.iter() {
-                observer.on_response_head(&meta, observed_head);
+            if let (Some(meta), Some(observers)) = (&guard.meta, &guard.observers) {
+                for observer in observers.iter() {
+                    observer.on_response_head(meta, observed_head);
+                }
             }
+            let (meta, observers, close_guard, signal) = guard.disarm();
             let observed_body = ObservedBodyStream {
                 inner: response.body,
                 meta,
                 observers,
+                close_guard,
                 started,
                 signal,
                 finished: false,
@@ -267,26 +272,37 @@ type ObserverSlice = Arc<[Arc<dyn FetchObserver>]>;
 struct InFlightExchangeGuard {
     meta: Option<ExchangeMeta>,
     observers: Option<ObserverSlice>,
+    close_guard: Option<Arc<ScopeCloseGuard>>,
     started: Instant,
     signal: Option<AbortSignal>,
 }
 
 impl InFlightExchangeGuard {
-    fn disarm(&mut self) -> (ExchangeMeta, ObserverSlice, Option<AbortSignal>) {
+    fn disarm(
+        &mut self,
+    ) -> (
+        ExchangeMeta,
+        ObserverSlice,
+        Option<Arc<ScopeCloseGuard>>,
+        Option<AbortSignal>,
+    ) {
         (
             self.meta.take().expect("guard disarmed once"),
             self.observers.take().expect("guard disarmed once"),
+            self.close_guard.take(),
             self.signal.take(),
         )
     }
 
     fn finish(&mut self, terminal: FetchExchangeTerminal) {
+        let close_guard = self.close_guard.take();
         if let (Some(meta), Some(observers)) = (self.meta.take(), self.observers.take()) {
             let offset = self.started.elapsed();
             for observer in observers.iter() {
                 observer.on_exchange_finished(&meta, offset, &terminal);
             }
         }
+        drop(close_guard);
     }
 }
 
@@ -310,6 +326,7 @@ struct ObservedBodyStream {
     inner: BoxStream<'static, Result<Bytes, FetchError>>,
     meta: ExchangeMeta,
     observers: ObserverSlice,
+    close_guard: Option<Arc<ScopeCloseGuard>>,
     started: Instant,
     signal: Option<AbortSignal>,
     finished: bool,
@@ -317,6 +334,7 @@ struct ObservedBodyStream {
 
 impl ObservedBodyStream {
     fn finish(&mut self, terminal: FetchExchangeTerminal) {
+        let close_guard = self.close_guard.take();
         if !self.finished {
             self.finished = true;
             let offset = self.started.elapsed();
@@ -324,6 +342,7 @@ impl ObservedBodyStream {
                 observer.on_exchange_finished(&self.meta, offset, &terminal);
             }
         }
+        drop(close_guard);
     }
 }
 

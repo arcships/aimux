@@ -16,7 +16,7 @@
 
 use aimux_provider::language_model_message::LanguageModelPrompt;
 use aimux_provider::options::CallOptions;
-use aimux_provider_utils::{DiagnosticScope, FetchObserver, redact_json};
+use aimux_provider_utils::{FetchObserver, redact_json};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -647,72 +647,21 @@ pub fn detach_recording_if(expected: &Arc<dyn Recorder>) -> Option<Arc<dyn Recor
     }
 }
 
-/// Builds the operation's [`DiagnosticScope`] for a recordable Core operation
-/// (`generate_text`, `stream_text`, `decide`).
-///
-/// Inherits observers from any enclosing [`DiagnosticScope`]. When an outer
-/// operation is already active, allocates a fresh `call_id` linked via
-/// `parent_call_id`; when an outer observer-only scope has no `operation` set,
-/// reuses its `call_id`. If global recording is enabled, attaches a per-call
-/// [`RecorderFetchObserver`] so nested operations never double-record.
-pub(crate) fn operation_scope(
-    operation: &'static str,
-    provider: &str,
-    model_id: &str,
-) -> (DiagnosticScope, String, Option<Arc<dyn Recorder>>) {
-    let active_recorder = recorder();
-    let (mut scope, call_id) = build_operation_scope(operation, provider, model_id);
-    if let Some(rec) = &active_recorder {
-        let observer: Arc<dyn FetchObserver> = Arc::new(RecorderFetchObserver::for_call(
-            call_id.as_str(),
-            rec.clone(),
-        ));
-        scope = scope.with_additional_observer(observer);
+/// Transitional C5a helper: attaches the legacy process-global [`Recorder`]'s
+/// [`RecorderFetchObserver`] onto `active` unless explicitly silenced by `CallScope::none()`.
+pub(crate) fn attach_legacy_recorder(
+    active: &mut crate::observation::ActiveCall,
+) -> Option<Arc<dyn Recorder>> {
+    if active.is_silenced() {
+        return None;
     }
-    (scope, call_id, active_recorder)
-}
-
-/// Builds the operation's [`DiagnosticScope`] for non-recorded Core operations
-/// (`embed`, `generate_image`, `generate_speech`, `generate_video`, `rerank`,
-/// `search`, `transcribe`), inheriting outer observers without attaching the
-/// schema-2 global recorder.
-pub(crate) fn unrecorded_operation_scope(
-    operation: &'static str,
-    provider: &str,
-    model_id: &str,
-) -> DiagnosticScope {
-    build_operation_scope(operation, provider, model_id).0
-}
-
-fn build_operation_scope(
-    operation: &'static str,
-    provider: &str,
-    model_id: &str,
-) -> (DiagnosticScope, String) {
-    match DiagnosticScope::current() {
-        Some(outer) if outer.operation().is_none() => {
-            let call_id = outer.call_id().to_owned();
-            let scope = outer
-                .with_operation(operation)
-                .with_model(provider, model_id);
-            (scope, call_id)
-        }
-        Some(outer) => {
-            let call_id = new_call_id();
-            let scope = outer
-                .nested(call_id.as_str())
-                .with_operation(operation)
-                .with_model(provider, model_id);
-            (scope, call_id)
-        }
-        None => {
-            let call_id = new_call_id();
-            let scope = DiagnosticScope::without_observers(call_id.as_str())
-                .with_operation(operation)
-                .with_model(provider, model_id);
-            (scope, call_id)
-        }
-    }
+    let active_recorder = recorder()?;
+    let observer: Arc<dyn FetchObserver> = Arc::new(RecorderFetchObserver::for_call(
+        active.call_id(),
+        active_recorder.clone(),
+    ));
+    active.attach_operation_fetch_observer(observer);
+    Some(active_recorder)
 }
 
 /// 热路径检查(关闭时 None,≈1 读锁 + 1 次 Arc clone)。
@@ -725,15 +674,9 @@ pub fn recorder() -> Option<Arc<dyn Recorder>> {
 
 // ── call_id 生成 ──────────────────────────────────────────────────────────
 
-static CALL_SEQ: AtomicU64 = AtomicU64::new(0);
-
-/// 生成进程级唯一 call_id(`call-{ns}-{seq}`;与 session.rs 同构)。
+/// 生成进程级唯一 call_id(`call-{ns}-{seq}`;委托 `observation::new_call_id`)。
 pub(crate) fn new_call_id() -> String {
-    let ns = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    format!("call-{ns}-{}", CALL_SEQ.fetch_add(1, Ordering::Relaxed))
+    crate::observation::new_call_id()
 }
 
 // ── JsonlRecorder(专用 writer thread;completion barrier;oneshot flush)──
@@ -2354,6 +2297,7 @@ impl<S> Drop for RecordingOutcomeStream<S> {
 mod tests {
     use super::*;
     use crate::generate::GenerateTextOptions;
+    use aimux_provider_utils::DiagnosticScope;
 
     struct CaptureRecorder(std::sync::Mutex<Vec<OutcomeRecord>>);
 

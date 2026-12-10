@@ -646,3 +646,262 @@ async fn early_drop_stream_error_and_in_flight_cancel_each_finish_exactly_once()
         }
     ));
 }
+
+#[tokio::test]
+async fn with_on_close_fires_strictly_after_exchange_finished_across_all_terminal_paths() {
+    struct LogObserver {
+        log: Arc<Mutex<Vec<String>>>,
+        panic_on_head: bool,
+    }
+
+    impl FetchObserver for LogObserver {
+        fn on_response_head(&self, _meta: &ExchangeMeta, _response: ObservedResponseHead<'_>) {
+            if self.panic_on_head {
+                panic!("simulated observer panic in on_response_head");
+            }
+        }
+
+        fn on_exchange_finished(
+            &self,
+            meta: &ExchangeMeta,
+            _offset: Duration,
+            terminal: &FetchExchangeTerminal,
+        ) {
+            let kind = match terminal {
+                FetchExchangeTerminal::Eof => "eof",
+                FetchExchangeTerminal::Abandoned => "abandoned",
+                FetchExchangeTerminal::Error {
+                    kind: FetchErrorKind::Connect,
+                    ..
+                } => "connect",
+                FetchExchangeTerminal::Error {
+                    kind: FetchErrorKind::Io,
+                    ..
+                } => "io",
+                FetchExchangeTerminal::Error {
+                    kind: FetchErrorKind::Aborted,
+                    ..
+                } => "aborted",
+                FetchExchangeTerminal::Error { .. } => "other",
+            };
+            self.log
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(format!("finished:{}:{kind}", meta.exchange_id()));
+        }
+    }
+
+    struct TwoChunkLeaf;
+    #[async_trait]
+    impl Fetch for TwoChunkLeaf {
+        async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
+            Ok(FetchResponse {
+                status: StatusCode::OK,
+                headers: HeaderMap::new(),
+                url: request.url,
+                body: stream::iter(vec![
+                    Ok(Bytes::from_static(b"a")),
+                    Ok(Bytes::from_static(b"b")),
+                ])
+                .boxed(),
+            })
+        }
+    }
+
+    struct ConnectFailLeaf;
+    #[async_trait]
+    impl Fetch for ConnectFailLeaf {
+        async fn fetch(&self, _request: FetchRequest) -> Result<FetchResponse, FetchError> {
+            Err(FetchError::Connect(SourceError::from("refused")))
+        }
+    }
+
+    struct FailingStreamLeaf;
+    #[async_trait]
+    impl Fetch for FailingStreamLeaf {
+        async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
+            Ok(FetchResponse {
+                status: StatusCode::OK,
+                headers: HeaderMap::new(),
+                url: request.url,
+                body: stream::iter(vec![Err(FetchError::Io(SourceError::from("reset")))]).boxed(),
+            })
+        }
+    }
+
+    struct HangingLeaf;
+    #[async_trait]
+    impl Fetch for HangingLeaf {
+        async fn fetch(&self, _request: FetchRequest) -> Result<FetchResponse, FetchError> {
+            std::future::pending::<()>().await;
+            unreachable!()
+        }
+    }
+
+    // 1. EOF fires on_close before body stream is dropped when scope already dropped.
+    let log = Arc::new(Mutex::new(Vec::<String>::new()));
+    let obs: Arc<dyn FetchObserver> = Arc::new(LogObserver {
+        log: log.clone(),
+        panic_on_head: false,
+    });
+    let close_log = log.clone();
+    let scope = DiagnosticScope::without_observers("c-eof")
+        .with_operation_observers(&[obs])
+        .with_on_close(move || close_log.lock().unwrap().push("closed:eof".into()));
+    let mut body = DiagnosticScope::scope(
+        Some(scope),
+        ObservedFetch::new(Arc::new(TwoChunkLeaf)).fetch(FetchRequest::new(
+            Method::GET,
+            "https://example.test/eof".parse().unwrap(),
+        )),
+    )
+    .await
+    .unwrap()
+    .bytes_stream();
+    assert!(
+        log.lock().unwrap().is_empty(),
+        "open body must hold close guard"
+    );
+    while body.next().await.is_some() {}
+    assert_eq!(
+        *log.lock().unwrap(),
+        vec!["finished:0.1.1:eof", "closed:eof"],
+        "EOF must release close guard without waiting for stream drop"
+    );
+    drop(body);
+
+    // 2. Connect error.
+    let log = Arc::new(Mutex::new(Vec::<String>::new()));
+    let obs: Arc<dyn FetchObserver> = Arc::new(LogObserver {
+        log: log.clone(),
+        panic_on_head: false,
+    });
+    let close_log = log.clone();
+    let scope = DiagnosticScope::without_observers("c-conn")
+        .with_operation_observers(&[obs])
+        .with_on_close(move || close_log.lock().unwrap().push("closed:connect".into()));
+    let _ = DiagnosticScope::scope(
+        Some(scope),
+        ObservedFetch::new(Arc::new(ConnectFailLeaf)).fetch(FetchRequest::new(
+            Method::GET,
+            "https://example.test/conn".parse().unwrap(),
+        )),
+    )
+    .await;
+    assert_eq!(
+        *log.lock().unwrap(),
+        vec!["finished:0.1.1:connect", "closed:connect"]
+    );
+
+    // 3. Mid-body Io error.
+    let log = Arc::new(Mutex::new(Vec::<String>::new()));
+    let obs: Arc<dyn FetchObserver> = Arc::new(LogObserver {
+        log: log.clone(),
+        panic_on_head: false,
+    });
+    let close_log = log.clone();
+    let scope = DiagnosticScope::without_observers("c-io")
+        .with_operation_observers(&[obs])
+        .with_on_close(move || close_log.lock().unwrap().push("closed:io".into()));
+    let mut body = DiagnosticScope::scope(
+        Some(scope),
+        ObservedFetch::new(Arc::new(FailingStreamLeaf)).fetch(FetchRequest::new(
+            Method::GET,
+            "https://example.test/io".parse().unwrap(),
+        )),
+    )
+    .await
+    .unwrap()
+    .bytes_stream();
+    assert!(body.next().await.unwrap().is_err());
+    assert_eq!(*log.lock().unwrap(), vec!["finished:0.1.1:io", "closed:io"]);
+
+    // 4. In-flight select! cancellation.
+    let log = Arc::new(Mutex::new(Vec::<String>::new()));
+    let obs: Arc<dyn FetchObserver> = Arc::new(LogObserver {
+        log: log.clone(),
+        panic_on_head: false,
+    });
+    let close_log = log.clone();
+    let scope = DiagnosticScope::without_observers("c-cancel")
+        .with_operation_observers(&[obs])
+        .with_on_close(move || close_log.lock().unwrap().push("closed:cancel".into()));
+    let signal = AbortSignal::new();
+    let mut req = FetchRequest::new(Method::GET, "https://example.test/hang".parse().unwrap());
+    req.signal = Some(signal.clone());
+    let observed = ObservedFetch::new(Arc::new(HangingLeaf));
+    DiagnosticScope::scope(Some(scope), async move {
+        let mut fut = Box::pin(observed.fetch(req));
+        tokio::select! {
+            _ = &mut fut => panic!("hanging fetch must not complete"),
+            () = async {
+                tokio::task::yield_now().await;
+                signal.abort();
+            } => {}
+        }
+    })
+    .await;
+    assert_eq!(
+        *log.lock().unwrap(),
+        vec!["finished:0.1.1:aborted", "closed:cancel"]
+    );
+
+    // 5. Early body drop.
+    let log = Arc::new(Mutex::new(Vec::<String>::new()));
+    let obs: Arc<dyn FetchObserver> = Arc::new(LogObserver {
+        log: log.clone(),
+        panic_on_head: false,
+    });
+    let close_log = log.clone();
+    let scope = DiagnosticScope::without_observers("c-drop")
+        .with_operation_observers(&[obs])
+        .with_on_close(move || close_log.lock().unwrap().push("closed:drop".into()));
+    let mut body = DiagnosticScope::scope(
+        Some(scope),
+        ObservedFetch::new(Arc::new(TwoChunkLeaf)).fetch(FetchRequest::new(
+            Method::GET,
+            "https://example.test/drop".parse().unwrap(),
+        )),
+    )
+    .await
+    .unwrap()
+    .bytes_stream();
+    let _ = body.next().await;
+    assert!(log.lock().unwrap().is_empty());
+    drop(body);
+    assert_eq!(
+        *log.lock().unwrap(),
+        vec!["finished:0.1.1:abandoned", "closed:drop"]
+    );
+
+    // 6. Panic in on_response_head still unwinds guard -> on_exchange_finished -> on_close.
+    let log = Arc::new(Mutex::new(Vec::<String>::new()));
+    let obs: Arc<dyn FetchObserver> = Arc::new(LogObserver {
+        log: log.clone(),
+        panic_on_head: true,
+    });
+    let close_log = log.clone();
+    let scope = DiagnosticScope::without_observers("c-panic")
+        .with_operation_observers(&[obs])
+        .with_on_close(move || {
+            close_log
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push("closed:panic".into());
+        });
+    let join = tokio::spawn(DiagnosticScope::scope(Some(scope), async move {
+        let observed = ObservedFetch::new(Arc::new(TwoChunkLeaf));
+        let _ = observed
+            .fetch(FetchRequest::new(
+                Method::GET,
+                "https://example.test/panic".parse().unwrap(),
+            ))
+            .await;
+    }))
+    .await;
+    assert!(join.is_err());
+    assert_eq!(
+        *log.lock().unwrap(),
+        vec!["finished:0.1.1:abandoned", "closed:panic"]
+    );
+}

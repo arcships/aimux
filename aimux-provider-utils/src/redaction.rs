@@ -181,3 +181,100 @@ pub fn sanitize_location_header(raw: &str) -> String {
         stripped.to_owned()
     }
 }
+
+/// Body log truncation limit in bytes (RFC-0014 §4.3).
+pub(crate) const BODY_LOG_LIMIT: usize = 4096;
+const ERROR_CONTEXT_MAX_DEPTH: usize = 8;
+const ERROR_CONTEXT_MAX_ITEMS: usize = 128;
+const ERROR_CONTEXT_MAX_STRING: usize = 4096;
+
+/// Whether request/response body trace logging is enabled (`AIMUX_LOG_BODY=1`).
+#[must_use]
+pub(crate) fn body_logging_enabled() -> bool {
+    std::env::var("AIMUX_LOG_BODY")
+        .map(|v| v == "1")
+        .unwrap_or(false)
+}
+
+fn truncate_body(body: &str) -> &str {
+    if body.len() <= BODY_LOG_LIMIT {
+        return body;
+    }
+    let mut end = BODY_LOG_LIMIT;
+    while end > 0 && !body.is_char_boundary(end) {
+        end -= 1;
+    }
+    &body[..end]
+}
+
+/// Redact and truncate a body for trace logging.
+#[must_use]
+pub(crate) fn redact_body(body: &str) -> String {
+    let truncated = truncate_body(body);
+    match serde_json::from_str::<serde_json::Value>(truncated) {
+        Ok(value) => serde_json::to_string(&redact_error_context(value))
+            .unwrap_or_else(|_| truncated.to_owned()),
+        Err(_) => truncated.to_owned(),
+    }
+}
+
+/// Redact and bound structured values before exposing them in an API error.
+#[must_use]
+pub fn redact_error_context(value: serde_json::Value) -> serde_json::Value {
+    redact_value(value, 0)
+}
+
+fn redact_value(value: serde_json::Value, depth: usize) -> serde_json::Value {
+    use serde_json::Value;
+    if depth >= ERROR_CONTEXT_MAX_DEPTH {
+        return Value::String("[MAX_DEPTH]".to_owned());
+    }
+    match value {
+        Value::Object(map) => {
+            let mut out = serde_json::Map::with_capacity(map.len().min(ERROR_CONTEXT_MAX_ITEMS));
+            for (index, (key, value)) in map.into_iter().enumerate() {
+                if index == ERROR_CONTEXT_MAX_ITEMS {
+                    out.insert("__truncated__".into(), Value::Bool(true));
+                    break;
+                }
+                if is_sensitive_key(&key) {
+                    out.insert(key, Value::String("[REDACTED]".to_owned()));
+                } else {
+                    out.insert(key, redact_value(value, depth + 1));
+                }
+            }
+            Value::Object(out)
+        }
+        Value::Array(items) => {
+            let original_len = items.len();
+            let mut items: Vec<_> = items
+                .into_iter()
+                .take(ERROR_CONTEXT_MAX_ITEMS)
+                .map(|value| redact_value(value, depth + 1))
+                .collect();
+            if original_len > ERROR_CONTEXT_MAX_ITEMS {
+                items.push(serde_json::json!({
+                    "__truncated_items__": original_len - ERROR_CONTEXT_MAX_ITEMS
+                }));
+            }
+            Value::Array(items)
+        }
+        Value::String(value) if value.len() > ERROR_CONTEXT_MAX_STRING => {
+            Value::String(format!("[STRING {} bytes]", value.len()))
+        }
+        other => other,
+    }
+}
+
+/// Sanitize request values before storing them in a public `ApiCallError`.
+#[must_use]
+pub(crate) fn redact_request_values(body: &crate::http::HttpBody) -> serde_json::Value {
+    match body {
+        crate::http::HttpBody::Json(value) => redact_error_context(value.clone()),
+        crate::http::HttpBody::Bytes(bytes, content_type) => serde_json::json!({
+            "content_type": content_type,
+            "length": bytes.len(),
+        }),
+        crate::http::HttpBody::Empty => serde_json::json!({}),
+    }
+}
