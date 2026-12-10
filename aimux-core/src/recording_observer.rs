@@ -37,6 +37,7 @@ const RECORD_BODY_CAP: usize = 1 << 20;
 pub struct RecorderFetchObserver {
     recorder: Arc<dyn Recorder>,
     filter_call_id: Option<Arc<str>>,
+    close_on_exchange_finish: bool,
     state: Mutex<ObserverState>,
 }
 
@@ -81,6 +82,7 @@ impl RecorderFetchObserver {
         Self {
             recorder,
             filter_call_id: None,
+            close_on_exchange_finish: true,
             state: Mutex::new(ObserverState::default()),
         }
     }
@@ -115,6 +117,20 @@ impl RecorderFetchObserver {
         Self {
             recorder,
             filter_call_id: Some(call_id.into()),
+            close_on_exchange_finish: true,
+            state: Mutex::new(ObserverState::default()),
+        }
+    }
+
+    /// Creates an observer managed by [`crate::devtools::Devtools`] /
+    /// [`crate::devtools::RecorderObserver`], where `CallObserver::on_transport_closed`
+    /// owns closing the call's transport record across retries and sub-calls.
+    #[must_use]
+    pub(crate) fn for_devtools(recorder: Arc<dyn Recorder>) -> Self {
+        Self {
+            recorder,
+            filter_call_id: None,
+            close_on_exchange_finish: false,
             state: Mutex::new(ObserverState::default()),
         }
     }
@@ -374,6 +390,9 @@ impl FetchObserver for RecorderFetchObserver {
                     finalized: true,
                 },
             );
+        }
+        if self.close_on_exchange_finish {
+            self.recorder.record_transport_closed(&meta.call_id);
         }
     }
 }

@@ -174,7 +174,7 @@ impl RecorderObserver {
     /// [`RecorderFetchObserver`].
     #[must_use]
     pub fn new(recorder: Arc<dyn Recorder>) -> Self {
-        let fetch_observer = Arc::new(RecorderFetchObserver::new(Arc::clone(&recorder)));
+        let fetch_observer = Arc::new(RecorderFetchObserver::for_devtools(Arc::clone(&recorder)));
         Self {
             recorder,
             fetch_observer,
