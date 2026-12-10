@@ -289,7 +289,10 @@ impl HandleRegistry {
         self.devtools.attach_session(owner, tracker)
     }
 
-    pub(crate) fn owner_active_sessions(&self, owner: Owner) -> aimux_core::devtools::ActiveSessions {
+    pub(crate) fn owner_active_sessions(
+        &self,
+        owner: Owner,
+    ) -> aimux_core::devtools::ActiveSessions {
         self.devtools.active_sessions(owner)
     }
 

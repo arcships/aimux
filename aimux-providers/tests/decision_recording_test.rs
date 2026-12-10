@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use aimux_core::decide::{DecideOptions, decide};
 use aimux_core::devtools::Devtools;
-use aimux_core::recording::{JsonlRecorder, OutcomeStatus, Recording, RecordingOperation, RingRecorder};
+use aimux_core::recording::{
+    JsonlRecorder, OutcomeStatus, Recording, RecordingOperation, RingRecorder,
+};
 use aimux_core::replay::{MockDecisionReplayModel, replay_decision_with_model};
 use aimux_provider::Provider;
 use aimux_provider::decision_model::*;
