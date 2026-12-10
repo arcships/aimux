@@ -68,6 +68,7 @@ impl LanguageModel for Probe {
             provider_metadata: None,
             response: None,
             request: None,
+            structured_output_text: None,
         })
     }
     async fn do_stream(&self, options: &CallOptions) -> Result<StreamResult, AiMuxError> {
