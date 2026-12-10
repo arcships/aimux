@@ -9,8 +9,8 @@ use serde::Deserialize;
 use serde_json::json;
 
 use aimux_core::prompt::convert_to_language_model_prompt;
-use aimux_core::recording::Recording;
-use aimux_core::replay::{MockReplayModel, ReplayOverrides, replay_with_model};
+use aimux_devtools::recording::Recording;
+use aimux_devtools::replay::{MockReplayModel, ReplayOverrides, replay_with_model};
 use aimux_provider::error::{AiMuxError, ErrorCause};
 use aimux_provider::language_model::LanguageModel;
 use aimux_provider_utils::message::ModelPrompt;
@@ -92,7 +92,7 @@ async fn run_inner(state: AppState, req: ReplayRequest) -> Result<Response, AiMu
         );
     }
     let registry = aimux_core::create_provider_registry(providers, Default::default());
-    let model = aimux_providers::rebuild_provider(&recording.provider, &registry)?;
+    let model = aimux_devtools::replay::rebuild_provider(&recording.provider, &registry)?;
 
     let mut overrides = ReplayOverrides {
         prompt: None,

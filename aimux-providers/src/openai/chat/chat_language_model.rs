@@ -203,7 +203,7 @@ pub(crate) async fn execute_generate(
         header_layers,
         aimux_provider_utils::HttpBody::Json(body.clone()),
         aimux_provider_utils::create_json_response_handler_with_body::<ChatCompletionResponse>(
-            aimux_core::generate::provider_response_body_preference().unwrap_or(true),
+            aimux_provider_utils::provider_response_body_preference().unwrap_or(true),
         ),
         crate::openai::error::openai_failed_response_handler(),
     )

@@ -317,7 +317,7 @@ async fn handle_exhausted_negative_state_behaves_per_contract() {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use aimux_core::recording::{InputRecord, ProviderRecord, Recording};
+    use aimux_devtools::recording::{InputRecord, ProviderRecord, Recording};
     use aimux_ops::dispatch;
     use aimux_ops::envelope::{OpsError, ProtocolError};
     use aimux_ops::handle::{

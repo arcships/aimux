@@ -3,7 +3,8 @@
 use crate::envelope::ProtocolError;
 use crate::handle::HandleKind;
 use crate::manifest::{MANIFEST_REVISION, manifest_digest};
-use aimux_provider_utils::{ProxyConfig, fetch, logging};
+use aimux_devtools::logging;
+use aimux_provider_utils::{ProxyConfig, fetch};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::dispatch::{
@@ -54,7 +55,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         side_effects: true,
         retry_owner: "none",
         source_symbols: &[
-            "aimux_provider_utils::logging::configure_logging",
+            "aimux_devtools::logging::configure_logging",
             "aimux_provider_utils::fetch::configure_startup_proxy",
         ],
     },

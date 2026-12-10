@@ -187,6 +187,9 @@ impl<'a> Dispatcher<'a> {
         }
         let target = resolve(self.registry, &ctx, handle, descriptor)?;
         validate_secondary(self.registry, &mut ctx, descriptor, &params)?;
+        if !descriptor.name.starts_with("runtime.") {
+            aimux_devtools::logging::auto_init_from_env();
+        }
         let abort = ctx
             .abort
             .clone()
@@ -229,6 +232,9 @@ impl<'a> Dispatcher<'a> {
         params.validate_object()?;
         let target = resolve(self.registry, &ctx, handle, descriptor)?;
         validate_secondary(self.registry, &mut ctx, descriptor, &params)?;
+        if !descriptor.name.starts_with("runtime.") {
+            aimux_devtools::logging::auto_init_from_env();
+        }
         let abort = ctx
             .abort
             .get_or_insert_with(aimux_provider::AbortSignal::new)

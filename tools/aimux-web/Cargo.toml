@@ -16,11 +16,20 @@ name = "aimux-web"
 path = "src/main.rs"
 required-features = ["console"]
 
+[[example]]
+name = "gen_demo_fixtures"
+required-features = ["console"]
+
+[[example]]
+name = "gen_fixture"
+required-features = ["console"]
+
 [features]
 default = ["console"]
 # The axum console. Codegen depends on this crate with default-features off
 # so it only compiles the wire DTOs.
 console = [
+    "dep:aimux-devtools",
     "dep:aimux-providers",
     "dep:tokio",
     "dep:anyhow",
@@ -44,6 +53,7 @@ aimux-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 schemars = { workspace = true }
+aimux-devtools = { workspace = true, optional = true }
 aimux-providers = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }

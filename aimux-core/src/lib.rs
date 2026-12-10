@@ -19,8 +19,6 @@
 
 pub mod composite;
 pub mod decide;
-mod decision_replay;
-pub mod devtools;
 pub mod embed;
 pub mod generate;
 pub mod generate_image;
@@ -35,17 +33,12 @@ pub mod observation;
 pub mod openai_output;
 pub mod operation;
 pub mod prompt;
-pub mod recording;
-mod recording_observer;
 pub mod registry;
-pub mod replay;
 pub mod rerank;
 mod schema_validator;
 pub mod search;
-pub mod session;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
-pub mod trace;
 pub mod transcribe;
 pub mod util;
 

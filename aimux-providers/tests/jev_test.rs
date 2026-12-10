@@ -12,8 +12,6 @@ use serde_json::{Value, json};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_providers::test_support::replay;
-
 fn fixture() -> Value {
     let fixture: Value = serde_json::from_str(include_str!("fixtures/jev_systemone.json")).unwrap();
     fixture["response"].clone()
@@ -105,26 +103,6 @@ async fn official_choice_requires_a_maximum_probability_and_accepts_ties() {
             );
         }
         assert_eq!(server.received_requests().await.unwrap().len(), 1);
-    }
-}
-
-#[tokio::test]
-async fn recorded_official_live_responses_replay_through_core_validation() {
-    for line in include_str!("fixtures/jev_systemone_live.jsonl").lines() {
-        let recording: aimux_core::recording::Recording = serde_json::from_str(line).unwrap();
-        let server = MockServer::start().await;
-        replay::mount_recording(&server, &recording).await;
-        let request: DecideOptions =
-            serde_json::from_value(recording.input.options.clone()).unwrap();
-        let result = decide(model(&server).as_ref(), request).await.unwrap();
-        let result = serde_json::to_value(result).unwrap();
-        let expected = recording.outcome.decision_result.unwrap();
-        for field in ["answers", "rounding", "usage", "providerMetadata"] {
-            assert!(expected.get(field).is_some(), "{field}");
-            assert_eq!(result[field], expected[field]);
-        }
-        assert_eq!(result["response"]["body"], expected["response"]["body"]);
-        assert_eq!(result["response"]["modelId"], "jev-1.13.0");
     }
 }
 

@@ -147,7 +147,7 @@ impl TraceMiddleware {
     fn make_record_ctx(&self, model: &dyn LanguageModel, ttft_ms: Arc<AtomicU64>) -> RecordCtx {
         let call_id = aimux_provider_utils::DiagnosticScope::current()
             .map(|scope| scope.call_id().to_owned());
-        let session_id = crate::operation::OperationSettings::current()
+        let session_id = aimux_core::operation::OperationSettings::current()
             .and_then(|settings| settings.session_id)
             .or_else(|| {
                 self.active_sessions

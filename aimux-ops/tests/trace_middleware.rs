@@ -1,5 +1,5 @@
 //! Trace decorators reached through model and provider wrapping.
-use aimux_core::trace::RingTraceStore;
+use aimux_devtools::trace::RingTraceStore;
 use aimux_ops::{Ctx, Entry, HandleId, HandleKind, HandleRegistry, Owner, dispatch};
 use aimux_provider::options::CallOptions;
 use aimux_provider::result::{GenerateResult, StreamResult};
@@ -91,7 +91,7 @@ fn store(owner: Owner, id: HandleId) -> Arc<RingTraceStore> {
     store
 }
 
-fn records(sink: &RingTraceStore) -> Vec<aimux_core::trace::TraceRecord> {
+fn records(sink: &RingTraceStore) -> Vec<aimux_devtools::trace::TraceRecord> {
     let mut bytes = Vec::new();
     sink.export_jsonl(&mut bytes).unwrap();
     String::from_utf8(bytes)

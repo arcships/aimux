@@ -77,9 +77,17 @@ pub async fn generate_text(
         .await
 }
 
-// Replay already has a provider prompt. Keep it intact instead of converting
-// through user content, which cannot represent every provider part.
-pub(crate) async fn generate_text_from_language_model_prompt(
+/// Generate text directly from an already-prepared provider [`LanguageModelPrompt`].
+///
+/// Replay already has a provider prompt and keeps it intact instead of converting
+/// through user content, which cannot represent every provider part.
+///
+/// # Errors
+///
+/// Returns the error produced by the model's `do_generate` call (provider API,
+/// network, or abort), tool-choice validation, or output parsing.
+#[doc(hidden)]
+pub async fn generate_text_from_language_model_prompt(
     model: &dyn LanguageModel,
     lm_prompt: LanguageModelPrompt,
     messages: Vec<ModelMessage>,
@@ -310,18 +318,6 @@ async fn generate_in_operation(
     outcome
 }
 
-tokio::task_local! {
-    static PROVIDER_RESPONSE_BODY: bool;
-}
-
-/// The generation operation's response-body preference, including its default.
-/// Direct model calls retain the provider's default.
-#[doc(hidden)]
-#[must_use]
-pub fn provider_response_body_preference() -> Option<bool> {
-    PROVIDER_RESPONSE_BODY.try_with(|include| *include).ok()
-}
-
 /// Run `do_generate` inside the RFC-0014 `generate` span and emit the
 /// `generate_end` event. A plain async fn (rather than an inline async block)
 /// so the `?` error type is pinned by the declared return type.
@@ -332,10 +328,12 @@ async fn do_generate_with_logging(
     span: tracing::Span,
     started: Instant,
 ) -> Result<GenerateResult, AiMuxError> {
-    let r = PROVIDER_RESPONSE_BODY
-        .scope(response_body, model.do_generate(call_options))
-        .instrument(span)
-        .await?;
+    let r = aimux_provider_utils::scope_response_body_preference(
+        response_body,
+        model.do_generate(call_options),
+    )
+    .instrument(span)
+    .await?;
     tracing::info!(
         target: "aimux_core::generate",
         ok = true,
