@@ -814,15 +814,17 @@ mod tests {
         );
         record(&recorder, "cannot-sync");
         // The real writer receives ENOSPC when flushing its buffer.
+        let owner = crate::handle::Owner::new_node().unwrap();
         assert!(matches!(
             flush(
-                context(),
+                Ctx { owner, abort: None },
                 Target::Handle(Entry::Recorder(recorder.clone())),
                 json!({}).into()
             )
             .await,
             Err(OpsError::Recording(RecordingError::Write(_)))
         ));
+        HandleRegistry::global().release_owner(owner);
         assert!(recorder.export().is_err());
         drop(recorder);
         std::fs::remove_dir_all(dir).unwrap();
