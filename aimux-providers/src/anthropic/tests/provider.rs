@@ -382,7 +382,7 @@ mod older_factory {
             obj.insert("totalTokens".into(), json!(v));
         }
         if let Some(raw) = &usage.raw {
-            obj.insert("raw".into(), raw.clone());
+            obj.insert("raw".into(), Value::Object(raw.clone()));
         }
         Value::Object(obj)
     }
