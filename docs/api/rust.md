@@ -459,14 +459,16 @@ overrides a subscriber the host application installed itself.
 | `AIMUX_LOG_LEVEL` | Simple level name: `off` / `error` / `warn` / `info` / `debug` / `trace` |
 | `AIMUX_LOG_BODY` | `=1` to also log request/response bodies (requires `trace` level; bodies are truncated to 4KB and auth fields are redacted) |
 
-The subscriber is lazily registered on the first HTTP call, only when an
-`AIMUX_LOG*` var is present and no global subscriber exists yet. Logs go to
-stderr.
+For `aimux-ops` bindings and the `aimux-cli`, `aimux-web`, and `aimux-replay` binaries,
+the subscriber is lazily registered via `aimux_devtools::logging::auto_init_from_env()`
+when an `AIMUX_LOG*` variable is present and no global subscriber exists yet. Core library
+crates (`aimux-provider`, `aimux-provider-utils`, `aimux`, `aimux-providers`) never depend
+on `tracing-subscriber` or auto-initialize a subscriber. Logs go to stderr.
 
 ### Programmatic API
 
 ```rust
-use aimux_providers::init_logging;
+use aimux_devtools::logging::init_logging;
 
 init_logging("debug"); // idempotent; no-op if a global subscriber exists
 ```

@@ -9,11 +9,11 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use aimux_core::devtools::Devtools;
 use aimux_core::middleware::wrap_language_model;
-use aimux_core::recording::{Recording, RingRecorder};
-use aimux_core::session::SessionStore;
-use aimux_core::trace::{RingTraceStore, TraceAuditMode, TraceOptions, TraceRecord, TraceSink};
+use aimux_devtools::devtools::Devtools;
+use aimux_devtools::recording::{Recording, RingRecorder};
+use aimux_devtools::session::SessionStore;
+use aimux_devtools::trace::{RingTraceStore, TraceAuditMode, TraceOptions, TraceRecord, TraceSink};
 use aimux_provider::language_model::LanguageModel;
 
 /// Bounded side list of `TraceRecord`s for the console UI.

@@ -1,6 +1,6 @@
 //! `session` 子命令:读 TraceRecord jsonl → 指定 session 的链级诊断。
 
-use aimux_core::trace::{RingTraceStore, TraceSink};
+use aimux_devtools::trace::{RingTraceStore, TraceSink};
 
 use crate::report;
 use crate::{Format, SessionArgs};

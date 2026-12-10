@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use aimux_core::middleware::wrap_language_model;
 use aimux_core::operation::OperationSettings;
-use aimux_core::trace::{
+use aimux_devtools::trace::{
     JudgmentInput, LcpInput, ProviderAuditSpec, RingTraceStore, SessionStats, TraceAuditMode,
     TraceFilter, TraceMiddleware, TraceOptions, TraceRecord, VerdictConfidence, VerdictKind, judge,
     matrix as verdict_matrix,
@@ -130,7 +130,7 @@ fn scenario2_overclaim_is_suspect() {
     assert_eq!(ve.kind, VerdictKind::SuspectOverclaim, "{}", ve.describe());
     assert_eq!(
         ve.confidence,
-        aimux_core::trace::VerdictConfidence::High,
+        aimux_devtools::trace::VerdictConfidence::High,
         "{}",
         ve.describe()
     );

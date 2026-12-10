@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use aimux_core::devtools::SessionTracker;
-use aimux_core::session::{SessionSource, SessionStore};
+use aimux_devtools::devtools::SessionTracker;
+use aimux_devtools::session::{SessionSource, SessionStore};
 use aimux_ops::dispatch::{Ctx, call, descriptor};
 use aimux_ops::envelope::OpsError;
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
@@ -376,13 +376,13 @@ fn descriptors_publish_concrete_types_and_complete_metadata() {
         (
             "sessionStore.list",
             "aimux_ops::ops::operation::EmptyParams",
-            "[aimux_core::session::SessionView]",
+            "[aimux_devtools::session::SessionView]",
             false,
         ),
         (
             "sessionStore.calls",
             "aimux_ops::ops::session::SessionStoreCallsParams",
-            "[aimux_core::session::SessionCall]",
+            "[aimux_devtools::session::SessionCall]",
             false,
         ),
     ] {

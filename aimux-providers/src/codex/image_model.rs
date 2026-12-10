@@ -603,7 +603,7 @@ fn stream_timeout(timeout: Duration, endpoint: &str, body: &Value) -> AiMuxError
                 timeout.as_secs()
             ),
             endpoint,
-            aimux_provider_utils::logging::redact_error_context(body.clone()),
+            aimux_provider_utils::redact_error_context(body.clone()),
         )
     }))
 }

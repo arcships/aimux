@@ -14,21 +14,17 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use aimux_core::devtools::Devtools;
 use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
-use aimux_core::middleware::wrap_language_model;
 use aimux_core::moa::{MoaConfig, MoaModel};
 use aimux_core::operation::OperationSettings;
-use aimux_core::recording::{Recorder, RingRecorder};
 use aimux_core::router::{FallbackPolicy, RouterConfig, RouterModel, RuleRouter};
-use aimux_core::trace::{DefaultSession, TraceMiddleware, TraceOptions, TraceRecord, TraceSink};
+use aimux_provider::ApiCallError;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
 use aimux_provider::options::{CallOptions, TimeoutConfiguration};
 use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage};
-use aimux_provider::{AbortSignal, ApiCallError};
 use async_trait::async_trait;
 use futures::StreamExt;
 
@@ -282,90 +278,4 @@ async fn moa_children_take_their_retry_count_from_the_operation() {
         assert_eq!(aggregator.calls.load(Ordering::SeqCst), calls);
         assert_eq!(reference.calls.load(Ordering::SeqCst), 1);
     }
-}
-
-#[derive(Default)]
-struct Sink(Mutex<Vec<TraceRecord>>);
-
-impl TraceSink for Sink {
-    fn record(&self, record: TraceRecord) {
-        self.0.lock().unwrap().push(record);
-    }
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-}
-
-#[tokio::test]
-async fn the_trace_layer_takes_the_session_id_from_the_operation() {
-    let sink = Arc::new(Sink::default());
-    let mw = Arc::new(TraceMiddleware::new(TraceOptions {
-        default_session: Some(DefaultSession {
-            session_id: "session-default".into(),
-            key: [7; 32],
-        }),
-        ..TraceOptions::new(sink.clone())
-    }));
-    let layer = wrap_language_model(Arc::new(Probe::default()), &[mw], None, None);
-
-    generate_text(layer.as_ref(), "hi", options_with(&settings()))
-        .await
-        .unwrap();
-    let result = stream_text(layer.as_ref(), "hi", options_with(&settings()))
-        .await
-        .unwrap();
-    result.stream.collect::<Vec<_>>().await;
-    generate_text(layer.as_ref(), "hi", GenerateTextOptions::default())
-        .await
-        .unwrap();
-
-    let sessions: Vec<_> = sink
-        .0
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|record| record.session_id.clone())
-        .collect();
-    assert_eq!(
-        sessions,
-        vec![
-            Some("session-op".to_string()),
-            Some("session-op".to_string()),
-            Some("session-default".to_string()),
-        ]
-    );
-}
-
-#[tokio::test]
-async fn the_recorded_input_keeps_the_operation_settings_and_replay_restores_them() {
-    let ring = Arc::new(RingRecorder::new());
-    let devtools = Devtools::builder().recorder(ring.clone()).build();
-    let probe = Probe::default();
-    let result = devtools
-        .scope(generate_text(
-            &probe,
-            "operation settings are recorded",
-            GenerateTextOptions {
-                abort_signal: Some(AbortSignal::new()),
-                ..options_with(&settings())
-            },
-        ))
-        .await;
-    let call_id = result.unwrap().final_step().call_id.clone();
-    ring.flush();
-    let recording = ring.get(&call_id).expect("the call is recorded");
-
-    // Under the keys the call options used to carry, so the record format
-    // is unchanged.
-    let options = &recording.input.options;
-    assert_eq!(options["maxRetries"], 1);
-    assert_eq!(options["timeout"]["totalMs"], 60_000);
-    assert_eq!(options["sessionId"], "session-op");
-
-    let replayed = Probe::default();
-    aimux_core::replay::replay_with_model(&recording, &replayed, None)
-        .await
-        .unwrap();
-    assert_eq!(*replayed.settings.lock().unwrap(), vec![Some(settings())]);
-    assert_no_operation_settings(&replayed.options.lock().unwrap()[0]);
 }

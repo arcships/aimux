@@ -5,12 +5,14 @@ use std::sync::{
 };
 use std::time::Duration;
 
+mod common;
+
 use aimux_core::decide::{DecideOptions, decide};
-use aimux_core::devtools::Devtools;
-use aimux_core::recording::{
+use aimux_devtools::devtools::Devtools;
+use aimux_devtools::recording::{
     JsonlRecorder, OutcomeStatus, Recording, RecordingOperation, RingRecorder,
 };
-use aimux_core::replay::{MockDecisionReplayModel, replay_decision_with_model};
+use aimux_devtools::replay::{MockDecisionReplayModel, replay_decision_with_model};
 use aimux_provider::Provider;
 use aimux_provider::decision_model::*;
 use aimux_providers::{JevConfig, JevProvider};
@@ -18,11 +20,11 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
-use aimux_providers::test_support::replay;
+use common::recording_replay as replay;
 
 fn example() -> Recording {
     serde_json::from_str(
-        include_str!("fixtures/jev_systemone_live.jsonl")
+        include_str!("../../aimux-providers/tests/fixtures/jev_systemone_live.jsonl")
             .lines()
             .next()
             .unwrap(),
@@ -245,9 +247,11 @@ async fn failed_response_and_timeout_have_complete_error_recordings() {
 #[tokio::test]
 async fn recorded_native_calls_replay_offline_and_rebuild_uses_registered_endpoint() {
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/jev_systemone_live.jsonl");
+        .join("../aimux-providers/tests/fixtures/jev_systemone_live.jsonl");
     let mock = MockDecisionReplayModel::from_jsonl(file).unwrap();
-    for line in include_str!("fixtures/jev_systemone_live.jsonl").lines() {
+    for line in
+        include_str!("../../aimux-providers/tests/fixtures/jev_systemone_live.jsonl").lines()
+    {
         assert!(!line.contains("decision_capabilities"));
         let rec: Recording = serde_json::from_str(line).unwrap();
         let result = replay_decision_with_model(&rec, &mock).await.unwrap();
@@ -267,7 +271,8 @@ async fn recorded_native_calls_replay_offline_and_rebuild_uses_registered_endpoi
             )]),
             Default::default(),
         );
-        let model = aimux_providers::rebuild_decision_provider(&rec.provider, &registry).unwrap();
+        let model =
+            aimux_devtools::replay::rebuild_decision_provider(&rec.provider, &registry).unwrap();
         let live = replay_decision_with_model(&rec, model.as_ref())
             .await
             .unwrap();
@@ -326,4 +331,26 @@ async fn abort_keeps_its_scoped_recorder_isolated_from_other_scopes() {
     assert!(records[0].complete && records[0].exchanges[0].finalized);
     assert_eq!(records[0].outcome.status, OutcomeStatus::Error);
     assert!(other.completed().is_empty());
+}
+
+#[tokio::test]
+async fn recorded_official_live_responses_replay_through_core_validation() {
+    for line in
+        include_str!("../../aimux-providers/tests/fixtures/jev_systemone_live.jsonl").lines()
+    {
+        let recording: Recording = serde_json::from_str(line).unwrap();
+        let server = MockServer::start().await;
+        replay::mount_recording(&server, &recording).await;
+        let request: DecideOptions =
+            serde_json::from_value(recording.input.options.clone()).unwrap();
+        let result = decide(model(&server).as_ref(), request).await.unwrap();
+        let result = serde_json::to_value(result).unwrap();
+        let expected = recording.outcome.decision_result.unwrap();
+        for field in ["answers", "rounding", "usage", "providerMetadata"] {
+            assert!(expected.get(field).is_some(), "{field}");
+            assert_eq!(result[field], expected[field]);
+        }
+        assert_eq!(result["response"]["body"], expected["response"]["body"]);
+        assert_eq!(result["response"]["modelId"], "jev-1.13.0");
+    }
 }

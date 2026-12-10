@@ -2,11 +2,11 @@
 use std::sync::Arc;
 
 use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
-use aimux_core::recording::{
+use aimux_devtools::recording::{
     HttpExchange, HttpRecord, InputRecord, OutcomeStatus, ProviderRecord, Recording,
     RecordingOperation, ResponseRecord, TimingRecord,
 };
-use aimux_core::replay::{MockDecisionReplayModel, MockReplayModel};
+use aimux_devtools::replay::{MockDecisionReplayModel, MockReplayModel};
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::OpsError;
 use aimux_ops::handle::{Entry, HandleId, HandleRegistry, Owner};
@@ -322,7 +322,7 @@ async fn language_live_matches_the_existing_core_result_twice() {
     let model_id = h.insert(Entry::Language(model.clone()));
     let expected = stable(
         serde_json::to_value(
-            aimux_core::replay::replay_with_model(&rec, model.as_ref(), None)
+            aimux_devtools::replay::replay_with_model(&rec, model.as_ref(), None)
                 .await
                 .unwrap(),
         )
@@ -382,7 +382,7 @@ async fn decision_live_matches_existing_core_for_model_and_registry_targets() {
     let model =
         Arc::new(MockDecisionReplayModel::new("jev", "jev-model", vec![rec.clone()]).unwrap());
     let expected = serde_json::to_value(
-        aimux_core::replay::replay_decision_with_model(&rec, model.as_ref())
+        aimux_devtools::replay::replay_decision_with_model(&rec, model.as_ref())
             .await
             .unwrap(),
     )
@@ -527,4 +527,36 @@ async fn live_accepts_context_and_owner_checked_wire_abort_signals() {
         serde_json::to_value(foreign_error.envelope()).unwrap(),
         serde_json::to_value(unknown_error.envelope()).unwrap()
     );
+}
+
+#[test]
+fn rebuild_with_default_providers_rejects_empty_model_and_legacy_0_5_recordings() {
+    let registry = aimux_core::create_provider_registry(
+        aimux_providers::default_providers(),
+        Default::default(),
+    );
+    let err = aimux_devtools::replay::rebuild_provider(
+        &ProviderRecord::new("groq", "groq.chat", ""),
+        &registry,
+    )
+    .err()
+    .unwrap();
+    assert!(matches!(
+        err,
+        aimux_provider::error::AiMuxError::InvalidArgument { .. }
+    ));
+
+    let line = include_str!("../../aimux-devtools/tests/fixtures/master_language_recordings.jsonl")
+        .lines()
+        .next()
+        .unwrap();
+    let recording: Recording = serde_json::from_str(line).unwrap();
+    let err = aimux_devtools::replay::rebuild_provider(&recording.provider, &registry)
+        .err()
+        .unwrap();
+    assert!(err.to_string().contains("no provider_id"), "{err}");
+    let err = aimux_devtools::replay::rebuild_decision_provider(&recording.provider, &registry)
+        .err()
+        .unwrap();
+    assert!(err.to_string().contains("no provider_id"), "{err}");
 }

@@ -19,6 +19,21 @@ use crate::read_response_with_size_limit::{
 
 tokio::task_local! {
     static CURRENT_BODY_SOURCE: RequestBodySource;
+    static PROVIDER_RESPONSE_BODY: bool;
+}
+
+/// The active generation operation's response-body retention preference, or
+/// `None` for direct provider calls outside a scoped generation operation.
+#[doc(hidden)]
+#[must_use]
+pub fn provider_response_body_preference() -> Option<bool> {
+    PROVIDER_RESPONSE_BODY.try_with(|include| *include).ok()
+}
+
+/// Runs `future` with [`provider_response_body_preference`] set to `retain_body`.
+#[doc(hidden)]
+pub async fn scope_response_body_preference<F: Future>(retain_body: bool, future: F) -> F::Output {
+    PROVIDER_RESPONSE_BODY.scope(retain_body, future).await
 }
 
 fn current_request_body_source() -> Option<RequestBodySource> {

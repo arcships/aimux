@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use aimux_core::recording::{self, Recorder, Recording, RecordingError, RingRecorder};
+use aimux_devtools::recording::{self, Recorder, Recording, RecordingError, RingRecorder};
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::OpsError;
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};

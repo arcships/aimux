@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use aimux_core::devtools::SessionTracker;
-use aimux_core::session::SessionStore;
+use aimux_devtools::devtools::SessionTracker;
+use aimux_devtools::session::SessionStore;
 use serde::{Deserialize, Serialize};
 
 use crate::dispatch::serialize_result as json;
@@ -30,8 +30,8 @@ struct SessionStoreHandle {
     handle: HandleId,
 }
 
-type SessionViews = Vec<aimux_core::session::SessionView>;
-type SessionCalls = Vec<aimux_core::session::SessionCall>;
+type SessionViews = Vec<aimux_devtools::session::SessionView>;
+type SessionCalls = Vec<aimux_devtools::session::SessionCall>;
 
 pub(crate) static OPS: &[OpDescriptor] = &[
     OpDescriptor {
@@ -70,7 +70,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         request_byte_policy: RequestBytePolicy::Json,
         side_effects: true,
         retry_owner: "none",
-        source_symbols: &["aimux_core::devtools::SessionTracker"],
+        source_symbols: &["aimux_devtools::devtools::SessionTracker"],
     },
     OpDescriptor {
         name: "sessionStore.list",

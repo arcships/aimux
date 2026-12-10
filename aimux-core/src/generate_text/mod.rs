@@ -18,8 +18,9 @@ pub(crate) mod to_response_messages;
 mod tool_call;
 mod usage;
 
-pub(crate) use call::generate_text_from_language_model_prompt;
-pub use call::{generate_text, provider_response_body_preference};
+pub use call::generate_text;
+#[doc(hidden)]
+pub use call::generate_text_from_language_model_prompt;
 pub use content_part::{
     ContentPart, GeneratedFile, GeneratedFileOutput, ReasoningPart, TaggedToolResult,
     ToolApprovalRequestOutput, ToolApprovalResponseOutput, ToolOutputDenied, TypedSource,

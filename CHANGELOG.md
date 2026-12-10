@@ -9,11 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Added `aimux_core::devtools` (`Devtools`, `DevtoolsBuilder`, `SessionTracker`,
-  `RecorderObserver`, `ActiveSessions`) and `aimux_core::trace::TraceMiddleware`
-  (`TraceOptions`, `DefaultSession`) as explicit, zero-global observation,
-  recording, session-grouping, and cache-tracing entrypoints (RFC-0051 /
-  RFC-0044 C5b).
+- Added the `aimux-devtools` workspace crate containing `devtools`
+  (`Devtools`, `DevtoolsBuilder`, `SessionTracker`, `RecorderObserver`,
+  `ActiveSessions`), `recording` (including public `RecorderFetchObserver::new`
+  and `RecorderFetchObserver::for_call`), `replay` (including `rebuild_provider`
+  and `rebuild_decision_provider`), `session`, `trace` (`TraceMiddleware`,
+  `TraceOptions`, `DefaultSession`), and `logging` (`init_logging`,
+  `configure_logging`, `auto_init_from_env`, `logging_initialized`,
+  `requested_logging_level`, `LoggingFrozen`), with a dedicated
+  `crate_devtools` budget rule in `quality/size-budgets.json` and Rules 7–11 in
+  `scripts/check_crate_deps.py` (RFC-0051 / RFC-0044 C5b + C6a).
 - Added per-`Owner` `OwnerDevtools` in `aimux-ops` on `HandleRegistry`, closing
   RFC-0039 Gap G-a with owner-isolated recorder, session-store, and inference
   capture, shared `ActiveSessions` wiring for `middleware.create { kind: "trace" }`,

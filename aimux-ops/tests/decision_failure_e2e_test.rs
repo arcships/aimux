@@ -9,9 +9,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use aimux_core::decide::{DecideOptions, decide};
-use aimux_core::devtools::Devtools;
-use aimux_core::recording::{OutcomeStatus, Recording, RingRecorder};
-use aimux_core::replay::MockDecisionReplayModel;
+use aimux_devtools::devtools::Devtools;
+use aimux_devtools::recording::{OutcomeStatus, Recording, RingRecorder};
+use aimux_devtools::replay::MockDecisionReplayModel;
 use aimux_provider::{AiMuxError, Provider};
 use aimux_providers::{OpenAIProviderSettings, PresetSettings, create_openai, create_provider};
 use serde_json::{Value, json};
@@ -19,11 +19,17 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn openai_fixture() -> Value {
-    serde_json::from_str(include_str!("fixtures/openai_decisions.json")).unwrap()
+    serde_json::from_str(include_str!(
+        "../../aimux-providers/tests/fixtures/openai_decisions.json"
+    ))
+    .unwrap()
 }
 
 fn runtime_fixture() -> Value {
-    serde_json::from_str(include_str!("fixtures/runtime_decisions.json")).unwrap()
+    serde_json::from_str(include_str!(
+        "../../aimux-providers/tests/fixtures/runtime_decisions.json"
+    ))
+    .unwrap()
 }
 
 /// Resolve `id` through a registry holding `provider` under `name`, decide

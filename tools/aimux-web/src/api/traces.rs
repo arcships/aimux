@@ -8,7 +8,7 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::json;
 
-use aimux_core::recording::Recording;
+use aimux_devtools::recording::Recording;
 use aimux_provider::error::{AiMuxError, ErrorCause};
 
 use crate::api::err_response;

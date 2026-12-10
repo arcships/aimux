@@ -112,8 +112,8 @@ fn dto_vectors_round_trip_through_rust() {
             "GenerateTextResult" => {
                 round_trip::<aimux_core::generate::GenerateTextResult>(value.clone())
             }
-            "Recording" => round_trip::<aimux_core::recording::Recording>(value.clone()),
-            "TraceRecord" => round_trip::<aimux_core::trace::TraceRecord>(value.clone()),
+            "Recording" => round_trip::<aimux_devtools::recording::Recording>(value.clone()),
+            "TraceRecord" => round_trip::<aimux_devtools::trace::TraceRecord>(value.clone()),
             "GeneratedFile" => {
                 round_trip::<aimux_core::generate_text::GeneratedFile>(value.clone())
             }
@@ -304,11 +304,11 @@ fn dto_vectors_round_trip_through_rust() {
 #[test]
 fn business_vectors_match_rust_serialization() {
     use aimux_core::generate::GenerateTextResult;
-    use aimux_core::recording::{
+    use aimux_devtools::recording::{
         HttpExchange, HttpRecord, InputRecord, OutcomeRecord, ProviderRecord, Recording,
         ResponseRecord, TimingRecord,
     };
-    use aimux_core::trace::TraceRecord;
+    use aimux_devtools::trace::TraceRecord;
     use aimux_provider::options::CallOptions;
     use serde_json::json;
 

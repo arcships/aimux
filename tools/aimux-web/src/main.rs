@@ -51,6 +51,7 @@ struct Cli {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    aimux_devtools::logging::auto_init_from_env();
     let cli = Cli::parse();
     let state = state::AppState::with_bind_host(&cli.host);
     let loopback = state.loopback;

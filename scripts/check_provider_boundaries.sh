@@ -74,20 +74,18 @@ require_paths() {
 
 # ── Rule 1: no call-level reads inside aimux-providers/src ───────────────────
 #
-# Allowed: lines that build `HttpRequest::new(`, and aimux-providers/src/replay.rs.
+# Allowed: lines that build `HttpRequest::new(`.
 # WebSocket realtime sessions are the one transport that the provider itself
 # opens, so they carry `options.timeout` into `WebSocketRequest` (no core
 # operation owns that timeout); the two sites are listed explicitly.
 require_paths \
     aimux-providers/src \
-    aimux-providers/src/replay.rs \
     aimux-providers/src/elevenlabs/transcription_model.rs \
     aimux-providers/src/openai/transcription/transcription_model.rs
 rule1_pattern='options\.(max_retries|timeout|session_id|call_id)\b'
 rule1_hits="$(
     { grep -rnE "$rule1_pattern" aimux-providers/src --include='*.rs' || true; } |
         grep -v 'HttpRequest::new(' |
-        grep -v '^aimux-providers/src/replay\.rs:' |
         grep -vE '^aimux-providers/src/(elevenlabs/transcription_model\.rs|openai/transcription/transcription_model\.rs):[0-9]+: *timeout: options\.timeout,$' ||
         true
 )"
@@ -445,12 +443,12 @@ import glob, re
 root = "aimux-providers/src"
 shared_items = {
     "shared", "stream", "test_support", "decision",
-    "catalogue", "default_providers", "replay",
+    "catalogue", "default_providers",
     "AuthMode", "PresetDescriptor", "PresetEntry", "PresetSettings",
     "create_provider", "default_providers", "provider_api_key_env",
-    "provider_default_base_url", "provider_names", "init_logging",
-    "get_model_specs", "Catalogue", "rebuild_decision_provider",
-    "rebuild_provider", "__unsupported_required_model", "__optional_model",
+    "provider_default_base_url", "provider_names",
+    "get_model_specs", "Catalogue",
+    "__unsupported_required_model", "__optional_model",
     "impl_single_modality_provider", "impl_modality_provider",
 }
 allowed_internal = {
@@ -466,7 +464,7 @@ allowed_internal = {
 
 for path in sorted(glob.glob(f"{root}/**/*.rs", recursive=True)):
     rel = path[len(root) + 1:]
-    if rel in ("lib.rs", "default_providers.rs", "descriptors.rs", "config_loader.rs", "catalogue.rs", "replay.rs", "stream/chat_tool_calls_tests.rs"):
+    if rel in ("lib.rs", "default_providers.rs", "descriptors.rs", "config_loader.rs", "catalogue.rs", "stream/chat_tool_calls_tests.rs"):
         continue
     pkg = rel.split("/")[0].removesuffix(".rs")
     with open(path, encoding="utf-8") as f:

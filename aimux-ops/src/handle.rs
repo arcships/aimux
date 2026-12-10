@@ -148,10 +148,10 @@ pub enum Entry {
     Download(Arc<aimux_provider::download::DownloadFunction>),
     CredentialResolver(Arc<aimux_provider_utils::Resolvable<String>>),
     Middleware(Arc<Middleware>),
-    TraceStore(Arc<aimux_core::trace::RingTraceStore>),
-    Recorder(Arc<dyn aimux_core::recording::Recorder>),
-    SessionStore(Arc<aimux_core::devtools::SessionTracker>),
-    ReplaySession(Arc<aimux_core::replay::MockReplayModel>),
+    TraceStore(Arc<aimux_devtools::trace::RingTraceStore>),
+    Recorder(Arc<dyn aimux_devtools::recording::Recorder>),
+    SessionStore(Arc<aimux_devtools::devtools::SessionTracker>),
+    ReplaySession(Arc<aimux_devtools::replay::MockReplayModel>),
 }
 
 impl Entry {
@@ -243,7 +243,10 @@ impl HandleRegistry {
 
     /// Returns the recorder currently attached to `owner`, if any.
     #[must_use]
-    pub fn owner_recorder(&self, owner: Owner) -> Option<Arc<dyn aimux_core::recording::Recorder>> {
+    pub fn owner_recorder(
+        &self,
+        owner: Owner,
+    ) -> Option<Arc<dyn aimux_devtools::recording::Recorder>> {
         self.devtools.recorder(owner)
     }
 
@@ -252,17 +255,17 @@ impl HandleRegistry {
     pub fn owner_session_tracker(
         &self,
         owner: Owner,
-    ) -> Option<Arc<aimux_core::devtools::SessionTracker>> {
+    ) -> Option<Arc<aimux_devtools::devtools::SessionTracker>> {
         self.devtools.session_tracker(owner)
     }
 
     pub(crate) fn attach_recorder(
         &self,
         owner: Owner,
-        recorder: Arc<dyn aimux_core::recording::Recorder>,
+        recorder: Arc<dyn aimux_devtools::recording::Recorder>,
     ) -> (
-        Option<Arc<dyn aimux_core::recording::Recorder>>,
-        Option<aimux_core::devtools::Devtools>,
+        Option<Arc<dyn aimux_devtools::recording::Recorder>>,
+        Option<aimux_devtools::devtools::Devtools>,
     ) {
         self.devtools.attach_recorder(owner, recorder)
     }
@@ -270,10 +273,10 @@ impl HandleRegistry {
     pub(crate) fn detach_recorder_if(
         &self,
         owner: Owner,
-        expected: &Arc<dyn aimux_core::recording::Recorder>,
+        expected: &Arc<dyn aimux_devtools::recording::Recorder>,
     ) -> (
-        Option<Arc<dyn aimux_core::recording::Recorder>>,
-        Option<aimux_core::devtools::Devtools>,
+        Option<Arc<dyn aimux_devtools::recording::Recorder>>,
+        Option<aimux_devtools::devtools::Devtools>,
     ) {
         self.devtools.detach_recorder_if(owner, expected)
     }
@@ -281,10 +284,10 @@ impl HandleRegistry {
     pub(crate) fn attach_session(
         &self,
         owner: Owner,
-        tracker: Arc<aimux_core::devtools::SessionTracker>,
+        tracker: Arc<aimux_devtools::devtools::SessionTracker>,
     ) -> (
-        Option<Arc<aimux_core::devtools::SessionTracker>>,
-        Option<aimux_core::devtools::Devtools>,
+        Option<Arc<aimux_devtools::devtools::SessionTracker>>,
+        Option<aimux_devtools::devtools::Devtools>,
     ) {
         self.devtools.attach_session(owner, tracker)
     }
@@ -292,7 +295,7 @@ impl HandleRegistry {
     pub(crate) fn owner_active_sessions(
         &self,
         owner: Owner,
-    ) -> aimux_core::devtools::ActiveSessions {
+    ) -> aimux_devtools::devtools::ActiveSessions {
         self.devtools.active_sessions(owner)
     }
 

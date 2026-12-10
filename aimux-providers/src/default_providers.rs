@@ -9,7 +9,7 @@
 //!
 //! - [`create_provider`] is that one step for one name.
 //! - [`default_providers`] is every name with default settings, ready for
-//!   [`aimux_core::create_provider_registry`].
+//!   `aimux_core::create_provider_registry`.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -459,7 +459,7 @@ pub fn provider_default_base_url(name: &str) -> Option<&'static str> {
 }
 
 /// Every built-in provider with default settings, keyed by name: pass it to
-/// [`aimux_core::create_provider_registry`], after adding or replacing entries
+/// `aimux_core::create_provider_registry`, after adding or replacing entries
 /// as needed.
 ///
 /// No entry can fail to be created. Keys are read per request, so a missing

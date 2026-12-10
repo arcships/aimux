@@ -1329,7 +1329,7 @@ pub(crate) async fn anthropic_generate_core(
         request,
         body.clone(),
         aimux_provider_utils::create_json_response_handler_with_body(
-            aimux_core::generate::provider_response_body_preference().unwrap_or(true),
+            aimux_provider_utils::provider_response_body_preference().unwrap_or(true),
         ),
         config.failed_response_handler(),
     )

@@ -1,4 +1,4 @@
-//! Contract and E2E tests for `aimux_core::devtools` (RFC-0051 C5b M1 & M2).
+//! Contract and E2E tests for `aimux_devtools::devtools` (RFC-0051 C5b M1 & M2).
 
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -12,12 +12,12 @@ use http::{Method, StatusCode};
 use indexmap::IndexMap;
 
 use aimux_core::decide::{DecideOptions, decide};
-use aimux_core::devtools::{Devtools, RecorderObserver, SessionTracker};
 use aimux_core::embed::embed;
 use aimux_core::generate_text::{GenerateTextOptions, TextStreamPart, generate_text, stream_text};
 use aimux_core::observation::{CallObserver, CallScope};
-use aimux_core::recording::{OutcomeStatus, RecordingOperation, RingRecorder};
-use aimux_core::session::{SessionSource, SessionStore};
+use aimux_devtools::devtools::{Devtools, RecorderObserver, SessionTracker};
+use aimux_devtools::recording::{OutcomeStatus, RecordingOperation, RingRecorder};
+use aimux_devtools::session::{SessionSource, SessionStore};
 use aimux_provider::AbortSignal;
 use aimux_provider::content::FilePartData;
 use aimux_provider::decision_model::{
