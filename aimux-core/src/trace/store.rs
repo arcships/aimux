@@ -671,7 +671,7 @@ impl RingTraceStore {
         inner.records.push_back(Arc2::new(rec));
     }
 
-    /// Internal LCP lookup (used by `TraceLayer`).
+    /// Internal LCP lookup (used by `TraceMiddleware`).
     pub(crate) fn lookup(&self, scope: u64, chain: &Chain, now_ms: u64, ttl_ms: u64) -> LcpResult {
         self.inner
             .lock()

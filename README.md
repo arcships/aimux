@@ -290,14 +290,19 @@ regression tests, incident forensics, and CI without network or keys
 ([RFC-0023](rfc/0023-runtime-request-recording.md)):
 
 ```rust
-use aimux_core::recording::{init_recording, JsonlRecorder};
+use aimux_core::devtools::Devtools;
+use aimux_core::recording::JsonlRecorder;
 use std::sync::Arc;
 
-// One line turns on recording for the process (every binding has the same
-// switch; secrets are redacted before hitting disk).
-init_recording(Some(Arc::new(JsonlRecorder::new("./recordings"))));
+// Explicit, concurrency-safe recording scope (secrets are redacted before disk).
+let devtools = Devtools::builder()
+    .recorder(Arc::new(JsonlRecorder::new("./recordings")))
+    .build();
 
-let result = generate_text(&model, "Explain Rust ownership.", Default::default()).await?;
+let result = devtools
+    .scope(generate_text(&model, "Explain Rust ownership.", Default::default()))
+    .await?;
+devtools.flush();
 // → ./recordings/recordings.jsonl now holds the full request + response,
 //   replayable offline with the `aimux-replay` CLI.
 ```
@@ -470,7 +475,7 @@ Tests run on cassette playback — no network and no keys. See
 | [0018](rfc/0018-codex-subscription.md) | Codex subscription channel provider (evaluation) |
 | [0019](rfc/0019-session-affinity.md) | Session affinity lightweight support |
 | [0014](rfc/0014-logging.md) | Logging (`AIMUX_LOG` controls) |
-| [0015](rfc/0015-cache-trace-audit.md) | Cache-hit tracing & audit (TraceLayer / verdict evaluator) |
+| [0015](rfc/0015-cache-trace-audit.md) | Cache-hit tracing & audit (TraceMiddleware / verdict evaluator) |
 | [0020](rfc/0020-external-provider-config.md) | External OpenAI-compatible provider config (runtime registry overrides) |
 | [0021](rfc/0021-composite-model-routing.md) | RouterModel — composite model routing with fallback |
 | [0022](rfc/0022-moa-single-fanout.md) | MoaModel — single-fanout mixture-of-agents |

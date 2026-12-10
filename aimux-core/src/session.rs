@@ -7,19 +7,16 @@
 //! LRU — it is never persisted (RFC-0024 §6.5: Recording/TraceRecord keep
 //! the `session_id` field, so an index can be rebuilt after a restart).
 //!
-//! Registration is explicit and opt-in, mirroring RFC-0023's `init_recording`
-//! pattern: nothing is recorded and no state exists until
-//! [`init_session_store`] is called. The optional inferer can be enabled
-//! programmatically ([`init_session_infer`]) or via `AIMUX_SESSION_INFER=1`
-//! (checked once, lazily, like RFC-0014's env auto-init).
+//! Registration is explicit and scoped through [`crate::devtools::Devtools`]
+//! or [`crate::devtools::SessionTracker`] (RFC-0051): no process-global store
+//! or environment-variable auto-init exists.
 //!
 //! This module is the observability layer — it is orthogonal to RFC-0019
 //! (session-affinity headers for upstream routing) and does not model fork
 //! semantics, agent loops, or chain structures.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Once, RwLock};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use schemars::JsonSchema;
@@ -76,8 +73,7 @@ pub const DEFAULT_MAX_SESSIONS: usize = 256;
 pub const DEFAULT_MAX_CALLS_PER_SESSION: usize = 64;
 
 /// Session index: `session_id → [calls]`, bounded LRU (both in total sessions
-/// and calls per session). Thread-safe, designed to be shared via
-/// [`init_session_store`]. Not persisted.
+/// and calls per session). Thread-safe and not persisted.
 pub struct SessionStore {
     inner: Mutex<Inner>,
     max_sessions: usize,
@@ -89,6 +85,8 @@ struct Inner {
     sessions: HashMap<String, Entry>,
     /// LRU order, front = least recently used.
     lru: VecDeque<String>,
+    /// Per-instance fallback sequence when `append` is called with `call_id == None`.
+    next_fallback_seq: u64,
 }
 
 struct Entry {
@@ -131,7 +129,10 @@ impl SessionStore {
         call_id: Option<&str>,
         source: SessionSource,
     ) -> SessionCall {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.touch(session_id);
         if !inner.sessions.contains_key(session_id) {
             // Bounded sessions: evict the least-recently-used session first.
@@ -149,6 +150,13 @@ impl SessionStore {
                 },
             );
         }
+        let fallback_id = if call_id.is_none() {
+            let seq = inner.next_fallback_seq;
+            inner.next_fallback_seq += 1;
+            Some(format_scoped_id("call", seq))
+        } else {
+            None
+        };
         let entry = inner.sessions.get_mut(session_id).unwrap();
         // `step` is monotonic per session and independent of call retention:
         // evicting the oldest call must NOT reuse its step (RFC-0024 "0 起").
@@ -157,7 +165,9 @@ impl SessionStore {
         let step = u32::try_from(entry.next_step).unwrap_or(u32::MAX);
         entry.next_step += 1;
         let call = SessionCall {
-            call_id: call_id.map(str::to_string).unwrap_or_else(new_call_id),
+            call_id: call_id
+                .map(str::to_string)
+                .unwrap_or_else(|| fallback_id.expect("generated when call_id is None")),
             step,
             recorded_at: rfc3339_now(),
         };
@@ -171,7 +181,10 @@ impl SessionStore {
 
     /// All calls of a session, ordered by step. Empty if unknown.
     pub fn session_calls(&self, session_id: &str) -> Vec<SessionCall> {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         // Touch only known sessions — touching unknown ids would let a
         // query pollute the LRU and break the session capacity bound.
         if inner.sessions.contains_key(session_id) {
@@ -186,7 +199,10 @@ impl SessionStore {
 
     /// All known sessions (unordered), each with its calls.
     pub fn list_sessions(&self) -> Vec<SessionView> {
-        let inner = self.inner.lock().unwrap();
+        let inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         inner
             .sessions
             .iter()
@@ -200,7 +216,10 @@ impl SessionStore {
 
     /// Drop all sessions (tests / reset).
     pub fn clear(&self) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.sessions.clear();
         inner.lru.clear();
     }
@@ -241,6 +260,7 @@ pub struct SessionInferer {
     /// Most recent first: `(prompt, session_id)`.
     recent: VecDeque<(LanguageModelPrompt, String)>,
     capacity: usize,
+    next_auto_seq: u64,
 }
 
 impl SessionInferer {
@@ -259,6 +279,7 @@ impl SessionInferer {
             enabled,
             recent: VecDeque::new(),
             capacity,
+            next_auto_seq: 0,
         }
     }
 
@@ -283,7 +304,11 @@ impl SessionInferer {
         }
         let id = match self.find_by_strong_prefix(prompt) {
             Some(id) => id,
-            None => format!("auto-{}", new_call_id()),
+            None => {
+                let seq = self.next_auto_seq;
+                self.next_auto_seq += 1;
+                format_scoped_id("auto-call", seq)
+            }
         };
         self.remember(prompt, &id);
         Some((id, SessionSource::Inferred))
@@ -311,104 +336,16 @@ impl SessionInferer {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Global registration (explicit, opt-in) + query API
-// ─────────────────────────────────────────────────────────────────────────────
-
-static SESSION_STORE: RwLock<Option<Arc<SessionStore>>> = RwLock::new(None);
-static SESSION_INFERER: RwLock<Option<Arc<Mutex<SessionInferer>>>> = RwLock::new(None);
-static INFER_ENV_CHECKED: Once = Once::new();
-
-/// Register the global session store (replaces any previous one).
-///
-/// Until this is called, calls are not grouped: no session state exists and
-/// the query API returns empty results (RFC-0024 §2.5 opt-in).
-pub fn init_session_store(store: Arc<SessionStore>) {
-    *SESSION_STORE.write().unwrap() = Some(store);
-}
-
-/// The registered store, if any.
-pub fn session_store() -> Option<Arc<SessionStore>> {
-    SESSION_STORE.read().unwrap().clone()
-}
-
-/// Enable the global session inferer (replaces any previous one).
-///
-/// The inferer is off by default; explicit `session_id` values always win
-/// regardless of this setting.
-pub fn init_session_infer(enabled: bool) {
-    *SESSION_INFERER.write().unwrap() = Some(Arc::new(Mutex::new(SessionInferer::new(enabled))));
-}
-
-/// The registered inferer, if any.
-pub fn session_inferer() -> Option<Arc<Mutex<SessionInferer>>> {
-    SESSION_INFERER.read().unwrap().clone()
-}
-
-/// Lazily honor `AIMUX_SESSION_INFER=1` (checked once, like RFC-0014's env
-/// auto-init). No-op when the inferer is already registered programmatically
-/// (explicit configuration wins) or the env var is not set.
-fn ensure_inferer_from_env() {
-    if INFER_ENV_CHECKED.is_completed() {
-        return;
-    }
-    INFER_ENV_CHECKED.call_once(|| {
-        if std::env::var("AIMUX_SESSION_INFER").as_deref() == Ok("1") && session_inferer().is_none()
-        {
-            init_session_infer(true);
-        }
-    });
-}
-
-/// Resolve the session id for one call: explicit first, inferred fallback.
-///
-/// Returns `(session_id, source)` or `None` when no explicit id is present
-/// and inference is off (or not registered).
-#[must_use]
-pub(crate) fn resolve_session_id(
-    explicit: Option<&str>,
-    prompt: &LanguageModelPrompt,
-) -> Option<(String, SessionSource)> {
-    ensure_inferer_from_env();
-    if let Some(inferer) = session_inferer() {
-        return inferer.lock().unwrap().resolve(explicit, prompt);
-    }
-    explicit.map(|id| (id.to_string(), SessionSource::Explicit))
-}
-
-/// Query: all calls of a session (by step). Empty if the session is unknown
-/// or no store is registered.
-#[must_use]
-pub fn session_calls(session_id: &str) -> Vec<SessionCall> {
-    session_store()
-        .map(|s| s.session_calls(session_id))
-        .unwrap_or_default()
-}
-
-/// Query: all known sessions.
-#[must_use]
-pub fn list_sessions() -> Vec<SessionView> {
-    session_store()
-        .map(|s| s.list_sessions())
-        .unwrap_or_default()
-}
-
-// `session_cache_trajectory` is intentionally NOT part of this milestone:
-// it aggregates TraceRecord verdicts and depends on the RFC-0015 `Verdict`
-// type, so it lands with the cache-probe integration (RFC-0024 §10 P4).
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-static CALL_SEQ: AtomicU64 = AtomicU64::new(0);
-
-/// Process-unique call/session id: `call-{unix_nanos}-{seq}`.
-fn new_call_id() -> String {
+/// Per-instance scoped id: `{prefix}-{unix_nanos}-{seq}`.
+fn format_scoped_id(prefix: &str, seq: u64) -> String {
     let ns = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    format!("call-{ns}-{}", CALL_SEQ.fetch_add(1, Ordering::Relaxed))
+    format!("{prefix}-{ns}-{seq}")
 }
 
 /// Current time as RFC 3339 UTC with millisecond precision

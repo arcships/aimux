@@ -98,9 +98,15 @@ fn decision_capabilities(_: Ctx, target: Target, params: Params<'_>) -> CallFutu
 
 fn decision_decide(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
+        let target_ref = crate::owner_devtools::target_ref_for(ctx.owner, &target);
         let mut request: DecisionDecideRequest = decode(params)?;
         request.options.abort_signal = ctx.abort;
-        let result = decide(model(target)?.as_ref(), request.options).await?;
+        let result = crate::owner_devtools::scope_owner_call(
+            ctx.owner,
+            target_ref,
+            decide(model(target)?.as_ref(), request.options),
+        )
+        .await?;
         serialize_result(result)
     })
 }

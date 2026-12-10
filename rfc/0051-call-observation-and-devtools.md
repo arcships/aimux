@@ -538,18 +538,22 @@ impl Drop for CallGuard {
 
 ```rust
 // 最终路径: aimux-devtools/src/lib.rs（C5b 暂置于 aimux-core/src/devtools.rs）
+#[derive(Clone, Default)]
+pub struct ActiveSessions(Arc<Mutex<HashMap<String, String>>>);
+
 pub struct SessionTracker { /* Arc<SessionStore> + Mutex<SessionInferer> (infer 默认 false) */ }
 
 pub struct Devtools {
     recorder: Option<Arc<dyn Recorder>>,
     session: Option<Arc<SessionTracker>>,
     /// 在途 `call_id -> resolved_session_id`，供 `TraceMiddleware` 关联推断会话。
+    /// 封装锁与毒锁恢复，避免外部直接持锁跨 `.await`；`insert`/`remove` 保持 `pub(crate)`。
     /// 契约：在 `on_transport_closed(call_id)` 同步删除（含 panic unwind），进程内零泄漏。
-    active_sessions: Arc<Mutex<HashMap<String, String>>>,
+    active_sessions: ActiveSessions,
 }
 
 impl Devtools {
-    pub fn builder() -> DevtoolsBuilder;
+    pub fn builder() -> DevtoolsBuilder; // 含 active_sessions(ActiveSessions) 绑定外部共享表
     /// 返回单个 `Arc<dyn CallObserver>`：
     /// - `fetch_observer()` 返回 `Recorder` 的可复用 `Arc<dyn FetchObserver>`；
     /// - `on_call_input` 中对 `CallInput::LanguageModel { options, settings }` 直接读取
@@ -561,8 +565,11 @@ impl Devtools {
     ///   再通知 `Recorder` 终结。
     pub fn observer(&self) -> Arc<dyn CallObserver>;
     pub async fn scope<F: Future>(&self, future: F) -> F::Output;
-    pub fn active_sessions(&self) -> Arc<Mutex<HashMap<String, String>>>;
+    pub fn active_sessions(&self) -> ActiveSessions;
     pub fn trace_middleware(&self, options: TraceOptions) -> Arc<dyn LanguageModelMiddleware>;
+    /// 同步刷盘底层录制器；不提供消费型 `close(self)`，最终落盘与后台写线程 join 由最后一份 `Arc<dyn Recorder>` 的 `Drop` 决定。
+    pub fn flush(&self);
+    pub fn try_flush(&self) -> Result<(), RecordingError>;
 }
 ```
 

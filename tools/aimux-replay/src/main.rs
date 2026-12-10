@@ -273,7 +273,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use aimux_core::decide::{DecideOptions, decide};
-    use aimux_core::recording::{self, RecordingOperation, RingRecorder};
+    use aimux_core::recording::{RecordingOperation, RingRecorder};
     use aimux_provider::Provider;
     use aimux_providers::{OpenAIProviderSettings, create_openai};
     use serde_json::Value;
@@ -362,7 +362,9 @@ mod tests {
         let (base_url, seen) = serve(fixture["response"].to_string());
 
         let recorder = Arc::new(RingRecorder::new());
-        recording::init_recording(Some(recorder.clone()));
+        let devtools = aimux_core::devtools::Devtools::builder()
+            .recorder(recorder.clone())
+            .build();
         let model = create_openai(OpenAIProviderSettings {
             api_key: Some("record-key".into()),
             base_url: Some(base_url.clone()),
@@ -375,9 +377,8 @@ mod tests {
         let options: DecideOptions = serde_json::from_value(fixture["options"].clone()).unwrap();
         Runtime::new()
             .unwrap()
-            .block_on(decide(model.as_ref(), options))
+            .block_on(devtools.scope(decide(model.as_ref(), options)))
             .unwrap();
-        recording::init_recording(None);
         let rec = recorder.completed().pop().expect("one recording");
         assert_eq!(rec.input.operation, RecordingOperation::Decision);
         assert_eq!(rec.provider.provider_id, "openai");

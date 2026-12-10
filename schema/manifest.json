@@ -1,6 +1,6 @@
 {
   "abiVersion": 65536,
-  "digest": "c0f3669486377ca1285645d5aa6aec1b55ed88e0208f3d850685ff34671c7e68",
+  "digest": "932835b753b1b84e0ab4e4cfd439fec9b9e44898aa2596e390cba4adb1d5ff22",
   "errorCodes": [
     {
       "aliases": [],
@@ -271,7 +271,7 @@
     "SessionStore",
     "ReplaySession"
   ],
-  "inputHash": "c0f3669486377ca1285645d5aa6aec1b55ed88e0208f3d850685ff34671c7e68",
+  "inputHash": "932835b753b1b84e0ab4e4cfd439fec9b9e44898aa2596e390cba4adb1d5ff22",
   "manifestRevision": "1",
   "ops": [
     {
@@ -688,7 +688,7 @@
       "sideEffects": true,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_core::trace::TraceLayer::new"
+        "aimux_core::trace::TraceMiddleware::new"
       ],
       "terminalType": null
     },
@@ -1249,7 +1249,7 @@
       "sideEffects": true,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_init_recording"
+        "aimux_core::devtools::RecorderObserver"
       ],
       "terminalType": null
     },
@@ -1269,9 +1269,8 @@
       "sideEffects": true,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_init_recording",
-        "aimux_init_recording_ring",
-        "aimux_init_recording_ring_default"
+        "aimux_core::recording::RingRecorder",
+        "aimux_core::recording::JsonlRecorder"
       ],
       "terminalType": null
     },
@@ -1732,7 +1731,7 @@
       "sideEffects": true,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_core::session::init_session_store"
+        "aimux_core::devtools::SessionTracker"
       ],
       "terminalType": null
     },
@@ -2653,7 +2652,6 @@
     "zhipuai_coding_plan"
   ],
   "registeredGaps": [
-    "G-a: recording/session/infer state remains process-wide",
     "G-b: recording schema migration belongs to RFC-0041",
     "G-c: replay transport capabilities and credential creation are future",
     "G-e: per-asset platform install verification is not claimed"

@@ -256,6 +256,26 @@ enum ModelMethod {
     Decision,
 }
 
+impl ModelMethod {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::LanguageModel => "languageModel",
+            Self::Chat => "chat",
+            Self::Responses => "responses",
+            Self::Completion => "completion",
+            Self::Messages => "messages",
+            Self::EmbeddingModel => "embeddingModel",
+            Self::ImageModel => "imageModel",
+            Self::SpeechModel => "speechModel",
+            Self::TranscriptionModel => "transcriptionModel",
+            Self::RerankingModel => "rerankingModel",
+            Self::VideoModel => "videoModel",
+            Self::SearchModel => "searchModel",
+            Self::Decision => "decision",
+        }
+    }
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ModelResolveParams {
@@ -421,6 +441,24 @@ struct Sidecar {
 fn sidecars() -> &'static Mutex<Vec<Sidecar>> {
     static SIDECARS: OnceLock<Mutex<Vec<Sidecar>>> = OnceLock::new();
     SIDECARS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+pub(crate) fn single_target_ref(
+    owner: Owner,
+    entry: &Entry,
+) -> Option<aimux_core::observation::CallTargetRef> {
+    let Metadata::Sources(sources) = metadata(owner, entry, None)? else {
+        return None;
+    };
+    let [source] = sources.as_slice() else {
+        return None;
+    };
+    Some(aimux_core::observation::CallTargetRef {
+        namespace: Arc::from(source.namespace.as_str()),
+        key: Arc::from(source.key.as_str()),
+        method: Arc::from(source.method.as_str()),
+        model_id: Arc::from(source.model_id.as_str()),
+    })
 }
 
 fn metadata(owner: Owner, entry: &Entry, update: Option<Metadata>) -> Option<Metadata> {

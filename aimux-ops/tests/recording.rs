@@ -55,20 +55,15 @@ fn record(recorder: &dyn Recorder, id: &str) {
 #[tokio::test]
 async fn ring_lifecycle_keeps_snapshots_and_replacement_and_dropped_handles() {
     let owner = Owner::new_node().unwrap();
-    let previous = recording::recorder();
     let first = ring(owner).await;
     assert!(
-        match (recording::recorder(), &previous) {
-            (Some(current), Some(previous)) => Arc::ptr_eq(&current, previous),
-            (None, None) => true,
-            _ => false,
-        },
+        HandleRegistry::global().owner_recorder(owner).is_none(),
         "create must not attach"
     );
     call(owner, first, "recorder.attach", json!({}))
         .await
         .unwrap();
-    let snapshot = recording::recorder().unwrap();
+    let snapshot = HandleRegistry::global().owner_recorder(owner).unwrap();
     for id in ["first", "second", "third"] {
         record(snapshot.as_ref(), id);
     }
@@ -98,18 +93,21 @@ async fn ring_lifecycle_keeps_snapshots_and_replacement_and_dropped_handles() {
     call(owner, second, "recorder.attach", json!({}))
         .await
         .unwrap();
-    let active = recording::recorder().unwrap();
+    let active = HandleRegistry::global().owner_recorder(owner).unwrap();
     call(owner, first, "recorder.stop", json!({}))
         .await
         .unwrap();
-    assert!(Arc::ptr_eq(&active, &recording::recorder().unwrap()));
+    assert!(Arc::ptr_eq(
+        &active,
+        &HandleRegistry::global().owner_recorder(owner).unwrap()
+    ));
     call(owner, second, "recorder.stop", json!({}))
         .await
         .unwrap();
     call(owner, second, "recorder.stop", json!({}))
         .await
         .unwrap();
-    assert!(recording::recorder().is_none());
+    assert!(HandleRegistry::global().owner_recorder(owner).is_none());
     record(snapshot.as_ref(), "snapshot-after-stop");
     assert_eq!(
         call(owner, first, "recorder.stats", json!({}))
@@ -131,7 +129,6 @@ async fn ring_lifecycle_keeps_snapshots_and_replacement_and_dropped_handles() {
     record(snapshot.as_ref(), "snapshot-after-drop");
     stalled_replacement(owner, second).await;
     HandleRegistry::global().release_owner(owner);
-    recording::init_recording(previous);
 }
 
 #[tokio::test]
@@ -410,13 +407,25 @@ async fn stalled_replacement(owner: Owner, replacement: HandleId) {
     let (started, ready) = tokio::sync::oneshot::channel();
     let (release, wait) = std::sync::mpsc::channel();
     let completed = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    recording::init_recording(Some(Arc::new(DropRecorder {
-        _cleanup: Mutex::new(StalledDrop {
-            started: Some(started),
-            release: wait,
-            completed: completed.clone(),
-        }),
-    })));
+    let stalled_handle = HandleRegistry::global()
+        .insert(
+            owner,
+            Entry::Recorder(Arc::new(DropRecorder {
+                _cleanup: Mutex::new(StalledDrop {
+                    started: Some(started),
+                    release: wait,
+                    completed: completed.clone(),
+                }),
+            })),
+        )
+        .unwrap();
+    call(owner, stalled_handle, "recorder.attach", json!({}))
+        .await
+        .unwrap();
+    // Drop the registry handle so owner devtools holds the final strong Arc.
+    call(owner, stalled_handle, "handle.drop", json!({}))
+        .await
+        .unwrap();
     let task = tokio::spawn(call(owner, replacement, "recorder.attach", json!({})));
     ready.await.unwrap();
     assert!(
@@ -429,7 +438,10 @@ async fn stalled_replacement(owner: Owner, replacement: HandleId) {
     else {
         unreachable!()
     };
-    assert!(Arc::ptr_eq(&recording::recorder().unwrap(), &expected));
+    assert!(Arc::ptr_eq(
+        &HandleRegistry::global().owner_recorder(owner).unwrap(),
+        &expected
+    ));
     assert!(
         !completed.load(std::sync::atomic::Ordering::SeqCst),
         "replacement kept the state lock during cleanup"

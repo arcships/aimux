@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use aimux_core::devtools::SessionTracker;
 use aimux_core::session::{SessionSource, SessionStore};
 use aimux_ops::dispatch::{Ctx, call, descriptor};
 use aimux_ops::envelope::OpsError;
@@ -23,7 +24,10 @@ impl TestOwner {
 
     fn insert(&self, store: Arc<SessionStore>) -> HandleId {
         HandleRegistry::global()
-            .insert(self.0, Entry::SessionStore(store))
+            .insert(
+                self.0,
+                Entry::SessionStore(Arc::new(SessionTracker::new(store, false))),
+            )
             .unwrap()
     }
 }
@@ -297,20 +301,21 @@ async fn create_and_attach_preserve_process_global_infer_and_capture_behavior() 
             assert_ne!(handle, previous);
         }
         previous = Some(handle);
-        let Entry::SessionStore(store) = HandleRegistry::global()
+        let Entry::SessionStore(tracker) = HandleRegistry::global()
             .get(owner.0, handle, &[HandleKind::SessionStore])
             .unwrap()
         else {
             unreachable!()
         };
-        let inferer = aimux_core::session::session_inferer().unwrap();
-        let resolved = inferer.lock().unwrap().resolve(None, &Vec::new());
-        assert_eq!(resolved.is_some(), infer);
+        assert_eq!(tracker.infer_enabled(), infer);
         assert!(
-            !aimux_core::session::session_store()
-                .is_some_and(|attached| Arc::ptr_eq(&store, &attached))
+            !HandleRegistry::global()
+                .owner_session_tracker(owner.0)
+                .is_some_and(|attached| Arc::ptr_eq(&tracker, &attached))
         );
-        store.append("capture", Some("call"), SessionSource::Explicit);
+        tracker
+            .store()
+            .append("capture", Some("call"), SessionSource::Explicit);
         assert!(
             call(owner.ctx(), handle, "sessionStore.attach", json!({}))
                 .await
@@ -318,8 +323,10 @@ async fn create_and_attach_preserve_process_global_infer_and_capture_behavior() 
                 .is_null()
         );
         assert!(Arc::ptr_eq(
-            &store,
-            &aimux_core::session::session_store().unwrap()
+            &tracker,
+            &HandleRegistry::global()
+                .owner_session_tracker(owner.0)
+                .unwrap()
         ));
         assert_eq!(
             call(
@@ -330,20 +337,22 @@ async fn create_and_attach_preserve_process_global_infer_and_capture_behavior() 
             )
             .await
             .unwrap(),
-            serde_json::to_value(aimux_core::session::session_calls("capture")).unwrap()
+            serde_json::to_value(tracker.store().session_calls("capture")).unwrap()
         );
         assert_eq!(
             call(owner.ctx(), handle, "sessionStore.list", json!({}))
                 .await
                 .unwrap(),
-            serde_json::to_value(aimux_core::session::list_sessions()).unwrap()
+            serde_json::to_value(tracker.store().list_sessions()).unwrap()
         );
         call(owner.ctx(), handle, "handle.drop", json!({}))
             .await
             .unwrap();
         assert!(Arc::ptr_eq(
-            &store,
-            &aimux_core::session::session_store().unwrap()
+            &tracker,
+            &HandleRegistry::global()
+                .owner_session_tracker(owner.0)
+                .unwrap()
         ));
     }
 }

@@ -315,37 +315,43 @@ fn live(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
             LiveTarget::Registry { handle } => (handle, HandleKind::Registry),
         };
         let entry = HandleRegistry::global().get(ctx.owner, handle, &[kind])?;
-        let result = match entry {
-            Entry::Language(model) => ReplayLiveResult::Language(
-                replay_with_model(recording, model.as_ref(), None).await?,
-            ),
-            Entry::Decision(model) => ReplayLiveResult::Decision(
-                replay_decision_with_model(recording, model.as_ref()).await?,
-            ),
-            Entry::Registry(registry) => match recording.input.operation {
-                RecordingOperation::LanguageModel => {
-                    let model =
-                        aimux_providers::replay::rebuild_provider(&recording.provider, &registry)?;
-                    ReplayLiveResult::Language(
-                        replay_with_model(recording, model.as_ref(), None).await?,
-                    )
+        let target_ref = matches!(params.target, LiveTarget::Model { .. })
+            .then(|| crate::ops::registry::single_target_ref(ctx.owner, &entry))
+            .flatten();
+        let result = crate::owner_devtools::scope_owner_call(ctx.owner, target_ref, async {
+            match entry {
+                Entry::Language(model) => Ok::<_, OpsError>(ReplayLiveResult::Language(
+                    replay_with_model(recording, model.as_ref(), None).await?,
+                )),
+                Entry::Decision(model) => Ok(ReplayLiveResult::Decision(
+                    replay_decision_with_model(recording, model.as_ref()).await?,
+                )),
+                Entry::Registry(registry) => match recording.input.operation {
+                    RecordingOperation::LanguageModel => {
+                        let model = aimux_providers::replay::rebuild_provider(
+                            &recording.provider,
+                            &registry,
+                        )?;
+                        Ok(ReplayLiveResult::Language(
+                            replay_with_model(recording, model.as_ref(), None).await?,
+                        ))
+                    }
+                    RecordingOperation::Decision => {
+                        let model = aimux_providers::replay::rebuild_decision_provider(
+                            &recording.provider,
+                            &registry,
+                        )?;
+                        Ok(ReplayLiveResult::Decision(
+                            replay_decision_with_model(recording, model.as_ref()).await?,
+                        ))
+                    }
+                },
+                _ => {
+                    Err(ProtocolError::InvalidState("unexpected replay target kind".into()).into())
                 }
-                RecordingOperation::Decision => {
-                    let model = aimux_providers::replay::rebuild_decision_provider(
-                        &recording.provider,
-                        &registry,
-                    )?;
-                    ReplayLiveResult::Decision(
-                        replay_decision_with_model(recording, model.as_ref()).await?,
-                    )
-                }
-            },
-            _ => {
-                return Err(
-                    ProtocolError::InvalidState("unexpected replay target kind".into()).into(),
-                );
             }
-        };
+        })
+        .await?;
         serialize(result)
     })
 }

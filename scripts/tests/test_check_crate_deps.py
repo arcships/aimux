@@ -277,6 +277,43 @@ class CheckCrateDepsTests(unittest.TestCase):
         )
         self.assertEqual(check_crate_deps.check_metadata(meta), [])
 
+    def test_rejects_devtools_globals_trace_layer_and_wrap_model(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            samples = {
+                "aimux-core/src/recording.rs": "static RECORDER: usize = 0;\n",
+                "aimux-core/src/session.rs": (
+                    "static SESSION_STORE: usize = 0;\n"
+                    "static SESSION_INFERER: usize = 0;\n"
+                    "static INFER_ENV_CHECKED: usize = 0;\n"
+                    'let _ = std::env::var("AIMUX_SESSION_INFER");\n'
+                ),
+                "aimux-core/src/trace/layer.rs": "pub struct TraceLayer;\n",
+                "aimux-provider/src/language_model_middleware.rs": "fn wrap_model(&self) {}\n",
+            }
+            for rel, content in samples.items():
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(content, encoding="utf-8")
+
+            errors = check_crate_deps.check_no_devtools_globals_or_wrap_model(root)
+            self.assertEqual(len(errors), 7, errors)
+
+    def test_allows_clean_devtools_and_provider_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "aimux-core" / "src").mkdir(parents=True)
+            (root / "aimux-core" / "src" / "devtools.rs").write_text(
+                "// Comments mentioning RECORDER or wrap_model are ignored.\npub struct Devtools;\n",
+                encoding="utf-8",
+            )
+            (root / "aimux-provider" / "src").mkdir(parents=True)
+            (root / "aimux-provider" / "src" / "language_model_middleware.rs").write_text(
+                "pub trait LanguageModelMiddleware {}\n",
+                encoding="utf-8",
+            )
+            errors = check_crate_deps.check_no_devtools_globals_or_wrap_model(root)
+            self.assertEqual(errors, [])
 
 if __name__ == "__main__":
     unittest.main()

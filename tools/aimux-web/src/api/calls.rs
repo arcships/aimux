@@ -80,7 +80,11 @@ async fn non_stream_response(
     options: GenerateTextOptions,
     session_id: Option<&str>,
 ) -> Result<Response, AiMuxError> {
-    match generate_text(&*model, prompt, options).await {
+    match state
+        .devtools
+        .scope(generate_text(&*model, prompt, options))
+        .await
+    {
         Ok(r) => {
             let meta = state.last_meta(session_id);
             let resp = WireCallResponse {
@@ -104,7 +108,11 @@ async fn stream_response(
     options: GenerateTextOptions,
     session_id: Option<&str>,
 ) -> Response {
-    match stream_text(&*model, prompt, options).await {
+    match state
+        .devtools
+        .scope(stream_text(&*model, prompt, options))
+        .await
+    {
         Ok(mut result) => {
             let state = state.clone();
             let session_id = session_id.map(str::to_string);
