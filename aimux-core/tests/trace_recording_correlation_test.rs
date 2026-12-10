@@ -1,15 +1,15 @@
-//! RFC-0015 × RFC-0023: under an enabled recorder, `generate_text` and
-//! `stream_text` through a `TraceLayer` trace each call under the id of its
+//! RFC-0015 × RFC-0023: under a scoped `Devtools` recorder, `generate_text` and
+//! `stream_text` through `TraceMiddleware` trace each call under the id of its
 //! recording, and that recording replays the call the model saw.
-//!
-//! One test in this binary: `init_recording` is process-global.
 
 use std::sync::{Arc, Mutex};
 
+use aimux_core::devtools::Devtools;
 use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
-use aimux_core::recording::{Recorder, RingRecorder, init_recording};
+use aimux_core::middleware::wrap_language_model;
+use aimux_core::recording::{Recorder, RingRecorder};
 use aimux_core::replay::{ReplayOverrides, replay_with_model};
-use aimux_core::trace::{RingTraceStore, TraceLayer};
+use aimux_core::trace::{RingTraceStore, TraceOptions};
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
 use aimux_provider::language_model_message::LanguageModelMessage;
@@ -96,15 +96,6 @@ impl LanguageModel for Echo {
     }
 }
 
-/// Turns the global recorder off again, also when an assertion fails.
-struct StopRecording;
-
-impl Drop for StopRecording {
-    fn drop(&mut self) {
-        init_recording(None);
-    }
-}
-
 fn options() -> GenerateTextOptions {
     GenerateTextOptions {
         temperature: Some(0.7),
@@ -118,22 +109,25 @@ async fn a_traced_call_carries_its_recording_id_and_the_recording_replays() {
     let ring = Arc::new(RingRecorder::new());
     let store = Arc::new(RingTraceStore::new());
     let echo = Arc::new(Echo::default());
-    let layer = TraceLayer::new(echo.clone(), store.clone());
+    let devtools = Devtools::builder().recorder(ring.clone()).build();
+    let trace_mw = devtools.trace_middleware(TraceOptions::new(store.clone()));
+    let traced = wrap_language_model(echo.clone(), &[trace_mw], None, None);
 
-    let recording = StopRecording;
-    init_recording(Some(ring.clone()));
-    generate_text(&layer, "recorded and traced", options())
-        .await
-        .unwrap();
-    let streamed = stream_text(&layer, "recorded and traced", options())
-        .await
-        .unwrap();
-    streamed.stream.collect::<Vec<_>>().await;
-    drop(recording);
+    devtools
+        .scope(async {
+            generate_text(traced.as_ref(), "recorded and traced", options())
+                .await
+                .unwrap();
+            let streamed = stream_text(traced.as_ref(), "recorded and traced", options())
+                .await
+                .unwrap();
+            streamed.stream.collect::<Vec<_>>().await;
+        })
+        .await;
     // stream_text's pump task, not the consumer, lets go of the provider
     // stream, and the trace of a stream is written then.
     for _ in 0..100 {
-        if store.len() == 2 {
+        if store.len() == 2 && ring.completed().len() == 2 {
             break;
         }
         tokio::task::yield_now().await;

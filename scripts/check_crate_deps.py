@@ -17,6 +17,10 @@ Checks (C2 + C3 + C4 baseline, extended as later RFC-0044 steps land):
      not enable `"net"` (RFC-0044 C4).
   6. L1 no-reexport invariant: `aimux-core/src` does not re-export
      `aimux_provider` or `aimux_provider_utils` items.
+  7. RFC-0051 C5b invariant: `aimux-core/src` contains no process-global devtools
+     state (`RECORDER`, `SESSION_STORE`, `SESSION_INFERER`,
+     `INFER_ENV_CHECKED`, `AIMUX_SESSION_INFER`, `struct TraceLayer`), and
+     `aimux-provider/src` contains no `fn wrap_model` hook.
 """
 
 from __future__ import annotations
@@ -47,6 +51,11 @@ FORBIDDEN_TOKIO_FEATURES = frozenset(
 
 ALLOWED_PROVIDER_UTILS_INTERNAL_DEPS = frozenset({"aimux-provider"})
 
+DEVTOOLS_GLOBAL_RE = re.compile(
+    r"\b(RECORDER|SESSION_STORE|SESSION_INFERER|INFER_ENV_CHECKED|AIMUX_SESSION_INFER)\b"
+    r"|\bstruct\s+TraceLayer\b"
+)
+WRAP_MODEL_RE = re.compile(r"\bfn\s+wrap_model\b")
 
 def load_cargo_metadata(repo_root: Path) -> dict[str, Any]:
     result = subprocess.run(
@@ -249,13 +258,58 @@ def check_no_core_reexports(repo_root: Path) -> list[str]:
     return errors
 
 
+def check_no_devtools_globals_or_wrap_model(repo_root: Path) -> list[str]:
+    """Reject retired devtools globals / TraceLayer in `aimux-core/src` and `wrap_model` in `aimux-provider/src` (RFC-0051 C5b)."""
+    errors: list[str] = []
+
+    core_src = repo_root / "aimux-core" / "src"
+    if not core_src.exists():
+        errors.append(f"missing {core_src}")
+    else:
+        for path in sorted(core_src.rglob("*.rs")):
+            if "tests" in path.relative_to(core_src).parts:
+                continue
+            rel = path.relative_to(repo_root).as_posix()
+            raw_lines = path.read_text(encoding="utf-8").splitlines()
+            for lineno, raw_line in enumerate(raw_lines, 1):
+                code = raw_line.split("//", 1)[0]
+                match = DEVTOOLS_GLOBAL_RE.search(code)
+                if match:
+                    errors.append(
+                        f"{rel}:{lineno}: RFC-0051 C5b violation: forbidden devtools global or TraceLayer `{match.group(0)}` ({raw_line.strip()})"
+                    )
+
+    provider_src = repo_root / "aimux-provider" / "src"
+    if not provider_src.exists():
+        errors.append(f"missing {provider_src}")
+    else:
+        for path in sorted(provider_src.rglob("*.rs")):
+            if "tests" in path.relative_to(provider_src).parts:
+                continue
+            rel = path.relative_to(repo_root).as_posix()
+            raw_lines = path.read_text(encoding="utf-8").splitlines()
+            for lineno, raw_line in enumerate(raw_lines, 1):
+                code = raw_line.split("//", 1)[0]
+                match = WRAP_MODEL_RE.search(code)
+                if match:
+                    errors.append(
+                        f"{rel}:{lineno}: RFC-0051 C5b violation: forbidden `wrap_model` hook ({raw_line.strip()})"
+                    )
+
+    return errors
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", type=Path, default=REPO_ROOT)
     args = parser.parse_args(argv)
 
     metadata = load_cargo_metadata(args.repo_root)
-    errors = check_metadata(metadata) + check_no_core_reexports(args.repo_root)
+    errors = (
+        check_metadata(metadata)
+        + check_no_core_reexports(args.repo_root)
+        + check_no_devtools_globals_or_wrap_model(args.repo_root)
+    )
     if errors:
         for err in errors:
             print(f"crate dependency violation: {err}", file=sys.stderr)

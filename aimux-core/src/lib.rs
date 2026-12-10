@@ -20,6 +20,7 @@
 pub mod composite;
 pub mod decide;
 mod decision_replay;
+pub mod devtools;
 pub mod embed;
 pub mod generate;
 pub mod generate_image;
@@ -93,10 +94,6 @@ pub mod prelude {
         FallbackPolicy, Router, RouterConfig, RouterModel, RuleRouter, WeightedRouter,
     };
     pub use crate::search::search;
-    pub use crate::session::{
-        SessionCall, SessionInferer, SessionSource, SessionStore, SessionView, init_session_infer,
-        init_session_store, list_sessions, session_calls,
-    };
     pub use crate::step_result::{
         OutputChunkTimingStats, StepModel, StepResponse, StepResponseMetadata, StepResult,
         StepResultPerformance,

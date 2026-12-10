@@ -1,17 +1,19 @@
-//! Process-wide state: recording / trace / session wiring (RFC-0029 §4).
+//! Console state: scoped recording / trace / session wiring (RFC-0029 §4, RFC-0051).
 //!
-//! Wires the global recording (`RingRecorder`), the shared trace sink
-//! (`WebTraceSink` → `RingTraceStore` + side list) and the session store at
-//! startup, exactly like the RFC's `state.rs` sketch. Every model built by
-//! the console is wrapped in a `TraceLayer`, so each call produces both a
-//! `Recording` (RFC-0023) and a `TraceRecord` (RFC-0015).
+//! Wires a [`Devtools`] coordinator (`RingRecorder` + `SessionStore`) and the
+//! shared trace sink (`WebTraceSink` → `RingTraceStore` + side list). Every
+//! model built by the console is wrapped with `TraceMiddleware`, and handlers
+//! execute inside `state.devtools.scope(...)`, producing both a `Recording`
+//! (RFC-0023) and a `TraceRecord` (RFC-0015).
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use aimux_core::recording::{Recording, RingRecorder, init_recording};
-use aimux_core::session::{SessionStore, init_session_store};
-use aimux_core::trace::{RingTraceStore, TraceLayer, TraceRecord, TraceSink};
+use aimux_core::devtools::Devtools;
+use aimux_core::middleware::wrap_language_model;
+use aimux_core::recording::{Recording, RingRecorder};
+use aimux_core::session::SessionStore;
+use aimux_core::trace::{RingTraceStore, TraceAuditMode, TraceOptions, TraceRecord, TraceSink};
 use aimux_provider::language_model::LanguageModel;
 
 /// Bounded side list of `TraceRecord`s for the console UI.
@@ -20,7 +22,7 @@ const TRACE_RECORD_CAP: usize = 4096;
 /// A `TraceSink` that forwards every record into a `RingTraceStore` (LCP +
 /// cache verdicts) while keeping a bounded list of `TraceRecord`s for listing.
 ///
-/// `as_any` exposes the inner `RingTraceStore` — `TraceLayer` reaches the LCP
+/// `as_any` exposes the inner `RingTraceStore` — `TraceMiddleware` reaches the LCP
 /// index via `sink.as_any().downcast_ref::<RingTraceStore>()`.
 pub struct WebTraceSink {
     inner: Arc<RingTraceStore>,
@@ -70,12 +72,14 @@ impl TraceSink for WebTraceSink {
 /// Shared application state handed to every handler.
 #[derive(Clone)]
 pub struct AppState {
-    /// Global recorder (RFC-0023): every call lands here.
+    /// Scoped recorder (RFC-0023): calls executed under `devtools.scope` land here.
     pub recorder: Arc<RingRecorder>,
     /// Shared trace sink (RFC-0015): cache probing + trace record list.
     pub trace_sink: Arc<WebTraceSink>,
     /// Session grouping (RFC-0024).
     pub session_store: Arc<SessionStore>,
+    /// Scoped devtools coordinator attaching `recorder` and `session_store`.
+    pub devtools: Devtools,
     /// Loaded `MockReplayModel`s (offline mock mode, RFC-0023 P3), keyed by
     /// `"{provider}/{model_id}"` — each model has its own recordings.
     pub mock_models: Arc<Mutex<HashMap<String, Arc<dyn LanguageModel>>>>,
@@ -111,15 +115,16 @@ impl AppState {
         let recorder = Arc::new(RingRecorder::new());
         let trace_sink = Arc::new(WebTraceSink::new());
         let session_store = Arc::new(SessionStore::new());
-
-        // Wire the opt-in globals (no-op cost when disabled elsewhere).
-        init_recording(Some(recorder.clone()));
-        init_session_store(session_store.clone());
+        let devtools = Devtools::builder()
+            .recorder(recorder.clone())
+            .session_store(session_store.clone(), false)
+            .build();
 
         Self {
             recorder,
             trace_sink,
             session_store,
+            devtools,
             mock_models: Arc::new(Mutex::new(HashMap::new())),
             imported: Arc::new(Mutex::new(Vec::new())),
             keys: Arc::new(keys),
@@ -127,8 +132,9 @@ impl AppState {
         }
     }
 
-    /// Wrap a model in a `TraceLayer` bound to the shared sink, so every call
-    /// is both recorded (RFC-0023) and probed (RFC-0015).
+    /// Wrap a model in `TraceMiddleware` bound to the shared sink, so every call
+    /// executed inside `self.devtools.scope(...)` is both recorded (RFC-0023)
+    /// and probed (RFC-0015).
     ///
     /// The trace scope isolates by provider name and model, and every call of
     /// one provider has the same name, so a call at a custom `base_url` gets
@@ -140,14 +146,20 @@ impl AppState {
         provider: &str,
         base_url: Option<&str>,
     ) -> Arc<dyn LanguageModel> {
-        let layer = match base_url {
-            Some(url) if crate::model_builder::is_custom_base_url(provider, Some(url)) => {
-                let scope = format!("{} @ {}", model.provider(), url.trim_end_matches('/'));
-                TraceLayer::new(model, self.trace_sink.clone()).with_scope_name(scope)
-            }
-            _ => TraceLayer::new(model, self.trace_sink.clone()),
+        let scope_name = match base_url {
+            Some(url) if crate::model_builder::is_custom_base_url(provider, Some(url)) => Some(
+                format!("{} @ {}", model.provider(), url.trim_end_matches('/')),
+            ),
+            _ => None,
         };
-        Arc::new(layer)
+        let middleware = self.devtools.trace_middleware(TraceOptions {
+            store: self.trace_sink.clone(),
+            scope_name,
+            audit_mode: TraceAuditMode::Off,
+            default_session: None,
+            audit_family: None,
+        });
+        wrap_language_model(model, &[middleware], None, None)
     }
 
     /// All completed recordings: in-ring plus imported (imported appended).

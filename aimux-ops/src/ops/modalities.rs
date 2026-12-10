@@ -292,6 +292,7 @@ macro_rules! model_call {
     ($name:ident, $kind:ident, $module:ident, $options:ident, $call:ident, [$($field:literal),* $(,)?]) => {
         fn $name(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
             Box::pin(async move {
+                let target_ref = crate::owner_devtools::target_ref_for(ctx.owner, &target);
                 let model = match target {
                     Target::Handle(Entry::$kind(model)) => model,
                     other => return Err(OpsError::Binding(BindingError::InvalidHandle {
@@ -308,7 +309,13 @@ macro_rules! model_call {
                     $($field,)* "maxRetries", "timeout", "providerOptions", "headers",
                 ])?;
                 options.abort_signal = ctx.abort;
-                let output = aimux_core::$call::$call(model.as_ref(), options).await.map_err(OpsError::AiMux)?;
+                let output = crate::owner_devtools::scope_owner_call(
+                    ctx.owner,
+                    target_ref,
+                    aimux_core::$call::$call(model.as_ref(), options),
+                )
+                .await
+                .map_err(OpsError::AiMux)?;
                 result(output)
             })
         }

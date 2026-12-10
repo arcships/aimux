@@ -24,7 +24,6 @@ pub fn wrap_language_model(
     provider_id: Option<&str>,
 ) -> Arc<dyn LanguageModel> {
     middleware.iter().rev().fold(model, |model, middleware| {
-        let model = middleware.wrap_model(model.clone()).unwrap_or(model);
         let provider = provider_id
             .map(str::to_string)
             .or_else(|| middleware.override_provider(model.as_ref()))

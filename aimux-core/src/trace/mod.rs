@@ -7,21 +7,25 @@
 //! - [`record`]: `TraceRecord` data model (plaintext-free)
 //! - [`verdict`]: rules engine (8 hard invariants, strict/shared dual mode)
 //! - [`store`]: `TraceSink` + bounded `RingTraceStore` + query API + JSONL
-//! - [`layer`]: `TraceLayer` decorator + `CacheAuditor` trait
+//! - [`middleware`]: `TraceMiddleware` + `TraceOptions` + `CacheAuditor` trait
 
 pub mod fingerprint;
 pub mod hash;
-pub mod layer;
+pub mod middleware;
 pub mod record;
 pub mod store;
+mod stream_guard;
 pub mod verdict;
 
+#[cfg(test)]
+mod tests;
+
 pub use fingerprint::{BlockChainFingerprint, Chain, Fingerprint, denoise};
-pub use layer::{CacheAuditor, RuleAuditor, TraceLayer};
+pub use middleware::{CacheAuditor, DefaultSession, RuleAuditor, TraceMiddleware, TraceOptions};
 pub use record::{RequestCacheHints, TraceRecord, UsageSnapshot};
 pub use store::{
-    BreakKind, PrefixBreak, RingTraceStore, SessionChainView, SessionStepStat, TraceFilter,
-    TraceSink, TraceStats,
+    BreakKind, PrefixBreak, RingTraceStore, SessionChainView, SessionStepStat, TraceAuditMode,
+    TraceFilter, TraceSink, TraceStats,
 };
 pub use verdict::{
     JudgmentInput, LcpInput, ProviderAuditSpec, ProviderFamily, SessionStats, Verdict,

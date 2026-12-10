@@ -6,26 +6,19 @@ use std::sync::{
 use std::time::Duration;
 
 use aimux_core::decide::{DecideOptions, decide};
+use aimux_core::devtools::Devtools;
 use aimux_core::recording::{
-    self, JsonlRecorder, OutcomeStatus, Recording, RecordingOperation, RingRecorder,
+    JsonlRecorder, OutcomeStatus, Recording, RecordingOperation, RingRecorder,
 };
 use aimux_core::replay::{MockDecisionReplayModel, replay_decision_with_model};
 use aimux_provider::Provider;
 use aimux_provider::decision_model::*;
 use aimux_providers::{JevConfig, JevProvider};
 use serde_json::{Value, json};
-use serial_test::serial;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 use aimux_providers::test_support::replay;
-
-struct StopRecording;
-impl Drop for StopRecording {
-    fn drop(&mut self) {
-        recording::init_recording(None);
-    }
-}
 
 fn example() -> Recording {
     serde_json::from_str(
@@ -63,19 +56,18 @@ async fn mount(server: &MockServer, response: Value) {
 }
 
 #[tokio::test]
-#[serial]
 async fn ring_records_one_complete_call_and_replays_exact_inputs_with_redaction() {
     let server = MockServer::start().await;
     mount(&server, response()).await;
     let recorder = Arc::new(RingRecorder::new());
-    recording::init_recording(Some(recorder.clone()));
-    let _stop = StopRecording;
+    let devtools = Devtools::builder().recorder(recorder.clone()).build();
     let mut request = options();
     request.headers = Some(std::collections::HashMap::from([(
         "X-Api-Key".into(),
         "input-secret".into(),
     )]));
-    let result = decide(model(&server).as_ref(), request.clone())
+    let result = devtools
+        .scope(decide(model(&server).as_ref(), request.clone()))
         .await
         .unwrap();
     let records = recorder.completed();
@@ -106,7 +98,6 @@ async fn ring_records_one_complete_call_and_replays_exact_inputs_with_redaction(
     }
     assert!(serialized.contains("[REDACTED]"));
     let mock = MockDecisionReplayModel::new("jev", "jev-latest", records.clone()).unwrap();
-    recording::init_recording(None);
     let replayed = decide(&mock, request.clone()).await.unwrap();
     assert_eq!(
         serde_json::to_value(replayed.answers).unwrap(),
@@ -123,7 +114,6 @@ async fn ring_records_one_complete_call_and_replays_exact_inputs_with_redaction(
 }
 
 #[tokio::test]
-#[serial]
 async fn jsonl_flush_has_no_duplicate_placeholders_and_supports_offline_replay() {
     let directory = std::env::temp_dir().join(format!(
         "aimux-decision-{}-{}",
@@ -134,12 +124,14 @@ async fn jsonl_flush_has_no_duplicate_placeholders_and_supports_offline_replay()
             .as_nanos()
     ));
     let recorder = Arc::new(JsonlRecorder::new(&directory));
-    recording::init_recording(Some(recorder.clone()));
-    let _stop = StopRecording;
+    let devtools = Devtools::builder().recorder(recorder.clone()).build();
     let server = MockServer::start().await;
     mount(&server, response()).await;
-    decide(model(&server).as_ref(), options()).await.unwrap();
-    recording::init_recording(None);
+    devtools
+        .scope(decide(model(&server).as_ref(), options()))
+        .await
+        .unwrap();
+    drop(devtools);
     recorder.try_flush().unwrap();
     drop(recorder);
     let file = directory.join("recordings.jsonl");
@@ -153,7 +145,6 @@ async fn jsonl_flush_has_no_duplicate_placeholders_and_supports_offline_replay()
 }
 
 #[tokio::test]
-#[serial]
 async fn retries_share_call_id_with_distinct_attempts_and_replay_wire_exchanges() {
     struct RetryResponse(AtomicUsize);
     impl Respond for RetryResponse {
@@ -171,11 +162,11 @@ async fn retries_share_call_id_with_distinct_attempts_and_replay_wire_exchanges(
         .mount(&server)
         .await;
     let recorder = Arc::new(RingRecorder::new());
-    recording::init_recording(Some(recorder.clone()));
-    let _stop = StopRecording;
+    let devtools = Devtools::builder().recorder(recorder.clone()).build();
     let mut request = options();
     request.max_retries = Some(1);
-    decide(model(&server).as_ref(), request.clone())
+    devtools
+        .scope(decide(model(&server).as_ref(), request.clone()))
         .await
         .unwrap();
     let records = recorder.completed();
@@ -189,7 +180,6 @@ async fn retries_share_call_id_with_distinct_attempts_and_replay_wire_exchanges(
         [1, 2]
     );
     assert_eq!(records[0].outcome.status, OutcomeStatus::Success);
-    recording::init_recording(None);
     let replay_server = MockServer::start().await;
     replay::mount_recording(&replay_server, &records[0]).await;
     decide(model(&replay_server).as_ref(), request)
@@ -199,18 +189,21 @@ async fn retries_share_call_id_with_distinct_attempts_and_replay_wire_exchanges(
 }
 
 #[tokio::test]
-#[serial]
 async fn failed_response_and_timeout_have_complete_error_recordings() {
     let recorder = Arc::new(RingRecorder::new());
-    recording::init_recording(Some(recorder.clone()));
-    let _stop = StopRecording;
+    let devtools = Devtools::builder().recorder(recorder.clone()).build();
     let server = MockServer::start().await;
     mount(
         &server,
         json!({"model":"jev-1.13.0", "answers":{}, "usage":{"input_tokens":1,"output_tokens":1}}),
     )
     .await;
-    assert!(decide(model(&server).as_ref(), options()).await.is_err());
+    assert!(
+        devtools
+            .scope(decide(model(&server).as_ref(), options()))
+            .await
+            .is_err()
+    );
     let delayed = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(
@@ -225,7 +218,12 @@ async fn failed_response_and_timeout_have_complete_error_recordings() {
         total_ms: Some(30),
         ..Default::default()
     });
-    assert!(decide(model(&delayed).as_ref(), request).await.is_err());
+    assert!(
+        devtools
+            .scope(decide(model(&delayed).as_ref(), request))
+            .await
+            .is_err()
+    );
     let records = recorder.completed();
     assert_eq!(records.len(), 2);
     for rec in records {
@@ -245,9 +243,7 @@ async fn failed_response_and_timeout_have_complete_error_recordings() {
 }
 
 #[tokio::test]
-#[serial]
 async fn recorded_native_calls_replay_offline_and_rebuild_uses_registered_endpoint() {
-    recording::init_recording(None);
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/jev_systemone_live.jsonl");
     let mock = MockDecisionReplayModel::from_jsonl(file).unwrap();
@@ -293,15 +289,12 @@ async fn recorded_native_calls_replay_offline_and_rebuild_uses_registered_endpoi
 }
 
 #[tokio::test]
-#[serial]
-async fn abort_keeps_the_original_recorder_snapshot_after_global_replacement() {
+async fn abort_keeps_its_scoped_recorder_isolated_from_other_scopes() {
     struct AbortResponse {
         signal: aimux_provider::AbortSignal,
-        replacement: Arc<RingRecorder>,
     }
     impl Respond for AbortResponse {
         fn respond(&self, _: &Request) -> ResponseTemplate {
-            recording::init_recording(Some(self.replacement.clone()));
             self.signal.abort();
             ResponseTemplate::new(200)
                 .set_body_json(response())
@@ -309,27 +302,28 @@ async fn abort_keeps_the_original_recorder_snapshot_after_global_replacement() {
         }
     }
     let original = Arc::new(RingRecorder::new());
-    let replacement = Arc::new(RingRecorder::new());
-    recording::init_recording(Some(original.clone()));
-    let _stop = StopRecording;
+    let other = Arc::new(RingRecorder::new());
+    let devtools_original = Devtools::builder().recorder(original.clone()).build();
+    let _devtools_other = Devtools::builder().recorder(other.clone()).build();
     let signal = aimux_provider::AbortSignal::new();
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(AbortResponse {
             signal: signal.clone(),
-            replacement: replacement.clone(),
         })
         .mount(&server)
         .await;
     let mut request = options();
     request.abort_signal = Some(signal);
     assert!(matches!(
-        decide(model(&server).as_ref(), request).await,
+        devtools_original
+            .scope(decide(model(&server).as_ref(), request))
+            .await,
         Err(aimux_provider::AiMuxError::Aborted(_))
     ));
     let records = original.completed();
     assert_eq!(records.len(), 1);
     assert!(records[0].complete && records[0].exchanges[0].finalized);
     assert_eq!(records[0].outcome.status, OutcomeStatus::Error);
-    assert!(replacement.completed().is_empty());
+    assert!(other.completed().is_empty());
 }

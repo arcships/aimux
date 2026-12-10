@@ -2,7 +2,8 @@
 
 use std::sync::Arc;
 
-use aimux_core::session::{SessionStore, init_session_infer, init_session_store};
+use aimux_core::devtools::SessionTracker;
+use aimux_core::session::SessionStore;
 use serde::{Deserialize, Serialize};
 
 use crate::dispatch::serialize_result as json;
@@ -69,7 +70,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         request_byte_policy: RequestBytePolicy::Json,
         side_effects: true,
         retry_owner: "none",
-        source_symbols: &["aimux_core::session::init_session_store"],
+        source_symbols: &["aimux_core::devtools::SessionTracker"],
     },
     OpDescriptor {
         name: "sessionStore.list",
@@ -118,9 +119,9 @@ pub(crate) fn register(r: &mut Vec<(&'static OpDescriptor, Handler)>) {
     r.push((&OPS[3], Handler::Call(calls)));
 }
 
-fn store(target: Target) -> Result<Arc<SessionStore>, OpsError> {
+fn tracker(target: Target) -> Result<Arc<SessionTracker>, OpsError> {
     match target {
-        Target::Handle(Entry::SessionStore(store)) => Ok(store),
+        Target::Handle(Entry::SessionStore(tracker)) => Ok(tracker),
         other => Err(OpsError::Binding(BindingError::InvalidHandle {
             expected: vec![HandleKind::SessionStore],
             actual: match other {
@@ -134,20 +135,20 @@ fn store(target: Target) -> Result<Arc<SessionStore>, OpsError> {
 fn create(ctx: Ctx, _target: Target, value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let request: SessionStoreCreateParams = decode(value)?;
-        let handle = HandleRegistry::global().insert(
-            ctx.owner,
-            Entry::SessionStore(Arc::new(SessionStore::new())),
-        )?;
-        // Core inference is process-wide, as in aimux_session_infer_init.
-        init_session_infer(request.infer);
+        let tracker = Arc::new(SessionTracker::new(
+            Arc::new(SessionStore::new()),
+            request.infer,
+        ));
+        let handle = HandleRegistry::global().insert(ctx.owner, Entry::SessionStore(tracker))?;
         json(SessionStoreHandle { handle })
     })
 }
 
-fn attach(_ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
+fn attach(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let _: EmptyParams = decode(value)?;
-        init_session_store(store(target)?);
+        let previous = HandleRegistry::global().attach_session(ctx.owner, tracker(target)?);
+        drop(previous);
         json(())
     })
 }
@@ -155,7 +156,7 @@ fn attach(_ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
 fn list(_ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let _: EmptyParams = decode(value)?;
-        let sessions: SessionViews = store(target)?.list_sessions();
+        let sessions: SessionViews = tracker(target)?.store().list_sessions();
         json(sessions)
     })
 }
@@ -163,7 +164,7 @@ fn list(_ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
 fn calls(_ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let request: SessionStoreCallsParams = decode(value)?;
-        let calls: SessionCalls = store(target)?.session_calls(&request.session_id);
+        let calls: SessionCalls = tracker(target)?.store().session_calls(&request.session_id);
         json(calls)
     })
 }

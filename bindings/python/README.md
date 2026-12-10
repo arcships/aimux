@@ -90,7 +90,8 @@ have separate bases. Python never performs retries.
 `ABI_VERSION`, `OPS_VERSION`, `manifest`, and `manifest_digest()` are public on `aimux`; `aimux.ops` exposes `MANIFEST_DIGEST` and `TYPE_SCHEMA_HASHES`.
 Import checks the ABI/ops versions and manifest compatibility (`MANIFEST_DIGEST` fast-path with
 full `TYPE_SCHEMA_HASHES` `schemaHash` fallback). `verify_contract(other_digest)` checks an additional consumer pin.
-Recorder/session/infer state is process-wide. Recording schema migration,
+Recorder, session storage, and inference state are isolated per owner (`Client`)
+in `HandleRegistry` and released when the owner is closed. Recording schema migration,
 transport replay, credential creation and complete
 platform install verification are outside this package's current guarantees.
 

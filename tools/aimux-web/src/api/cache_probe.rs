@@ -11,7 +11,8 @@ use serde::Deserialize;
 use serde_json::json;
 
 use aimux_core::generate::{GenerateTextOptions, generate_text};
-use aimux_core::trace::{TraceFilter, TraceLayer};
+use aimux_core::middleware::wrap_language_model;
+use aimux_core::trace::{TraceAuditMode, TraceFilter, TraceOptions};
 use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::message::{ModelMessage, ModelPrompt};
 
@@ -87,7 +88,14 @@ async fn run_inner(state: AppState, req: ProbeRequest) -> Result<Response, AiMux
     // Fresh sink per probe run (like the CLI): a shared ring would let prior
     // runs' history pollute round-1 lookups.
     let sink = Arc::new(WebTraceSink::new());
-    let traced = Arc::new(TraceLayer::new(model.clone(), sink.clone()).with_rules_auditor(true));
+    let mw = state.devtools.trace_middleware(TraceOptions {
+        store: sink.clone(),
+        scope_name: None,
+        audit_mode: TraceAuditMode::Strict,
+        default_session: None,
+        audit_family: None,
+    });
+    let traced = wrap_language_model(model.clone(), &[mw], None, None);
 
     let system = req.prompt.clone().unwrap_or_else(default_system);
     let rounds: Vec<Vec<ModelMessage>> = (0..req.max_requests)
@@ -116,7 +124,14 @@ async fn run_inner(state: AppState, req: ProbeRequest) -> Result<Response, AiMux
             ..Default::default()
         };
         let started = Instant::now();
-        let result = generate_text(&*traced, ModelPrompt::Messages(msgs.clone()), options).await;
+        let result = state
+            .devtools
+            .scope(generate_text(
+                traced.as_ref(),
+                ModelPrompt::Messages(msgs.clone()),
+                options,
+            ))
+            .await;
         let elapsed_ms = started.elapsed().as_millis() as u64;
         match result {
             Ok(r) => per_round.push(json!({

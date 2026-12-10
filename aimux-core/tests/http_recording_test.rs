@@ -5,8 +5,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use aimux_core::devtools::Devtools;
+use aimux_core::observation::{CallObserver, CallScope};
 use aimux_core::recording::{
-    self, JsonlRecorder, OutcomeRecord, OutcomeStatus, Recorder, RecorderFetchObserver, Recording,
+    JsonlRecorder, OutcomeRecord, OutcomeStatus, Recorder, RecorderFetchObserver, Recording,
 };
 use aimux_provider_utils::{
     DiagnosticScope, FetchObserver, HttpRequest, ProviderErrorParts,
@@ -14,7 +16,6 @@ use aimux_provider_utils::{
 };
 use serde::Deserialize;
 use serde_json::json;
-use serial_test::serial;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -108,7 +109,6 @@ fn read_recording(directory: &std::path::Path) -> Recording {
 }
 
 #[tokio::test]
-#[serial]
 async fn records_layered_headers_with_transport_precedence_and_redaction() {
     use aimux_provider_utils::{HttpBody, post_to_api_with_header_layers};
     use wiremock::matchers::{header, header_exists};
@@ -193,7 +193,6 @@ async fn records_layered_headers_with_transport_precedence_and_redaction() {
 }
 
 #[tokio::test]
-#[serial]
 async fn one_helper_call_records_one_finalized_exchange() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -207,7 +206,6 @@ async fn one_helper_call_records_one_finalized_exchange() {
         .mount(&server)
         .await;
     let (recorder, directory) = recorder("success");
-    recording::init_recording(Some(recorder.clone()));
 
     DiagnosticScope::scope(
         Some(scope_for("call-1", recorder.clone())),
@@ -250,12 +248,10 @@ async fn one_helper_call_records_one_finalized_exchange() {
         "[REDACTED]"
     );
 
-    recording::init_recording(None);
     let _ = std::fs::remove_dir_all(directory);
 }
 
 #[tokio::test]
-#[serial]
 async fn provider_auth_headers_are_recorded_redacted() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -265,7 +261,6 @@ async fn provider_auth_headers_are_recorded_redacted() {
         .mount(&server)
         .await;
     let (recorder, directory) = recorder("provider-auth-headers");
-    recording::init_recording(Some(recorder.clone()));
 
     let mut request = request(format!("{}/call", server.uri()), "call-auth");
     request
@@ -300,12 +295,10 @@ async fn provider_auth_headers_are_recorded_redacted() {
     assert!(!stored.contains("prodia-secret"), "{stored}");
     assert!(!stored.contains("azure-secret"), "{stored}");
 
-    recording::init_recording(None);
     let _ = std::fs::remove_dir_all(directory);
 }
 
 #[tokio::test]
-#[serial]
 async fn cancelled_exchange_is_recorded_as_finalized_failure() {
     let server = MockServer::start().await;
     let signal = aimux_provider::AbortSignal::new();
@@ -322,7 +315,6 @@ async fn cancelled_exchange_is_recorded_as_finalized_failure() {
         .await;
 
     let (recorder, directory) = recorder("cancelled");
-    recording::init_recording(Some(recorder.clone()));
 
     let request = request_with_signal(
         format!("{}/call", server.uri()),
@@ -354,12 +346,10 @@ async fn cancelled_exchange_is_recorded_as_finalized_failure() {
     assert!(exchange.response.is_none());
     assert!(exchange.error.is_some());
 
-    recording::init_recording(None);
     let _ = std::fs::remove_dir_all(directory);
 }
 
 #[tokio::test]
-#[serial]
 async fn failed_http_response_is_still_one_observed_exchange() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -370,7 +360,6 @@ async fn failed_http_response_is_still_one_observed_exchange() {
         .mount(&server)
         .await;
     let (recorder, directory) = recorder("failure");
-    recording::init_recording(Some(recorder.clone()));
 
     let result = DiagnosticScope::scope(
         Some(scope_for("call-2", recorder.clone())),
@@ -393,12 +382,10 @@ async fn failed_http_response_is_still_one_observed_exchange() {
     );
     assert!(recording.exchanges[0].finalized);
 
-    recording::init_recording(None);
     let _ = std::fs::remove_dir_all(directory);
 }
 
 #[tokio::test]
-#[serial]
 async fn redirect_chain_records_each_hop_with_incrementing_exchange_index() {
     // RFC-0044 §4.2 & RFC-0048 §4.1: each redirect hop is observed as an
     // independent leaf exchange with incrementing `exchange_index`.
@@ -416,7 +403,6 @@ async fn redirect_chain_records_each_hop_with_incrementing_exchange_index() {
         .mount(&server)
         .await;
     let (recorder, directory) = recorder("redirect");
-    recording::init_recording(Some(recorder.clone()));
 
     DiagnosticScope::scope(
         Some(scope_for("call-3", recorder.clone())),
@@ -450,7 +436,6 @@ async fn redirect_chain_records_each_hop_with_incrementing_exchange_index() {
         200
     );
 
-    recording::init_recording(None);
     let _ = std::fs::remove_dir_all(directory);
 }
 
@@ -472,7 +457,6 @@ async fn an_exchange_takes_the_call_id_from_the_diagnostic_scope() {
 }
 
 #[tokio::test]
-#[serial]
 async fn nested_operation_links_parent_call_id_and_avoids_duplicate_recording() {
     use aimux_core::generate::{GenerateTextOptions, generate_text};
     use aimux_core::recording::RingRecorder;
@@ -570,7 +554,7 @@ async fn nested_operation_links_parent_call_id_and_avoids_duplicate_recording() 
         .await;
 
     let ring = Arc::new(RingRecorder::new());
-    recording::init_recording(Some(ring.clone()));
+    let devtools = Devtools::builder().recorder(ring.clone()).build();
     let capture = Arc::new(MetaCapture(Mutex::new(Vec::new())));
     let inner = Arc::new(HttpModel {
         url: format!("{}/v1/chat", server.uri()),
@@ -582,12 +566,12 @@ async fn nested_operation_links_parent_call_id_and_avoids_duplicate_recording() 
     };
 
     let observer: Arc<dyn FetchObserver> = capture.clone();
-    let res = DiagnosticScope::scope(
-        Some(DiagnosticScope::new("outer-call", vec![observer])),
-        generate_text(&outer, "outer", GenerateTextOptions::default()),
-    )
-    .await;
-    recording::init_recording(None);
+    let res = devtools
+        .scope(DiagnosticScope::scope(
+            Some(DiagnosticScope::new("outer-call", vec![observer])),
+            generate_text(&outer, "outer", GenerateTextOptions::default()),
+        ))
+        .await;
     res.unwrap();
 
     let seen = capture.0.lock().unwrap().clone();
@@ -604,7 +588,6 @@ async fn nested_operation_links_parent_call_id_and_avoids_duplicate_recording() 
 }
 
 #[tokio::test]
-#[serial]
 async fn dropped_stream_after_head_is_recorded_error_free_and_mock_replayable() {
     use aimux_core::recording::RingRecorder;
     use aimux_core::replay::MockReplayModel;
@@ -670,7 +653,6 @@ async fn dropped_stream_after_head_is_recorded_error_free_and_mock_replayable() 
 }
 
 #[tokio::test]
-#[serial]
 async fn long_json_request_body_is_not_truncated_to_error_context_placeholder() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -851,7 +833,6 @@ async fn prepare_prompt_download_runs_under_prepare_phase_of_operation_scope() {
 }
 
 #[tokio::test]
-#[serial]
 async fn completed_sse_stream_dropped_after_done_marker_is_mock_replayable() {
     use aimux_core::generate::{GenerateTextOptions, stream_text};
     use aimux_core::generate_text::TextStreamPart;
@@ -995,14 +976,26 @@ async fn completed_sse_stream_dropped_after_done_marker_is_mock_replayable() {
         }
     }
 
+    struct CloseNotify(Arc<tokio::sync::Notify>);
+    impl CallObserver for CloseNotify {
+        fn on_transport_closed(&self, _call_id: &str) {
+            self.0.notify_one();
+        }
+    }
+
+    let closed = Arc::new(tokio::sync::Notify::new());
     let ring = Arc::new(RingRecorder::new());
-    recording::init_recording(Some(ring.clone()));
+    let devtools = Devtools::builder().recorder(ring.clone()).build();
     let model = SseOpenAiModel {
         fetch: Arc::new(OpenAiDoneThenKeepOpenFetch),
     };
-    let result = stream_text(&model, "hi", GenerateTextOptions::default())
-        .await
-        .expect("stream_text setup succeeds");
+    let result = CallScope::new(vec![
+        devtools.observer(),
+        Arc::new(CloseNotify(closed.clone())),
+    ])
+    .scope(stream_text(&model, "hi", GenerateTextOptions::default()))
+    .await
+    .expect("stream_text setup succeeds");
     let mut text = String::new();
     let mut finish_reason = None;
     let mut stream = result.stream;
@@ -1017,7 +1010,9 @@ async fn completed_sse_stream_dropped_after_done_marker_is_mock_replayable() {
         }
     }
     drop(stream);
-    recording::init_recording(None);
+    tokio::time::timeout(Duration::from_secs(2), closed.notified())
+        .await
+        .expect("transport scope must close after stream finishes");
 
     assert_eq!(text, "hi");
     assert_eq!(finish_reason, Some(FinishReasonUnified::Stop));
@@ -1056,7 +1051,6 @@ async fn completed_sse_stream_dropped_after_done_marker_is_mock_replayable() {
 }
 
 #[tokio::test]
-#[serial]
 async fn stalled_sse_stream_dropped_on_core_chunk_timeout_is_not_mock_replayable() {
     use aimux_core::generate::{GenerateTextOptions, stream_text};
     use aimux_core::generate_text::TextStreamPart;
@@ -1166,43 +1160,34 @@ async fn stalled_sse_stream_dropped_on_core_chunk_timeout_is_not_mock_replayable
         }
     }
 
-    struct FinishNotify(Arc<tokio::sync::Notify>);
-    impl FetchObserver for FinishNotify {
-        fn on_exchange_finished(
-            &self,
-            _: &aimux_provider_utils::ExchangeMeta,
-            _: Duration,
-            _: &aimux_provider_utils::FetchExchangeTerminal,
-        ) {
+    struct CloseNotify(Arc<tokio::sync::Notify>);
+    impl CallObserver for CloseNotify {
+        fn on_transport_closed(&self, _call_id: &str) {
             self.0.notify_one();
         }
     }
 
-    let finished = Arc::new(tokio::sync::Notify::new());
-    let notify_observer: Arc<dyn FetchObserver> = Arc::new(FinishNotify(finished.clone()));
-
+    let closed = Arc::new(tokio::sync::Notify::new());
     let ring = Arc::new(RingRecorder::new());
-    recording::init_recording(Some(ring.clone()));
+    let devtools = Devtools::builder().recorder(ring.clone()).build();
     let model = StallingSseOpenAiModel {
         fetch: Arc::new(OneDeltaThenStallFetch),
     };
-    let result = DiagnosticScope::scope(
-        Some(DiagnosticScope::new(
-            "stalled-parent",
-            vec![notify_observer],
-        )),
-        stream_text(
-            &model,
-            "hi",
-            GenerateTextOptions {
-                timeout: Some(TimeoutConfiguration {
-                    chunk_ms: Some(50),
-                    ..Default::default()
-                }),
+    let result = CallScope::new(vec![
+        devtools.observer(),
+        Arc::new(CloseNotify(closed.clone())),
+    ])
+    .scope(stream_text(
+        &model,
+        "hi",
+        GenerateTextOptions {
+            timeout: Some(TimeoutConfiguration {
+                chunk_ms: Some(50),
                 ..Default::default()
-            },
-        ),
-    )
+            }),
+            ..Default::default()
+        },
+    ))
     .await
     .expect("stream_text setup succeeds");
     let mut seen_delta = String::new();
@@ -1219,10 +1204,9 @@ async fn stalled_sse_stream_dropped_on_core_chunk_timeout_is_not_mock_replayable
         }
     }
     drop(stream);
-    tokio::time::timeout(Duration::from_secs(2), finished.notified())
+    tokio::time::timeout(Duration::from_secs(2), closed.notified())
         .await
-        .expect("observed body must finish on chunk timeout drop");
-    recording::init_recording(None);
+        .expect("observed body and transport scope must close on chunk timeout drop");
 
     assert_eq!(seen_delta, "partial");
     assert!(
@@ -1256,7 +1240,6 @@ async fn stalled_sse_stream_dropped_on_core_chunk_timeout_is_not_mock_replayable
 }
 
 #[tokio::test]
-#[serial]
 async fn sse_completion_detection_handles_protocol_markers_and_rejects_incomplete_drops() {
     use aimux_core::recording::RingRecorder;
     use aimux_provider_utils::{Fetch, FetchError, FetchRequest, FetchResponse, observe_fetch};

@@ -116,7 +116,10 @@ async fn run_inner(state: AppState, req: ReplayRequest) -> Result<Response, AiMu
         }
     }
 
-    let result = replay_with_model(&recording, &*model, Some(&overrides)).await?;
+    let result = state
+        .devtools
+        .scope(replay_with_model(&recording, &*model, Some(&overrides)))
+        .await?;
     Ok(Json(json!({
         "callId": recording.call_id,
         "text": result.text(),

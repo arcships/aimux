@@ -176,15 +176,13 @@ async fn generate_in_operation(
     options: GenerateTextOptions,
     settings: OperationSettings,
 ) -> Result<GenerateTextResult, AiMuxError> {
-    let mut active = enter_operation(
+    let active = enter_operation(
         OperationKind::LanguageModel,
         model.provider(),
         model.model_id(),
         &settings,
     );
-    let recorder = crate::recording::attach_legacy_recorder(&mut active);
     let call_id = active.call_id().to_owned();
-    let mut legacy_input_recorded = false;
 
     let outcome = async {
         let include = options.include.unwrap_or_default();
@@ -225,29 +223,6 @@ async fn generate_in_operation(
             options: &call_options,
             settings: &settings,
         });
-
-        if let Some(rec) = &recorder {
-            rec.record_input(&call_id, &call_options, model.provider(), model.model_id());
-            rec.record_provider(
-                &call_id,
-                &crate::recording::ProviderRecord::from_model(model.provider(), model.model_id()),
-            );
-            rec.record_transport_closed(&call_id);
-            legacy_input_recorded = true;
-        }
-
-        if let (Some((session_id, source)), Some(store)) = (
-            crate::session::resolve_session_id(
-                settings.session_id.as_deref(),
-                &call_options.prompt,
-            ),
-            crate::session::session_store(),
-        ) {
-            let call = store.append(&session_id, Some(call_id.as_str()), source);
-            if let Some(rec) = &recorder {
-                rec.record_session(&call_id, &session_id, call.step);
-            }
-        }
 
         let started = Instant::now();
         let span = tracing::info_span!(
@@ -328,18 +303,6 @@ async fn generate_in_operation(
     }
     .await;
 
-    if legacy_input_recorded && let Some(rec) = &recorder {
-        rec.record_outcome(
-            &call_id,
-            &match &outcome {
-                Ok(result) => crate::recording::OutcomeRecord::success(
-                    result.finish_reason(),
-                    &result.final_step().usage,
-                ),
-                Err(error) => crate::recording::OutcomeRecord::from_error(error),
-            },
-        );
-    }
     active.finish_result(&outcome, |result| CallOutcome::LanguageModel {
         finish_reason: result.finish_reason(),
         usage: &result.final_step().usage,

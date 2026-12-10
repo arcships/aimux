@@ -96,15 +96,13 @@ async fn stream_in_operation(
     options: GenerateTextOptions,
     settings: OperationSettings,
 ) -> Result<StreamTextResult, AiMuxError> {
-    let mut active = enter_operation(
+    let active = enter_operation(
         OperationKind::LanguageModel,
         model.provider(),
         model.model_id(),
         &settings,
     );
-    let recorder = crate::recording::attach_legacy_recorder(&mut active);
     let call_id = active.call_id().to_owned();
-    let mut legacy_input_recorded = false;
 
     let include = options.include.unwrap_or_default();
     let repair_tool_call = options.repair_tool_call.clone();
@@ -144,29 +142,6 @@ async fn stream_in_operation(
             options: &call_options,
             settings: &settings,
         });
-
-        if let Some(rec) = &recorder {
-            rec.record_input(&call_id, &call_options, model.provider(), model.model_id());
-            rec.record_provider(
-                &call_id,
-                &crate::recording::ProviderRecord::from_model(model.provider(), model.model_id()),
-            );
-            rec.record_transport_closed(&call_id);
-            legacy_input_recorded = true;
-        }
-
-        if let (Some((session_id, source)), Some(store)) = (
-            crate::session::resolve_session_id(
-                settings.session_id.as_deref(),
-                &call_options.prompt,
-            ),
-            crate::session::session_store(),
-        ) {
-            let call = store.append(&session_id, Some(call_id.as_str()), source);
-            if let Some(rec) = &recorder {
-                rec.record_session(&call_id, &session_id, call.step);
-            }
-        }
 
         let span = tracing::info_span!(
             target: "aimux_core::generate",
@@ -226,12 +201,6 @@ async fn stream_in_operation(
     ) = match setup {
         Ok(parts) => parts,
         Err(error) => {
-            if legacy_input_recorded && let Some(rec) = &recorder {
-                rec.record_outcome(
-                    &call_id,
-                    &crate::recording::OutcomeRecord::from_error(&error),
-                );
-            }
             active.finish_error(&error);
             return Err(error);
         }
@@ -472,14 +441,6 @@ async fn stream_in_operation(
         },
     );
 
-    let stream: Pin<Box<dyn Stream<Item = Result<TextStreamPart, AiMuxError>> + Send>> =
-        if recorder.is_some() {
-            Box::pin(crate::recording::RecordingOutcomeStream::new(
-                stream, recorder, call_id,
-            ))
-        } else {
-            stream
-        };
     let stream = if active.is_active() {
         Box::pin(ObservedStream::new(stream, active.into_guard(), None))
             as Pin<Box<dyn Stream<Item = Result<TextStreamPart, AiMuxError>> + Send>>

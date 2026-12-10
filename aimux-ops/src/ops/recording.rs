@@ -1,11 +1,12 @@
-//! Recorder operations. The registry keeps the core `Arc<dyn Recorder>` payload.
-//! Recorder/session capture remains process-wide (registered gap G-a).
+//! Recorder operations. The registry keeps the core `Arc<dyn Recorder>` payload
+//! and scopes recorder attachment per [`crate::handle::Owner`].
 //!
 //! Creation requires `{"backend":{"type":"ring","capacity":2048},
 //! "capturePolicy":"full"}` or a `jsonl` backend with `directory`.
 //! The full policy uses core recording redaction. There is no implicit policy.
 //! All other operations accept `{}`; export returns `{"jsonl":"..."}`.
 
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -47,9 +48,145 @@ struct CreateRecorderParams {
 #[serde(deny_unknown_fields)]
 struct EmptyParams {}
 
+thread_local! {
+    static IN_BLOCKING_DROP: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(crate) fn run_blocking_drop<R>(work: impl FnOnce() -> R) -> R {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            IN_BLOCKING_DROP.with(|flag| flag.set(self.0));
+        }
+    }
+    let previous = IN_BLOCKING_DROP.with(|flag| flag.replace(true));
+    let _reset = Reset(previous);
+    work()
+}
+
+fn in_blocking_drop() -> bool {
+    IN_BLOCKING_DROP.with(Cell::get)
+}
+
+/// Drops `T` inline outside Tokio or inside [`run_blocking_drop`], and offloads
+/// the drop to `spawn_blocking` if an in-flight async task on a Tokio worker
+/// thread drops the final strong reference.
+struct OffloadOnAsyncDrop<T: Send + 'static>(Option<T>);
+
+impl<T: Send + 'static> OffloadOnAsyncDrop<T> {
+    fn new(value: T) -> Self {
+        Self(Some(value))
+    }
+
+    fn get(&self) -> Option<&T> {
+        self.0.as_ref()
+    }
+}
+
+impl<T: Send + 'static> Drop for OffloadOnAsyncDrop<T> {
+    fn drop(&mut self) {
+        let Some(inner) = self.0.take() else {
+            return;
+        };
+        if !in_blocking_drop()
+            && let Ok(handle) = tokio::runtime::Handle::try_current()
+        {
+            handle.spawn_blocking(move || drop(inner));
+            return;
+        }
+        drop(inner);
+    }
+}
+
+impl Recorder for OffloadOnAsyncDrop<JsonlRecorder> {
+    fn record_input(&self, id: &str, options: &CallOptions, provider: &str, model: &str) {
+        if let Some(inner) = self.get() {
+            inner.record_input(id, options, provider, model);
+        }
+    }
+
+    fn record_input_with_settings(
+        &self,
+        id: &str,
+        options: &CallOptions,
+        settings: &aimux_core::operation::OperationSettings,
+        provider: &str,
+        model: &str,
+    ) {
+        if let Some(inner) = self.get() {
+            inner.record_input_with_settings(id, options, settings, provider, model);
+        }
+    }
+
+    fn record_decision_input(
+        &self,
+        id: &str,
+        options: &DecideOptions,
+        provider: &str,
+        model: &str,
+    ) {
+        if let Some(inner) = self.get() {
+            inner.record_decision_input(id, options, provider, model);
+        }
+    }
+
+    fn record_session(&self, id: &str, session: &str, step: u32) {
+        if let Some(inner) = self.get() {
+            inner.record_session(id, session, step);
+        }
+    }
+
+    fn record_provider(&self, id: &str, provider: &ProviderRecord) {
+        if let Some(inner) = self.get() {
+            inner.record_provider(id, provider);
+        }
+    }
+
+    fn record_exchange(&self, id: &str, exchange: &HttpExchange) {
+        if let Some(inner) = self.get() {
+            inner.record_exchange(id, exchange);
+        }
+    }
+
+    fn record_exchange_update(
+        &self,
+        id: &str,
+        attempt: u32,
+        index: u32,
+        response: &ResponseRecord,
+        error: Option<String>,
+    ) {
+        if let Some(inner) = self.get() {
+            inner.record_exchange_update(id, attempt, index, response, error);
+        }
+    }
+
+    fn record_outcome(&self, id: &str, outcome: &OutcomeRecord) {
+        if let Some(inner) = self.get() {
+            inner.record_outcome(id, outcome);
+        }
+    }
+
+    fn record_transport_closed(&self, id: &str) {
+        if let Some(inner) = self.get() {
+            inner.record_transport_closed(id);
+        }
+    }
+
+    fn flush(&self) {
+        if let Some(inner) = self.get() {
+            inner.flush();
+        }
+    }
+
+    fn try_flush(&self) -> Result<(), RecordingError> {
+        self.get().map_or(Ok(()), Recorder::try_flush)
+    }
+}
+
 enum Backend {
     Ring(RingRecorder),
-    Jsonl(JsonlRecorder),
+    Jsonl(OffloadOnAsyncDrop<JsonlRecorder>),
 }
 
 /// Keeps backend diagnostics. Full capture uses core redaction of sensitive fields.
@@ -86,9 +223,9 @@ impl RecorderHandle {
                 let capacity = capacity.unwrap_or(recording::DEFAULT_RING_CAPACITY);
                 Backend::Ring(RingRecorder::with_capacity(capacity))
             }
-            BackendConfig::Jsonl { directory } => {
-                Backend::Jsonl(JsonlRecorder::try_new(directory).map_err(OpsError::Recording)?)
-            }
+            BackendConfig::Jsonl { directory } => Backend::Jsonl(OffloadOnAsyncDrop::new(
+                JsonlRecorder::try_new(directory).map_err(OpsError::Recording)?,
+            )),
         };
         Ok(Self { backend })
     }
@@ -109,11 +246,19 @@ impl RecorderHandle {
                 pending_evicted: recorder.pending_evicted_count(),
                 inconsistent_call_ids: recorder.inconsistent_call_ids(),
             },
-            Backend::Jsonl(recorder) => RecorderStats::Jsonl {
-                path: recorder.path(),
-                dropped: recorder.dropped_count(),
-                inconsistent_call_ids: recorder.inconsistent_call_ids(),
-                last_write_error: recorder.last_write_error(),
+            Backend::Jsonl(recorder) => match recorder.get() {
+                Some(recorder) => RecorderStats::Jsonl {
+                    path: recorder.path(),
+                    dropped: recorder.dropped_count(),
+                    inconsistent_call_ids: recorder.inconsistent_call_ids(),
+                    last_write_error: recorder.last_write_error(),
+                },
+                None => RecorderStats::Jsonl {
+                    path: PathBuf::new(),
+                    dropped: 0,
+                    inconsistent_call_ids: Vec::new(),
+                    last_write_error: None,
+                },
             },
         }
     }
@@ -129,6 +274,9 @@ impl RecorderHandle {
                     .map_err(|e| OpsError::Binding(BindingError::result_serialization(&e)))
             }
             Backend::Jsonl(recorder) => {
+                let recorder = recorder.get().ok_or_else(|| {
+                    OpsError::Recording(RecordingError::Write("recorder closed".into()))
+                })?;
                 recorder.try_flush().map_err(OpsError::Recording)?;
                 std::fs::read_to_string(recorder.path())
                     .map_err(|e| OpsError::Recording(RecordingError::Write(e.to_string())))
@@ -144,6 +292,18 @@ impl Recorder for RecorderHandle {
 
     fn record_input(&self, id: &str, options: &CallOptions, provider: &str, model: &str) {
         self.recorder().record_input(id, options, provider, model);
+    }
+
+    fn record_input_with_settings(
+        &self,
+        id: &str,
+        options: &CallOptions,
+        settings: &aimux_core::operation::OperationSettings,
+        provider: &str,
+        model: &str,
+    ) {
+        self.recorder()
+            .record_input_with_settings(id, options, settings, provider, model);
     }
 
     fn record_decision_input(
@@ -263,11 +423,13 @@ fn recorder_handle(recorder: &dyn Recorder) -> Result<&RecorderHandle, OpsError>
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, OpsError> + Send + 'static,
 ) -> Result<T, OpsError> {
-    tokio::task::spawn_blocking(work).await.map_err(|error| {
-        OpsError::Protocol(ProtocolError::InvalidState(format!(
-            "recorder worker failed: {error}"
-        )))
-    })?
+    tokio::task::spawn_blocking(move || run_blocking_drop(work))
+        .await
+        .map_err(|error| {
+            OpsError::Protocol(ProtocolError::InvalidState(format!(
+                "recorder worker failed: {error}"
+            )))
+        })?
 }
 
 fn create(ctx: Ctx, _target: Target, value: Params<'_>) -> CallFuture<'_> {
@@ -285,24 +447,26 @@ fn create(ctx: Ctx, _target: Target, value: Params<'_>) -> CallFuture<'_> {
     })
 }
 
-fn attach(_ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
+fn attach(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let _: EmptyParams = params(value)?;
         let recorder = recorder_entry(target)?;
         blocking(move || {
-            recording::init_recording(Some(recorder));
+            let previous = HandleRegistry::global().attach_recorder(ctx.owner, recorder);
+            drop(previous);
             result(())
         })
         .await
     })
 }
 
-fn stop(_ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
+fn stop(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let _: EmptyParams = params(value)?;
         let recorder = recorder_entry(target)?;
         blocking(move || {
-            drop(recording::detach_recording_if(&recorder));
+            let detached = HandleRegistry::global().detach_recorder_if(ctx.owner, &recorder);
+            drop(detached);
             result(())
         })
         .await
@@ -379,9 +543,8 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<RecorderHandleResult>(),
         true,
         &[
-            "aimux_init_recording",
-            "aimux_init_recording_ring",
-            "aimux_init_recording_ring_default",
+            "aimux_core::recording::RingRecorder",
+            "aimux_core::recording::JsonlRecorder",
         ],
     ),
     descriptor(
@@ -390,7 +553,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<EmptyParams>(),
         TypeRef::of::<()>(),
         true,
-        &["aimux_init_recording"],
+        &["aimux_core::devtools::RecorderObserver"],
     ),
     descriptor(
         "recorder.stop",
@@ -476,13 +639,6 @@ mod tests {
             },
         );
         recorder.record_transport_closed(id);
-    }
-
-    fn context() -> Ctx {
-        Ctx {
-            owner: crate::handle::Owner::CProcess,
-            abort: None,
-        }
     }
 
     #[test]
@@ -658,15 +814,17 @@ mod tests {
         );
         record(&recorder, "cannot-sync");
         // The real writer receives ENOSPC when flushing its buffer.
+        let owner = crate::handle::Owner::new_node().unwrap();
         assert!(matches!(
             flush(
-                context(),
+                Ctx { owner, abort: None },
                 Target::Handle(Entry::Recorder(recorder.clone())),
                 json!({}).into()
             )
             .await,
             Err(OpsError::Recording(RecordingError::Write(_)))
         ));
+        HandleRegistry::global().release_owner(owner);
         assert!(recorder.export().is_err());
         drop(recorder);
         std::fs::remove_dir_all(dir).unwrap();
@@ -674,41 +832,46 @@ mod tests {
 
     #[tokio::test]
     async fn attach_is_explicit_and_stop_only_detaches_its_own_recorder() {
+        let owner = crate::handle::Owner::new_node().unwrap();
+        let owner_ctx = || Ctx { owner, abort: None };
         let first = ring();
         let second = ring();
         {
             attach(
-                context(),
+                owner_ctx(),
                 Target::Handle(Entry::Recorder(first.clone())),
                 json!({}).into(),
             )
             .await
             .unwrap();
-            let snapshot = recording::recorder().unwrap();
+            let snapshot = HandleRegistry::global().owner_recorder(owner).unwrap();
             attach(
-                context(),
+                owner_ctx(),
                 Target::Handle(Entry::Recorder(second.clone())),
                 json!({}).into(),
             )
             .await
             .unwrap();
             stop(
-                context(),
+                owner_ctx(),
                 Target::Handle(Entry::Recorder(first)),
                 json!({}).into(),
             )
             .await
             .unwrap();
             let second_trait: Arc<dyn Recorder> = second.clone();
-            assert!(Arc::ptr_eq(&recording::recorder().unwrap(), &second_trait));
+            assert!(Arc::ptr_eq(
+                &HandleRegistry::global().owner_recorder(owner).unwrap(),
+                &second_trait
+            ));
             stop(
-                context(),
+                owner_ctx(),
                 Target::Handle(Entry::Recorder(second.clone())),
                 json!({}).into(),
             )
             .await
             .unwrap();
-            assert!(recording::recorder().is_none());
+            assert!(HandleRegistry::global().owner_recorder(owner).is_none());
             assert!(!Arc::ptr_eq(&snapshot, &second_trait));
             record(&second, "after-stop");
             assert_eq!(
@@ -718,7 +881,7 @@ mod tests {
             assert_eq!(
                 parse_result(
                     stats(
-                        context(),
+                        owner_ctx(),
                         Target::Handle(Entry::Recorder(second.clone())),
                         json!({}).into()
                     )
@@ -729,7 +892,7 @@ mod tests {
             );
             assert!(
                 export(
-                    context(),
+                    owner_ctx(),
                     Target::Handle(Entry::Recorder(second)),
                     json!({"extra": true}).into()
                 )
@@ -737,5 +900,55 @@ mod tests {
                 .is_err()
             );
         }
+        HandleRegistry::global().release_owner(owner);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn offload_on_async_drop_does_not_block_current_thread_worker_and_runs_inline_in_blocking_drop()
+     {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        struct BlockingDrop {
+            started: Option<tokio::sync::oneshot::Sender<()>>,
+            release: std::sync::mpsc::Receiver<()>,
+            done: Arc<AtomicBool>,
+        }
+        impl Drop for BlockingDrop {
+            fn drop(&mut self) {
+                if let Some(tx) = self.started.take() {
+                    let _ = tx.send(());
+                }
+                let _ = self.release.recv_timeout(std::time::Duration::from_secs(5));
+                self.done.store(true, Ordering::SeqCst);
+            }
+        }
+        // 1. Direct drop on a current_thread Tokio worker must offload so sibling tasks run.
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let done = Arc::new(AtomicBool::new(false));
+        let wrapped = OffloadOnAsyncDrop::new(BlockingDrop {
+            started: Some(started_tx),
+            release: release_rx,
+            done: done.clone(),
+        });
+        drop(wrapped);
+        started_rx.await.unwrap();
+        assert!(!done.load(Ordering::SeqCst));
+        release_tx.send(()).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while !done.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        assert!(done.load(Ordering::SeqCst));
+
+        // 2. Drop inside run_blocking_drop executes inline before returning.
+        let inline_done = Arc::new(AtomicBool::new(false));
+        struct InlineDrop(Arc<AtomicBool>);
+        impl Drop for InlineDrop {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        run_blocking_drop(|| drop(OffloadOnAsyncDrop::new(InlineDrop(inline_done.clone()))));
+        assert!(inline_done.load(Ordering::SeqCst));
     }
 }

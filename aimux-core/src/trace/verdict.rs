@@ -230,6 +230,27 @@ pub mod matrix {
         }
     }
 
+    /// Resolve by explicit [`ProviderFamily`] override.
+    #[must_use]
+    pub fn for_family(family: ProviderFamily, model: &str) -> ProviderAuditSpec {
+        let m = model.to_ascii_lowercase();
+        match family {
+            ProviderFamily::OpenAi => {
+                if m.contains("gpt-5") || m.contains("o3") || m.contains("o4") {
+                    openai_56()
+                } else {
+                    openai_legacy()
+                }
+            }
+            ProviderFamily::DeepSeek => deepseek(),
+            ProviderFamily::Anthropic => anthropic(),
+            ProviderFamily::Bedrock => bedrock(),
+            ProviderFamily::Gemini => gemini(),
+            ProviderFamily::Vllm => vllm(),
+            ProviderFamily::Generic => generic(),
+        }
+    }
+
     /// Resolve by provider name (best-effort; `None` → generic).
     #[must_use]
     pub fn for_provider(provider: &str, model: &str) -> ProviderAuditSpec {

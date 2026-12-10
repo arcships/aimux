@@ -1,8 +1,8 @@
 //! RFC-0015 cache-probe tests: prototype scenario migration (§9, 8 scenarios)
-//! + TraceLayer end-to-end probes.
+//! + TraceMiddleware end-to-end probes.
 //!
 //! Layer 1: `judge` unit scenarios — exact control over every input.
-//! Layer 2: `TraceLayer` + `RingTraceStore` + `RuleAuditor` end-to-end with a
+//! Layer 2: `TraceMiddleware` + `RingTraceStore` + `RuleAuditor` end-to-end with a
 //! mock model serving synthetic bodies (4 bytes per token, hex-encoded, so
 //! the byte proxy `LCPb/4` matches the token counts). Records are read back
 //! through the JSONL export and deserialized, so the checks hold whatever the
@@ -16,10 +16,12 @@ use futures::StreamExt;
 use futures::executor::block_on;
 use serde_json::{Value, json};
 
+use aimux_core::middleware::wrap_language_model;
 use aimux_core::operation::OperationSettings;
 use aimux_core::trace::{
-    JudgmentInput, LcpInput, ProviderAuditSpec, RingTraceStore, SessionStats, TraceFilter,
-    TraceLayer, TraceRecord, VerdictConfidence, VerdictKind, judge, matrix as verdict_matrix,
+    JudgmentInput, LcpInput, ProviderAuditSpec, RingTraceStore, SessionStats, TraceAuditMode,
+    TraceFilter, TraceMiddleware, TraceOptions, TraceRecord, VerdictConfidence, VerdictKind, judge,
+    matrix as verdict_matrix,
 };
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
@@ -373,7 +375,7 @@ fn missing_usage_is_unknown() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Layer 2: TraceLayer end-to-end (mock model, synthetic bodies)
+// Layer 2: TraceMiddleware end-to-end (mock model, synthetic bodies)
 // ─────────────────────────────────────────────────────────────────────────────
 
 type Part = Result<StreamPart, AiMuxError>;
@@ -627,12 +629,23 @@ impl LanguageModel for Failing {
     }
 }
 
-fn traced(model: impl LanguageModel + 'static, store: &Arc<RingTraceStore>) -> TraceLayer {
-    TraceLayer::new(Arc::new(model), store.clone())
+fn traced(
+    model: impl LanguageModel + 'static,
+    store: &Arc<RingTraceStore>,
+) -> Arc<dyn LanguageModel> {
+    let mw = Arc::new(TraceMiddleware::new(TraceOptions::new(store.clone())));
+    wrap_language_model(Arc::new(model), &[mw], None, None)
 }
 
-fn audited(model: impl LanguageModel + 'static, store: &Arc<RingTraceStore>) -> TraceLayer {
-    traced(model, store).with_rules_auditor(true)
+fn audited(
+    model: impl LanguageModel + 'static,
+    store: &Arc<RingTraceStore>,
+) -> Arc<dyn LanguageModel> {
+    let mw = Arc::new(TraceMiddleware::new(TraceOptions {
+        audit_mode: TraceAuditMode::Strict,
+        ..TraceOptions::new(store.clone())
+    }));
+    wrap_language_model(Arc::new(model), &[mw], None, None)
 }
 
 fn opts() -> CallOptions {
@@ -647,7 +660,7 @@ fn scoped(call_id: &str) -> Option<DiagnosticScope> {
 /// One non-streaming call through `layer`, in `session`. Only this function
 /// and `stream_in` know where the session id goes.
 fn generate_in(
-    layer: &TraceLayer,
+    layer: &Arc<dyn LanguageModel>,
     session: Option<&str>,
     options: CallOptions,
 ) -> Result<GenerateResult, AiMuxError> {
@@ -656,7 +669,7 @@ fn generate_in(
 
 /// One streaming call through `layer`, in `session` (stream not consumed).
 fn stream_in(
-    layer: &TraceLayer,
+    layer: &Arc<dyn LanguageModel>,
     session: Option<&str>,
     options: CallOptions,
 ) -> Result<StreamResult, AiMuxError> {
@@ -917,7 +930,7 @@ fn r22_suppressed_without_route_affinity_evidence() {
 // B1 / C4-2 / F1 regression tests
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// B1: `scope_key` isolates by provider and model_id. Two TraceLayers over the SAME model_id but DIFFERENT providers
+/// B1: `scope_key` isolates by provider and model_id. Two TraceMiddleware instances over the SAME model_id but DIFFERENT providers
 /// sharing one RingTraceStore must not cross-match LCP history. (Before the
 /// fix `scope_key` hashed only the model_id, so beta would have matched
 /// alpha's prefix.)
@@ -1033,10 +1046,10 @@ fn trace_layer_takes_the_call_id_from_the_diagnostic_scope() {
     let ok = traced(MockModel::new(token_body(16, 16, 0), 0, 32), &store);
     let failing = traced(Failing, &store);
 
-    let generate = |layer: &TraceLayer, scope| {
+    let generate = |layer: &Arc<dyn LanguageModel>, scope| {
         block_on(DiagnosticScope::scope(scope, layer.do_generate(&opts())))
     };
-    let stream = |layer: &TraceLayer, scope| {
+    let stream = |layer: &Arc<dyn LanguageModel>, scope| {
         block_on(DiagnosticScope::scope(scope, layer.do_stream(&opts())))
     };
     generate(&ok, scoped("call-generate")).unwrap();

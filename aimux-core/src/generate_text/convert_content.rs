@@ -256,7 +256,7 @@ pub(super) fn build_generated_step(
     let usage = as_language_model_usage(&usage);
     let performance = StepResultPerformance::new(&usage, response_time_ms, step_time_ms, None, &[]);
     StepResult {
-        call_id: call_id.unwrap_or_else(crate::recording::new_call_id),
+        call_id: call_id.unwrap_or_else(crate::observation::new_call_id),
         step_number: 0,
         model: StepModel {
             provider: model.provider().to_owned(),
