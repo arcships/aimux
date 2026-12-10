@@ -2,47 +2,25 @@
 //! Source: `reference/ai/packages/klingai/src/klingai-video-model.test.ts`
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::generate_video::generate_video;
-use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
-use aimux_provider::video_model::{VideoCallOptions, VideoModel};
+use aimux_provider::video_model::{
+    VideoCallOptions, VideoData, VideoModel, VideoOperationStatus, VideoResult,
+};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{KlingAIProviderSettings, create_klingai};
 
-fn fast_poll() -> Option<aimux_provider::video_model::VideoPollOptions> {
-    Some(aimux_provider::video_model::VideoPollOptions {
-        interval_ms: Some(1),
-        timeout_ms: Some(10_000),
-    })
-}
-
-fn options(prompt: &str) -> VideoCallOptions {
-    let mut o = VideoCallOptions::new(prompt);
-    o.poll = fast_poll();
-    o.download = Some(recording_download(Arc::default()));
-    o
-}
-
-/// The bytes the test download returns for every video URL.
-const VIDEO_BYTES: &[u8] = b"video bytes";
-
-/// A download that fetches nothing: it records each URL `generate_video`
-/// asks for and returns [`VIDEO_BYTES`].
-fn recording_download(requests: Arc<Mutex<Vec<String>>>) -> Download {
-    Download::new(move |request: DownloadRequest| {
-        requests.lock().unwrap().push(request.url);
-        async {
-            Ok(DownloadedFile {
-                data: VIDEO_BYTES.to_vec(),
-                media_type: None,
-            })
-        }
-    })
+async fn start_and_poll(model: &dyn VideoModel, opts: &VideoCallOptions) -> VideoResult {
+    let started = model.do_start(opts).await.unwrap();
+    let VideoOperationStatus::Completed(result) =
+        model.do_status(&started.operation, opts).await.unwrap()
+    else {
+        panic!("expected completed video operation");
+    };
+    result
 }
 
 async fn mock_task_and_result(
@@ -97,22 +75,14 @@ async fn should_generate_video_from_prompt() {
     let provider = create_klingai(config).unwrap();
     let model = provider.video("kling-v2.1-master-t2v");
 
-    let requests = Arc::new(Mutex::new(Vec::new()));
-    let mut opts = options("A cat playing");
-    opts.download = Some(recording_download(requests.clone()));
-    let result = generate_video(&model, opts).await.unwrap();
+    let result = start_and_poll(&model, &VideoCallOptions::new("A cat playing")).await;
 
-    // `generate_video` downloads the returned URL, as the AI SDK does.
-    assert_eq!(
-        *requests.lock().unwrap(),
-        ["https://cdn.klingai.com/video.mp4"]
-    );
     assert_eq!(result.videos.len(), 1);
     match &result.videos[0] {
-        aimux_provider::video_model::VideoData::Binary { data, .. } => {
-            assert_eq!(data, VIDEO_BYTES);
+        VideoData::Url { url, .. } => {
+            assert_eq!(url, "https://cdn.klingai.com/video.mp4");
         }
-        v => panic!("expected the downloaded video, got: {v:?}"),
+        v => panic!("expected completed video URL, got: {v:?}"),
     }
 }
 
@@ -130,9 +100,7 @@ async fn should_pass_model_name_and_prompt() {
     let provider = create_klingai(config).unwrap();
     let model = provider.video("kling-v2.1-master-t2v");
 
-    generate_video(&model, options("A cat playing"))
-        .await
-        .unwrap();
+    start_and_poll(&model, &VideoCallOptions::new("A cat playing")).await;
 
     let requests = server.received_requests().await.unwrap();
     let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
@@ -157,12 +125,12 @@ async fn should_pass_headers() {
     let provider = create_klingai(config).unwrap();
     let model = provider.video("kling-v2.1-master-t2v");
 
-    let mut opts = options("test");
+    let mut opts = VideoCallOptions::new("test");
     let mut rh = HashMap::new();
     rh.insert("Custom-Request-Header".to_string(), "req-val".to_string());
     opts.headers = Some(rh);
 
-    generate_video(&model, opts).await.unwrap();
+    start_and_poll(&model, &opts).await;
 
     let requests = server.received_requests().await.unwrap();
     let h = &requests[0].headers;
@@ -185,12 +153,12 @@ async fn should_pass_seed_duration_and_aspect_ratio() {
     let provider = create_klingai(config).unwrap();
     let model = provider.video("kling-v2.1-master-t2v");
 
-    let mut opts = options("test");
+    let mut opts = VideoCallOptions::new("test");
     opts.seed = Some(42);
     opts.duration = Some(5);
     opts.aspect_ratio = Some(aimux_provider::shared::AspectRatio::new(16, 9));
 
-    generate_video(&model, opts).await.unwrap();
+    start_and_poll(&model, &opts).await;
 
     let requests = server.received_requests().await.unwrap();
     let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
@@ -213,7 +181,7 @@ async fn should_include_response_data() {
     let provider = create_klingai(config).unwrap();
     let model = provider.video("kling-v2.1-master-t2v");
 
-    let result = generate_video(&model, options("test")).await.unwrap();
+    let result = start_and_poll(&model, &VideoCallOptions::new("test")).await;
 
     assert!(result.response.timestamp.is_some());
     assert_eq!(

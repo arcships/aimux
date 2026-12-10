@@ -304,8 +304,6 @@ mod do_generate {
 /// therefore unsupported before any request is sent.
 #[tokio::test]
 async fn the_model_has_no_streaming_method() {
-    use aimux_core::transcribe::stream_transcribe;
-    use aimux_provider::error::AiMuxError;
     use aimux_provider::transcription_model::{InputAudioFormat, TranscriptionStreamOptions};
 
     let server = serve(ResponseTemplate::new(200).set_body_json(json_body())).await;
@@ -323,13 +321,9 @@ async fn the_model_has_no_streaming_method() {
         timeout: None,
     };
 
+    assert_eq!(model.provider(), "groq.transcription");
+    assert_eq!(model.model_id(), "whisper-large-v3");
     assert!(model.do_stream(options()).is_none());
-    let error = stream_transcribe(&model, options()).await.unwrap_err();
-    assert!(
-        matches!(&error, AiMuxError::UnsupportedFunctionality(message)
-            if message == "The groq.transcription model \"whisper-large-v3\" does not support streaming transcription."),
-        "{error:?}"
-    );
     assert!(server.received_requests().await.unwrap().is_empty());
 }
 

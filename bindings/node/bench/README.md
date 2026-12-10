@@ -47,7 +47,7 @@ For direct Rust, copy the same example source to both revisions, build once
 per revision, and keep each resulting executable separately:
 
 ```sh
-cargo build --release -p aimux-providers --example perf_data_plane
+cargo build --release -p aimux-ops --example perf_data_plane
 target/release/examples/perf_data_plane request-small 100 20
 target/release/examples/perf_data_plane request-200k 100 20
 target/release/examples/perf_data_plane serialize-200k 100 20
@@ -73,7 +73,7 @@ python3 scripts/run-perf-pairs.py \
   --command '{artifact} gen-tools-loop 100 20' \
   --base /tmp/aimux-base --base-sha "$BASE_SHA" --base-digest-file /tmp/aimux-base \
   --head /tmp/aimux-head --head-sha "$HEAD_SHA" --head-digest-file /tmp/aimux-head \
-  --recipe-file aimux-providers/examples/perf_data_plane.rs \
+  --recipe-file aimux-ops/examples/perf_data_plane.rs \
   --recipe-file Cargo.lock --output /tmp/aimux-tools-pairs.jsonl
 ```
 

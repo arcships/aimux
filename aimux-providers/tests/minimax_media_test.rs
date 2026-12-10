@@ -3,26 +3,19 @@
 //! Wire shapes: MiniMax `POST /v2/video_generation`,
 //! `GET /v2/query/video_generation/{task_id}` and `POST /v1/images/generations`.
 
-use std::sync::{Arc, Mutex};
-
 use serde_json::{Value, json};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
-use aimux_core::generate_image::generate_image;
-use aimux_core::generate_video::generate_video;
 use aimux_provider::AiMuxError;
-use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
 use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs};
 use aimux_provider::video_model::{
-    VideoCallOptions, VideoData, VideoFile, VideoFileData, VideoModel, VideoOperationStatus,
-    VideoPollOptions,
+    VideoCallOptions, VideoFile, VideoFileData, VideoModel, VideoOperationStatus,
 };
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{MiniMaxProviderSettings, create_minimax};
 
 const TASK_ID: &str = "424010985738629";
-const VIDEO_BYTES: &[u8] = b"video bytes";
 
 fn provider(base_url: &str) -> aimux_providers::MiniMaxProvider {
     create_minimax(MiniMaxProviderSettings {
@@ -33,27 +26,8 @@ fn provider(base_url: &str) -> aimux_providers::MiniMaxProvider {
     .unwrap()
 }
 
-/// Core's download takes a URL and an abort signal only: no provider header
-/// (the key) can reach it.
-fn recording_download(requests: Arc<Mutex<Vec<String>>>) -> Download {
-    Download::new(move |request: DownloadRequest| {
-        requests.lock().unwrap().push(request.url);
-        async {
-            Ok(DownloadedFile {
-                data: VIDEO_BYTES.to_vec(),
-                media_type: None,
-            })
-        }
-    })
-}
-
 fn video_options(prompt: &str) -> VideoCallOptions {
-    let mut options = VideoCallOptions::new(prompt);
-    options.poll = Some(VideoPollOptions {
-        interval_ms: Some(1),
-        timeout_ms: Some(10_000),
-    });
-    options
+    VideoCallOptions::new(prompt)
 }
 
 fn succeeded_task(video_url: &str) -> Value {
@@ -73,73 +47,6 @@ fn succeeded_task(video_url: &str) -> Value {
 
 fn body_of(request: &Request) -> Value {
     serde_json::from_slice(&request.body).unwrap()
-}
-
-#[tokio::test]
-async fn video_is_created_queried_and_downloaded() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/v2/video_generation"))
-        .and(header("authorization", "Bearer test-key"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"task_id": TASK_ID})))
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path(format!("/v2/query/video_generation/{TASK_ID}")))
-        .and(header("authorization", "Bearer test-key"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "task": {"id": TASK_ID, "status": "running"}
-        })))
-        .up_to_n_times(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path(format!("/v2/query/video_generation/{TASK_ID}")))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(succeeded_task("https://cdn.example.com/out.mp4")),
-        )
-        .mount(&server)
-        .await;
-
-    // A chat base URL with `/v1`: the media paths replace it.
-    let model = provider(&format!("{}/v1", server.uri())).video("MiniMax-H3");
-    let downloads = Arc::new(Mutex::new(Vec::new()));
-    let mut options = video_options("一只猫在弹钢琴");
-    options.duration = Some(6);
-    options.aspect_ratio = Some("9:16".parse().unwrap());
-    options.download = Some(recording_download(downloads.clone()));
-    let result = generate_video(&model, options).await.unwrap();
-
-    let requests = server.received_requests().await.unwrap();
-    let create = requests
-        .iter()
-        .find(|r| r.url.path() == "/v2/video_generation")
-        .unwrap();
-    assert_eq!(
-        body_of(create),
-        json!({
-            "model": "MiniMax-H3",
-            "content": [{"type": "text", "text": "一只猫在弹钢琴"}],
-            "resolution": "768P",
-            "duration": 6,
-            "ratio": "9:16",
-            "response_format": "task",
-        })
-    );
-
-    assert_eq!(
-        *downloads.lock().unwrap(),
-        ["https://cdn.example.com/out.mp4"]
-    );
-    match &result.videos[0] {
-        VideoData::Binary { data, .. } => assert_eq!(data, VIDEO_BYTES),
-        other => panic!("expected the downloaded video, got {other:?}"),
-    }
-    let metadata = &result.provider_metadata.as_ref().unwrap()["minimax"];
-    assert_eq!(metadata["taskId"], TASK_ID);
-    assert_eq!(metadata["ratio"], "16:9");
 }
 
 #[tokio::test]
@@ -180,127 +87,6 @@ async fn first_and_last_frames_are_role_tagged_with_an_adaptive_ratio() {
         body["content"][2],
         json!({"type": "image_url", "image_url": {"url": "https://example.com/last.png"}, "role": "last_frame"})
     );
-}
-
-#[tokio::test]
-async fn a_failed_create_is_not_sent_again() {
-    for status in [500, 502] {
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/v2/video_generation"))
-            .respond_with(ResponseTemplate::new(status).set_body_json(json!({
-                "type": "error",
-                "error": {"type": "server_error", "message": "internal error (1000)", "http_code": "500"}
-            })))
-            .expect(1)
-            .mount(&server)
-            .await;
-        let model = provider(&server.uri()).video("MiniMax-H3");
-        let error = generate_video(&model, video_options("x"))
-            .await
-            .unwrap_err();
-        let AiMuxError::ApiCall(detail) = &error else {
-            panic!("expected an API call error, got {error:?}");
-        };
-        assert!(!detail.is_retryable);
-        assert_eq!(detail.message, "internal error (1000)");
-        assert_eq!(detail.provider_code.as_deref(), Some("server_error"));
-    }
-}
-
-#[tokio::test]
-async fn a_create_without_task_id_is_not_sent_again() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/v2/video_generation"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let model = provider(&server.uri()).video("MiniMax-H3");
-    let error = generate_video(&model, video_options("x"))
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(error, AiMuxError::InvalidResponseData { .. }),
-        "{error:?}"
-    );
-}
-
-#[tokio::test]
-async fn a_rate_limited_create_is_retried() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/v2/video_generation"))
-        .respond_with(
-            ResponseTemplate::new(429)
-                .insert_header("retry-after-ms", "0")
-                .set_body_json(json!({
-                    "type": "error",
-                    "error": {"type": "rate_limit_error", "message": "rate limit (1002)"}
-                })),
-        )
-        .up_to_n_times(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/v2/video_generation"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"task_id": TASK_ID})))
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path(format!("/v2/query/video_generation/{TASK_ID}")))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(succeeded_task("https://cdn.example.com/out.mp4")),
-        )
-        .mount(&server)
-        .await;
-    let model = provider(&server.uri()).video("MiniMax-H3");
-    let mut options = video_options("x");
-    options.download = Some(recording_download(Arc::default()));
-    generate_video(&model, options).await.unwrap();
-    let creates = server
-        .received_requests()
-        .await
-        .unwrap()
-        .iter()
-        .filter(|r| r.url.path() == "/v2/video_generation")
-        .count();
-    assert_eq!(creates, 2);
-}
-
-#[tokio::test]
-async fn a_transient_query_failure_is_retried() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/v2/video_generation"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"task_id": TASK_ID})))
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path(format!("/v2/query/video_generation/{TASK_ID}")))
-        .respond_with(
-            ResponseTemplate::new(503)
-                .insert_header("retry-after-ms", "0")
-                .set_body_json(json!({"type": "error", "error": {"message": "busy"}})),
-        )
-        .up_to_n_times(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path(format!("/v2/query/video_generation/{TASK_ID}")))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(succeeded_task("https://cdn.example.com/out.mp4")),
-        )
-        .mount(&server)
-        .await;
-    let model = provider(&server.uri()).video("MiniMax-H3");
-    let mut options = video_options("x");
-    options.download = Some(recording_download(Arc::default()));
-    generate_video(&model, options).await.unwrap();
 }
 
 #[tokio::test]
@@ -387,7 +173,7 @@ async fn invalid_video_options_send_nothing() {
     let model = provider(&server.uri()).video("MiniMax-H3-Lite");
     let mut options = video_options("x");
     options.duration = Some(3);
-    let error = generate_video(&model, options).await.unwrap_err();
+    let error = model.do_start(&options).await.unwrap_err();
     assert!(
         matches!(error, AiMuxError::InvalidArgument { .. }),
         "{error:?}"
@@ -430,7 +216,7 @@ async fn image_is_generated_and_downloaded_without_the_key() {
     let model = provider(&format!("{}/anthropic/v1", server.uri())).image("MiniMax-H3-Image");
     let mut options = ImageCallOptions::new("橘猫");
     options.size = Some("2720x1536".parse().unwrap());
-    let result = generate_image(&model, options).await.unwrap();
+    let result = model.do_generate(&options).await.unwrap();
 
     match result.images {
         ImageOutputs::Binary(images) => assert_eq!(images, vec![b"jpeg bytes".to_vec()]),
@@ -462,48 +248,6 @@ async fn image_is_generated_and_downloaded_without_the_key() {
         !download.headers.contains_key("authorization"),
         "the image download must not carry the key"
     );
-}
-
-#[tokio::test]
-async fn a_failed_image_generation_is_not_sent_again() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/v1/images/generations"))
-        .respond_with(ResponseTemplate::new(500).set_body_json(json!({
-            "type": "error", "error": {"type": "server_error", "message": "internal error"}
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let model = provider(&server.uri()).image("MiniMax-H3-Image");
-    let error = generate_image(&model, ImageCallOptions::new("x"))
-        .await
-        .unwrap_err();
-    assert!(!error.is_retryable(), "{error:?}");
-}
-
-#[tokio::test]
-async fn a_failed_image_download_does_not_generate_again() {
-    let server = MockServer::start().await;
-    let image_url = format!("{}/files/gone.jpg", server.uri());
-    Mock::given(method("POST"))
-        .and(path("/v1/images/generations"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "data": [{"url": image_url}]
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/files/gone.jpg"))
-        .respond_with(ResponseTemplate::new(503))
-        .mount(&server)
-        .await;
-    let model = provider(&server.uri()).image("MiniMax-H3-Image");
-    let error = generate_image(&model, ImageCallOptions::new("x"))
-        .await
-        .unwrap_err();
-    assert!(!error.is_retryable(), "{error:?}");
 }
 
 #[tokio::test]

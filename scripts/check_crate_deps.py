@@ -11,8 +11,9 @@ Checks:
   7. `aimux-core` direct and transitive deps (normal/dev/build) exclude `aimux-devtools`.
   8. `aimux-devtools` internal deps (direct & transitive, normal/dev/build) are
      restricted to `aimux-provider`, `aimux-provider-utils`, and `aimux-core`.
-  9. `aimux-providers` excludes `aimux-devtools` across all dep kinds and excludes
-     `aimux-core` from non-dev deps (`ALLOW_PROVIDERS_DEV_DEP_ON_CORE` tightens in C6b).
+  9. `aimux-providers` internal deps (direct & transitive, normal/dev/build) are
+     restricted to `aimux-provider` and `aimux-provider-utils` (excluding `aimux-core`
+     and `aimux-devtools`).
  10. All 4 core library crates (`aimux-provider`, `aimux-provider-utils`, `aimux-core`,
      `aimux-providers`) exclude `tracing-subscriber` across all dep kinds.
  11. L1 no-reexport covers `aimux-core/src`, `aimux-devtools/src`, and `aimux-providers/src`.
@@ -39,10 +40,6 @@ ALLOWED_PROVIDER_UTILS_INTERNAL_DEPS = frozenset({"aimux-provider"})
 ALLOWED_DEVTOOLS_INTERNAL_DEPS = frozenset({"aimux-provider", "aimux-provider-utils", "aimux-core"})
 ALLOWED_PROVIDERS_INTERNAL_DEPS = frozenset({"aimux-provider", "aimux-provider-utils"})
 CORE_LIBRARY_CRATES = ("aimux-provider", "aimux-provider-utils", "aimux-core", "aimux-providers")
-# RFC-0051 C6a temporary toggle: `aimux-providers` retains `[dev-dependencies] aimux-core`
-# until C6b migrates the remaining non-recording provider tests and sets this to False.
-ALLOW_PROVIDERS_DEV_DEP_ON_CORE = True
-
 PUB_USE_STMT_RE = re.compile(r"\bpub\s+use\s+([^;]+);")
 L1_FORBIDDEN_REEXPORTS = (
     ("aimux-core", ("aimux_provider", "aimux_provider_utils", "aimux_devtools")),
@@ -63,7 +60,7 @@ def _is_internal_crate(name: str, workspace_names: set[str]) -> bool:
 
 def load_cargo_metadata(repo_root: Path) -> dict[str, Any]:
     result = subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--locked"],
+        ["cargo", "metadata", "--format-version", "1", "--all-features", "--locked"],
         cwd=repo_root,
         capture_output=True,
         text=True,
@@ -71,7 +68,7 @@ def load_cargo_metadata(repo_root: Path) -> dict[str, Any]:
     )
     if result.returncode != 0:
         result = subprocess.run(
-            ["cargo", "metadata", "--format-version", "1"],
+            ["cargo", "metadata", "--format-version", "1", "--all-features"],
             cwd=repo_root,
             capture_output=True,
             text=True,
@@ -248,29 +245,17 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
     )
 
     # 9. aimux-providers: internal deps restricted to ALLOWED_PROVIDERS_INTERNAL_DEPS
-    #    (plus temporary dev-only `aimux-core` while ALLOW_PROVIDERS_DEV_DEP_ON_CORE is True).
-    if "aimux-providers" not in workspace_by_name:
-        errors.append("workspace member `aimux-providers` not found in cargo metadata")
-    else:
-        providers_id = workspace_by_name["aimux-providers"]
-        for dep in pkg_by_id[providers_id].get("dependencies", []):
-            dep_name, kind = dep["name"], dep.get("kind") or "normal"
-            if dep_name == "aimux-providers" and kind == "dev":
-                continue
-            if not _is_internal_crate(dep_name, workspace_names) or dep_name in ALLOWED_PROVIDERS_INTERNAL_DEPS:
-                continue
-            if dep_name == "aimux-core" and ALLOW_PROVIDERS_DEV_DEP_ON_CORE and kind == "dev":
-                continue
-            errors.append(f"aimux-providers must not depend on `{dep_name}` ({kind} dependency)")
-        for pid in sorted(_transitive_closure(providers_id, node_by_id, include_dev=False)):
-            name = pkg_by_id[pid]["name"]
-            if _is_internal_crate(name, workspace_names) and name not in ALLOWED_PROVIDERS_INTERNAL_DEPS:
-                errors.append(f"aimux-providers non-dev transitive dependency graph must not include `{name}`")
-        allowed_all = ALLOWED_PROVIDERS_INTERNAL_DEPS | ({"aimux-core"} if ALLOW_PROVIDERS_DEV_DEP_ON_CORE else set())
-        for pid in sorted(_transitive_closure(providers_id, node_by_id, include_dev=True)):
-            name = pkg_by_id[pid]["name"]
-            if _is_internal_crate(name, workspace_names) and name not in allowed_all:
-                errors.append(f"aimux-providers transitive dependency graph must not include `{name}`")
+    #    across normal, dev, and build dependencies and their transitive closures.
+    errors.extend(
+        _check_internal_dep_allowlist(
+            "aimux-providers",
+            ALLOWED_PROVIDERS_INTERNAL_DEPS,
+            workspace_by_name,
+            workspace_names,
+            pkg_by_id,
+            node_by_id,
+        )
+    )
 
     # 10. All 4 core library crates exclude `tracing-subscriber` across all dep kinds.
     for crate_name in CORE_LIBRARY_CRATES:
