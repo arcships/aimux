@@ -70,7 +70,7 @@ impl RecorderFetchObserver {
     /// ```no_run
     /// use std::sync::Arc;
     ///
-    /// use aimux_core::recording::{JsonlRecorder, Recorder, RecorderFetchObserver};
+    /// use aimux_devtools::recording::{JsonlRecorder, Recorder, RecorderFetchObserver};
     /// use aimux_provider_utils::{DiagnosticScope, FetchObserver};
     ///
     /// let recorder: Arc<dyn Recorder> = Arc::new(JsonlRecorder::new("recordings"));
@@ -104,7 +104,7 @@ impl RecorderFetchObserver {
     /// ```no_run
     /// use std::sync::Arc;
     ///
-    /// use aimux_core::recording::{JsonlRecorder, Recorder, RecorderFetchObserver};
+    /// use aimux_devtools::recording::{JsonlRecorder, Recorder, RecorderFetchObserver};
     /// use aimux_provider_utils::{DiagnosticScope, FetchObserver};
     ///
     /// let recorder: Arc<dyn Recorder> = Arc::new(JsonlRecorder::new("recordings"));
