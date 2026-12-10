@@ -5,8 +5,8 @@
 //!   wiremock(cfg(test) + MockServer)不同,这是运行时机制:本地 dev 用录制
 //!   响应调试、离线测试、降本。
 //! - [`replay_with_model`] 是**请求回放**(P4,provider 无关):用录制输入
-//!   重建调用,经调用方提供的 model **发真实 API**。自动构造 provider 在
-//!   `aimux-providers::replay::rebuild_provider`(避免 core→providers 循环)。
+//!   重建调用,经调用方提供的 model **发真实 API**。按注册表重建 provider 见
+//!   [`rebuild_provider`] 与 [`rebuild_decision_provider`]。
 //!
 //! **回放范围(定稿 R8)**:MVP 仅支持 OpenAI `chat.completions` wire 格式
 //! (非流式 body + 流式 SSE);其他 provider 明确返回 `Unsupported`,不猜测
@@ -15,12 +15,12 @@
 use async_trait::async_trait;
 use std::sync::Arc;
 
-use crate::generate::{
+use crate::recording::Recording;
+use aimux_core::generate_text::{
     GenerateTextOptions, GenerateTextResult, generate_text_from_language_model_prompt,
 };
-use crate::operation::OperationSettings;
-use crate::prompt::ToolChoice;
-use crate::recording::Recording;
+use aimux_core::operation::OperationSettings;
+use aimux_core::prompt::ToolChoice;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::error::ErrorCause;
 use aimux_provider::language_model::LanguageModel;
@@ -34,6 +34,7 @@ use aimux_provider::tool::{LanguageModelV4ToolChoice, RawToolCall};
 use aimux_provider::types::{FinishReason, FinishReasonUnified, ResponseMetadata, Usage};
 
 pub use crate::decision_replay::{MockDecisionReplayModel, replay_decision_with_model};
+pub use crate::replay_rebuild::{rebuild_decision_provider, rebuild_provider};
 
 // ── 匹配策略 ────────────────────────────────────────────────────────────────
 
@@ -1102,7 +1103,7 @@ pub async fn replay_with_model(
 }
 
 /// The recorded V4 tool choice as the user-level choice that
-/// [`prepare_tool_choice`](crate::prompt::prepare_tool_choice) maps back to it.
+/// [`prepare_tool_choice`](aimux_core::prompt::prepare_tool_choice) maps back to it.
 fn user_tool_choice(choice: LanguageModelV4ToolChoice) -> ToolChoice {
     match choice {
         LanguageModelV4ToolChoice::Auto => ToolChoice::Auto,
@@ -1156,14 +1157,14 @@ fn generate_options_from_call_options(
 /// format as the recorded one.
 fn output_for_response_format(
     format: aimux_provider::options::ResponseFormat,
-) -> crate::output::Output {
+) -> aimux_core::output::Output {
     match format {
-        aimux_provider::options::ResponseFormat::Text => crate::output::Output::Text {},
+        aimux_provider::options::ResponseFormat::Text => aimux_core::output::Output::Text {},
         aimux_provider::options::ResponseFormat::Json {
             schema: Some(schema),
             name,
             description,
-        } => crate::output::Output::Object {
+        } => aimux_core::output::Output::Object {
             schema,
             name,
             description,
@@ -1172,7 +1173,7 @@ fn output_for_response_format(
             schema: None,
             name,
             description,
-        } => crate::output::Output::Json { name, description },
+        } => aimux_core::output::Output::Json { name, description },
     }
 }
 
@@ -1181,10 +1182,10 @@ fn output_for_response_format(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generate::GenerateTextOptions;
     use crate::recording::{
         HttpExchange, HttpRecord, InputRecord, ProviderRecord, ResponseRecord, TimingRecord,
     };
+    use aimux_core::generate::GenerateTextOptions;
     use futures::StreamExt;
 
     fn sample_options(text: &str, temperature: Option<f64>) -> CallOptions {

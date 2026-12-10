@@ -1,6 +1,6 @@
-//! Gate 5: external-consumer migration test for the v0.7.0 -> v0.8.0 Rust host surface (RFC-0051 C5b).
+//! Gate 5: external-consumer migration test for the v0.7.0 -> v0.8.0 Rust host surface (RFC-0051 C5b/C6a).
 //!
-//! Compiles strictly against `pub` APIs of `aimux`, `aimux_provider`, and `aimux_provider_utils`.
+//! Compiles strictly against `pub` APIs of `aimux`, `aimux_devtools`, `aimux_provider`, and `aimux_provider_utils`.
 
 use std::sync::Arc;
 
@@ -10,12 +10,12 @@ use indexmap::IndexMap;
 use serde_json::json;
 
 use aimux_core::decide::{DecideOptions, decide};
-use aimux_core::devtools::Devtools;
 use aimux_core::generate_text::{GenerateTextOptions, generate_text, stream_text};
 use aimux_core::middleware::wrap_language_model;
-use aimux_core::recording::{OutcomeStatus, RecordingOperation, RingRecorder};
-use aimux_core::session::SessionStore;
-use aimux_core::trace::{RingTraceStore, TraceAuditMode, TraceOptions, TraceRecord};
+use aimux_devtools::devtools::Devtools;
+use aimux_devtools::recording::{OutcomeStatus, RecordingOperation, RingRecorder};
+use aimux_devtools::session::SessionStore;
+use aimux_devtools::trace::{RingTraceStore, TraceAuditMode, TraceOptions, TraceRecord};
 use aimux_provider::decision_model::{
     DecisionAnswer, DecisionCallOptions, DecisionInput, DecisionModel, DecisionQuestion,
     DecisionQuestionType, DecisionResult,
@@ -162,7 +162,7 @@ impl DecisionModel for HostDecisionModel {
 
 #[tokio::test]
 async fn v0_7_to_v0_8_host_surface_works_end_to_end() {
-    let _ = aimux_provider_utils::logging::logging_initialized();
+    let _ = aimux_devtools::logging::logging_initialized();
 
     let ring = Arc::new(RingRecorder::new());
     let session_store = Arc::new(SessionStore::new());

@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Check workspace and verify all 6 .crate budgets
+      - name: Check workspace and verify all 7 .crate budgets
         run: |
           rustc -V
           cargo check --workspace
@@ -60,8 +60,8 @@ jobs:
           rm -rf target/package
           cargo package --no-verify \
             -p aimux-provider -p aimux-provider-utils -p aimux-core \
-            -p aimux-providers -p aimux-ops -p aimux-ffi
-          for crate in aimux-provider aimux-provider-utils aimux-core aimux-providers aimux-ops aimux-ffi; do
+            -p aimux-devtools -p aimux-providers -p aimux-ops -p aimux-ffi
+          for crate in aimux-provider aimux-provider-utils aimux-core aimux-devtools aimux-providers aimux-ops aimux-ffi; do
             test -f "target/package/${crate}-${VERSION}.crate" || { echo "Missing ${crate}-${VERSION}.crate" >&2; exit 1; }
           done
           python3 scripts/quality/check_budgets.py target/package/*.crate \
@@ -769,14 +769,15 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
           VERSION=$(python3 -c 'import pathlib, tomllib; print(tomllib.loads(pathlib.Path("Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"])')
-          CRATES=(aimux-provider aimux-provider-utils aimux-core aimux-providers aimux-ops aimux-ffi)
+          CRATES=(aimux-provider aimux-provider-utils aimux-core aimux-devtools aimux-providers aimux-ops aimux-ffi)
           published_any=false
           for crate in "${CRATES[@]}"; do
             case "$crate" in
               aimux-provider-utils) deps=(aimux-provider) ;;
               aimux-core) deps=(aimux-provider aimux-provider-utils) ;;
+              aimux-devtools) deps=(aimux-provider aimux-provider-utils aimux-core) ;;
               aimux-providers) deps=(aimux-provider aimux-core aimux-provider-utils) ;;
-              aimux-ops) deps=(aimux-provider aimux-core aimux-provider-utils aimux-providers) ;;
+              aimux-ops) deps=(aimux-provider aimux-core aimux-devtools aimux-provider-utils aimux-providers) ;;
               aimux-ffi) deps=(aimux-provider aimux-ops aimux-core) ;;
               *) deps=() ;;
             esac

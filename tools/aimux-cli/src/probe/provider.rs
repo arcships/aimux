@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use aimux_core::middleware::wrap_language_model;
-use aimux_core::trace::{
+use aimux_devtools::trace::{
     RingTraceStore, TraceAuditMode, TraceFilter, TraceMiddleware, TraceOptions, VerdictKind,
 };
 
@@ -110,7 +110,7 @@ fn resolve_api_key(spec: &str) -> anyhow::Result<String> {
     }
 }
 
-fn verdict_summary(stats: &[aimux_core::trace::TraceStats]) -> (u64, u64) {
+fn verdict_summary(stats: &[aimux_devtools::trace::TraceStats]) -> (u64, u64) {
     let mut trusted = 0;
     let mut overclaim = 0;
     for s in stats {

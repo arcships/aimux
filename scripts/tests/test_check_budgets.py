@@ -73,6 +73,12 @@ class CheckBudgetsTest(unittest.TestCase):
         self.assertEqual(cb._match_rule("aimux-java-0.6.1.jar", rules)["category"], "jvm_main_jar")
         self.assertEqual(cb._match_rule("arcships-aimux-0.6.1.tgz", rules)["category"], "npm_main")
         self.assertEqual(cb._match_rule("arcships-aimux-linux-x64-gnu-0.6.1.tgz", rules)["category"], "npm_platform")
+        self.assertEqual(cb._match_rule("aimux-devtools-0.7.0.crate", rules)["category"], "crate_devtools")
+        self.assertEqual(cb._match_rule("aimux-0.7.0.crate", rules)["category"], "crate")
+        self.assertEqual(cb._match_rule("aimux-providers-0.7.0.crate", rules)["category"], "crate")
+        devtools_spec = self.cfg["rules_by_cat"]["crate_devtools"]["metrics"]
+        self.assertEqual(devtools_spec["packed_bytes"], {"ceiling": 500_000, "target": None})
+        self.assertEqual(devtools_spec["unpacked_bytes"], {"ceiling": 2_000_000, "target": None})
         staticlib_spec = self.cfg["rules_by_cat"]["staticlib"]["metrics"]["raw_bytes"]
         self.assertEqual(staticlib_spec, {"ceiling": 75_000_000, "target": 70_000_000})
 

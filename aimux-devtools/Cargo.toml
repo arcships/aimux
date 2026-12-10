@@ -1,0 +1,36 @@
+[package]
+name = "aimux-devtools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Recording, replay, session tracking, cache-audit trace middleware, and logging subscriber initialization for aimux"
+keywords = ["llm", "ai", "devtools", "tracing", "replay"]
+categories = ["development-tools::debugging", "asynchronous"]
+documentation = "https://docs.rs/aimux-devtools"
+exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"]
+
+[dependencies]
+aimux-provider = { workspace = true }
+aimux-provider-utils = { workspace = true }
+aimux-core = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+async-stream = { workspace = true }
+http = "1"
+indexmap = { workspace = true }
+serial_test = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+url = { workspace = true }
+wiremock = "0.6"
+
+[lints]
+workspace = true

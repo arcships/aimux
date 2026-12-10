@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 aimux-provider = { workspace = true }
 aimux-core = { workspace = true }
+aimux-devtools = { workspace = true }
 aimux-providers = { workspace = true }
 clap = { workspace = true }
 serde_json = { workspace = true }

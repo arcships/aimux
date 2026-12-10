@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use aimux_core::decide::DecideOptions;
-use aimux_core::recording::{
+use aimux_devtools::recording::{
     self, HttpExchange, JsonlRecorder, OutcomeRecord, ProviderRecord, Recorder, RecordingError,
     ResponseRecord, RingRecorder,
 };
@@ -543,8 +543,8 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<RecorderHandleResult>(),
         true,
         &[
-            "aimux_core::recording::RingRecorder",
-            "aimux_core::recording::JsonlRecorder",
+            "aimux_devtools::recording::RingRecorder",
+            "aimux_devtools::recording::JsonlRecorder",
         ],
     ),
     descriptor(
@@ -553,7 +553,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<EmptyParams>(),
         TypeRef::of::<()>(),
         true,
-        &["aimux_core::devtools::RecorderObserver"],
+        &["aimux_devtools::devtools::RecorderObserver"],
     ),
     descriptor(
         "recorder.stop",
@@ -609,7 +609,7 @@ mod tests {
     }
 
     use super::*;
-    use aimux_core::recording::{OutcomeStatus, Recording};
+    use aimux_devtools::recording::{OutcomeStatus, Recording};
     use serde_json::json;
     use std::sync::atomic::{AtomicU64, Ordering};
 

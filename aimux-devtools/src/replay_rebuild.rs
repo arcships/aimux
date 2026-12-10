@@ -1,28 +1,20 @@
-//! RFC-0023 请求回放(P4,层 2):按 `ProviderRecord` 重建 model。
-//!
-//! 拆层(评审 R4,2026-08-06):自动构造需要 `aimux-providers` 的构造能力,
-//! 放这里避免 core→providers→core 循环依赖。core 侧的 `replay_with_model`
-//! 是 provider 无关的输入重建 + 重发;本模块负责"按录制身份重建 model"。
-//!
-//! 录制只记身份(`provider_id` / `provider` / `model_id`),不记配置
-//! (RFC-0036 §3.3)。重建按 `provider_id` 从调用方的 registry 取 provider,
-//! 保留其配置,再按 `model_id` 取语言模型。重建出的 model 若与录制时的
-//! `provider` 不是同一个
-//! (例如录制用的是 `openai.responses`,默认语言模型是 `openai.chat`),拒绝
-//! 重建:调用方需传 model 实例给
-//! [`replay_with_model`](aimux_core::replay::replay_with_model)。
+//! Rebuild a recorded `LanguageModel` or `DecisionModel` from a caller-supplied
+//! [`aimux_core::provider_registry::ProviderRegistry`] (RFC-0023 P4, RFC-0036 §3.3).
 
 use std::sync::Arc;
 
 use aimux_core::provider_registry::ProviderRegistry;
-use aimux_core::recording::ProviderRecord;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
 
+use crate::recording::ProviderRecord;
+
 /// Rebuild a decision model using the caller's registered provider configuration.
+///
 /// # Errors
+///
 /// Rejects missing identities, missing providers, a provider without
-/// decision models (`NoSuchModel`) and a different model provider.
+/// decision models (`NoSuchModel`), and a different model provider.
 pub fn rebuild_decision_provider(
     p: &ProviderRecord,
     registry: &ProviderRegistry,
@@ -45,16 +37,16 @@ pub fn rebuild_decision_provider(
     Ok(model)
 }
 
-/// 按 `ProviderRecord` 的 `provider_id` + `model_id` 重建 model。
-///
-/// 使用调用方 registry 中的 provider 配置。
+/// Rebuild a language model from `ProviderRecord`'s `provider_id` + `model_id`
+/// using the caller's registered provider configuration.
 ///
 /// # Errors
 ///
-/// `InvalidArgument` for an empty `provider_id` (a recording written by aimux
-/// 0.5 or earlier, see [`ProviderRecord::registry_id`]) or `model_id`, or when the
-/// provider's default language model is not the one the recording was made
-/// with; [`AiMuxError::NoSuchProvider`] when `provider_id` is not registered.
+/// Returns `InvalidArgument` for an empty `provider_id` (a recording written by
+/// aimux 0.5 or earlier, see [`ProviderRecord::registry_id`]) or `model_id`, or
+/// when the registered provider's language model has a different `provider()`
+/// than recorded; returns [`AiMuxError::NoSuchProvider`] when `provider_id` is
+/// not registered.
 pub fn rebuild_provider(
     p: &ProviderRecord,
     registry: &ProviderRegistry,
@@ -82,29 +74,41 @@ pub fn rebuild_provider(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
+    use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
+    use aimux_core::provider_registry::create_provider_registry;
+    use aimux_provider::Provider;
+
     use super::*;
+    use crate::recording::Recording;
+
+    fn empty_registry() -> ProviderRegistry {
+        let provider: Arc<dyn Provider> =
+            Arc::new(custom_provider(CustomProviderOptions::default()));
+        create_provider_registry(
+            BTreeMap::from([("groq".to_owned(), provider)]),
+            Default::default(),
+        )
+    }
 
     #[test]
     fn empty_model_id_errors() {
-        let registry =
-            aimux_core::create_provider_registry(crate::default_providers(), Default::default());
+        let registry = empty_registry();
         let err = rebuild_provider(&ProviderRecord::new("groq", "groq.chat", ""), &registry)
             .err()
             .unwrap();
         assert!(matches!(err, AiMuxError::InvalidArgument { .. }), "{err}");
     }
 
-    /// A recording written by master (aimux 0.5, schema 2) has no
-    /// `provider_id`: both rebuilds refuse it at replay time, naming why.
     #[test]
     fn a_recording_written_by_aimux_0_5_is_refused_at_rebuild() {
-        let line = include_str!("../../aimux-core/tests/fixtures/master_language_recordings.jsonl")
+        let line = include_str!("../tests/fixtures/master_language_recordings.jsonl")
             .lines()
             .next()
             .unwrap();
-        let recording: aimux_core::recording::Recording = serde_json::from_str(line).unwrap();
-        let registry =
-            aimux_core::create_provider_registry(crate::default_providers(), Default::default());
+        let recording: Recording = serde_json::from_str(line).unwrap();
+        let registry = empty_registry();
 
         let err = rebuild_provider(&recording.provider, &registry)
             .err()

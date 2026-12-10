@@ -415,8 +415,8 @@ TypeSafe 官方 Choice 支持 1–255 项，Score 支持 2–10 级；state 支�
 操作录制 decision。无需在调用处另存 JSON。例如 Rust：
 
 ```rust
-use aimux_core::devtools::Devtools;
-use aimux_core::recording::JsonlRecorder;
+use aimux_devtools::devtools::Devtools;
+use aimux_devtools::recording::JsonlRecorder;
 use std::sync::Arc;
 
 let devtools = Devtools::builder()
@@ -445,12 +445,12 @@ aimux-replay ./recordings/recordings.jsonl --mock
 aimux-replay ./recordings/recordings.jsonl --dry-run
 ```
 
-Rust 可用 `aimux_core::replay::MockDecisionReplayModel::from_jsonl` 加载录制，
+Rust 可用 `aimux_devtools::replay::MockDecisionReplayModel::from_jsonl` 加载录制，
 再通过 `decide` 或 `replay_decision_with_model` 离线回放。匹配 provider/model、
 state/questions、headers 和 providerOptions；timeout/retry 控制不参与匹配。
 mock 接受任意题型，返回录制的结果。
 输入未命中或记录不完整时返回错误。请求回放可通过
-`aimux_providers::rebuild_decision_provider` 从调用方 registry 重建上述任一官方 provider 的 decision model，再调用
+`aimux_devtools::replay::rebuild_decision_provider` 从调用方 registry 重建上述任一官方 provider 的 decision model，再调用
 `replay_decision_with_model` 发出真实请求；CLI 不带 `--mock` 时也走这条路径。
 
 实测录制在 `aimux-providers/tests/fixtures/jev_systemone_live.jsonl`。

@@ -6,10 +6,12 @@ use std::sync::{
 };
 use std::time::Duration;
 
+mod common;
+
 use aimux_core::decide::{DecideOptions, DecideResult, decide};
-use aimux_core::devtools::Devtools;
-use aimux_core::recording::RingRecorder;
-use aimux_core::replay::{MockDecisionReplayModel, replay_decision_with_model};
+use aimux_devtools::devtools::Devtools;
+use aimux_devtools::recording::RingRecorder;
+use aimux_devtools::replay::{MockDecisionReplayModel, replay_decision_with_model};
 use aimux_provider::decision_model::*;
 use aimux_provider::{AbortSignal, AiMuxError, Provider};
 use aimux_providers::{
@@ -20,7 +22,7 @@ use serial_test::serial;
 use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
-use aimux_providers::test_support::replay;
+use common::recording_replay as replay;
 
 fn object(value: Value) -> serde_json::Map<String, Value> {
     value
@@ -30,7 +32,10 @@ fn object(value: Value) -> serde_json::Map<String, Value> {
 }
 
 fn fixture() -> Value {
-    serde_json::from_str(include_str!("fixtures/runtime_decisions.json")).unwrap()
+    serde_json::from_str(include_str!(
+        "../../aimux-providers/tests/fixtures/runtime_decisions.json"
+    ))
+    .unwrap()
 }
 fn options() -> DecideOptions {
     serde_json::from_value(fixture()["options"].clone()).unwrap()
@@ -70,14 +75,14 @@ fn model(provider: &str, server: &MockServer) -> Arc<dyn DecisionModel> {
 }
 /// Rebuild from the caller's registry, which names the provider as recorded.
 fn rebuild(
-    record: &aimux_core::recording::ProviderRecord,
+    record: &aimux_devtools::recording::ProviderRecord,
     provider: Arc<dyn Provider>,
 ) -> Result<Arc<dyn DecisionModel>, AiMuxError> {
     let registry = aimux_core::create_provider_registry(
         std::collections::BTreeMap::from([(record.provider_id.clone(), provider)]),
         Default::default(),
     );
-    aimux_providers::rebuild_decision_provider(record, &registry)
+    aimux_devtools::replay::rebuild_decision_provider(record, &registry)
 }
 async fn replay(
     provider: &str,
@@ -620,8 +625,10 @@ fn local_presets_record_identity_and_rebuild_from_the_registry() {
         let handle = runtime(provider, None, "http://127.0.0.1:1/v1".into());
         let model = handle.decision_model("served-alias").unwrap().unwrap();
         assert_eq!(model.provider(), provider);
-        let record =
-            aimux_core::recording::ProviderRecord::from_model(model.provider(), model.model_id());
+        let record = aimux_devtools::recording::ProviderRecord::from_model(
+            model.provider(),
+            model.model_id(),
+        );
         assert_eq!(record.provider_id, provider);
         let rebuilt = rebuild(&record, handle.clone()).unwrap();
         assert_eq!(rebuilt.provider(), provider);
