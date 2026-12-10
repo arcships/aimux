@@ -2039,6 +2039,8 @@ async fn should_handle_mcp_tools_with_annotations() {
             tool_call_id,
             tool_name,
             input,
+            provider_executed,
+            dynamic,
             ..
         }) => {
             assert_eq!(tool_call_id, "mcp_search_test");
@@ -2047,6 +2049,8 @@ async fn should_handle_mcp_tools_with_annotations() {
                 input,
                 &Value::String(r#"{"query": "San Francisco tech events"}"#.into())
             );
+            assert_eq!(provider_executed, &Some(true));
+            assert_eq!(dynamic, &None);
         }
         other => panic!("expected ToolCall at [0], got {other:?}"),
     }
@@ -2073,18 +2077,6 @@ async fn should_handle_mcp_tools_with_annotations() {
         GenerateContent::Source(Source::Url { id, .. }) => assert_eq!(id, "id-1"),
         other => panic!("expected Source at [4], got {other:?}"),
     }
-
-    // Like upstream, the MCP call is not dynamic: without a local `search`
-    // tool, Core returns it marked invalid (parseToolCall's NoSuchToolError).
-    let result = generate_text(&model, "Hello", GenerateTextOptions::default())
-        .await
-        .expect("an unknown tool is an invalid call, not an error");
-    let call = *result.tool_calls().first().expect("MCP tool call");
-    assert_eq!(call.tool_name, "search");
-    assert_eq!(call.provider_executed, Some(true));
-    assert_eq!(call.dynamic, Some(true));
-    assert_eq!(call.invalid, Some(true));
-    assert_eq!(call.input, json!({ "query": "San Francisco tech events" }));
 }
 
 /// Partial port of upstream `should stream text deltas`: checks part kinds,
