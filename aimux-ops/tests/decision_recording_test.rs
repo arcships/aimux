@@ -271,8 +271,7 @@ async fn recorded_native_calls_replay_offline_and_rebuild_uses_registered_endpoi
             )]),
             Default::default(),
         );
-        let model =
-            aimux_devtools::replay::rebuild_decision_provider(&rec.provider, &registry).unwrap();
+        let model = aimux_ops::rebuild_decision_provider(&rec.provider, &registry).unwrap();
         let live = replay_decision_with_model(&rec, model.as_ref())
             .await
             .unwrap();

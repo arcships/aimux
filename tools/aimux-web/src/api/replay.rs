@@ -92,7 +92,7 @@ async fn run_inner(state: AppState, req: ReplayRequest) -> Result<Response, AiMu
         );
     }
     let registry = aimux_core::create_provider_registry(providers, Default::default());
-    let model = aimux_devtools::replay::rebuild_provider(&recording.provider, &registry)?;
+    let model = aimux_ops::rebuild_provider(&recording.provider, &registry)?;
 
     let mut overrides = ReplayOverrides {
         prompt: None,

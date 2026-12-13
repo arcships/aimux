@@ -15,7 +15,6 @@ pub mod logging;
 pub mod recording;
 mod recording_observer;
 pub mod replay;
-mod replay_rebuild;
 pub mod session;
 pub mod trace;
 

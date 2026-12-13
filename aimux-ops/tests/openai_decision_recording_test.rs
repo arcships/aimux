@@ -9,9 +9,8 @@ use std::sync::Arc;
 use aimux_core::decide::{DecideOptions, decide};
 use aimux_devtools::devtools::Devtools;
 use aimux_devtools::recording::{ProviderRecord, RingRecorder};
-use aimux_devtools::replay::{
-    MockDecisionReplayModel, rebuild_decision_provider, replay_decision_with_model,
-};
+use aimux_devtools::replay::{MockDecisionReplayModel, replay_decision_with_model};
+use aimux_ops::rebuild_decision_provider;
 use aimux_provider::Provider;
 use aimux_provider::decision_model::{DecisionAnswer, DecisionModel};
 use aimux_providers::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};

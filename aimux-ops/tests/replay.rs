@@ -535,12 +535,9 @@ fn rebuild_with_default_providers_rejects_empty_model_and_legacy_0_5_recordings(
         aimux_providers::default_providers(),
         Default::default(),
     );
-    let err = aimux_devtools::replay::rebuild_provider(
-        &ProviderRecord::new("groq", "groq.chat", ""),
-        &registry,
-    )
-    .err()
-    .unwrap();
+    let err = aimux_ops::rebuild_provider(&ProviderRecord::new("groq", "groq.chat", ""), &registry)
+        .err()
+        .unwrap();
     assert!(matches!(
         err,
         aimux_provider::error::AiMuxError::InvalidArgument { .. }
@@ -551,11 +548,11 @@ fn rebuild_with_default_providers_rejects_empty_model_and_legacy_0_5_recordings(
         .next()
         .unwrap();
     let recording: Recording = serde_json::from_str(line).unwrap();
-    let err = aimux_devtools::replay::rebuild_provider(&recording.provider, &registry)
+    let err = aimux_ops::rebuild_provider(&recording.provider, &registry)
         .err()
         .unwrap();
     assert!(err.to_string().contains("no provider_id"), "{err}");
-    let err = aimux_devtools::replay::rebuild_decision_provider(&recording.provider, &registry)
+    let err = aimux_ops::rebuild_decision_provider(&recording.provider, &registry)
         .err()
         .unwrap();
     assert!(err.to_string().contains("no provider_id"), "{err}");

@@ -82,7 +82,7 @@ fn rebuild(
         std::collections::BTreeMap::from([(record.provider_id.clone(), provider)]),
         Default::default(),
     );
-    aimux_devtools::replay::rebuild_decision_provider(record, &registry)
+    aimux_ops::rebuild_decision_provider(record, &registry)
 }
 async fn replay(
     provider: &str,

@@ -328,19 +328,14 @@ fn live(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
                 )),
                 Entry::Registry(registry) => match recording.input.operation {
                     RecordingOperation::LanguageModel => {
-                        let model = aimux_devtools::replay::rebuild_provider(
-                            &recording.provider,
-                            &registry,
-                        )?;
+                        let model = crate::rebuild_provider(&recording.provider, &registry)?;
                         Ok(ReplayLiveResult::Language(
                             replay_with_model(recording, model.as_ref(), None).await?,
                         ))
                     }
                     RecordingOperation::Decision => {
-                        let model = aimux_devtools::replay::rebuild_decision_provider(
-                            &recording.provider,
-                            &registry,
-                        )?;
+                        let model =
+                            crate::rebuild_decision_provider(&recording.provider, &registry)?;
                         Ok(ReplayLiveResult::Decision(
                             replay_decision_with_model(recording, model.as_ref()).await?,
                         ))

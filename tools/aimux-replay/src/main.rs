@@ -21,7 +21,8 @@ use tokio::runtime::Runtime;
 
 use aimux_core::provider_registry::ProviderRegistry;
 use aimux_devtools::recording::Recording;
-use aimux_devtools::replay::{ReplayOverrides, rebuild_provider, replay_with_model};
+use aimux_devtools::replay::{ReplayOverrides, replay_with_model};
+use aimux_ops::{rebuild_decision_provider, rebuild_provider};
 use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage, UserPart};
 
 #[derive(Parser)]
@@ -162,13 +163,12 @@ fn run_replay(
             )?)
         } else {
             let registry = replay_registry(rec.provider.registry_id()?, api_key)?;
-            aimux_devtools::replay::rebuild_decision_provider(&rec.provider, &registry)
-                .with_context(|| {
-                    format!(
-                        "rebuild decision provider for '{}'",
-                        rec.provider.provider_id
-                    )
-                })?
+            rebuild_decision_provider(&rec.provider, &registry).with_context(|| {
+                format!(
+                    "rebuild decision provider for '{}'",
+                    rec.provider.provider_id
+                )
+            })?
         };
         let result = Runtime::new()?.block_on(
             aimux_devtools::replay::replay_decision_with_model(rec, model.as_ref()),
@@ -416,6 +416,6 @@ mod tests {
         );
         let record = aimux_devtools::recording::ProviderRecord::new("no-such", "no-such", "m");
         let registry = replay_registry("no-such", None).unwrap();
-        assert!(aimux_devtools::replay::rebuild_decision_provider(&record, &registry).is_err());
+        assert!(rebuild_decision_provider(&record, &registry).is_err());
     }
 }

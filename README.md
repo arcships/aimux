@@ -180,7 +180,8 @@ middleware, and telemetry per request).
 ```
 aimux/
 ├── aimux-provider        # V4 provider specification traits, call options, prompt/result/stream types, errors
-├── aimux-core            # Call-layer APIs (generate_text / stream_text / embed / ...), registry, middleware, tracing
+├── aimux-core            # Call-layer APIs (generate_text / stream_text / embed / ...), registry, middleware, observation
+├── aimux-devtools        # Optional recording, replay, session tracking, cache-audit trace middleware, and logging init
 ├── aimux-providers       # Provider implementations — registry-backed + typed (docs/api/providers.md)
 ├── aimux-ops             # Shared operation dispatcher, manifest and generated DTOs
 ├── aimux-provider-utils  # SSE decoding, one-exchange HTTP helpers, response handlers, API-key loading, streamed tool-call tracking
@@ -206,6 +207,7 @@ cargo add aimux-provider aimux-core aimux-providers
 |-------|-------------|-----------|
 | `aimux-provider` | V4 provider specification traits (`LanguageModel`, `Provider`, `StreamPart`, `AiMuxError`) | [crates.io](https://crates.io/crates/aimux-provider) |
 | `aimux-core` | Call-layer APIs (`generate_text`, `stream_text`, `ModelMessage`, registry, middleware) | [crates.io](https://crates.io/crates/aimux-core) |
+| `aimux-devtools` | Recording, replay, session tracking, cache-audit trace middleware, logging subscriber init | [crates.io](https://crates.io/crates/aimux-devtools) |
 | `aimux-providers` | Provider implementations — [registry-backed + typed](docs/api/providers.md) | [crates.io](https://crates.io/crates/aimux-providers) |
 | `aimux-ops` | Shared operation dispatcher, manifest and generated DTOs | [crates.io](https://crates.io/crates/aimux-ops) |
 | `aimux-provider-utils` | SSE decoding, one-exchange HTTP helpers, typed response handlers, streamed tool-call tracking | [crates.io](https://crates.io/crates/aimux-provider-utils) |
@@ -290,8 +292,8 @@ regression tests, incident forensics, and CI without network or keys
 ([RFC-0023](rfc/0023-runtime-request-recording.md)):
 
 ```rust
-use aimux_core::devtools::Devtools;
-use aimux_core::recording::JsonlRecorder;
+use aimux_devtools::devtools::Devtools;
+use aimux_devtools::recording::JsonlRecorder;
 use std::sync::Arc;
 
 // Explicit, concurrency-safe recording scope (secrets are redacted before disk).

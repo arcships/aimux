@@ -4,10 +4,9 @@
 use std::sync::Arc;
 
 use aimux_core::provider_registry::ProviderRegistry;
+use aimux_devtools::recording::ProviderRecord;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
-
-use crate::recording::ProviderRecord;
 
 /// Rebuild a decision model using the caller's registered provider configuration.
 ///
@@ -78,10 +77,10 @@ mod tests {
 
     use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
     use aimux_core::provider_registry::create_provider_registry;
+    use aimux_devtools::recording::Recording;
     use aimux_provider::Provider;
 
     use super::*;
-    use crate::recording::Recording;
 
     fn empty_registry() -> ProviderRegistry {
         let provider: Arc<dyn Provider> =
@@ -103,10 +102,11 @@ mod tests {
 
     #[test]
     fn a_recording_written_by_aimux_0_5_is_refused_at_rebuild() {
-        let line = include_str!("../tests/fixtures/master_language_recordings.jsonl")
-            .lines()
-            .next()
-            .unwrap();
+        let line =
+            include_str!("../../aimux-devtools/tests/fixtures/master_language_recordings.jsonl")
+                .lines()
+                .next()
+                .unwrap();
         let recording: Recording = serde_json::from_str(line).unwrap();
         let registry = empty_registry();
 

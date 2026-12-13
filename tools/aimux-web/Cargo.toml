@@ -30,6 +30,7 @@ default = ["console"]
 # so it only compiles the wire DTOs.
 console = [
     "dep:aimux-devtools",
+    "dep:aimux-ops",
     "dep:aimux-providers",
     "dep:tokio",
     "dep:anyhow",
@@ -54,6 +55,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 schemars = { workspace = true }
 aimux-devtools = { workspace = true, optional = true }
+aimux-ops = { path = "../../aimux-ops", version = "0.8.1", optional = true }
 aimux-providers = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }

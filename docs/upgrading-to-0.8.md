@@ -33,7 +33,8 @@ silently misbehaving.
 | `aimux-providers`, `aimux-ops`, `aimux-ffi` | — | unchanged names, same roles |
 
 Publishing order on crates.io is `aimux-provider` → `aimux-provider-utils`
-→ `aimux-core` → `aimux-providers` → `aimux-ops` → `aimux-ffi`. If you
+→ `aimux-core` → `aimux-devtools` → `aimux-providers` → `aimux-ops` → `aimux-ffi`
+(with `aimux-devtools` added in 0.9.0 / RFC-0051 C6a). If you
 depended on `aimux-stream`, replace the dependency with
 `aimux-provider-utils`; `SseStream`, `SseEvent` and `SseError` are
 re-exported at its crate root (`aimux-provider-utils/src/lib.rs:121`)
