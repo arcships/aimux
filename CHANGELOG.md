@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added `aimux_core::devtools` (`Devtools`, `DevtoolsBuilder`, `SessionTracker`,
+  `RecorderObserver`, `ActiveSessions`) and `aimux_core::trace::TraceMiddleware`
+  (`TraceOptions`, `DefaultSession`) as explicit, zero-global observation,
+  recording, session-grouping, and cache-tracing entrypoints (RFC-0051 /
+  RFC-0044 C5b).
+- Added per-`Owner` `OwnerDevtools` in `aimux-ops` on `HandleRegistry`, closing
+  RFC-0039 Gap G-a with owner-isolated recorder, session-store, and inference
+  capture, shared `ActiveSessions` wiring for `middleware.create { kind: "trace" }`,
+  single-source `CallTargetRef` injection, blocking-safe `JsonlRecorder` drop
+  offload across `handle.drop`, `recorder.attach`/`stop`, Node
+  `drop_handle`/`remember`, and in-flight async call teardown on Tokio worker
+  threads, plus deterministic cleanup on `HandleRegistry::release_owner`
+  (RFC-0051 / RFC-0044 C5b).
 - Added explicit call-layer observation in `aimux_core::observation` (`CallObserver`,
   `CallScope`, `CallTargetRef`, `OperationKind`, `CallStartEvent`, `CallInput`,
   `CallInputEvent`, `ModelCallEvent`, `CallOutcome`, `CallFinishEvent`) wired
@@ -25,6 +38,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `stream_transcribe`, moved pure redaction helpers into
   `aimux_provider_utils::redaction`, and gated `AIMUX_LOG_BODY` reads behind
   `tracing::enabled!(TRACE)`.
+
+### Breaking
+
+- Removed process-wide recording/session globals (`RECORDER`, `SESSION_STORE`,
+  `SESSION_INFERER`, `INFER_ENV_CHECKED`, `AIMUX_SESSION_INFER`), global helpers
+  (`recording::{init_recording, detach_recording_if, recorder, attach_legacy_recorder, RecordingOutcomeStream, StreamOutcome, RecordingStreamPart}`,
+  `session::{init_session_store, session_store, init_session_infer, session_inferer, resolve_session_id, session_calls, list_sessions}`,
+  and `aimux_core::prelude` session re-exports), `aimux_core::trace::TraceLayer`,
+  and `aimux_provider::LanguageModelMiddleware::wrap_model` with no compatibility
+  re-exports (RFC-0051 / RFC-0044 C5b). Pure Rust callers should use
+  `aimux_core::devtools::{Devtools, SessionTracker}` with `Devtools::scope(...)`
+  and `aimux_core::trace::TraceMiddleware` with `wrap_language_model`;
+  `aimux-ops` and all 7 language bindings keep wire and DTO compatibility
+  unchanged.
 
 ## [0.8.1] - 2026-12-08
 

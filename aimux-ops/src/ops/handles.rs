@@ -196,47 +196,33 @@ fn middleware_create(ctx: Ctx, _target: Target, value: Params<'_>) -> CallFuture
         let mode = request
             .audit_mode
             .map(|mode| match mode {
-                AuditMode::Disabled => aimux_core::trace::store::TraceAuditMode::Off,
-                AuditMode::Shared => aimux_core::trace::store::TraceAuditMode::Shared,
-                AuditMode::Strict => aimux_core::trace::store::TraceAuditMode::Strict,
+                AuditMode::Disabled => aimux_core::trace::TraceAuditMode::Off,
+                AuditMode::Shared => aimux_core::trace::TraceAuditMode::Shared,
+                AuditMode::Strict => aimux_core::trace::TraceAuditMode::Strict,
             })
             .unwrap_or_else(|| store.audit_mode());
-        insert(
-            &ctx,
+        let reservation = HandleRegistry::global().reserve()?;
+        let active_sessions = HandleRegistry::global().owner_active_sessions(ctx.owner);
+        let middleware = aimux_core::trace::TraceMiddleware::new(aimux_core::trace::TraceOptions {
+            store,
+            scope_name: request.scope_name,
+            audit_mode: mode,
+            default_session: None,
+            audit_family: None,
+        })
+        .with_active_sessions(active_sessions);
+        let handle = HandleRegistry::global().commit(
+            ctx.owner,
+            reservation,
             Entry::Middleware(Arc::new(crate::handle::Middleware::Language(Arc::new(
-                TraceMiddleware {
-                    store,
-                    scope_name: request.scope_name,
-                    audit_mode: mode,
-                },
+                middleware,
             )))),
-        )
+        );
+        serialize_result(HandleResult {
+            handle,
+            kind: HandleKind::Middleware,
+        })
     })
-}
-
-struct TraceMiddleware {
-    store: Arc<aimux_core::trace::RingTraceStore>,
-    scope_name: Option<String>,
-    audit_mode: aimux_core::trace::store::TraceAuditMode,
-}
-
-impl aimux_provider::language_model_middleware::LanguageModelMiddleware for TraceMiddleware {
-    fn wrap_model(
-        &self,
-        model: Arc<dyn aimux_provider::LanguageModel>,
-    ) -> Option<Arc<dyn aimux_provider::LanguageModel>> {
-        use aimux_core::trace::store::TraceAuditMode;
-        let mut layer = aimux_core::trace::TraceLayer::new(model, self.store.clone());
-        if let Some(name) = &self.scope_name {
-            layer = layer.with_scope_name(name);
-        }
-        match self.audit_mode {
-            TraceAuditMode::Off => {}
-            TraceAuditMode::Shared => layer = layer.with_rules_auditor(false),
-            TraceAuditMode::Strict => layer = layer.with_rules_auditor(true),
-        }
-        Some(Arc::new(layer))
-    }
 }
 
 // Dispatch owns raw-ID admission and teardown before ordinary handle lookup.
@@ -347,7 +333,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         result_ownership: "owned",
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "none",
-        source_symbols: &["aimux_core::trace::TraceLayer::new"],
+        source_symbols: &["aimux_core::trace::TraceMiddleware::new"],
     },
     OpDescriptor {
         name: crate::dispatch::HANDLE_DROP,

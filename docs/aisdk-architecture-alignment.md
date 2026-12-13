@@ -216,7 +216,7 @@ AI SDK 确实具有模型序列化机制。`AI:@ai-sdk/provider-utils/src/serial
 | C5：registry 丢失 list models 可达性 | 成立 | 现有 FFI 可对其 provider 句柄调用 `list_models`。新注册条目必须保留扩展；§3.4、§6 定义访问路径 |
 | C6：catalogue/audit 元数据来源未定义 | 缺口成立 | `AX:aimux-providers/src/catalogue.rs:31` 当前依赖名称映射。§7 改为由宿主显式提供元数据（2026-10-13 修订：不设注册 sidecar，见 §7.2）；不采用模型身份反查 |
 | C7：关闭 telemetry 破坏 affinity | 成立 | 草稿让 scope 随 dispatcher 消失，又让 affinity 从 scope 读 session。§3.5 解耦。2026-10-13 修订：不设 session affinity middleware，会话头由调用方按请求经 `headers` 传入（RFC-0019），与 telemetry 开关无关（§4.6） |
-| C8：SessionInferer 依赖倒置 | 成立 | 当前 session 推断由 generate 入口调用；若接口移入 devtools，将违反目标依赖方向。2026-10-13 修订：不抽象为 trait，沿用现有的 opt-in 前缀推断实现，与 generate 入口一起留在 `aimux`，不移入 devtools（§3.6） |
+| C8：SessionInferer 依赖倒置 | 成立 | 当前 session 推断由 generate 入口调用；若接口移入 devtools，将违反目标依赖方向。2026-10-13 修订曾将 `SessionInferer` 暂留 `aimux`；RFC-0051 C5b 最终通过 `CallObserver::on_call_input`（直接接收 `CallInput::LanguageModel { options, settings }`）在不引入反向依赖的前提下将 `SessionInferer` 与 `SessionStore` 整体迁入 `aimux_core::devtools::SessionTracker`（C6a 拆出 `aimux-devtools`），`aimux` 仅透传 `OperationSettings.session_id`（§3.6） |
 | F1：compat 透传展开顺序错误 | 成立 | `AI:@ai-sdk/openai-compatible/src/chat/openai-compatible-chat-language-model.ts:274–322` 中透传位于采样字段之后、消息与工具之前 |
 | F2：object tracing 描述错误 | 成立 | SDK tracing 类型没有 object；`generate-object.ts:399` 直接 retry `doGenerate`。§3.5 明确增加 aimux object spans |
 | F3：现有句柄表描述错误 | 成立 | `AX:aimux-ffi/src/lib.rs:97–158` 是 `HashMap<u64, HandleEntry>` 加递增 ID，且已有种类校验 |
@@ -657,7 +657,7 @@ LM 的 start/end 是逻辑调用事件，retry 内的 attempt spans 与传输事
 | 能力 | `telemetry.is_enabled=false` |
 |---|---|
 | call ID、session、seq、父子关系 | 仍建立 |
-| session 推断 | 仍执行 |
+| session 推断 | 未挂载 devtools 观察者时不执行（RFC-0051 C5b 修订；`aimux-ops` 按 `Owner` 挂载，绑定语义不变） |
 | retry、timeout、abort、下载 | 仍执行 |
 | Telemetry callback、tracing span | 不发布 |
 | recorder、session store、依赖该 operation 的 trace | 不采集 |
@@ -710,7 +710,7 @@ Unknown 不冒充 OpenAI，不输出需要厂商规则才能成立的结论。
 
 工具与绑定初始化时，用 providers 导出的 descriptors 构造 devtools metadata index，并传给 trace middleware。纯 Rust 用户可以显式注入；不注入也能执行普通 trace，但未知模型没有厂商专用 verdict。
 
-session 推断沿用现有的 opt-in 前缀推断实现（`SessionInferer`），由 generate 入口直接调用，留在 `aimux`；不抽象为 trait，不提供注册接口（2026-10-13 修订）。
+session 归组与 opt-in 前缀推断（`SessionStore` + `SessionInferer`）由 `aimux_core::devtools::SessionTracker`（C6a 迁入 `aimux-devtools`）通过 `CallObserver::on_call_input` 统一执行，不再由 `generate` 入口直接调用；`aimux` 仅在 `OperationSettings.session_id` 中原样透传显式会话 ID，不抽象为 trait，不保留全局注册接口或 `AIMUX_SESSION_INFER` 环境变量（RFC-0051 C5b 修订，覆盖 2026-10-13 修订）。
 
 ---
 
@@ -1086,7 +1086,7 @@ RFC-0014 的 `tracing` span 保留为统一事件的内建日志适配器。HTTP
 | 语言适配 | 全局 fetch | Rust 没有 `globalThis.fetch`：代理属于 transport 实例（`ReqwestFetch::new(ProxyConfig)` 作为 provider 的 `fetch`）；未给 `fetch` 的 provider 每次请求读取进程默认 transport，`set_default_transport` 替换它，内建 WebSocket connector 与下载跳共用其代理设置（§3.3） |
 | 产品选择 | 默认字符串模型 | 绑定/工具安装本地 registry；不隐式请求 Vercel Gateway |
 | 产品选择 | 观测范围 | 为 object 和非 LM 模态增加 operation/attempt 事件 |
-| 产品选择 | telemetry 关闭 | 关闭观测，保留功能性 scope 与 session 推断 |
+| 产品选择 | telemetry 关闭 | 关闭观测，保留功能性 scope；未挂载 devtools 时不执行 session 归组/推断（RFC-0051 C5b） |
 | 产品选择 | recording/replay/audit/session | devtools 能力，不进入 model trait |
 | 产品选择 | preset 数量与构建 | 单 crate 内嵌 registry，运行时解析成 descriptor 表；没有逐厂商的 Rust 函数，按名字创建 |
 | 产品选择 | preset 能力配置 | `max_tokens_key`、`supports_*` 等仅为显式 preset 适配，不冒充 SDK compat settings |
@@ -1482,11 +1482,11 @@ providerOptions 的 namespace 不跟随 registry alias。将 `openai` 注册为 
 
 **已知差距**（2026-10-13 登记）：以下各项是本文已定的设计，迁移各层不实现，迁移完成后再做（另有注明的除外）；对应章节描述的是目标设计，迁移完成时代码尚不具备。§9.2、§9.3 中与之对应的检查随对应项一起补齐。
 
-- 拆 crate：`aimux-provider-utils` 不再依赖 `aimux-core`（§2.1、D17）。
-- OperationRuntime、DiagnosticScope、task-local scope 与 seq 分配器（§3.5、D3、D30）。
+- 拆 crate：`aimux-provider-utils` 不再依赖 `aimux-core`（§2.1、D17，RFC-0044 C2–C4、RFC-0051 C5a/C5b 已落地；C6a 拆出独立 `aimux-devtools` crate 并迁出 `logging` subscriber）。
+- DiagnosticScope、CallScope、task-local scope 与 seq 分配器（已交付，§3.5、D3、D30，RFC-0051 C5a；`OperationRuntime` 由 `CallScope` + `DiagnosticScope` 承担）。
 - Telemetry 与 tracing 分开，`ModelCallOutput`，op / attempt 事件（§3.5、D27）。
 - 注册表具名语言模型方法、动态/派生 `ProviderRegistry` 与静态 `PackageDescriptor`（已交付，§3.4、D13、D29）：`Provider::language_model_with_api`（`LanguageApi::{Chat, Responses, Completion, Messages}`）、`RwLock` 支持的 `ProviderRegistry` 原地/派生更新以及 `aimux-ops` 的 `provider.descriptors` / `provider.model` / `model.resolve` / `registry.list` / `registry.update` 已落地；非语言类厂商扩展操作（如通用 tools 构造或 `provider.invoke` 除 `listModels` 外的任意方法）仍未暴露。
-- 用 trace middleware 与宿主 scope 取代 `TraceLayer`（§3.6、§7.3、D6、D7）。
+- 用 `TraceMiddleware` 与 `Devtools::scope` 取代 `TraceLayer` 并删除 `LanguageModelMiddleware::wrap_model`（已交付，§3.6、§7.3、D6、D7，RFC-0051 C5b）。
 - 审计族仍按 provider 字符串子串判断，改为显式元数据与 descriptor（§3.6、D8）。
 - CompositeChild、`child_call`、`servedBy` 与逐 child 重试预算（§4.5、D14）。
 - 流中途重试：上游 `streamText` 的 `streamRetries` 与 `onError` 请求重试（§5、RFC-0031 §8.3）。现状与上游不设时相同，流返回后不重试。

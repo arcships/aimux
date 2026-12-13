@@ -7,7 +7,8 @@ use std::sync::{
 use std::time::Duration;
 
 use aimux_core::decide::{DecideOptions, DecideResult, decide};
-use aimux_core::recording::{self, RingRecorder};
+use aimux_core::devtools::Devtools;
+use aimux_core::recording::RingRecorder;
 use aimux_core::replay::{MockDecisionReplayModel, replay_decision_with_model};
 use aimux_provider::decision_model::*;
 use aimux_provider::{AbortSignal, AiMuxError, Provider};
@@ -78,13 +79,6 @@ fn rebuild(
     );
     aimux_providers::rebuild_decision_provider(record, &registry)
 }
-struct Stop;
-impl Drop for Stop {
-    fn drop(&mut self) {
-        recording::init_recording(None);
-    }
-}
-
 async fn replay(
     provider: &str,
     server: &MockServer,
@@ -93,10 +87,11 @@ async fn replay(
 ) -> DecideResult {
     let model = model(provider, server);
     let recorder = Arc::new(RingRecorder::new());
-    recording::init_recording(Some(recorder.clone()));
-    let _stop = Stop;
-    let result = decide(model.as_ref(), request.clone()).await.unwrap();
-    recording::init_recording(None);
+    let devtools = Devtools::builder().recorder(recorder.clone()).build();
+    let result = devtools
+        .scope(decide(model.as_ref(), request.clone()))
+        .await
+        .unwrap();
     let recordings = recorder.completed();
     assert_eq!(recordings.len(), 1);
     assert_eq!(recordings[0].exchanges.len(), count);
@@ -134,7 +129,6 @@ async fn replay(
 }
 
 #[tokio::test]
-#[serial]
 async fn official_systemone_providers_record_and_replay_their_own_routes() {
     for provider in [
         "ollama",
@@ -173,7 +167,6 @@ async fn official_systemone_providers_record_and_replay_their_own_routes() {
 }
 
 #[tokio::test]
-#[serial]
 async fn media_is_native_per_runtime_and_recorded_for_replay() {
     let full: Value = serde_json::from_str(include_str!(
         "../../contract-tests/fixtures/decision-openai-full.json"
@@ -220,7 +213,6 @@ async fn media_is_native_per_runtime_and_recorded_for_replay() {
 /// src/decide/validate-decision.ts:197-202`): a question vLLM skipped fails
 /// the call; Laya's abstention keeps its prediction and is answer metadata.
 #[tokio::test]
-#[serial]
 async fn conditional_skips_fail_and_abstention_is_answer_metadata() {
     for provider in ["vllm", "laya"] {
         let server = MockServer::start().await;
@@ -282,7 +274,6 @@ async fn conditional_skips_fail_and_abstention_is_answer_metadata() {
 }
 
 #[tokio::test]
-#[serial]
 async fn sglang_native_decisions_keeps_label_mass_separate_from_confidence() {
     let server = MockServer::start().await;
     let mut request = options();
@@ -332,7 +323,6 @@ async fn sglang_native_decisions_keeps_label_mass_separate_from_confidence() {
 }
 
 #[tokio::test]
-#[serial]
 async fn sglang_systemone_reports_the_actual_readout_source_through_replay() {
     for label_mass in [None, Some(0.0), Some(0.2)] {
         let server = MockServer::start().await;
@@ -379,7 +369,6 @@ fn scoring_options(provider: &str) -> DecideOptions {
 }
 
 #[tokio::test]
-#[serial]
 async fn explicit_scoring_preserves_every_exchange_usage_and_replays() {
     for provider in ["sglang", "vllm"] {
         let server = MockServer::start().await;
@@ -418,7 +407,6 @@ async fn explicit_scoring_preserves_every_exchange_usage_and_replays() {
 }
 
 #[tokio::test]
-#[serial]
 async fn malformed_native_answers_keep_http_context_and_never_fall_back() {
     for provider in [
         "ollama",
@@ -448,7 +436,6 @@ async fn malformed_native_answers_keep_http_context_and_never_fall_back() {
 }
 
 #[tokio::test]
-#[serial]
 async fn decision_conversion_errors_use_transport_redaction_without_changing_wire_requests() {
     for provider in ["sglang", "jev"] {
         for failure in ["schema", "semantic", "http"] {
@@ -536,7 +523,6 @@ async fn decision_conversion_errors_use_transport_redaction_without_changing_wir
 }
 
 #[tokio::test]
-#[serial]
 async fn unsupported_fields_and_bad_encodings_fail_before_http() {
     let server = MockServer::start().await;
     for provider in ["sglang", "vllm"] {
@@ -586,7 +572,6 @@ async fn unsupported_fields_and_bad_encodings_fail_before_http() {
 }
 
 #[tokio::test]
-#[serial]
 async fn retry_and_cancellation_use_shared_transport() {
     let server = MockServer::start().await;
     let calls = Arc::new(AtomicUsize::new(0));
@@ -686,7 +671,6 @@ async fn local_runtime_key_is_read_from_its_optional_variable() {
 }
 
 #[tokio::test]
-#[serial]
 async fn scoring_rejects_wrong_dimensions_and_inconsistent_probabilities() {
     for scores in [
         json!([[0.75, 0.25]]),
@@ -722,7 +706,6 @@ async fn scoring_rejects_wrong_dimensions_and_inconsistent_probabilities() {
 }
 
 #[tokio::test]
-#[serial]
 async fn runtime_errors_preserve_native_message_code_and_status() {
     for (provider, body, message) in [
         (
@@ -765,7 +748,6 @@ async fn runtime_errors_preserve_native_message_code_and_status() {
 /// any request (they were the model's capabilities before
 /// `DecisionModelV4`, which has none).
 #[tokio::test]
-#[serial]
 async fn runtime_limits_are_checked_before_http() {
     let server = MockServer::start().await;
     let image = json!({"data": "iVBORw0KGgo=", "mediaType": "image/png"});

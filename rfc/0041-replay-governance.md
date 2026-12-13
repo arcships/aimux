@@ -56,7 +56,7 @@ ReplaySession → replay_fetch / replay_web_socket / offline download capabiliti
 ```
 
 - `aimux-provider-utils` 拥有 Fetch/WS、字节流及 leaf diagnostics；不得依赖 devtools。
-- `aimux` 拥有 operation scope、目标解析、retry、child 生命周期与 SessionInferer 注册接口。
+- `aimux` 拥有 operation scope、目标解析、retry 与 child 生命周期（不再持有 `SessionInferer` 注册接口；session 归组与推断归属 `aimux-devtools` 的 `SessionTracker`，见 RFC-0051）。
 - `aimux-devtools` 拥有 schema 3、capture policy、ReplaySession、匹配及 diff；订阅前两者，不读 model 私有配置。
 - provider 包/descriptor 提供已验证的离线构造配方；CLI 组装 registry，不把 registry 工厂搬进 matcher。
 - FFI/绑定/CLI/Web 消费同一 Rust 引擎。跨语言只传序列化 options 与已定义 runtime 句柄；不凭本稿新增任意 C 异步认证回调。

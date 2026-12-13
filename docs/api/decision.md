@@ -410,18 +410,22 @@ TypeSafe 官方 Choice 支持 1–255 项，Score 支持 2–10 级；state 支�
 
 ## 录制与回放
 
-`decide` 复用统一录制器；各语言现有的 `init_recording` / ring recording
-入口均会录制 decision。无需在调用处另存 JSON。例如 Python：
+`decide` 复用统一录制器；Rust 宿主通过 `Devtools::scope` 按调用作用域录制 decision，
+各语言绑定通过各自 owner 隔离的 `recorder.create` / `recorder.attach` / `recorder.flush` / `recorder.stop`
+操作录制 decision。无需在调用处另存 JSON。例如 Rust：
 
-```python
-from aimux import init_recording, recording_flush, recording_stop
+```rust
+use aimux_core::devtools::Devtools;
+use aimux_core::recording::JsonlRecorder;
+use std::sync::Arc;
 
-init_recording("./recordings")
-try:
-    result = decide(model, state, questions)
-finally:
-    recording_flush()
-    recording_stop()
+let devtools = Devtools::builder()
+    .recorder(Arc::new(JsonlRecorder::new("./recordings")))
+    .build();
+let result = devtools
+    .scope(decide(&model, state, questions, Default::default()))
+    .await?;
+devtools.flush();
 ```
 
 标准 `recordings.jsonl` 每行记录一次逻辑调用：`input.operation = "decision"`，

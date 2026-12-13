@@ -86,7 +86,8 @@ For C ABI parity, build `aimux-ffi`, set `AIMUX_FFI_LIBRARY` to its absolute lib
 path, and run `npm run test:c-parity` (Python 3 is required). This compares the
 same provider, registry, trace, recorder, session, replay and error vectors.
 
-Recorder, session storage and inference state are process-wide. Trace middleware
+Recorder, session storage, and inference state are isolated per owner (Realm)
+via `HandleRegistry` and released when the realm closes. Trace middleware
 wraps language models using a TraceStore. Credential resolver creation and replay
 transport capabilities report UnsupportedFunctionality. Recording schemas and
 per-type DTO schemas/hashes (`schema/types/*.json`, `TYPE_SCHEMA_HASHES`) are

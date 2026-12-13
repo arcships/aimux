@@ -210,12 +210,17 @@ async fn cancellable<T>(
 
 fn generate(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
+        let target_ref = crate::owner_devtools::target_ref_for(ctx.owner, &target);
         let model = language(target)?;
         let request = params::<TextRequest>(value)?.lift(&ctx);
         serialize_result(
             &cancellable(
                 request.options.core.abort_signal.clone(),
-                generate_text(model.as_ref(), request.prompt, request.options.core),
+                crate::owner_devtools::scope_owner_call(
+                    ctx.owner,
+                    target_ref,
+                    generate_text(model.as_ref(), request.prompt, request.options.core),
+                ),
             )
             .await?,
         )
@@ -225,15 +230,20 @@ fn generate(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
 #[allow(deprecated)]
 fn generate_object(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
+        let target_ref = crate::owner_devtools::target_ref_for(ctx.owner, &target);
         let model = language(target)?;
         let request = params::<TextRequest>(value)?.lift(&ctx);
         serialize_result(
             &cancellable(
                 request.options.core.abort_signal.clone(),
-                aimux_core::generate::generate_object(
-                    model.as_ref(),
-                    request.prompt,
-                    request.options.core,
+                crate::owner_devtools::scope_owner_call(
+                    ctx.owner,
+                    target_ref,
+                    aimux_core::generate::generate_object(
+                        model.as_ref(),
+                        request.prompt,
+                        request.options.core,
+                    ),
                 ),
             )
             .await?,
@@ -243,15 +253,19 @@ fn generate_object(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_
 
 fn consume(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
+        let target_ref = crate::owner_devtools::target_ref_for(ctx.owner, &target);
         let model = language(target)?;
         let request = params::<TextRequest>(value)?.lift(&ctx);
         serialize_result(
-            &cancellable(request.options.core.abort_signal.clone(), async move {
-                stream_text(model.as_ref(), request.prompt, request.options.core)
-                    .await?
-                    .consume()
-                    .await
-            })
+            &cancellable(
+                request.options.core.abort_signal.clone(),
+                crate::owner_devtools::scope_owner_call(ctx.owner, target_ref, async move {
+                    stream_text(model.as_ref(), request.prompt, request.options.core)
+                        .await?
+                        .consume()
+                        .await
+                }),
+            )
             .await?,
         )
     })
@@ -259,12 +273,17 @@ fn consume(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
 
 fn generate_openai(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
+        let target_ref = crate::owner_devtools::target_ref_for(ctx.owner, &target);
         let model = language(target)?;
         let request = params::<TextRequest>(value)?.lift(&ctx);
         serialize_result(
             &cancellable(
                 request.options.core.abort_signal.clone(),
-                generate_text_as_openai(model.as_ref(), request.prompt, request.options.core),
+                crate::owner_devtools::scope_owner_call(
+                    ctx.owner,
+                    target_ref,
+                    generate_text_as_openai(model.as_ref(), request.prompt, request.options.core),
+                ),
             )
             .await?,
         )
@@ -272,9 +291,11 @@ fn generate_openai(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_
 }
 
 fn stream(ctx: Ctx, target: Target, value: Params<'_>) -> Result<TypedEventStream, OpsError> {
+    let target_ref = crate::owner_devtools::target_ref_for(ctx.owner, &target);
     let model = language(target)?;
     let request = params::<TextRequest>(value)?.lift(&ctx);
-    Ok(start_stream(model, request, None))
+    let call_scope = crate::owner_devtools::capture_owner_call_scope(ctx.owner, target_ref);
+    Ok(start_stream(model, request, None, call_scope))
 }
 
 fn stream_openai(
@@ -282,6 +303,7 @@ fn stream_openai(
     target: Target,
     value: Params<'_>,
 ) -> Result<TypedEventStream, OpsError> {
+    let target_ref = crate::owner_devtools::target_ref_for(ctx.owner, &target);
     let model = language(target)?;
     let request: OpenAiTextRequest = params(value)?;
     let options = OpenAiStreamOptions {
@@ -294,23 +316,28 @@ fn stream_openai(
         _abort: request._abort,
     }
     .lift(&ctx);
-    Ok(start_stream(model, request, Some(options)))
+    let call_scope = crate::owner_devtools::capture_owner_call_scope(ctx.owner, target_ref);
+    Ok(start_stream(model, request, Some(options), call_scope))
 }
 
 fn start_stream(
     model: Arc<dyn LanguageModel>,
     request: TextRequest,
     openai: Option<OpenAiStreamOptions>,
+    call_scope: Option<aimux_core::observation::CallScope>,
 ) -> TypedEventStream {
     let signal = request.options.core.abort_signal.clone();
     let setup = async move {
         // The OpenAI chunks carry the response id and model the provider reports.
         let identity = ResponseIdentity::default();
         let observed = identity.observe(model.as_ref());
-        let result = cancellable(
-            signal.clone(),
-            stream_text(&observed, request.prompt, request.options.core),
-        )
+        let result = cancellable(signal.clone(), async move {
+            let fut = stream_text(&observed, request.prompt, request.options.core);
+            match call_scope {
+                Some(scope) => scope.scope(fut).await,
+                None => fut.await,
+            }
+        })
         .await?;
         let native = NativeEvents::new(result.stream, signal);
         let events: TypedEventStream = match openai {

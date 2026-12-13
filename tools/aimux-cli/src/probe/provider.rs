@@ -1,12 +1,15 @@
 //! `provider` 子命令:在线探测指定 provider 的缓存能力。
 //!
 //! 直接调 provider 发测试请求(固定模板 + 每轮追加对话内容,验证前缀命中),
-//! 挂 `TraceLayer` + 内置 auditor,输出缓存能力报告。**消耗真实 API 费用**——
+//! 挂 `TraceMiddleware` + 内置 auditor,输出缓存能力报告。**消耗真实 API 费用**——
 //! 默认 4 次请求,可用 `--max-requests` 限制。
 
 use std::sync::Arc;
 
-use aimux_core::trace::{RingTraceStore, TraceFilter, TraceLayer, VerdictKind};
+use aimux_core::middleware::wrap_language_model;
+use aimux_core::trace::{
+    RingTraceStore, TraceAuditMode, TraceFilter, TraceMiddleware, TraceOptions, VerdictKind,
+};
 
 use crate::report;
 use crate::{Format, ProviderArgs};
@@ -135,7 +138,14 @@ pub async fn run(args: &ProviderArgs) -> anyhow::Result<Option<serde_json::Value
 
     // 探测层:单客户端直连 → strict 模式。
     let store = Arc::new(RingTraceStore::new());
-    let traced = Arc::new(TraceLayer::new(model.clone(), store.clone()).with_rules_auditor(true));
+    let mw = Arc::new(TraceMiddleware::new(TraceOptions {
+        store: store.clone(),
+        scope_name: None,
+        audit_mode: TraceAuditMode::Strict,
+        default_session: None,
+        audit_family: None,
+    }));
+    let traced = wrap_language_model(model.clone(), &[mw], None, None);
 
     let system = args
         .prompt

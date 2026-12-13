@@ -432,7 +432,7 @@ inventory; the canonical business error union remains owned by RFC-0042.
 
 ## Registered gaps
 
-- **G-a — Process-wide capture:** Recorder, session-store attachment and inference state remain process-wide because owner-local capture requires a core runtime-context change.
+- **G-a — Process-wide capture (closed by RFC-0051 C5b):** `HandleRegistry` now maintains per-`Owner` `OwnerDevtools` (attached recorder, attached `SessionTracker`, and shared `ActiveSessions` handle), scopes `text.*`, `decision.*`, non-LM modality ops, and `replay.live` through `aimux_core::observation::CallScope`, binds `middleware.create { kind: "trace" }` to the owner's `ActiveSessions`, and releases owner capture state on `HandleRegistry::release_owner`. Process-wide `RECORDER`, `SESSION_STORE`, and `SESSION_INFERER` globals are removed.
 - **G-b — Recording compatibility:** Writers use schema 2 and readers accept schemas 1 and 2, as implemented in `aimux-core/src/recording.rs`, because migration to schema 3 and removal of old-schema reading are scheduled for a separate follow-up PR after #268 under RFC-0041, to land before the release.
 - **G-c — Future capabilities:** `credential.create` and `replay.capabilities` have Future scope and return UnsupportedFunctionality as amended in RFC-0039 §0.2 on the basis of RFC-0041, because no credential-construction or Fetch/WebSocket/Download replay engine is implemented; replay retains existing Language/Decision model replay.
 - **G-d — Business schemas and DTO generation (closed by #268):** `aimux-codegen` generates the business schemas and every binding's DTOs from the Rust types (RFC-0042 D8); ts-rs and `scripts/gen_ts_types.py` are removed.

@@ -1,10 +1,11 @@
-//! A `stream_text` call that completes through a `TraceLayer` is traced as
+//! A `stream_text` call that completes through a `TraceMiddleware` is traced as
 //! completed, and its trace takes part in the LCP audit.
 
 use std::sync::Arc;
 
 use aimux_core::generate::{GenerateTextOptions, IncludeOptions, stream_text};
-use aimux_core::trace::{RingTraceStore, TraceLayer, TraceRecord};
+use aimux_core::middleware::wrap_language_model;
+use aimux_core::trace::{RingTraceStore, TraceMiddleware, TraceOptions, TraceRecord};
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
 use aimux_provider::options::CallOptions;
@@ -94,7 +95,8 @@ fn records(store: &RingTraceStore) -> Vec<TraceRecord> {
 #[tokio::test]
 async fn a_completed_stream_text_call_is_traced_as_completed() {
     let store = Arc::new(RingTraceStore::new());
-    let layer = TraceLayer::new(Arc::new(Streaming), store.clone());
+    let mw = Arc::new(TraceMiddleware::new(TraceOptions::new(store.clone())));
+    let traced = wrap_language_model(Arc::new(Streaming), &[mw], None, None);
     for include in [
         None,
         Some(IncludeOptions {
@@ -103,7 +105,7 @@ async fn a_completed_stream_text_call_is_traced_as_completed() {
         }),
     ] {
         let result = stream_text(
-            &layer,
+            traced.as_ref(),
             "hi",
             GenerateTextOptions {
                 include,

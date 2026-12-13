@@ -1,7 +1,5 @@
 //! Language-model middleware and wrapping, aligned with the upstream V4 hooks.
 
-use std::sync::Arc;
-
 use async_trait::async_trait;
 use futures::future::BoxFuture;
 
@@ -20,13 +18,6 @@ pub enum LanguageModelOperation {
 /// The supplied callbacks invoke either operation using the transformed parameters.
 #[async_trait]
 pub trait LanguageModelMiddleware: Send + Sync {
-    /// Optional construction-time decorator for middleware that must retain the
-    /// model, such as tracing. Ordinary parameter and operation hooks then wrap
-    /// this decorated model.
-    fn wrap_model(&self, _model: Arc<dyn LanguageModel>) -> Option<Arc<dyn LanguageModel>> {
-        None
-    }
-
     fn override_provider(&self, _model: &dyn LanguageModel) -> Option<String> {
         None
     }

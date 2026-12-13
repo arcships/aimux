@@ -3,7 +3,7 @@
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 
@@ -73,6 +73,7 @@ pub struct DiagnosticScope {
     inherited_observer_count: usize,
     observers: Arc<[Arc<dyn FetchObserver>]>,
     close_guard: Option<Arc<ScopeCloseGuard>>,
+    call_id_in_use: Arc<AtomicBool>,
 }
 
 impl DiagnosticScope {
@@ -101,6 +102,7 @@ impl DiagnosticScope {
             inherited_observer_count,
             observers,
             close_guard,
+            call_id_in_use: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -253,6 +255,45 @@ impl DiagnosticScope {
             Arc::clone(&self.observers),
             self.close_guard.clone(),
         )
+    }
+
+    /// Derives a fresh operation frame for an outer scope (`operation().is_none()`).
+    ///
+    /// Claims `self.call_id` for the first in-flight operation (releasing the claim
+    /// when the returned frame's close guard drops) and falls back to `fallback_call_id`
+    /// for any overlapping concurrent operation so `call_id`-keyed observers do not collide.
+    #[must_use]
+    pub fn for_operation_or_fresh(
+        &self,
+        operation: impl Into<Arc<str>>,
+        model: DiagnosticModel,
+        fallback_call_id: impl FnOnce() -> Arc<str>,
+    ) -> Self {
+        let claimed = self
+            .call_id_in_use
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok();
+        let call_id = if claimed {
+            Arc::clone(&self.call_id)
+        } else {
+            fallback_call_id()
+        };
+        let mut frame = Self::with_fresh_counters(
+            call_id,
+            self.parent_call_id.clone(),
+            Some(operation.into()),
+            Some(model),
+            self.inherited_observer_count,
+            Arc::clone(&self.observers),
+            self.close_guard.clone(),
+        );
+        if claimed {
+            let flag = Arc::clone(&self.call_id_in_use);
+            frame = frame.with_on_close(move || {
+                flag.store(false, Ordering::Release);
+            });
+        }
+        frame
     }
 
     /// Derives a nested operation scope (`parent_call_id = Some(self.call_id)`), inheriting only

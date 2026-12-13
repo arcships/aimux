@@ -9,21 +9,14 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use aimux_core::decide::{DecideOptions, decide};
-use aimux_core::recording::{self, OutcomeStatus, Recording, RingRecorder};
+use aimux_core::devtools::Devtools;
+use aimux_core::recording::{OutcomeStatus, Recording, RingRecorder};
 use aimux_core::replay::MockDecisionReplayModel;
 use aimux_provider::{AiMuxError, Provider};
 use aimux_providers::{OpenAIProviderSettings, PresetSettings, create_openai, create_provider};
 use serde_json::{Value, json};
-use serial_test::serial;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
-
-struct Stop;
-impl Drop for Stop {
-    fn drop(&mut self) {
-        recording::init_recording(None);
-    }
-}
 
 fn openai_fixture() -> Value {
     serde_json::from_str(include_str!("fixtures/openai_decisions.json")).unwrap()
@@ -48,13 +41,11 @@ async fn decide_recorded(
     );
     let model = registry.decision_model(id).unwrap();
     let recorder = Arc::new(RingRecorder::new());
-    recording::init_recording(Some(recorder.clone()));
-    let _stop = Stop;
-    let error = match decide(model.as_ref(), options).await {
+    let devtools = Devtools::builder().recorder(recorder.clone()).build();
+    let error = match devtools.scope(decide(model.as_ref(), options)).await {
         Ok(_) => panic!("{id}: the decision must fail"),
         Err(error) => error,
     };
-    recording::init_recording(None);
     let mut recordings = recorder.completed();
     assert_eq!(recordings.len(), 1, "{id}: one recording");
     (error, recordings.remove(0))
@@ -89,7 +80,6 @@ async fn assert_recorded_failure(
 /// (`ai@7.0.128 src/decide/validate-decision.ts:197-202`: every answer or
 /// none; aimux openai/decision.rs:325-331).
 #[tokio::test]
-#[serial]
 async fn a_refusal_fails_the_registry_resolved_openai_decision() {
     let server = MockServer::start().await;
     let fixture = openai_fixture();
@@ -136,7 +126,6 @@ async fn a_refusal_fails_the_registry_resolved_openai_decision() {
 /// A question vLLM skipped under `ask_if` fails `decide("vllm:<id>")`
 /// (aimux runtime_decision.rs:369-383).
 #[tokio::test]
-#[serial]
 async fn a_skipped_question_fails_the_registry_resolved_vllm_decision() {
     let server = MockServer::start().await;
     let fixture = runtime_fixture();

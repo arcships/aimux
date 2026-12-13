@@ -131,15 +131,12 @@ pub async fn decide(
         timeout: options.timeout,
         session_id: None,
     };
-    let mut active = enter_operation(
+    let active = enter_operation(
         OperationKind::Decision,
         model.provider(),
         model.model_id(),
         &settings,
     );
-    let recorder = crate::recording::attach_legacy_recorder(&mut active);
-    let call_id = active.call_id().to_owned();
-    let mut legacy_input_recorded = false;
 
     let result = async {
         validate_decision_input(&options.questions)?;
@@ -163,14 +160,6 @@ pub async fn decide(
         let abort_signal = options.abort_signal.clone();
         let retries = retry::prepare_retries(options.max_retries, abort_signal.clone());
         active.emit_input(CallInput::Decision { options: &options });
-        if let Some(rec) = &recorder {
-            rec.record_decision_input(&call_id, &options, model.provider(), model.model_id());
-            rec.record_provider(
-                &call_id,
-                &crate::recording::ProviderRecord::from_model(model.provider(), model.model_id()),
-            );
-            legacy_input_recorded = true;
-        }
         let call = DecisionCallOptions {
             state: options.state,
             questions: options.questions,
@@ -220,21 +209,6 @@ pub async fn decide(
     }
     .await;
 
-    if legacy_input_recorded && let Some(rec) = recorder {
-        let outcome = match &result {
-            Ok(result) => crate::recording::OutcomeRecord {
-                status: crate::recording::OutcomeStatus::Success,
-                usage: serde_json::to_value(result.usage).ok(),
-                decision_result: serde_json::to_value(result)
-                    .ok()
-                    .map(aimux_provider_utils::redact_json),
-                ..Default::default()
-            },
-            Err(error) => crate::recording::OutcomeRecord::from_error(error),
-        };
-        rec.record_transport_closed(&call_id);
-        rec.record_outcome(&call_id, &outcome);
-    }
     active.finish_result(&result, |result| CallOutcome::Decision { result });
     result
 }

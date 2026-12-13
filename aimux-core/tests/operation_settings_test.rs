@@ -14,12 +14,14 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use aimux_core::devtools::Devtools;
 use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
+use aimux_core::middleware::wrap_language_model;
 use aimux_core::moa::{MoaConfig, MoaModel};
 use aimux_core::operation::OperationSettings;
-use aimux_core::recording::{Recorder, RingRecorder, init_recording};
+use aimux_core::recording::{Recorder, RingRecorder};
 use aimux_core::router::{FallbackPolicy, RouterConfig, RouterModel, RuleRouter};
-use aimux_core::trace::{TraceLayer, TraceRecord, TraceSink};
+use aimux_core::trace::{DefaultSession, TraceMiddleware, TraceOptions, TraceRecord, TraceSink};
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
 use aimux_provider::options::{CallOptions, TimeoutConfiguration};
@@ -297,17 +299,23 @@ impl TraceSink for Sink {
 #[tokio::test]
 async fn the_trace_layer_takes_the_session_id_from_the_operation() {
     let sink = Arc::new(Sink::default());
-    let layer = TraceLayer::new(Arc::new(Probe::default()), sink.clone())
-        .with_default_session("session-default".into(), [7; 32]);
+    let mw = Arc::new(TraceMiddleware::new(TraceOptions {
+        default_session: Some(DefaultSession {
+            session_id: "session-default".into(),
+            key: [7; 32],
+        }),
+        ..TraceOptions::new(sink.clone())
+    }));
+    let layer = wrap_language_model(Arc::new(Probe::default()), &[mw], None, None);
 
-    generate_text(&layer, "hi", options_with(&settings()))
+    generate_text(layer.as_ref(), "hi", options_with(&settings()))
         .await
         .unwrap();
-    let result = stream_text(&layer, "hi", options_with(&settings()))
+    let result = stream_text(layer.as_ref(), "hi", options_with(&settings()))
         .await
         .unwrap();
     result.stream.collect::<Vec<_>>().await;
-    generate_text(&layer, "hi", GenerateTextOptions::default())
+    generate_text(layer.as_ref(), "hi", GenerateTextOptions::default())
         .await
         .unwrap();
 
@@ -331,18 +339,18 @@ async fn the_trace_layer_takes_the_session_id_from_the_operation() {
 #[tokio::test]
 async fn the_recorded_input_keeps_the_operation_settings_and_replay_restores_them() {
     let ring = Arc::new(RingRecorder::new());
-    init_recording(Some(ring.clone()));
+    let devtools = Devtools::builder().recorder(ring.clone()).build();
     let probe = Probe::default();
-    let result = generate_text(
-        &probe,
-        "operation settings are recorded",
-        GenerateTextOptions {
-            abort_signal: Some(AbortSignal::new()),
-            ..options_with(&settings())
-        },
-    )
-    .await;
-    init_recording(None);
+    let result = devtools
+        .scope(generate_text(
+            &probe,
+            "operation settings are recorded",
+            GenerateTextOptions {
+                abort_signal: Some(AbortSignal::new()),
+                ..options_with(&settings())
+            },
+        ))
+        .await;
     let call_id = result.unwrap().final_step().call_id.clone();
     ring.flush();
     let recording = ring.get(&call_id).expect("the call is recorded");

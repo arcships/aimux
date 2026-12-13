@@ -51,8 +51,9 @@ its existing behavior; replacing a transport does not unfreeze startup settings.
 Logging and proxy updates are separate process settings, not a transactional pair.
 
 `trace.create` retains `auditMode: off|shared|strict`. `middleware.create` with
-`kind: trace` retains its TraceStore and uses canonical `TraceLayer` for language
-models reached through `model.wrap`, `provider.wrap` and `provider.custom`.
+`kind: trace` retains its TraceStore and uses canonical `TraceMiddleware` (bound
+to the owner's active-session map) for language models reached through
+`model.wrap`, `provider.wrap` and `provider.custom`.
 Omitting middleware auditMode inherits the store policy; explicit
 `disabled|shared|strict` overrides it. `scopeName` isolates fingerprint history.
 Shared and strict use the existing rules auditor. Trace storage retains hashes
@@ -106,8 +107,10 @@ value blocks fallback; malformed nonnumeric text allows fallback.
 
 Registered gaps:
 
-- **G-a:** recorder, session store and inference capture stay process-wide.
-  Handle ownership does not provide per-owner capture isolation.
+- **G-a (closed by RFC-0051 C5b):** recorder, session store, and inference
+  capture are isolated per `Owner` via `OwnerDevtools` on `HandleRegistry`,
+  scoped through `aimux_core::observation::CallScope`, and released by
+  `HandleRegistry::release_owner`.
 - **G-b:** recording format migration and removal of schema-1 reading belong to
   RFC-0041. Current canonical readers retain their existing schema compatibility.
 - **G-c:** credential resolver creation and replay transport capabilities return

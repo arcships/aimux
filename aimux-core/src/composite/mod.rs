@@ -14,7 +14,7 @@
 //! - `extract_text` — pull text out of a `GenerateContent` list.
 //! - `build_aggregator_prompt` — assemble the MoA aggregator prompt.
 //!
-//! See [`crate::trace::layer::TraceLayer`] for the established decorator pattern
+//! See [`crate::trace::TraceMiddleware`] for the standard middleware pattern
 //! (`inner: Arc<dyn LanguageModel>` implementing `LanguageModel`); composite
 //! models follow the same shape.
 

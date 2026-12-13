@@ -6,7 +6,8 @@
 //! 关键性质(按 2026-08-06 定稿):
 //! - **call_id 关联**:一次逻辑调用一个 `call_id`(与 RFC-0015/24/25 语义一致,
 //!   区别于 HTTP 请求级 ID 与跨服务 trace)。
-//! - **默认关闭**:不调 `init_recording`,热路径 = 1 读锁 + clone(次 ns 级)。
+//! - **显式启用**:通过 [`crate::devtools::Devtools`] 或 [`crate::devtools::RecorderObserver`]
+//!   以 `CallScope` 绑定录制器,未绑定时热路径零录制开销。
 //! - **隐私受控**:api_key / Authorization / cookie 系恒脱敏(contains 式,含 `x-goog-api-key`);
 //!   token 不再 contains(曾误伤 `max_output_tokens` 等用量字段),仅精确脱敏凭据字段;
 //!   `InputRecord.options` 序列化前递归脱敏。
@@ -16,7 +17,7 @@
 
 use aimux_provider::language_model_message::LanguageModelPrompt;
 use aimux_provider::options::CallOptions;
-use aimux_provider_utils::{FetchObserver, redact_json};
+use aimux_provider_utils::redact_json;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -24,7 +25,7 @@ use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub use crate::recording_observer::RecorderFetchObserver;
@@ -242,14 +243,24 @@ impl InputRecord {
     /// rebuilds the whole `generate_text` call.
     #[must_use]
     pub fn from_call_options(options: &CallOptions) -> Self {
+        Self::from_call_options_with_settings(
+            options,
+            &crate::operation::OperationSettings::current().unwrap_or_default(),
+        )
+    }
+
+    /// Build an input snapshot from `options` and explicit `settings`, redacting
+    /// sensitive fields without relying on the task-local `OperationSettings`.
+    #[must_use]
+    pub fn from_call_options_with_settings(
+        options: &CallOptions,
+        settings: &crate::operation::OperationSettings,
+    ) -> Self {
         let mut value = serde_json::to_value(options).unwrap_or(serde_json::Value::Null);
-        if let (serde_json::Value::Object(map), Ok(serde_json::Value::Object(settings))) = (
-            &mut value,
-            serde_json::to_value(
-                crate::operation::OperationSettings::current().unwrap_or_default(),
-            ),
-        ) {
-            map.extend(settings);
+        if let (serde_json::Value::Object(map), Ok(serde_json::Value::Object(settings_map))) =
+            (&mut value, serde_json::to_value(settings))
+        {
+            map.extend(settings_map);
         }
         Self {
             operation: RecordingOperation::LanguageModel,
@@ -565,6 +576,18 @@ pub trait Recorder: Send + Sync {
 
     /// 录制输入侧 + 配置侧最小信息(层 A 入口调用)。
     fn record_input(&self, call_id: &str, options: &CallOptions, provider: &str, model_id: &str);
+    /// Record input using explicit [`crate::operation::OperationSettings`] supplied by
+    /// `CallObserver::on_call_input`, without reading the task-local operation settings.
+    fn record_input_with_settings(
+        &self,
+        call_id: &str,
+        options: &CallOptions,
+        _settings: &crate::operation::OperationSettings,
+        provider: &str,
+        model_id: &str,
+    ) {
+        self.record_input(call_id, options, provider, model_id);
+    }
     /// Custom recorders can opt into decision input capture. Built-in recorders
     /// store it in the same Input event and completion barrier as language calls.
     fn record_decision_input(
@@ -616,67 +639,6 @@ pub trait Recorder: Send + Sync {
     fn try_flush(&self) -> Result<(), RecordingError> {
         Ok(())
     }
-}
-
-// ── 全局门控(关闭时热路径 ≈1 读锁;支持替换/关闭/测试隔离)────────────
-
-static RECORDER: RwLock<Option<Arc<dyn Recorder>>> = RwLock::new(None);
-
-/// 注册/替换/关闭全局录制器。传 None 关闭。
-pub fn init_recording(recorder: Option<Arc<dyn Recorder>>) {
-    let previous = match RECORDER.write() {
-        Ok(mut current) => std::mem::replace(&mut *current, recorder),
-        Err(_) => None,
-    };
-    // A recorder's final Arc can join its writer; release the state lock first.
-    drop(previous);
-}
-
-/// Detach only the matching active recorder, returning it for cleanup outside the lock.
-/// Existing call snapshots retain their strong references.
-#[must_use]
-pub fn detach_recording_if(expected: &Arc<dyn Recorder>) -> Option<Arc<dyn Recorder>> {
-    let mut current = RECORDER.write().ok()?;
-    if current
-        .as_ref()
-        .is_some_and(|active| Arc::ptr_eq(active, expected))
-    {
-        current.take()
-    } else {
-        None
-    }
-}
-
-/// Transitional C5a helper: attaches the legacy process-global [`Recorder`]'s
-/// [`RecorderFetchObserver`] onto `active` unless explicitly silenced by `CallScope::none()`.
-pub(crate) fn attach_legacy_recorder(
-    active: &mut crate::observation::ActiveCall,
-) -> Option<Arc<dyn Recorder>> {
-    if active.is_silenced() {
-        return None;
-    }
-    let active_recorder = recorder()?;
-    let observer: Arc<dyn FetchObserver> = Arc::new(RecorderFetchObserver::for_call(
-        active.call_id(),
-        active_recorder.clone(),
-    ));
-    active.attach_operation_fetch_observer(observer);
-    Some(active_recorder)
-}
-
-/// 热路径检查(关闭时 None,≈1 读锁 + 1 次 Arc clone)。
-///
-/// **快照语义**:层 A 入口调用一次并随 `call_id` 传到底层;
-/// 禁止各录制点重读全局 recorder(中途替换会拆散同一条 Recording)。
-pub fn recorder() -> Option<Arc<dyn Recorder>> {
-    RECORDER.read().ok()?.clone()
-}
-
-// ── call_id 生成 ──────────────────────────────────────────────────────────
-
-/// 生成进程级唯一 call_id(`call-{ns}-{seq}`;委托 `observation::new_call_id`)。
-pub(crate) fn new_call_id() -> String {
-    crate::observation::new_call_id()
 }
 
 // ── JsonlRecorder(专用 writer thread;completion barrier;oneshot flush)──
@@ -956,6 +918,21 @@ impl Recorder for JsonlRecorder {
         self.send_ev(RecordEvent::Input {
             call_id: call_id.to_string(),
             input: InputRecord::from_call_options(options),
+            provider: ProviderRecord::from_model(provider, model_id),
+        });
+    }
+
+    fn record_input_with_settings(
+        &self,
+        call_id: &str,
+        options: &CallOptions,
+        settings: &crate::operation::OperationSettings,
+        provider: &str,
+        model_id: &str,
+    ) {
+        self.send_ev(RecordEvent::Input {
+            call_id: call_id.to_string(),
+            input: InputRecord::from_call_options_with_settings(options, settings),
             provider: ProviderRecord::from_model(provider, model_id),
         });
     }
@@ -1350,7 +1327,7 @@ fn writer_loop(
                     damaged.note_dropped_evicted_event(&call_id);
                     continue;
                 }
-                // RecordingOutcomeStream 与 HTTP 层各发一次;已写出的 call 不再
+                // 已写出的 call 不再建占位条目;重复封闭信号为幂等 no-op。
                 // 建空占位(#460)。
                 let Some(rec) = pending.get_mut(&call_id) else {
                     continue;
@@ -1981,7 +1958,10 @@ impl Recorder for RingRecorder {
         provider: &str,
         model_id: &str,
     ) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let rec = inner.entry_or_init_bounded(call_id);
         rec.input = InputRecord::from_decision_options(options);
         if rec.provider.provider.is_empty() {
@@ -1989,7 +1969,10 @@ impl Recorder for RingRecorder {
         }
     }
     fn record_input(&self, call_id: &str, options: &CallOptions, provider: &str, model_id: &str) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         // C4-6 + A3:有界建条目;Input 仅在 provider 仍为空占位时填最小 provider,
         // 避免乱序(Provider 先到)覆盖完整快照。
         let rec = inner.entry_or_init_bounded(call_id);
@@ -1999,23 +1982,51 @@ impl Recorder for RingRecorder {
         }
     }
 
+    fn record_input_with_settings(
+        &self,
+        call_id: &str,
+        options: &CallOptions,
+        settings: &crate::operation::OperationSettings,
+        provider: &str,
+        model_id: &str,
+    ) {
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let rec = inner.entry_or_init_bounded(call_id);
+        rec.input = InputRecord::from_call_options_with_settings(options, settings);
+        if rec.provider.provider.is_empty() {
+            rec.provider = ProviderRecord::from_model(provider, model_id);
+        }
+    }
+
     /// RFC-0024 会话归组写入 pending 条目(与 JsonlRecorder 同语义)。
     /// 乱序到达安全:session/step 独立于 input/provider 字段,直接覆盖。
     fn record_session(&self, call_id: &str, session_id: &str, step: u32) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let rec = inner.entry_or_init_bounded(call_id);
         rec.session_id = Some(session_id.to_string());
         rec.step = Some(step);
     }
 
     fn record_provider(&self, call_id: &str, snapshot: &ProviderRecord) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         // C4-6:entry_or_init_bounded 兜底建条目,保证乱序 Provider 快照不丢。
         inner.entry_or_init_bounded(call_id).provider = snapshot.clone();
     }
 
     fn record_exchange(&self, call_id: &str, exchange: &HttpExchange) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         // C4-7:同 attempt 重复 → 合并并标记 inconsistent。
         let rec = inner.entry_or_init_bounded(call_id);
         if insert_exchange(rec, exchange.clone()) {
@@ -2032,7 +2043,10 @@ impl Recorder for RingRecorder {
         response: &ResponseRecord,
         error: Option<String>,
     ) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         // C4-7:要求恰好一个匹配;0 或 >1 → 标记 inconsistent,不静默 patch 第一条。
         let rec = inner.entry_or_init_bounded(call_id);
         if !matches!(
@@ -2045,13 +2059,19 @@ impl Recorder for RingRecorder {
     }
 
     fn record_outcome(&self, call_id: &str, outcome: &OutcomeRecord) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.entry_or_init_bounded(call_id).outcome = outcome.redacted();
         inner.finalize(call_id);
     }
 
     fn record_transport_closed(&self, call_id: &str) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         // 同 JSONL writer:已收进 completed 的 call 不再建空占位(#460)。
         if let Some(rec) = inner.pending.get_mut(call_id) {
             rec.transport_closed = true;
@@ -2062,7 +2082,10 @@ impl Recorder for RingRecorder {
     /// 内存模式:把 barrier 已满足的 pending 全部收进 completed(对应
     /// JsonlRecorder 的 write_ready_all),无落盘等待。
     fn flush(&self) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let ids: Vec<String> = inner
             .pending
             .iter()
@@ -2084,343 +2107,13 @@ impl Recorder for RingRecorder {
     }
 }
 
-// ── 流式 outcome 观测(B4:流结束时终结,含 drop/EOF 兜底)────────────────
-
-/// 流式观测包装器:终结时记录 `OutcomeRecord`。
-///
-/// 终结语义:
-/// - `StreamPart::Finish` → `Success`(finish_reason/usage 写入)
-/// - `StreamPart::Error` → `Error`
-/// - 流 item `Err` → `Error`
-/// - EOF 前未见 Finish → `Incomplete`
-/// - 消费方提前 drop(未终结)→ `Cancelled`
-///
-/// 只做观测,不改流内容。
-pub struct RecordingOutcomeStream<S> {
-    inner: S,
-    recorder: Option<Arc<dyn Recorder>>,
-    call_id: String,
-    /// 已记录终结。
-    recorded: bool,
-    /// Provider error 事件先到时挂起的 outcome:尾随的 Finish 仍携带 usage
-    /// (计费证据),在终结时合并写入,而不是在 error 事件处立即定稿丢掉它。
-    pending: Option<OutcomeRecord>,
-}
-
-impl<S> RecordingOutcomeStream<S> {
-    /// 用层 A 入口取的 recorder 快照绑定流(全局替换不影响本次调用)。
-    pub fn new(inner: S, recorder: Option<Arc<dyn Recorder>>, call_id: impl Into<String>) -> Self {
-        Self {
-            inner,
-            recorder,
-            call_id: call_id.into(),
-            recorded: false,
-            pending: None,
-        }
-    }
-
-    /// 写出挂起的 provider error outcome(若有);首个错误定性不变。
-    fn flush_pending(&mut self) -> bool {
-        if let Some(pending) = self.pending.take() {
-            self.record(&pending);
-            true
-        } else {
-            false
-        }
-    }
-
-    fn record(&mut self, outcome: &OutcomeRecord) {
-        if !self.recorded {
-            self.recorded = true;
-            if let Some(rec) = &self.recorder {
-                rec.record_outcome(&self.call_id, outcome);
-                // P1: 流终结即传输层封闭(barrier 前提;P2 改由层 B 发)。
-                rec.record_transport_closed(&self.call_id);
-            }
-        }
-    }
-}
-
-enum StreamOutcome<'a> {
-    Finish(
-        aimux_provider::types::FinishReasonUnified,
-        crate::generate_text::LanguageModelUsage,
-    ),
-    Error(&'a aimux_provider::AiMuxError),
-    Other,
-}
-
-trait RecordingStreamPart {
-    fn recording_outcome(&self) -> StreamOutcome<'_>;
-}
-
-impl<C, A, R> RecordingStreamPart for aimux_provider::stream_part::StreamPart<C, A, R> {
-    fn recording_outcome(&self) -> StreamOutcome<'_> {
-        match self {
-            Self::Finish {
-                finish_reason,
-                usage,
-                ..
-            } => StreamOutcome::Finish(
-                finish_reason.unified,
-                crate::generate_text::as_language_model_usage(usage),
-            ),
-            Self::Error { error } => StreamOutcome::Error(error),
-            _ => StreamOutcome::Other,
-        }
-    }
-}
-
-impl RecordingStreamPart for crate::generate_text::TextStreamPart {
-    fn recording_outcome(&self) -> StreamOutcome<'_> {
-        match self {
-            Self::Finish {
-                finish_reason,
-                total_usage,
-                ..
-            } => StreamOutcome::Finish(*finish_reason, total_usage.clone()),
-            Self::Error { error } => StreamOutcome::Error(error),
-            _ => StreamOutcome::Other,
-        }
-    }
-}
-
-impl<S, P> futures::Stream for RecordingOutcomeStream<S>
-where
-    S: futures::Stream<Item = Result<P, aimux_provider::AiMuxError>> + Unpin,
-    P: RecordingStreamPart,
-{
-    type Item = Result<P, aimux_provider::AiMuxError>;
-
-    fn poll_next(
-        mut self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Option<Self::Item>> {
-        let this = self.as_mut().get_mut();
-        let inner = std::pin::Pin::new(&mut this.inner);
-        match inner.poll_next(cx) {
-            std::task::Poll::Ready(Some(Ok(part))) => {
-                match part.recording_outcome() {
-                    StreamOutcome::Finish(finish_reason, usage) => {
-                        let this = self.as_mut().get_mut();
-                        if let Some(mut pending) = this.pending.take() {
-                            // Provider error 已定性;尾随 Finish 补上 usage。
-                            pending.usage = serde_json::to_value(&usage).ok();
-                            this.record(&pending);
-                        } else {
-                            this.record(&OutcomeRecord::success(finish_reason, &usage));
-                        }
-                    }
-                    StreamOutcome::Error(error) => {
-                        let this = self.as_mut().get_mut();
-                        if !this.recorded && this.pending.is_none() {
-                            this.pending = Some(OutcomeRecord {
-                                status: OutcomeStatus::Error,
-                                finish_reason: None,
-                                error: Some(error.to_string()),
-                                error_value: serde_json::to_value(error).ok(),
-                                decision_result: None,
-                                usage: None,
-                            });
-                        }
-                    }
-                    _ => {}
-                }
-                std::task::Poll::Ready(Some(Ok(part)))
-            }
-            std::task::Poll::Ready(Some(Err(e))) => {
-                if e.is_recoverable_stream_error() {
-                    if !this.recorded && this.pending.is_none() {
-                        this.pending = Some(OutcomeRecord {
-                            status: OutcomeStatus::Error,
-                            finish_reason: None,
-                            error: Some(e.to_string()),
-                            error_value: serde_json::to_value(&e).ok(),
-                            decision_result: None,
-                            usage: None,
-                        });
-                    }
-                    return std::task::Poll::Ready(Some(Err(e)));
-                }
-                // 挂起的 provider error 先定性(首个错误胜出,与旧行为一致)。
-                if !this.flush_pending() {
-                    let outcome = OutcomeRecord {
-                        status: OutcomeStatus::Error,
-                        finish_reason: None,
-                        error: Some(e.to_string()),
-                        error_value: serde_json::to_value(&e).ok(),
-                        decision_result: None,
-                        usage: None,
-                    };
-                    this.record(&outcome);
-                }
-                std::task::Poll::Ready(Some(Err(e)))
-            }
-            std::task::Poll::Ready(None) => {
-                if !this.flush_pending() {
-                    let outcome = OutcomeRecord {
-                        status: OutcomeStatus::Incomplete,
-                        finish_reason: None,
-                        error: None,
-                        error_value: None,
-                        decision_result: None,
-                        usage: None,
-                    };
-                    this.record(&outcome);
-                }
-                std::task::Poll::Ready(None)
-            }
-            std::task::Poll::Pending => std::task::Poll::Pending,
-        }
-    }
-}
-
-impl<S> Drop for RecordingOutcomeStream<S> {
-    fn drop(&mut self) {
-        if !self.recorded && !self.flush_pending() {
-            let outcome = OutcomeRecord {
-                status: OutcomeStatus::Cancelled,
-                finish_reason: None,
-                error: None,
-                error_value: None,
-                decision_result: None,
-                usage: None,
-            };
-            self.record(&outcome);
-        }
-    }
-}
-
 // ── 测试 ───────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::generate::GenerateTextOptions;
-    use aimux_provider_utils::DiagnosticScope;
-
-    struct CaptureRecorder(std::sync::Mutex<Vec<OutcomeRecord>>);
-
-    impl Recorder for CaptureRecorder {
-        fn record_input(&self, _: &str, _: &CallOptions, _: &str, _: &str) {}
-        fn record_provider(&self, _: &str, _: &ProviderRecord) {}
-        fn record_exchange(&self, _: &str, _: &HttpExchange) {}
-        fn record_exchange_update(
-            &self,
-            _: &str,
-            _: u32,
-            _: u32,
-            _: &ResponseRecord,
-            _: Option<String>,
-        ) {
-        }
-        fn record_outcome(&self, _: &str, outcome: &OutcomeRecord) {
-            self.0.lock().unwrap().push(outcome.clone());
-        }
-        fn flush(&self) {}
-    }
-
-    type PartResult = Result<aimux_provider::stream_part::StreamPart, aimux_provider::AiMuxError>;
-    type CapturedStream = RecordingOutcomeStream<
-        futures::stream::Chain<
-            futures::stream::Iter<std::vec::IntoIter<PartResult>>,
-            futures::stream::Pending<PartResult>,
-        >,
-    >;
-
-    fn capture_stream(parts: Vec<PartResult>, recorder: &Arc<CaptureRecorder>) -> CapturedStream {
-        use futures::StreamExt as _;
-        let dyn_recorder: Arc<dyn Recorder> = recorder.clone();
-        RecordingOutcomeStream::new(
-            futures::stream::iter(parts).chain(futures::stream::pending()),
-            Some(dyn_recorder),
-            "call-1",
-        )
-    }
-
-    fn provider_error_part()
-    -> Result<aimux_provider::stream_part::StreamPart, aimux_provider::AiMuxError> {
-        Ok(aimux_provider::stream_part::StreamPart::Error {
-            error: aimux_provider::AiMuxError::other("provider error"),
-        })
-    }
-
-    #[tokio::test]
-    async fn provider_error_outcome_keeps_usage_from_trailing_finish() {
-        use futures::StreamExt as _;
-
-        let recorder = Arc::new(CaptureRecorder(std::sync::Mutex::new(Vec::new())));
-        let finish = Ok(aimux_provider::stream_part::StreamPart::Finish {
-            finish_reason: aimux_provider::types::FinishReason {
-                unified: aimux_provider::types::FinishReasonUnified::Error,
-                raw: None,
-            },
-            usage: aimux_provider::types::Usage::default(),
-            provider_metadata: None,
-        });
-        let mut stream = capture_stream(vec![provider_error_part(), finish], &recorder);
-        let _ = stream.next().await;
-        let _ = stream.next().await;
-        drop(stream);
-
-        let outcomes = recorder.0.lock().unwrap();
-        assert_eq!(outcomes.len(), 1);
-        assert_eq!(outcomes[0].status, OutcomeStatus::Error);
-        assert_eq!(outcomes[0].error.as_deref(), Some("provider error"));
-        assert!(outcomes[0].usage.is_some(), "trailing Finish usage kept");
-    }
-
-    #[tokio::test]
-    async fn provider_error_outcome_is_flushed_when_the_stream_is_dropped_early() {
-        use futures::StreamExt as _;
-
-        let recorder = Arc::new(CaptureRecorder(std::sync::Mutex::new(Vec::new())));
-        let mut stream = capture_stream(vec![provider_error_part()], &recorder);
-        let _ = stream.next().await;
-        drop(stream);
-
-        let outcomes = recorder.0.lock().unwrap();
-        assert_eq!(outcomes.len(), 1);
-        assert_eq!(outcomes[0].status, OutcomeStatus::Error);
-        assert_eq!(outcomes[0].error.as_deref(), Some("provider error"));
-    }
-
-    #[tokio::test]
-    async fn recoverable_frame_error_waits_for_the_trailing_finish() {
-        use futures::StreamExt as _;
-
-        let recorder = Arc::new(CaptureRecorder(std::sync::Mutex::new(Vec::new())));
-        let finish = Ok(aimux_provider::stream_part::StreamPart::Finish {
-            finish_reason: aimux_provider::types::FinishReason {
-                unified: aimux_provider::types::FinishReasonUnified::Stop,
-                raw: Some("stop".into()),
-            },
-            usage: aimux_provider::types::Usage::default(),
-            provider_metadata: None,
-        });
-        let mut stream = capture_stream(
-            vec![
-                Err(aimux_provider::AiMuxError::json_parse("bad frame")),
-                finish,
-            ],
-            &recorder,
-        );
-
-        assert!(matches!(
-            stream.next().await,
-            Some(Err(aimux_provider::AiMuxError::JsonParse { .. }))
-        ));
-        assert!(recorder.0.lock().unwrap().is_empty());
-        assert!(matches!(
-            stream.next().await,
-            Some(Ok(aimux_provider::stream_part::StreamPart::Finish { .. }))
-        ));
-
-        let outcomes = recorder.0.lock().unwrap();
-        assert_eq!(outcomes.len(), 1);
-        assert_eq!(outcomes[0].status, OutcomeStatus::Error);
-        assert!(outcomes[0].usage.is_some());
-    }
+    use aimux_provider_utils::{DiagnosticScope, FetchObserver as _};
 
     fn sample_options() -> CallOptions {
         GenerateTextOptions {
@@ -2435,19 +2128,6 @@ mod tests {
             )
             .unwrap(),
         )
-    }
-
-    #[test]
-    fn gate_is_off_by_default() {
-        assert!(recorder().is_none());
-    }
-
-    #[test]
-    fn call_id_is_unique() {
-        let a = new_call_id();
-        let b = new_call_id();
-        assert_ne!(a, b);
-        assert!(a.starts_with("call-"));
     }
 
     #[test]
@@ -2695,7 +2375,7 @@ mod tests {
     }
 
     /// #460: the HTTP layer closes the transport again after
-    /// `RecordingOutcomeStream` has finalized the call; that must not write a
+    /// A duplicate `record_transport_closed` after finalization must not write a
     /// second, empty line.
     #[test]
     fn a_second_transport_close_writes_no_extra_line() {
@@ -3687,7 +3367,7 @@ mod tests {
     #[test]
     fn recorder_observer_isolates_concurrent_composite_children() {
         let ring = Arc::new(RingRecorder::new());
-        let observer = RecorderFetchObserver::for_call("call-1", ring.clone());
+        let observer = RecorderFetchObserver::new(ring.clone());
         let root = DiagnosticScope::without_observers("call-1");
         let child_a = root
             .child(
@@ -3735,6 +3415,7 @@ mod tests {
         );
         ring.record_input("call-1", &sample_options(), "router", "router");
         ring.record_outcome("call-1", &success_outcome());
+        ring.record_transport_closed("call-1");
         let recorded = ring.get("call-1").expect("call recorded");
         assert!(recorded.complete);
         assert_eq!(recorded.exchanges.len(), 2);
@@ -3852,55 +3533,6 @@ mod tests {
         assert!(rec.inconsistent_call_ids().contains(&"c".to_string()));
         let _ = std::fs::remove_dir_all(&dir);
     }
-    #[test]
-    fn replacing_a_stalled_recorder_releases_the_state_lock_before_cleanup() {
-        struct StalledRecorder {
-            entered: std::sync::mpsc::Sender<bool>,
-            resume: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
-        }
-        impl Recorder for StalledRecorder {
-            fn record_input(&self, _: &str, _: &CallOptions, _: &str, _: &str) {}
-            fn record_provider(&self, _: &str, _: &ProviderRecord) {}
-            fn record_exchange(&self, _: &str, _: &HttpExchange) {}
-            fn record_exchange_update(
-                &self,
-                _: &str,
-                _: u32,
-                _: u32,
-                _: &ResponseRecord,
-                _: Option<String>,
-            ) {
-            }
-            fn record_outcome(&self, _: &str, _: &OutcomeRecord) {}
-            fn flush(&self) {}
-        }
-        impl Drop for StalledRecorder {
-            fn drop(&mut self) {
-                let _ = self.entered.send(RECORDER.try_read().is_ok());
-                let _ = self
-                    .resume
-                    .get_mut()
-                    .unwrap()
-                    .recv_timeout(std::time::Duration::from_secs(3));
-            }
-        }
-        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
-        let (resume_tx, resume_rx) = std::sync::mpsc::channel();
-        init_recording(Some(Arc::new(StalledRecorder {
-            entered: entered_tx,
-            resume: std::sync::Mutex::new(resume_rx),
-        })));
-        let replacement = std::thread::spawn(|| init_recording(None));
-        let unlocked_in_drop = entered_rx
-            .recv_timeout(std::time::Duration::from_secs(2))
-            .unwrap();
-        let concurrent_snapshot_unlocked = RECORDER.try_read().is_ok();
-        resume_tx.send(()).unwrap();
-        replacement.join().unwrap();
-        assert!(unlocked_in_drop);
-        assert!(concurrent_snapshot_unlocked);
-    }
-
     #[test]
     fn jsonl_pending_overflow_evicts_placeholders_before_active_calls() {
         let dir =

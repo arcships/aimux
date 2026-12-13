@@ -173,8 +173,15 @@ impl<'a> Dispatcher<'a> {
         params.validate_object()?;
         if descriptor.name == HANDLE_DROP {
             decode::<crate::ops::operation::EmptyParams>(params)?;
-            if let Some(Entry::Operation(operation)) = self.registry.remove(ctx.owner, handle) {
-                operation.consumer_close();
+            match self.registry.remove(ctx.owner, handle) {
+                Some(Entry::Operation(operation)) => operation.consumer_close(),
+                Some(Entry::Recorder(recorder)) => {
+                    let _ = tokio::task::spawn_blocking(move || {
+                        crate::ops::recording::run_blocking_drop(|| drop(recorder));
+                    })
+                    .await;
+                }
+                _ => {}
             }
             return Ok("null".into());
         }
