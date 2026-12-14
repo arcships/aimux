@@ -443,7 +443,7 @@ import glob, re
 root = "aimux-providers/src"
 shared_items = {
     "shared", "stream", "test_support", "decision",
-    "catalogue", "default_providers",
+    "catalogue", "default_providers", "offline",
     "AuthMode", "PresetDescriptor", "PresetEntry", "PresetSettings",
     "create_provider", "default_providers", "provider_api_key_env",
     "provider_default_base_url", "provider_names",
@@ -464,7 +464,7 @@ allowed_internal = {
 
 for path in sorted(glob.glob(f"{root}/**/*.rs", recursive=True)):
     rel = path[len(root) + 1:]
-    if rel in ("lib.rs", "default_providers.rs", "descriptors.rs", "config_loader.rs", "catalogue.rs", "stream/chat_tool_calls_tests.rs"):
+    if rel in ("lib.rs", "default_providers.rs", "descriptors.rs", "config_loader.rs", "catalogue.rs", "offline.rs", "stream/chat_tool_calls_tests.rs"):
         continue
     pkg = rel.split("/")[0].removesuffix(".rs")
     with open(path, encoding="utf-8") as f:
