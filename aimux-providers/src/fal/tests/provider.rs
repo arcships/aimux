@@ -11,7 +11,6 @@ use serde_json::json;
 
 use crate::fal::{FalProvider, FalProviderSettings, create_fal};
 use crate::test_support::mock_fetch::{Canned, RouteFetch};
-use aimux_core::generate_image::generate_image;
 use aimux_provider::image_model::{ImageCallOptions, ImageModel};
 use aimux_provider::video_model::{VideoCallOptions, VideoModel};
 
@@ -66,7 +65,8 @@ mod image {
         let model = fal.image(model_id);
 
         assert_eq!(ImageModel::provider(&model), "fal.image");
-        generate_image(&model, ImageCallOptions::new("A cute baby sea otter"))
+        model
+            .do_generate(&ImageCallOptions::new("A cute baby sea otter"))
             .await
             .unwrap();
 
@@ -95,7 +95,8 @@ mod image {
         let model = fal.image(model_id);
         assert_eq!(ImageModel::provider(&model), "fal.image");
 
-        generate_image(&model, ImageCallOptions::new("A cute baby sea otter"))
+        model
+            .do_generate(&ImageCallOptions::new("A cute baby sea otter"))
             .await
             .unwrap();
 

@@ -38,9 +38,6 @@ mod anthropic_provider_custom_provider_name {
 mod older_factory {
 
     use crate::anthropic::{AnthropicProviderSettings, create_anthropic};
-    use aimux_core::generate_text::{
-        LanguageModelUsage, add_language_model_usage, as_language_model_usage,
-    };
     use aimux_provider::language_model::LanguageModel;
     use aimux_provider::language_model_message::{LanguageModelMessage, LanguageModelPrompt};
     use aimux_provider::options::CallOptions;
@@ -49,7 +46,7 @@ mod older_factory {
     use aimux_provider::stream_part::StreamPart;
     use aimux_provider::tool::RawToolCall;
     use aimux_provider::tool::{FunctionTool, LanguageModelV4ToolChoice, Tool};
-    use aimux_provider::types::FinishReasonUnified;
+    use aimux_provider::types::{FinishReasonUnified, Usage};
     use aimux_provider_utils::{Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse};
     use async_trait::async_trait;
     use bytes::Bytes;
@@ -348,6 +345,48 @@ mod older_factory {
             .collect()
     }
 
+    /// Project provider [`Usage`] to the recorded AI SDK `LanguageModelUsage`
+    /// JSON shape (totals, detail objects always present, `raw` preserved).
+    fn usage_json(usage: &Usage) -> Value {
+        let mut input_details = serde_json::Map::new();
+        if let Some(v) = usage.input_tokens.no_cache {
+            input_details.insert("noCacheTokens".into(), json!(v));
+        }
+        if let Some(v) = usage.input_tokens.cache_read {
+            input_details.insert("cacheReadTokens".into(), json!(v));
+        }
+        if let Some(v) = usage.input_tokens.cache_write {
+            input_details.insert("cacheWriteTokens".into(), json!(v));
+        }
+        let mut output_details = serde_json::Map::new();
+        if let Some(v) = usage.output_tokens.text {
+            output_details.insert("textTokens".into(), json!(v));
+        }
+        if let Some(v) = usage.output_tokens.reasoning {
+            output_details.insert("reasoningTokens".into(), json!(v));
+        }
+        let total_tokens = match (usage.input_tokens.total, usage.output_tokens.total) {
+            (None, None) => None,
+            (a, b) => Some(a.unwrap_or(0).saturating_add(b.unwrap_or(0))),
+        };
+        let mut obj = serde_json::Map::new();
+        if let Some(v) = usage.input_tokens.total {
+            obj.insert("inputTokens".into(), json!(v));
+        }
+        obj.insert("inputTokenDetails".into(), Value::Object(input_details));
+        if let Some(v) = usage.output_tokens.total {
+            obj.insert("outputTokens".into(), json!(v));
+        }
+        obj.insert("outputTokenDetails".into(), Value::Object(output_details));
+        if let Some(v) = total_tokens {
+            obj.insert("totalTokens".into(), json!(v));
+        }
+        if let Some(raw) = &usage.raw {
+            obj.insert("raw".into(), Value::Object(raw.clone()));
+        }
+        Value::Object(obj)
+    }
+
     /// Result fields every recorded `generateText` case pins.
     fn assert_generate_result(fixture: &Fixture, result: &GenerateResult) {
         let recorded = &fixture.json["result"];
@@ -383,14 +422,9 @@ mod older_factory {
         );
         // The recorded `result.usage` is ai@7.1.1's totalUsage, the sum over
         // the steps (`types/usage.ts`): both detail objects present, `{}` when
-        // empty, and `raw` preserved for a single-step sum. aimux's sum over
-        // the one step writes the same JSON.
-        let total = add_language_model_usage(
-            &LanguageModelUsage::default(),
-            &as_language_model_usage(&result.usage),
-        );
+        // empty, and `raw` preserved for a single-step sum.
         assert_eq!(
-            serde_json::to_value(&total).unwrap(),
+            usage_json(&result.usage),
             recorded["usage"],
             "{}: usage JSON",
             fixture.name

@@ -19,7 +19,10 @@ use aimux_providers::openai::{OpenAIProviderSettings, create_openai};
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures::StreamExt;
-use reqwest::{StatusCode, header::HeaderMap};
+use http::{
+    StatusCode,
+    header::{CONTENT_TYPE, HeaderMap},
+};
 use serde_json::{Value, json};
 
 struct CountAlloc;
@@ -155,7 +158,7 @@ fn main() {
         (chat(&text), "application/json")
     };
     let mut headers = HeaderMap::new();
-    headers.insert(reqwest::header::CONTENT_TYPE, content_type.parse().unwrap());
+    headers.insert(CONTENT_TYPE, content_type.parse().unwrap());
     let fetch = Arc::new(MemoryFetch {
         body: body.into(),
         headers,

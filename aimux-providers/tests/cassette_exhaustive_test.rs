@@ -21,7 +21,10 @@ use futures::StreamExt;
 use serde_json::Value;
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
-use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::GenerateContent;
 use aimux_providers::openai_compatible::{
     OpenAICompatibleProviderSettings, create_openai_compatible,
 };
@@ -214,9 +217,10 @@ async fn replay_single_cassette(cass: &Cassette) -> Result<(), String> {
     let model = provider.chat(&model_id);
 
     let prompt = extract_prompt(cass);
+    let options = CallOptions::new(vec![LanguageModelMessage::user_text(prompt)]);
 
     if cass.is_stream {
-        let result = stream_text(&model, prompt.as_str(), GenerateTextOptions::default()).await;
+        let result = model.do_stream(&options).await;
         match result {
             Ok(sr) => {
                 let mut stream = sr.stream;
@@ -243,16 +247,20 @@ async fn replay_single_cassette(cass: &Cassette) -> Result<(), String> {
                 {
                     // Expected for error cassettes
                 } else {
-                    return Err(format!("stream_text unexpected error: {e}"));
+                    return Err(format!("do_stream unexpected error: {e}"));
                 }
             }
         }
     } else {
-        let result = generate_text(&model, prompt.as_str(), GenerateTextOptions::default()).await;
+        let result = model.do_generate(&options).await;
         match result {
             Ok(r) => {
                 // Got a valid response — verify it has some content
-                if r.text().is_empty() && r.tool_calls().is_empty() {
+                let has_content = r.content.iter().any(|part| {
+                    matches!(part, GenerateContent::Text { text, .. } if !text.is_empty())
+                        || matches!(part, GenerateContent::ToolCall(_))
+                });
+                if !has_content {
                     // Some cassettes return only reasoning or metadata — OK
                 }
             }
@@ -266,7 +274,7 @@ async fn replay_single_cassette(cass: &Cassette) -> Result<(), String> {
                 {
                     // Expected for error cassettes
                 } else {
-                    return Err(format!("generate_text unexpected error: {e}"));
+                    return Err(format!("do_generate unexpected error: {e}"));
                 }
             }
         }

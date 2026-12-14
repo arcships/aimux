@@ -1,12 +1,11 @@
 //! Compatible gateway video protocol and credential-boundary regressions (#530).
 use std::collections::HashMap;
 
-use aimux_core::generate_video::generate_video;
 use aimux_provider::AiMuxError;
 use aimux_provider::provider::Provider;
 use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoFile, VideoFileData, VideoFrameImage, VideoFrameType,
-    VideoModel, VideoOperationStatus, VideoPollOptions,
+    VideoModel, VideoOperationStatus,
 };
 use aimux_providers::openai_compatible::{
     OpenAICompatibleProvider, OpenAICompatibleProviderSettings, create_openai_compatible,
@@ -144,59 +143,6 @@ async fn single_reference_uses_the_singular_field() {
     // would leave it unset.
     assert_eq!(body.matches("name=\"input_reference\"").count(), 1);
     assert!(!body.contains("name=\"input_references\""));
-}
-
-#[tokio::test]
-async fn core_does_not_resubmit_failed_creation() {
-    for response in [
-        ResponseTemplate::new(503)
-            .set_body_json(json!({"error":{"message":"accepted then failed"}})),
-        ResponseTemplate::new(200).set_body_json(json!({"status":"queued"})),
-        ResponseTemplate::new(200)
-            .set_body_json(json!({"id":"task","status":"failed","error":"no capacity"})),
-    ] {
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .respond_with(response)
-            .expect(1)
-            .mount(&server)
-            .await;
-        let error = generate_video(
-            &provider(&server).video("test"),
-            VideoCallOptions::new("cat"),
-        )
-        .await
-        .unwrap_err();
-        assert!(!error.is_retryable());
-    }
-}
-
-/// A rate-limited create queued no task, so replaying it is safe and Core
-/// does so. Every other create failure stays a single attempt.
-#[tokio::test]
-async fn core_replays_only_rate_limited_creations() {
-    for (status, posts) in [(429, 2), (500, 1)] {
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/v1/videos"))
-            .respond_with(
-                ResponseTemplate::new(status).set_body_json(json!({"error":{"message":"busy"}})),
-            )
-            .mount(&server)
-            .await;
-        let mut options = VideoCallOptions::new("cat");
-        options.max_retries = Some(1);
-        assert!(
-            generate_video(&provider(&server).video("m"), options)
-                .await
-                .is_err()
-        );
-        assert_eq!(
-            server.received_requests().await.unwrap().len(),
-            posts,
-            "HTTP {status}"
-        );
-    }
 }
 
 #[tokio::test]
@@ -674,35 +620,6 @@ async fn exhausted_content_download_failures_are_not_retryable() {
 }
 
 #[tokio::test]
-async fn query_failures_remain_retryable_without_resubmitting_creation() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/v1/videos"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"id":"task"})))
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(path("/v1/videos/task"))
-        .respond_with(
-            ResponseTemplate::new(503).set_body_json(json!({"error":{"message":"temporary"}})),
-        )
-        .expect(2)
-        .mount(&server)
-        .await;
-    let mut options = VideoCallOptions::new("cat");
-    options.max_retries = Some(1);
-    options.poll = Some(VideoPollOptions {
-        interval_ms: Some(1),
-        timeout_ms: Some(5000),
-    });
-    assert!(
-        generate_video(&provider(&server).video("m"), options)
-            .await
-            .is_err()
-    );
-}
-
-#[tokio::test]
 async fn invalid_reference_options_fail_before_submission() {
     let server = MockServer::start().await;
     let mut options = VideoCallOptions::new("cat");
@@ -732,36 +649,6 @@ async fn mismatched_task_id_is_rejected() {
             .await
             .is_err()
     );
-}
-
-#[tokio::test]
-async fn transport_timeout_is_not_replayed() {
-    use aimux_provider_utils::{Fetch, FetchError, FetchRequest, FetchResponse};
-    use std::sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    };
-    struct TimeoutFetch(AtomicUsize);
-    #[async_trait::async_trait]
-    impl Fetch for TimeoutFetch {
-        async fn fetch(&self, _request: FetchRequest) -> Result<FetchResponse, FetchError> {
-            self.0.fetch_add(1, Ordering::SeqCst);
-            Err(FetchError::Timeout)
-        }
-    }
-    let fetch = Arc::new(TimeoutFetch(AtomicUsize::new(0)));
-    let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
-        name: "gateway".into(),
-        base_url: "https://gateway.example/v1".into(),
-        fetch: Some(fetch.clone()),
-        ..Default::default()
-    })
-    .unwrap();
-    let error = generate_video(&provider.video("m"), VideoCallOptions::new("x"))
-        .await
-        .unwrap_err();
-    assert!(!error.is_retryable());
-    assert_eq!(fetch.0.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]

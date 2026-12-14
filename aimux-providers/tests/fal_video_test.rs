@@ -2,47 +2,25 @@
 //! Source: `reference/ai/packages/fal/src/fal-video-model.test.ts`
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use aimux_core::generate_video::generate_video;
-use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
-use aimux_provider::video_model::{VideoCallOptions, VideoModel, VideoOperationStatus};
+use aimux_provider::video_model::{
+    VideoCallOptions, VideoData, VideoModel, VideoOperationStatus, VideoResult,
+};
 use aimux_provider_utils::Resolvable;
 use aimux_providers::{FalProviderSettings, create_fal};
 
-fn fast_poll() -> Option<aimux_provider::video_model::VideoPollOptions> {
-    Some(aimux_provider::video_model::VideoPollOptions {
-        interval_ms: Some(1),
-        timeout_ms: Some(10_000),
-    })
-}
-
-fn options(prompt: &str) -> VideoCallOptions {
-    let mut o = VideoCallOptions::new(prompt);
-    o.poll = fast_poll();
-    o.download = Some(recording_download(Arc::default()));
-    o
-}
-
-/// The bytes the test download returns for every video URL.
-const VIDEO_BYTES: &[u8] = b"video bytes";
-
-/// A download that fetches nothing: it records each URL `generate_video`
-/// asks for and returns [`VIDEO_BYTES`].
-fn recording_download(requests: Arc<Mutex<Vec<String>>>) -> Download {
-    Download::new(move |request: DownloadRequest| {
-        requests.lock().unwrap().push(request.url);
-        async {
-            Ok(DownloadedFile {
-                data: VIDEO_BYTES.to_vec(),
-                media_type: None,
-            })
-        }
-    })
+async fn start_and_poll(model: &dyn VideoModel, opts: &VideoCallOptions) -> VideoResult {
+    let started = model.do_start(opts).await.unwrap();
+    let VideoOperationStatus::Completed(result) =
+        model.do_status(&started.operation, opts).await.unwrap()
+    else {
+        panic!("expected completed video operation");
+    };
+    result
 }
 
 async fn mock_queue_and_result(server: &MockServer, result: &Value) {
@@ -76,10 +54,12 @@ async fn should_generate_video() {
     let provider = create_fal(config).unwrap();
     let model = provider.video("fal-ai/kling-video");
 
-    let r = generate_video(&model, options("A cat playing"))
-        .await
-        .unwrap();
+    let r = start_and_poll(&model, &VideoCallOptions::new("A cat playing")).await;
     assert_eq!(r.videos.len(), 1);
+    match &r.videos[0] {
+        VideoData::Url { url, .. } => assert_eq!(url, "https://cdn.fal.run/video.mp4"),
+        other => panic!("expected completed video URL, got {other:?}"),
+    }
 }
 
 /// partial: `should pass the correct parameters including prompt`; full port in src/fal/tests/video_model.rs.
@@ -97,9 +77,7 @@ async fn should_pass_prompt() {
     let provider = create_fal(config).unwrap();
     let model = provider.video("fal-ai/kling-video");
 
-    generate_video(&model, options("A cat playing"))
-        .await
-        .unwrap();
+    start_and_poll(&model, &VideoCallOptions::new("A cat playing")).await;
 
     let requests = server.received_requests().await.unwrap();
     let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
@@ -124,12 +102,12 @@ async fn should_pass_headers() {
     let provider = create_fal(config).unwrap();
     let model = provider.video("fal-ai/kling-video");
 
-    let mut opts = options("test");
+    let mut opts = VideoCallOptions::new("test");
     let mut rh = HashMap::new();
     rh.insert("Custom-Request-Header".to_string(), "req-val".to_string());
     opts.headers = Some(rh);
 
-    generate_video(&model, opts).await.unwrap();
+    start_and_poll(&model, &opts).await;
 
     let requests = server.received_requests().await.unwrap();
     let h = &requests[0].headers;
@@ -153,7 +131,7 @@ async fn should_include_response_data() {
     let provider = create_fal(config).unwrap();
     let model = provider.video("fal-ai/kling-video");
 
-    let r = generate_video(&model, options("test")).await.unwrap();
+    let r = start_and_poll(&model, &VideoCallOptions::new("test")).await;
     assert!(r.response.timestamp.is_some());
     assert_eq!(r.response.model_id, Some("fal-ai/kling-video".to_string()));
 }

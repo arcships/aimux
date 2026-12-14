@@ -18,6 +18,8 @@
 //!
 //! 4. **End-to-end**: `generate_text_as_openai` / `stream_text_as_openai`.
 
+use std::path::PathBuf;
+
 use aimux_providers::test_support::replay;
 use futures::StreamExt;
 use serde_json::{Value, json};
@@ -35,6 +37,10 @@ use aimux_providers::deepseek::{DeepSeekProviderSettings, create_deepseek};
 use aimux_providers::openai::{OpenAIModel, OpenAIProviderSettings, create_openai};
 
 // ── helpers ───────────────────────────────────────────────────────────────────
+
+fn anthropic_cassettes_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../aimux-providers/tests/cassettes/anthropic")
+}
 
 /// Build the native OpenAI chat model pointed at the replay server.
 fn openai_provider(uri: &str) -> OpenAIModel {
@@ -427,7 +433,7 @@ async fn cross_protocol_anthropic_to_openai_non_streaming() {
     use aimux_providers::anthropic::{AnthropicProviderSettings, create_anthropic};
 
     let server = MockServer::start().await;
-    replay::mount_cassettes(&server, "tests/cassettes/anthropic").await;
+    replay::mount_cassettes(&server, anthropic_cassettes_dir()).await;
 
     let provider = create_anthropic(AnthropicProviderSettings {
         api_key: Some("test-key".to_string()),
@@ -487,7 +493,7 @@ async fn cross_protocol_anthropic_to_openai_streaming() {
     use aimux_providers::anthropic::{AnthropicProviderSettings, create_anthropic};
 
     let server = MockServer::start().await;
-    replay::mount_cassettes(&server, "tests/cassettes/anthropic").await;
+    replay::mount_cassettes(&server, anthropic_cassettes_dir()).await;
 
     let provider = create_anthropic(AnthropicProviderSettings {
         api_key: Some("test-key".to_string()),
@@ -993,4 +999,76 @@ async fn kv_cache_tokens_preserved_with_cache_write() {
     assert_eq!(details.cached_tokens, 60);
     assert_eq!(details.cache_write_tokens, Some(30));
     assert_eq!(completion.usage.prompt_tokens, 100);
+}
+
+// Source: @ai-sdk/openai 4.0.83 src/responses/openai-responses-language-model.ts:324
+// and :1062-1080 write Azure's responses logprobs under `azure`, the
+// provider's own key, one token list per text part. The OpenAI wire output
+// reads them from there and gives the Chat Completions logprobs object: one
+// `content` list, and `bytes: null` where the token carries none.
+#[tokio::test]
+async fn responses_logprobs_reach_the_openai_output_under_the_azure_key() {
+    use aimux_provider::language_model::LanguageModel;
+    use aimux_provider::language_model_message::LanguageModelMessage;
+    use aimux_provider::options::CallOptions;
+    use aimux_provider_utils::Resolvable;
+    use aimux_providers::azure::{AzureOpenAIProviderSettings, create_azure};
+    use aimux_providers::test_support::mock_fetch::{Canned, MockFetch};
+
+    let mut fixture = json!({
+        "id": "resp_0d6bb044bb6ff37200698c51948054819385e24e2ad931ae6e",
+        "object": "response",
+        "created_at": 1770803604,
+        "status": "completed",
+        "model": "test-deployment",
+        "output": [{
+            "id": "msg_0d6bb044bb6ff37200698c51952e288193beb9044db4d8c810",
+            "type": "message",
+            "status": "completed",
+            "role": "assistant",
+            "content": [{"type": "output_text", "text": "Word", "annotations": [], "logprobs": []}]
+        }],
+        "usage": {
+            "input_tokens": 11,
+            "input_tokens_details": {"cached_tokens": 0},
+            "output_tokens": 11,
+            "output_tokens_details": {"reasoning_tokens": 0},
+            "total_tokens": 22
+        }
+    });
+    let logprobs = json!([{"token":"Word","logprob":-0.25,
+        "top_logprobs":[{"token":"Word","logprob":-0.25}]}]);
+    fixture["output"][0]["content"][0]["logprobs"] = logprobs.clone();
+    let fetch = MockFetch::new(vec![Canned::json(&fixture)]);
+    let options = CallOptions {
+        provider_options: Some(
+            aimux_provider::shared::provider_namespace("azure", json!({"logprobs": true})).unwrap(),
+        ),
+        ..CallOptions::new(vec![LanguageModelMessage::user_text("Hello")])
+    };
+    let provider = create_azure(AzureOpenAIProviderSettings {
+        resource_name: Some("test-resource".into()),
+        api_key: Some(Resolvable::Value("test-api-key".into())),
+        fetch: Some(fetch.transport()),
+        ..Default::default()
+    })
+    .unwrap();
+    let result = provider
+        .responses("test-deployment")
+        .do_generate(&options)
+        .await
+        .unwrap();
+    let metadata = result.provider_metadata.as_ref().unwrap();
+    assert!(!metadata.contains_key("openai"));
+    assert_eq!(metadata["azure"]["logprobs"], json!([logprobs]));
+
+    let completion = aimux_core::openai_output::to_chat_completion(&result, "test-deployment");
+    assert_eq!(
+        completion.choices[0].logprobs,
+        Some(json!({
+            "content": [{"token":"Word","logprob":-0.25,"bytes":null,
+                "top_logprobs":[{"token":"Word","logprob":-0.25,"bytes":null}]}],
+            "refusal": null
+        }))
+    );
 }

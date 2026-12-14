@@ -7,8 +7,11 @@ use aimux_providers::test_support::replay;
 use futures::StreamExt;
 use wiremock::MockServer;
 
-use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
-use aimux_core::generate_text::TextStreamPart;
+use aimux_provider::language_model::LanguageModel;
+use aimux_provider::language_model_message::LanguageModelMessage;
+use aimux_provider::options::CallOptions;
+use aimux_provider::result::GenerateContent;
+use aimux_provider::stream_part::StreamPart;
 use aimux_providers::deepseek::{DeepSeekProvider, DeepSeekProviderSettings, create_deepseek};
 
 fn deepseek_at(server: &MockServer) -> DeepSeekProvider {
@@ -29,19 +32,25 @@ async fn recorded_deepseek_cassettes_replay_through_the_package() {
     assert!(n > 0, "no deepseek cassettes");
     let model = deepseek_at(&server).chat("deepseek-chat");
 
-    let result = generate_text(&model, "Hello", GenerateTextOptions::default())
+    let options = CallOptions::new(vec![LanguageModelMessage::user_text("Hello")]);
+    let result = model
+        .do_generate(&options)
         .await
-        .expect("generate_text should succeed with cassette replay");
-    assert!(!result.text().is_empty() || !result.tool_calls().is_empty());
-    assert!(result.usage().input_tokens.is_some());
+        .expect("do_generate should succeed with cassette replay");
+    assert!(result.content.iter().any(|part| {
+        matches!(part, GenerateContent::Text { text, .. } if !text.is_empty())
+            || matches!(part, GenerateContent::ToolCall(_))
+    }));
+    assert!(result.usage.input_tokens.total.is_some());
 
-    let result = stream_text(&model, "Hello", GenerateTextOptions::default())
+    let result = model
+        .do_stream(&options)
         .await
-        .expect("stream_text should succeed");
+        .expect("do_stream should succeed");
     let mut stream = result.stream;
     let mut finished = false;
     while let Some(part) = stream.next().await {
-        if let TextStreamPart::Finish { .. } = part.expect("stream part") {
+        if let StreamPart::Finish { .. } = part.expect("stream part") {
             finished = true;
         }
     }
