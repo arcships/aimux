@@ -1737,6 +1737,11 @@ export interface Exchange {
 export type ExchangeBoundary = "transport-leaf"
 
 /**
+ * Transport exchange matching mode (RFC-0048 §5.2).
+ */
+export type ExchangeMatcher = "exact" | "sequential"
+
+/**
  * Observed transport-leaf HTTP request.
  */
 export interface ExchangeRequest {
@@ -2269,7 +2274,7 @@ export type HandleId = string
  */
 export type HandleIdInput = string
 
-export type HandleKind = "Provider" | "Registry" | "Language" | "Embedding" | "Image" | "Speech" | "Transcription" | "Reranking" | "Video" | "Search" | "Decision" | "Files" | "Operation" | "Abort" | "Fetch" | "WebSocket" | "Download" | "CredentialResolver" | "Middleware" | "TraceStore" | "Recorder" | "SessionStore" | "ReplaySession"
+export type HandleKind = "Provider" | "Registry" | "Language" | "Embedding" | "Image" | "Speech" | "Transcription" | "Reranking" | "Video" | "Search" | "Decision" | "Files" | "Operation" | "Abort" | "Fetch" | "WebSocket" | "Download" | "CredentialResolver" | "Middleware" | "TraceStore" | "Recorder" | "SessionStore" | "ReplaySession" | "ReplayRun"
 
 export interface HandleResult {
   handle: HandleId
@@ -3693,8 +3698,22 @@ export interface RepairedToolCall {
   type?: "tool-call"
 }
 
+export interface ReplayCapabilities {
+  download: boolean
+  http: ReplayHttpCapabilities
+  polling: boolean
+  webSocket: boolean
+}
+
 export interface ReplayCreateParams {
   recordingsJsonl: string
+}
+
+export interface ReplayHttpCapabilities {
+  matchers: Array<ExchangeMatcher>
+  offlineProviders: Array<string>
+  pacing: Array<ReplayPacing>
+  selection: Array<Similarity>
 }
 
 export interface ReplayInspection {
@@ -3708,6 +3727,30 @@ export interface ReplayLiveParams {
 }
 
 export type ReplayLiveResult = GenerateTextResult | DecideResult
+
+export interface ReplayOfflineModelParams {
+  provider?: string | null
+  seq?: number | null
+}
+
+export interface ReplayOfflineModelResult {
+  handle: HandleId
+  kind: HandleKind
+}
+
+export interface ReplayOfflineParams {
+  abort?: HandleIdInput | null
+  input?: InputRecord | null
+  model?: HandleIdInput | null
+}
+
+export interface ReplayOfflineResult {
+  consumed: number
+  result: ReplayLiveResult
+  total: number
+}
+
+export type ReplayPacing = "immediate"
 
 export interface ReplayPlan {
   calls: Array<ReplayPlannedCall>
@@ -3734,8 +3777,17 @@ export interface ReplayRecordingInfo {
   transportClosed: boolean
 }
 
+export interface ReplayRunHandle {
+  handle: HandleId
+}
+
 export interface ReplaySessionHandle {
   handle: HandleId
+}
+
+export interface ReplaySessionParams {
+  callId: string
+  matcher?: ExchangeMatcher | null
 }
 
 /**
@@ -4224,6 +4276,11 @@ export interface SettingFieldSpec {
   name: string
   required: boolean
 }
+
+/**
+ * Prompt similarity strategy for [`ReplaySet::select`].
+ */
+export type Similarity = "score" | "prefix"
 
 /**
  * Image/video size in `{width}x{height}` format (e.g. `"1024x1024"`).

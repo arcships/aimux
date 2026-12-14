@@ -84,12 +84,14 @@ impl DecisionModel for JevDecisionModel {
         if let Some(extra) = &options.headers {
             headers.extend(extra.clone());
         }
+        let mut http_request = HttpRequest::new(
+            &self.config.endpoint,
+            headers.into_iter().collect(),
+            options,
+        );
+        http_request.fetch = self.config.fetch.clone();
         let response = aimux_provider_utils::post_json_to_api(
-            HttpRequest::new(
-                &self.config.endpoint,
-                headers.into_iter().collect(),
-                options,
-            ),
+            http_request,
             body.clone(),
             aimux_provider_utils::create_json_response_handler::<WireResponse>(),
             jev_failed_response_handler(),

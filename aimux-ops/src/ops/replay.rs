@@ -1,5 +1,7 @@
-//! Replay operations over validated Schema 3 [`ReplaySet`] collections
-//! (RFC-0048 §4.3 / §7). Transport offline replay ops land in Step 4.
+//! Replay operations over validated Schema 3 [`ReplaySet`] collections and
+//! offline [`aimux_devtools::replay::ReplaySession`] runs (RFC-0048 §4.2 / §4.3 / §7).
+
+mod offline;
 
 use std::sync::Arc;
 
@@ -9,8 +11,13 @@ use aimux_devtools::recording::{
 use aimux_devtools::replay::{
     ReplayError, ReplayLimits, ReplaySet, replay_decision_with_model, replay_with_model,
 };
-use aimux_provider_utils::baseline_exchange_policy;
+use aimux_providers::exchange_policy;
 use serde::{Deserialize, Serialize};
+
+pub use offline::{
+    ReplayCapabilities, ReplayHttpCapabilities, ReplayOfflineModelParams, ReplayOfflineModelResult,
+    ReplayOfflineParams, ReplayOfflineResult, ReplayPacing, ReplayRunHandle, ReplaySessionParams,
+};
 
 use crate::dispatch::{CallFuture, Ctx, Handler, Params, Target, decode};
 use crate::envelope::{OpsError, ProtocolError, aimux_error_code_by_name};
@@ -44,9 +51,9 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         mode: OpMode::Call,
         allowed_handle_kinds: &[HandleKind::ReplaySession],
         request_type: TypeRef::of::<crate::ops::operation::EmptyParams>(),
-        result_type: TypeRef::of::<()>(),
+        result_type: TypeRef::of::<ReplayCapabilities>(),
         event_type: None,
-        scope: Scope::Future,
+        scope: Scope::Current,
         terminal_type: None,
         runtime_handle_fields: &[],
         required_capabilities: &[],
@@ -55,7 +62,70 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         result_ownership: "owned",
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "none",
-        source_symbols: &["aimux_provider_utils::fetch::Fetch"],
+        source_symbols: &["aimux_providers::offline_provider_names"],
+    },
+    OpDescriptor {
+        name: "replay.session",
+        since_ops_version: "1.0",
+        mode: OpMode::Call,
+        allowed_handle_kinds: &[HandleKind::ReplaySession],
+        request_type: TypeRef::of::<ReplaySessionParams>(),
+        result_type: TypeRef::of::<ReplayRunHandle>(),
+        event_type: None,
+        scope: Scope::Current,
+        terminal_type: None,
+        runtime_handle_fields: &[],
+        required_capabilities: &[],
+        cancellation: Cancellation::None,
+        side_effects: true,
+        result_ownership: "owned",
+        request_byte_policy: RequestBytePolicy::Json,
+        retry_owner: "none",
+        source_symbols: &["aimux_devtools::replay::ReplaySession::new"],
+    },
+    OpDescriptor {
+        name: "replay.offlineModel",
+        since_ops_version: "1.0",
+        mode: OpMode::Call,
+        allowed_handle_kinds: &[HandleKind::ReplayRun],
+        request_type: TypeRef::of::<ReplayOfflineModelParams>(),
+        result_type: TypeRef::of::<ReplayOfflineModelResult>(),
+        event_type: None,
+        scope: Scope::Current,
+        terminal_type: None,
+        runtime_handle_fields: &[],
+        required_capabilities: &[],
+        cancellation: Cancellation::None,
+        side_effects: true,
+        result_ownership: "owned",
+        request_byte_policy: RequestBytePolicy::Json,
+        retry_owner: "none",
+        source_symbols: &["aimux_providers::create_offline_provider"],
+    },
+    OpDescriptor {
+        name: "replay.offline",
+        since_ops_version: "1.0",
+        mode: OpMode::Call,
+        allowed_handle_kinds: &[HandleKind::ReplayRun],
+        request_type: TypeRef::of::<ReplayOfflineParams>(),
+        result_type: TypeRef::of::<ReplayOfflineResult>(),
+        event_type: None,
+        scope: Scope::Current,
+        terminal_type: None,
+        runtime_handle_fields: &[
+            (&["model"], &[HandleKind::Language, HandleKind::Decision]),
+            (&["abort"], &[HandleKind::Abort]),
+        ],
+        required_capabilities: &[],
+        cancellation: Cancellation::Abort,
+        side_effects: true,
+        result_ownership: "owned",
+        request_byte_policy: RequestBytePolicy::Json,
+        retry_owner: "core",
+        source_symbols: &[
+            "aimux_devtools::replay::ReplaySession::fetch",
+            "aimux_devtools::replay::ReplaySession::verify_consumed",
+        ],
     },
     OpDescriptor {
         name: "replay.inspect",
@@ -130,9 +200,16 @@ pub(crate) static OPS: &[OpDescriptor] = &[
 ];
 
 pub(crate) fn register(r: &mut Vec<(&'static OpDescriptor, Handler)>) {
-    for (op, handler) in OPS
-        .iter()
-        .zip([create, capabilities, inspect, dry_run, live] as [crate::dispatch::CallHandler; 5])
+    for (op, handler) in OPS.iter().zip([
+        create,
+        offline::capabilities,
+        offline::start_session,
+        offline::offline_model,
+        offline::offline,
+        inspect,
+        dry_run,
+        live,
+    ] as [crate::dispatch::CallHandler; 8])
     {
         r.push((op, Handler::Call(handler)));
     }
@@ -210,13 +287,13 @@ pub enum ReplayLiveResult {
     Decision(aimux_core::decide::DecideResult),
 }
 
-fn invalid(message: impl Into<String>) -> OpsError {
+pub(super) fn invalid(message: impl Into<String>) -> OpsError {
     ProtocolError::invalid_params(message).into()
 }
 
 use crate::dispatch::serialize_result as serialize;
 
-fn session(target: Target) -> Result<Arc<ReplaySet>, OpsError> {
+pub(super) fn session(target: Target) -> Result<Arc<ReplaySet>, OpsError> {
     match target {
         Target::Handle(Entry::ReplaySession(session)) => Ok(session),
         _ => Err(ProtocolError::InvalidState("expected replay session target".into()).into()),
@@ -231,17 +308,6 @@ fn create(ctx: Ctx, _target: Target, params: Params<'_>) -> CallFuture<'_> {
         let handle =
             HandleRegistry::global().insert(ctx.owner, Entry::ReplaySession(Arc::new(set)))?;
         serialize(ReplaySessionHandle { handle })
-    })
-}
-
-fn capabilities(_ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
-    Box::pin(async move {
-        let _: EmptyParams = decode(params)?;
-        let _session = session(target)?;
-        Err(aimux_provider::AiMuxError::UnsupportedFunctionality(
-            "replay transport capabilities (Fetch/WebSocket/Download) are Future (G-c)".into(),
-        )
-        .into())
     })
 }
 
@@ -261,7 +327,7 @@ fn inspect(_ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
                     complete: r.complete,
                     transport_closed: r.transport_closed,
                     exchange_count: r.exchanges.len(),
-                    replayability: r.replayability(baseline_exchange_policy),
+                    replayability: r.replayability(exchange_policy),
                     error_code: r
                         .outcome
                         .error
@@ -282,7 +348,7 @@ fn dry_run(_ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
                 .recordings()
                 .iter()
                 .map(|r| {
-                    let replayability = r.replayability(baseline_exchange_policy);
+                    let replayability = r.replayability(exchange_policy);
                     ReplayPlannedCall {
                         call_id: r.call_id.clone(),
                         target: r.target.clone(),
@@ -339,7 +405,7 @@ fn live(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
                 (resolved, target_ref)
             }
         };
-        let replayability = recording.replayability(baseline_exchange_policy);
+        let replayability = recording.replayability(exchange_policy);
         if !replayability.live {
             return Err(OpsError::Replay(ReplayError::ReplayNotPossible {
                 reasons: replayability.reasons,

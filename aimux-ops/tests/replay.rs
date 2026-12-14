@@ -340,9 +340,9 @@ fn stable(mut value: Value) -> Value {
 }
 
 #[test]
-fn metadata_keeps_transport_future_and_declares_nested_handles_and_cancellation() {
+fn metadata_marks_replay_transport_ops_current_and_declares_nested_handles_and_cancellation() {
     let capabilities = dispatch::descriptor("replay.capabilities").unwrap();
-    assert_eq!(capabilities.scope, Scope::Future);
+    assert_eq!(capabilities.scope, Scope::Current);
     let live = dispatch::descriptor("replay.live").unwrap();
     assert_eq!(live.cancellation, Cancellation::Abort);
     assert!(
@@ -356,8 +356,27 @@ fn metadata_keeps_transport_future_and_declares_nested_handles_and_cancellation(
             .any(|(path, _)| *path == ["abort"])
     );
     assert!(live.side_effects);
+    let offline = dispatch::descriptor("replay.offline").unwrap();
+    assert_eq!(offline.cancellation, Cancellation::Abort);
+    assert!(
+        offline
+            .runtime_handle_fields
+            .iter()
+            .any(|(path, _)| *path == ["model"])
+    );
+    assert!(
+        offline
+            .runtime_handle_fields
+            .iter()
+            .any(|(path, _)| *path == ["abort"])
+    );
+    assert!(offline.side_effects);
     for name in [
         "replay.create",
+        "replay.capabilities",
+        "replay.session",
+        "replay.offlineModel",
+        "replay.offline",
         "replay.inspect",
         "replay.dryRun",
         "replay.live",
@@ -419,22 +438,136 @@ async fn creation_inspection_and_planning_recompute_replayability_and_map_error_
 }
 
 #[tokio::test]
-async fn future_capabilities_return_projected_unsupported_even_with_complete_http_data() {
+async fn replay_capabilities_reports_http_transport_support_and_offline_providers() {
     let h = Harness::new();
-    for complete in [true, false] {
-        let mut rec = fixture(None);
-        rec.complete = complete;
-        let id = h.create(&[rec]).await;
-        let error = h
-            .call(id, "replay.capabilities", json!({}))
+    let id = h.create(&[fixture(None)]).await;
+    let caps = h.call(id, "replay.capabilities", json!({})).await.unwrap();
+    assert_eq!(caps["http"]["matchers"], json!(["exact", "sequential"]));
+    assert_eq!(caps["http"]["selection"], json!(["score", "prefix"]));
+    assert_eq!(caps["http"]["pacing"], json!(["immediate"]));
+    let providers: Vec<&str> = caps["http"]["offlineProviders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert!(providers.contains(&"openai"));
+    assert!(providers.contains(&"anthropic"));
+    assert!(providers.contains(&"jev"));
+    assert!(!providers.contains(&"amazon_bedrock"));
+    assert!(!providers.contains(&"cloudflare"));
+    assert_eq!(caps["webSocket"], false);
+    assert_eq!(caps["download"], false);
+    assert_eq!(caps["polling"], false);
+}
+
+#[tokio::test]
+async fn offline_replay_executes_jev_live_fixture_and_enforces_composite_and_unavailable_guards() {
+    let h = Harness::new();
+    let jsonl = include_str!("../../aimux-providers/tests/fixtures/jev_systemone_live.jsonl");
+    let set_res = h
+        .call(
+            HandleId(0),
+            "replay.create",
+            json!({"recordingsJsonl": jsonl}),
+        )
+        .await
+        .unwrap();
+    let set_id: HandleId = serde_json::from_value(set_res["handle"].clone()).unwrap();
+    let inspect = h.call(set_id, "replay.inspect", json!({})).await.unwrap();
+    let first_call_id = inspect["recordings"][0]["callId"].as_str().unwrap();
+
+    // Default single-model Exact offline replay through replay.session + replay.offline.
+    let run_res = h
+        .call(set_id, "replay.session", json!({"callId": first_call_id}))
+        .await
+        .unwrap();
+    let run_id: HandleId = serde_json::from_value(run_res["handle"].clone()).unwrap();
+    let offline = h.call(run_id, "replay.offline", json!({})).await.unwrap();
+    assert_eq!(offline["consumed"], 1);
+    assert_eq!(offline["total"], 1);
+    assert_eq!(
+        offline["result"]["answers"]["department"]["choice"],
+        "billing"
+    );
+
+    // Explicit offlineModel works too.
+    let run_res2 = h
+        .call(
+            set_id,
+            "replay.session",
+            json!({"callId": first_call_id, "matcher": "exact"}),
+        )
+        .await
+        .unwrap();
+    let run_id2: HandleId = serde_json::from_value(run_res2["handle"].clone()).unwrap();
+    let model_res = h
+        .call(run_id2, "replay.offlineModel", json!({"seq": 0}))
+        .await
+        .unwrap();
+    assert_eq!(model_res["kind"], "Decision");
+    let offline2 = h
+        .call(
+            run_id2,
+            "replay.offline",
+            json!({"model": model_res["handle"]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(offline2["consumed"], 1);
+    assert_eq!(offline2["total"], 1);
+
+    // OfflineConstructionUnavailable (code 109) for excluded providers.
+    let run_res3 = h
+        .call(set_id, "replay.session", json!({"callId": first_call_id}))
+        .await
+        .unwrap();
+    let run_id3: HandleId = serde_json::from_value(run_res3["handle"].clone()).unwrap();
+    for unavailable in ["amazon_bedrock", "cloudflare"] {
+        let err = h
+            .call(
+                run_id3,
+                "replay.offlineModel",
+                json!({"provider": unavailable}),
+            )
             .await
             .unwrap_err();
-        assert_eq!(error.code(), 8);
+        assert_eq!(err.code(), 109, "{unavailable}");
         assert_eq!(
-            error.envelope().error["name"],
-            "AI_UnsupportedFunctionalityError"
+            err.envelope().error["name"],
+            "OfflineConstructionUnavailable"
         );
+        assert_eq!(err.envelope().error["provider"], unavailable);
     }
+
+    // Composite recording (modelCalls with parent) rejects default replay.offline.
+    let mut composite = fixture(None);
+    composite.model_calls.push(ModelCallRecord {
+        seq: 1,
+        attempt: 1,
+        parent: Some(ModelCallRef { seq: 0, attempt: 1 }),
+        step_label: Some("worker".into()),
+        model: RecordedModel {
+            provider: "openai.chat".into(),
+            model_id: "gpt-4o".into(),
+        },
+    });
+    let comp_set = h.create(&[composite]).await;
+    let comp_run_res = h
+        .call(comp_set, "replay.session", json!({"callId": "replay-test"}))
+        .await
+        .unwrap();
+    let comp_run: HandleId = serde_json::from_value(comp_run_res["handle"].clone()).unwrap();
+    let err = h
+        .call(comp_run, "replay.offline", json!({}))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), 108);
+    assert_eq!(err.envelope().error["name"], "ReplayNotPossible");
+    assert_eq!(
+        err.envelope().error["reasons"],
+        json!(["composite-needs-model"])
+    );
 }
 
 #[tokio::test]

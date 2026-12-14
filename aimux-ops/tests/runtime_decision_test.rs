@@ -6,23 +6,20 @@ use std::sync::{
 };
 use std::time::Duration;
 
-mod common;
-
 use aimux_core::decide::{DecideOptions, DecideResult, decide};
 use aimux_devtools::devtools::Devtools;
-use aimux_devtools::recording::RingRecorder;
-use aimux_devtools::replay::replay_decision_with_model;
+use aimux_devtools::recording::{CapturePolicy, DEFAULT_RING_CAPACITY, RingRecorder};
+use aimux_devtools::replay::{ExchangeMatcher, ReplaySession, replay_decision_with_model};
 use aimux_provider::decision_model::*;
 use aimux_provider::{AbortSignal, AiMuxError, Provider};
 use aimux_providers::{
-    DecisionProbabilitySource, JevConfig, JevProvider, PresetSettings, create_provider,
+    DecisionProbabilitySource, JevConfig, JevProvider, PresetSettings, create_offline_provider,
+    create_provider, exchange_policy,
 };
 use serde_json::{Value, json};
 use serial_test::serial;
 use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
-
-use common::recording_replay as replay;
 
 fn object(value: Value) -> serde_json::Map<String, Value> {
     value
@@ -80,7 +77,11 @@ async fn replay(
     count: usize,
 ) -> DecideResult {
     let model = model(provider, server);
-    let recorder = Arc::new(RingRecorder::new());
+    let recorder = Arc::new(RingRecorder::with_options(
+        DEFAULT_RING_CAPACITY,
+        CapturePolicy::Payload,
+        exchange_policy,
+    ));
     let devtools = Devtools::builder().recorder(recorder.clone()).build();
     let result = devtools
         .scope(decide(model.as_ref(), request.clone()))
@@ -100,9 +101,27 @@ async fn replay(
             .unwrap()
             .contains("runtime-secret")
     );
-    let server = MockServer::start().await;
-    replay::mount_recording(&server, &recordings[0]).await;
-    let rebuilt = runtime(provider, Some("new-key"), format!("{}/v1", server.uri()))
+    let session = ReplaySession::new(
+        recordings[0].clone(),
+        ExchangeMatcher::Exact,
+        exchange_policy,
+    )
+    .unwrap();
+    let offline_provider = if provider.starts_with("cloudflare") {
+        create_provider(
+            provider,
+            PresetSettings {
+                api_key: Some("new-key".to_owned().into()),
+                base_url: Some("https://replay.invalid/v1".into()),
+                fetch: Some(session.fetch()),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    } else {
+        create_offline_provider(provider, session.fetch()).unwrap()
+    };
+    let rebuilt = offline_provider
         .decision_model(&recordings[0].target.model.model_id)
         .unwrap()
         .unwrap();
@@ -114,7 +133,9 @@ async fn replay(
         serde_json::to_value(again.answers).unwrap(),
         serde_json::to_value(&result.answers).unwrap()
     );
-    assert_eq!(server.received_requests().await.unwrap().len(), count);
+    let summary = session.verify_consumed().unwrap();
+    assert_eq!(summary.consumed, count);
+    assert_eq!(summary.total, count);
     result
 }
 

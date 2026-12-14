@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex};
 
 use aimux_core::middleware::wrap_language_model;
 use aimux_devtools::devtools::Devtools;
-use aimux_devtools::recording::{Recording, RingRecorder};
+use aimux_devtools::recording::{CapturePolicy, DEFAULT_RING_CAPACITY, Recording, RingRecorder};
+use aimux_devtools::replay::ReplaySet;
 use aimux_devtools::session::SessionStore;
 use aimux_devtools::trace::{RingTraceStore, TraceAuditMode, TraceOptions, TraceRecord, TraceSink};
 use aimux_provider::language_model::LanguageModel;
@@ -82,6 +83,8 @@ pub struct AppState {
     pub devtools: Devtools,
     /// Recordings imported from jsonl (Schema 3), merged into listings.
     pub imported: Arc<Mutex<Vec<Recording>>>,
+    /// Schema 3 replay set loaded via `POST /api/mock/load` for offline console mock mode.
+    pub mock_set: Arc<Mutex<Option<ReplaySet>>>,
     /// Console credential store (RFC-0029 §5.5): per-provider keys saved
     /// from the Settings page, optionally persisted under the config dir.
     pub keys: Arc<crate::settings::KeyStore>,
@@ -109,7 +112,11 @@ impl AppState {
     }
 
     fn build(loopback: bool, keys: crate::settings::KeyStore) -> Self {
-        let recorder = Arc::new(RingRecorder::new());
+        let recorder = Arc::new(RingRecorder::with_options(
+            DEFAULT_RING_CAPACITY,
+            CapturePolicy::Payload,
+            aimux_providers::exchange_policy,
+        ));
         let trace_sink = Arc::new(WebTraceSink::new());
         let session_store = Arc::new(SessionStore::new());
         let devtools = Devtools::builder()
@@ -123,6 +130,7 @@ impl AppState {
             session_store,
             devtools,
             imported: Arc::new(Mutex::new(Vec::new())),
+            mock_set: Arc::new(Mutex::new(None)),
             keys: Arc::new(keys),
             loopback,
         }
@@ -191,6 +199,7 @@ impl AppState {
             session_id: rec.session_id.clone(),
             step: rec.session_step,
             outcome: format!("{:?}", rec.outcome.status).to_lowercase(),
+            approximate: None,
         })
     }
 }

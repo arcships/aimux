@@ -1,4 +1,4 @@
-//! Replay / mock endpoints (RFC-0048 Step 3; offline mock mode restored in Step 4).
+//! Replay / mock endpoints (RFC-0048 §4.3 / §7).
 
 use axum::Json;
 use axum::extract::State;
@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use aimux_core::prompt::convert_to_language_model_prompt;
-use aimux_devtools::replay::{ReplayOverrides, replay_with_model};
+use aimux_devtools::replay::{ReplayLimits, ReplayOverrides, ReplaySet, replay_with_model};
 use aimux_provider::error::AiMuxError;
 use aimux_provider::provider::LanguageApi;
 use aimux_provider_utils::message::ModelPrompt;
@@ -154,10 +154,33 @@ async fn run_inner(state: AppState, req: ReplayRequest) -> Result<Response, AiMu
     .into_response())
 }
 
-/// `POST /api/mock/load` — temporarily disabled in Step 3; restored via `ReplaySession` in Step 4.
-pub async fn mock_load() -> Response {
-    err_response(AiMuxError::UnsupportedFunctionality(
-        "offline mock mode is temporarily removed in RFC-0048 Step 3 and restored via transport replay in Step 4"
-            .into(),
-    ))
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MockLoadRequest {
+    pub jsonl: String,
+}
+
+/// `POST /api/mock/load` — validates and loads a Schema 3 JSONL [`ReplaySet`]
+/// for offline mock chat replay (RFC-0048 §7).
+pub async fn mock_load(
+    State(state): State<AppState>,
+    Json(req): Json<MockLoadRequest>,
+) -> Response {
+    match ReplaySet::load(&req.jsonl, ReplayLimits::default()) {
+        Ok(set) => {
+            let count = set.recordings().len();
+            let first = &set.recordings()[0];
+            let provider = first.target.model.provider.clone();
+            let model = first.target.model.model_id.clone();
+            *state.mock_set.lock().unwrap() = Some(set);
+            Json(json!({
+                "loaded": true,
+                "count": count,
+                "provider": provider,
+                "model": model,
+            }))
+            .into_response()
+        }
+        Err(err) => err_response(AiMuxError::invalid_argument(err.to_string())),
+    }
 }

@@ -175,6 +175,7 @@ impl<'a> Dispatcher<'a> {
             decode::<crate::ops::operation::EmptyParams>(params)?;
             match self.registry.remove(ctx.owner, handle) {
                 Some(Entry::Operation(operation)) => operation.consumer_close(),
+                Some(Entry::ReplayRun(session)) => session.cancel(),
                 Some(Entry::Recorder(recorder)) => {
                     let _ = tokio::task::spawn_blocking(move || {
                         crate::ops::recording::run_blocking_drop(|| drop(recorder));

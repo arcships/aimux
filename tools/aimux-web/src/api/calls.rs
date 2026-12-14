@@ -10,8 +10,11 @@ use axum::response::{IntoResponse, Response};
 use futures::StreamExt;
 
 use aimux_core::generate::{GenerateTextOptions, generate_text, stream_text};
+use aimux_core::prompt::convert_to_language_model_prompt;
+use aimux_devtools::replay::{ExchangeMatcher, ReplaySession, Similarity};
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
+use aimux_provider::provider::LanguageApi;
 use aimux_provider_utils::message::ModelPrompt;
 
 use crate::api::err_response;
@@ -30,46 +33,107 @@ pub async fn call(State(state): State<AppState>, Json(req): Json<WireCallRequest
 }
 
 async fn run(state: AppState, req: WireCallRequest) -> Result<Response, AiMuxError> {
-    // api_key: explicit spec (env: ref, or plaintext on loopback) > Settings
-    // key store > provider's registered env var (RFC-0029 §5.5). A custom
-    // base_url gets only a key carried in the request.
-    let key = wire::resolve_api_key(
-        req.api_key.as_deref(),
-        &req.provider,
-        &state.keys,
-        state.loopback,
-        model_builder::is_custom_base_url(&req.provider, req.base_url.as_deref()),
-    )?;
-
-    let model: Arc<dyn LanguageModel> = if req.mock {
-        return Err(AiMuxError::UnsupportedFunctionality(
-            "offline mock mode is temporarily removed in RFC-0048 Step 3 and restored via transport replay in Step 4"
-                .into(),
-        ));
-    } else {
-        let m =
-            model_builder::build_model(&req.provider, key, &req.model, req.base_url.as_deref())?;
-        state.traced(m, &req.provider, req.base_url.as_deref())
-    };
-
     let options = wire::to_generate_options(&req.options, req.session_id.as_deref())?;
     let prompt = wire::to_model_prompt(&req.messages)?;
     let session_id = req.session_id.clone();
 
-    if req.stream {
-        Ok(stream_response(state, model, prompt, options, session_id.as_deref()).await)
+    let (model, approximate): (Arc<dyn LanguageModel>, bool) = if req.mock {
+        let lm_prompt = match &prompt {
+            ModelPrompt::Messages(list) => convert_to_language_model_prompt(list, None, None)?,
+            ModelPrompt::Text(text) => {
+                vec![aimux_provider::language_model_message::LanguageModelMessage::user_text(text)]
+            }
+        };
+        let selected = {
+            let guard = state.mock_set.lock().unwrap();
+            let set = guard.as_ref().ok_or_else(|| {
+                AiMuxError::invalid_argument("no mock recordings loaded; POST /api/mock/load first")
+            })?;
+            set.select(&lm_prompt, Similarity::Score)
+                .map_err(|e| AiMuxError::invalid_argument(e.to_string()))?
+                .clone()
+        };
+        let replay_session = ReplaySession::new(
+            selected.clone(),
+            ExchangeMatcher::Sequential,
+            aimux_providers::exchange_policy,
+        )
+        .map_err(|e| AiMuxError::invalid_argument(e.to_string()))?;
+        let pkg = aimux_providers::offline_provider_name(&selected.target.model.provider)
+            .unwrap_or(req.provider.as_str());
+        let offline_provider =
+            aimux_providers::create_offline_provider(pkg, replay_session.fetch())?;
+        let recorded_provider = selected.target.model.provider.as_str();
+        let model_id = selected.target.model.model_id.as_str();
+        let preferred_api = if recorded_provider.ends_with(".chat") {
+            Some(LanguageApi::Chat)
+        } else if recorded_provider.ends_with(".responses") {
+            Some(LanguageApi::Responses)
+        } else if recorded_provider.ends_with(".completion") {
+            Some(LanguageApi::Completion)
+        } else if recorded_provider.ends_with(".messages") {
+            Some(LanguageApi::Messages)
+        } else {
+            None
+        };
+        let model = if let Some(api) = preferred_api
+            && let Some(res) = offline_provider.language_model_with_api(api, model_id)
+        {
+            res?
+        } else {
+            offline_provider.language_model(model_id)?
+        };
+        (model, true)
     } else {
-        non_stream_response(state, model, prompt, options, session_id.as_deref()).await
+        // api_key: explicit spec (env: ref, or plaintext on loopback) > Settings
+        // key store > provider's registered env var (RFC-0029 §5.5). A custom
+        // base_url gets only a key carried in the request.
+        let key = wire::resolve_api_key(
+            req.api_key.as_deref(),
+            &req.provider,
+            &state.keys,
+            state.loopback,
+            model_builder::is_custom_base_url(&req.provider, req.base_url.as_deref()),
+        )?;
+        let m =
+            model_builder::build_model(&req.provider, key, &req.model, req.base_url.as_deref())?;
+        (
+            state.traced(m, &req.provider, req.base_url.as_deref()),
+            false,
+        )
+    };
+
+    if req.stream {
+        Ok(stream_response(
+            state,
+            model,
+            prompt,
+            options,
+            session_id.as_deref(),
+            approximate,
+        )
+        .await)
+    } else {
+        non_stream_response(
+            state,
+            model,
+            prompt,
+            options,
+            session_id.as_deref(),
+            approximate,
+        )
+        .await
     }
 }
 
-/// Non-streaming: JSON `{text, finishReason, usage, meta}`.
+/// Non-streaming: JSON `{text, finishReason, usage, meta, approximate?}`.
 async fn non_stream_response(
     state: AppState,
     model: Arc<dyn LanguageModel>,
     prompt: ModelPrompt,
     options: GenerateTextOptions,
     session_id: Option<&str>,
+    approximate: bool,
 ) -> Result<Response, AiMuxError> {
     match state
         .devtools
@@ -77,13 +141,17 @@ async fn non_stream_response(
         .await
     {
         Ok(r) => {
-            let meta = state.last_meta(session_id);
+            let mut meta = state.last_meta(session_id);
+            if approximate && let Some(m) = meta.as_mut() {
+                m.approximate = Some(true);
+            }
             let resp = WireCallResponse {
                 text: r.text(),
                 finish_reason: serde_json::to_value(r.finish_reason()).unwrap_or_default(),
                 usage: serde_json::to_value(r.usage()).unwrap_or_default(),
                 meta,
                 error: None,
+                approximate: approximate.then_some(true),
             };
             Ok(Json(resp).into_response())
         }
@@ -98,6 +166,7 @@ async fn stream_response(
     prompt: ModelPrompt,
     options: GenerateTextOptions,
     session_id: Option<&str>,
+    approximate: bool,
 ) -> Response {
     match state
         .devtools
@@ -124,7 +193,10 @@ async fn stream_response(
                     }
                 }
                 // Trace anchor: the newest completed recording for this call.
-                if let Some(meta) = state.last_meta(session_id.as_deref()) {
+                if let Some(mut meta) = state.last_meta(session_id.as_deref()) {
+                    if approximate {
+                        meta.approximate = Some(true);
+                    }
                     let data = serde_json::to_string(&meta).unwrap_or_default();
                     yield Ok::<Event, Infallible>(Event::default().event("meta").data(data));
                 }

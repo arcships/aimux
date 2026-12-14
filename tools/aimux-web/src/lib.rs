@@ -128,6 +128,9 @@ pub struct WireCallResponse {
     pub meta: Option<WireMeta>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// True when produced by offline similarity-selected Sequential mock replay (RFC-0048 §7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approximate: Option<bool>,
 }
 
 /// SSE `meta` event payload — the frontend trace anchor (RFC-0029 §5.2).
@@ -140,4 +143,7 @@ pub struct WireMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<u32>,
     pub outcome: String,
+    /// True when produced by offline similarity-selected Sequential mock replay (RFC-0048 §7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approximate: Option<bool>,
 }

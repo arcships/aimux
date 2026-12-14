@@ -112,7 +112,19 @@ test('replay inspection and planning preserve the canonical recording DTO', asyn
     assert.deepEqual(await replay.dryRun(), await client.call(replay.handle, ops.OP_REPLAY_DRY_RUN))
     const inspection = await replay.inspect() as { recordings: Array<{ callId: string }> }
     assert.equal(inspection.recordings[0].callId, recording.callId)
-    await assert.rejects(replay.capabilities(), error => error instanceof AimuxError && error.code === 8)
+    const capabilities = await replay.capabilities() as {
+      http: { matchers: string[]; selection: string[]; pacing: string[]; offlineProviders: string[] }
+      webSocket: boolean
+      download: boolean
+      polling: boolean
+    }
+    assert.deepEqual(capabilities.http.matchers, ['exact', 'sequential'])
+    assert.deepEqual(capabilities.http.selection, ['score', 'prefix'])
+    assert.deepEqual(capabilities.http.pacing, ['immediate'])
+    assert.ok(capabilities.http.offlineProviders.includes('openai'))
+    assert.equal(capabilities.webSocket, false)
+    assert.equal(capabilities.download, false)
+    assert.equal(capabilities.polling, false)
   } finally { await replay.close() }
 })
 

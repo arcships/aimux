@@ -5,6 +5,10 @@ import type { WireMeta } from './WireMeta'
  * Response for non-streaming calls.
  */
 export interface WireCallResponse {
+  /**
+   * True when produced by offline similarity-selected Sequential mock replay (RFC-0048 §7).
+   */
+  approximate?: boolean | null
   error?: string | null
   finishReason: unknown
   meta?: WireMeta | null

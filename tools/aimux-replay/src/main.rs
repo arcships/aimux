@@ -1,29 +1,44 @@
-//! aimux-replay — Schema 3 recording inspection and live replay CLI (RFC-0048).
-//!
-//! Offline `--mock` transport replay is temporarily removed in Step 3 and restored
-//! in Step 4 using `ReplaySession` + `create_offline_provider`.
+//! aimux-replay — Schema 3 recording inspection, offline transport replay, and
+//! live replay CLI (RFC-0048 §7).
+
+mod mock;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use tokio::runtime::Runtime;
 
 use aimux_core::provider_registry::ProviderRegistry;
 use aimux_devtools::recording::{Recording, RecordingOperation};
 use aimux_devtools::replay::{
-    ReplayLimits, ReplayOverrides, ReplaySet, replay_decision_with_model, replay_with_model,
+    ExchangeMatcher, ReplayLimits, ReplayOverrides, ReplaySet, replay_decision_with_model,
+    replay_with_model,
 };
 use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage, UserPart};
 use aimux_provider::provider::LanguageApi;
-use aimux_provider_utils::baseline_exchange_policy;
+
+#[derive(Clone, Copy, ValueEnum)]
+enum CliMatcher {
+    Exact,
+    Sequential,
+}
+
+impl From<CliMatcher> for ExchangeMatcher {
+    fn from(value: CliMatcher) -> Self {
+        match value {
+            CliMatcher::Exact => Self::Exact,
+            CliMatcher::Sequential => Self::Sequential,
+        }
+    }
+}
 
 #[derive(Parser)]
 #[command(
     name = "aimux-replay",
     version,
-    about = "Schema 3 recording inspection and live replay CLI"
+    about = "Schema 3 recording inspection, offline transport replay, and live replay CLI"
 )]
 struct Cli {
     /// Schema 3 recording JSONL file.
@@ -31,13 +46,19 @@ struct Cli {
     /// Replay only this call_id (default: all recordings in file).
     #[arg(long)]
     call_id: Option<String>,
-    /// Explicit provider key for live replay (required when recording has no target.modelRef).
+    /// Run offline transport replay via ReplaySession without network calls.
+    #[arg(long)]
+    mock: bool,
+    /// Transport exchange matcher for --mock (default: exact).
+    #[arg(long, value_enum, default_value_t = CliMatcher::Exact)]
+    matcher: CliMatcher,
+    /// Explicit provider key (required for live replay when recording has no target.modelRef).
     #[arg(long)]
     provider: Option<String>,
-    /// Explicit API key; defaults to the provider's environment variable.
+    /// Explicit API key for live replay; defaults to the provider's environment variable.
     #[arg(long)]
     api_key: Option<String>,
-    /// Override prompt text for language-model live replay.
+    /// Override prompt text for language-model replay.
     #[arg(long)]
     prompt: Option<String>,
     /// Print target, recomputed replayability, and input summary without sending requests.
@@ -61,6 +82,14 @@ fn main() -> Result<()> {
         matched += 1;
         let result = if cli.dry_run {
             run_dry(rec)
+        } else if cli.mock {
+            mock::run_mock(
+                rec,
+                cli.provider.as_deref(),
+                cli.matcher.into(),
+                cli.prompt.as_deref(),
+                truncate,
+            )
         } else {
             run_replay(
                 rec,
@@ -92,7 +121,7 @@ fn load_recordings(path: &PathBuf) -> Result<ReplaySet> {
 }
 
 fn run_dry(rec: &Recording) -> Result<()> {
-    let replayability = rec.replayability(baseline_exchange_policy);
+    let replayability = rec.replayability(aimux_providers::exchange_policy);
     println!("call_id: {}", rec.call_id);
     println!(
         "  operation: {:?} / provider: {} / model: {}",

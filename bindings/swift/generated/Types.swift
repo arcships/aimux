@@ -3289,6 +3289,12 @@ public enum ExchangeBoundary: String, Codable, Equatable, Sendable {
     case transportLeaf = "transport-leaf"
 }
 
+/// Transport exchange matching mode (RFC-0048 §5.2).
+public enum ExchangeMatcher: String, Codable, Equatable, Sendable {
+    case exact = "exact"
+    case sequential = "sequential"
+}
+
 /// Observed transport-leaf HTTP request.
 public struct ExchangeRequest: Codable, Equatable, Sendable {
     public var body: CapturedBase64
@@ -4287,6 +4293,7 @@ public enum HandleKind: String, Codable, Equatable, Sendable {
     case recorder = "Recorder"
     case sessionStore = "SessionStore"
     case replaySession = "ReplaySession"
+    case replayRun = "ReplayRun"
 }
 
 public struct HandleResult: Codable, Equatable, Sendable {
@@ -7741,6 +7748,20 @@ public struct RepairedToolCall: Codable, Equatable, Sendable {
     }
 }
 
+public struct ReplayCapabilities: Codable, Equatable, Sendable {
+    public var download: Bool
+    public var http: ReplayHttpCapabilities
+    public var polling: Bool
+    public var webSocket: Bool
+
+    public init(download: Bool, http: ReplayHttpCapabilities, polling: Bool, webSocket: Bool) {
+        self.download = download
+        self.http = http
+        self.polling = polling
+        self.webSocket = webSocket
+    }
+}
+
 public struct ReplayCreateParams: Codable, Equatable, Sendable {
     public var recordingsJsonl: String
 
@@ -7763,6 +7784,20 @@ public struct ReplayCreateParams: Codable, Equatable, Sendable {
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(self.recordingsJsonl, forKey: .recordingsJsonl)
+    }
+}
+
+public struct ReplayHttpCapabilities: Codable, Equatable, Sendable {
+    public var matchers: [ExchangeMatcher]
+    public var offlineProviders: [String]
+    public var pacing: [ReplayPacing]
+    public var selection: [Similarity]
+
+    public init(matchers: [ExchangeMatcher], offlineProviders: [String], pacing: [ReplayPacing], selection: [Similarity]) {
+        self.matchers = matchers
+        self.offlineProviders = offlineProviders
+        self.pacing = pacing
+        self.selection = selection
     }
 }
 
@@ -7826,6 +7861,97 @@ public indirect enum ReplayLiveResult: Codable, Equatable, Sendable {
     }
 }
 
+public struct ReplayOfflineModelParams: Codable, Equatable, Sendable {
+    public var provider: String?
+    public var seq: UInt64?
+
+    public init(provider: String? = nil, seq: UInt64? = nil) {
+        self.provider = provider
+        self.seq = seq
+    }
+    private enum CodingKeys: String, CodingKey {
+        case provider = "provider"
+        case seq = "seq"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.provider = try c.decodeIfPresent(String.self, forKey: .provider)
+        self.seq = try c.decodeIfPresent(UInt64.self, forKey: .seq)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(self.provider, forKey: .provider)
+        try c.encodeIfPresent(self.seq, forKey: .seq)
+    }
+}
+
+public struct ReplayOfflineModelResult: Codable, Equatable, Sendable {
+    public var handle: HandleId
+    public var kind: HandleKind
+
+    public init(handle: HandleId, kind: HandleKind) {
+        self.handle = handle
+        self.kind = kind
+    }
+}
+
+public struct ReplayOfflineParams: Codable, Equatable, Sendable {
+    public var abort: HandleIdInput?
+    public var input: InputRecord?
+    public var model: HandleIdInput?
+
+    public init(abort: HandleIdInput? = nil, input: InputRecord? = nil, model: HandleIdInput? = nil) {
+        self.abort = abort
+        self.input = input
+        self.model = model
+    }
+    private enum CodingKeys: String, CodingKey {
+        case abort = "abort"
+        case input = "input"
+        case model = "model"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.abort = try c.decodeIfPresent(HandleIdInput.self, forKey: .abort)
+        self.input = try c.decodeIfPresent(InputRecord.self, forKey: .input)
+        self.model = try c.decodeIfPresent(HandleIdInput.self, forKey: .model)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(self.abort, forKey: .abort)
+        try c.encodeIfPresent(self.input, forKey: .input)
+        try c.encodeIfPresent(self.model, forKey: .model)
+    }
+}
+
+public struct ReplayOfflineResult: Codable, Equatable, Sendable {
+    public var consumed: UInt64
+    public var result: ReplayLiveResult
+    public var total: UInt64
+
+    public init(consumed: UInt64, result: ReplayLiveResult, total: UInt64) {
+        self.consumed = consumed
+        self.result = result
+        self.total = total
+    }
+}
+
+public enum ReplayPacing: String, Codable, Equatable, Sendable {
+    case immediate = "immediate"
+}
+
 public struct ReplayPlan: Codable, Equatable, Sendable {
     public var calls: [ReplayPlannedCall]
 
@@ -7876,11 +8002,49 @@ public struct ReplayRecordingInfo: Codable, Equatable, Sendable {
     }
 }
 
+public struct ReplayRunHandle: Codable, Equatable, Sendable {
+    public var handle: HandleId
+
+    public init(handle: HandleId) {
+        self.handle = handle
+    }
+}
+
 public struct ReplaySessionHandle: Codable, Equatable, Sendable {
     public var handle: HandleId
 
     public init(handle: HandleId) {
         self.handle = handle
+    }
+}
+
+public struct ReplaySessionParams: Codable, Equatable, Sendable {
+    public var callId: String
+    public var matcher: ExchangeMatcher?
+
+    public init(callId: String, matcher: ExchangeMatcher? = nil) {
+        self.callId = callId
+        self.matcher = matcher
+    }
+    private enum CodingKeys: String, CodingKey {
+        case callId = "callId"
+        case matcher = "matcher"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.callId = try c.decode(String.self, forKey: .callId)
+        self.matcher = try c.decodeIfPresent(ExchangeMatcher.self, forKey: .matcher)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.callId, forKey: .callId)
+        try c.encodeIfPresent(self.matcher, forKey: .matcher)
     }
 }
 
@@ -8717,6 +8881,12 @@ public struct SettingFieldSpec: Codable, Equatable, Sendable {
         try c.encode(self.name, forKey: .name)
         try c.encode(self.required, forKey: .required)
     }
+}
+
+/// Prompt similarity strategy for [`ReplaySet::select`].
+public enum Similarity: String, Codable, Equatable, Sendable {
+    case score = "score"
+    case prefix = "prefix"
 }
 
 /// Image/video size in `{width}x{height}` format (e.g. `"1024x1024"`).

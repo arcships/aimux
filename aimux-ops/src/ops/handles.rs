@@ -363,6 +363,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
             HandleKind::Recorder,
             HandleKind::SessionStore,
             HandleKind::ReplaySession,
+            HandleKind::ReplayRun,
             HandleKind::Decision,
         ],
         request_type: TypeRef::of::<crate::ops::operation::EmptyParams>(),

@@ -1231,6 +1231,84 @@
           }
         },
         "op": {
+          "const": "replay.offline"
+        },
+        "params": {
+          "$ref": "../types/ReplayOfflineParams.json"
+        }
+      },
+      "required": [
+        "handle",
+        "op",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "abort": {
+          "$ref": "handle-id.json"
+        },
+        "handle": {
+          "$ref": "handle-id.json",
+          "not": {
+            "const": "0"
+          }
+        },
+        "op": {
+          "const": "replay.offlineModel"
+        },
+        "params": {
+          "$ref": "../types/ReplayOfflineModelParams.json"
+        }
+      },
+      "required": [
+        "handle",
+        "op",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "abort": {
+          "$ref": "handle-id.json"
+        },
+        "handle": {
+          "$ref": "handle-id.json",
+          "not": {
+            "const": "0"
+          }
+        },
+        "op": {
+          "const": "replay.session"
+        },
+        "params": {
+          "$ref": "../types/ReplaySessionParams.json"
+        }
+      },
+      "required": [
+        "handle",
+        "op",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "abort": {
+          "$ref": "handle-id.json"
+        },
+        "handle": {
+          "$ref": "handle-id.json",
+          "not": {
+            "const": "0"
+          }
+        },
+        "op": {
           "const": "reranking.rerank"
         },
         "params": {

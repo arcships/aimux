@@ -177,6 +177,11 @@ pub mod groq;
 pub mod jev;
 pub use jev::{JevConfig, JevDecisionModel, JevProvider};
 pub mod mistral;
+mod offline;
+pub use offline::{
+    OFFLINE_API_KEY, create_offline_provider, exchange_policy, is_known_provider,
+    is_offline_provider_supported, offline_provider_name, offline_provider_names,
+};
 pub mod openai;
 pub mod openai_compatible;
 pub use config_loader::{

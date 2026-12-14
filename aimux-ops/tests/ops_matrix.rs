@@ -131,8 +131,8 @@ async fn every_manifest_op_crosses_every_kind_and_invalid_handle_state() {
     let operations = manifest["ops"].as_array().unwrap();
     assert_eq!(
         operations.len(),
-        76,
-        "RFC inventory plus Decision and provider/registry extensions"
+        79,
+        "RFC inventory plus Decision, provider/registry, and RFC-0048 replay extensions"
     );
     let table: Vec<_> = operations
         .iter()
@@ -587,8 +587,42 @@ async fn handle_exhausted_negative_state_behaves_per_contract() {
         input: Captured::Captured {
             value: InputRecord::from_call_options(&CallOptions::default()),
         },
-        model_calls: Vec::new(),
-        exchanges: Vec::new(),
+        model_calls: vec![aimux_devtools::recording::ModelCallRecord {
+            seq: 0,
+            attempt: 1,
+            parent: None,
+            step_label: None,
+            model: RecordedModel {
+                provider: "openai.chat".into(),
+                model_id: "gpt-4o".into(),
+            },
+        }],
+        exchanges: vec![aimux_devtools::recording::Exchange {
+            exchange_id: "0.1.1".into(),
+            phase: aimux_devtools::recording::RecordedExchangePhase::Model,
+            model_call: aimux_devtools::recording::ModelCallRef { seq: 0, attempt: 1 },
+            exchange_index: 1,
+            boundary: aimux_devtools::recording::ExchangeBoundary::TransportLeaf,
+            request: aimux_devtools::recording::ExchangeRequest {
+                method: "POST".into(),
+                url: "https://api.openai.com/v1/chat/completions".into(),
+                headers: Vec::new(),
+                body: Captured::NotApplicable,
+            },
+            response: Some(aimux_devtools::recording::ExchangeResponse {
+                status: 200,
+                headers: Vec::new(),
+            }),
+            chunks: Captured::Captured { value: Vec::new() },
+            timing: aimux_devtools::recording::ExchangeTiming {
+                response_head_offset_us: Some(10),
+                terminal_offset_us: Some(20),
+            },
+            terminal: Some(aimux_devtools::recording::ExchangeTerminal::Completed {
+                by: aimux_devtools::recording::CompletionReason::Eof,
+            }),
+            truncated: None,
+        }],
         outcome: OutcomeRecord {
             status: OutcomeStatus::Success,
             ..Default::default()
@@ -607,6 +641,21 @@ async fn handle_exhausted_negative_state_behaves_per_contract() {
     .await
     .unwrap();
     let replay_id = HandleId(replay_created["handle"].as_str().unwrap().parse().unwrap());
+    let replay_run_created = dispatch::call(
+        ctx(owner),
+        replay_id,
+        "replay.session",
+        json!({"callId": "exhaust-replay"}),
+    )
+    .await
+    .unwrap();
+    let replay_run_id = HandleId(
+        replay_run_created["handle"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap(),
+    );
 
     let dropped = registry
         .insert(owner, Entry::Abort(Arc::new(AbortSignal::new())))
@@ -885,6 +934,12 @@ async fn handle_exhausted_negative_state_behaves_per_contract() {
                 HandleId(0),
                 json!({"recordingsJsonl": recording_jsonl}),
             ),
+            (
+                "replay.session",
+                replay_id,
+                json!({"callId": "exhaust-replay"}),
+            ),
+            ("replay.offlineModel", replay_run_id, json!({})),
         ],
     )
     .await;

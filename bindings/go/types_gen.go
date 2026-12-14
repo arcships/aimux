@@ -5224,6 +5224,28 @@ func (v *ExchangeBoundary) UnmarshalJSON(data []byte) error {
 	}
 }
 
+// Transport exchange matching mode (RFC-0048 §5.2).
+type ExchangeMatcher string
+
+const (
+	ExchangeMatcherExact      ExchangeMatcher = "exact"
+	ExchangeMatcherSequential ExchangeMatcher = "sequential"
+)
+
+func (v *ExchangeMatcher) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch ExchangeMatcher(s) {
+	case ExchangeMatcherExact, ExchangeMatcherSequential:
+		*v = ExchangeMatcher(s)
+		return nil
+	default:
+		return fmt.Errorf("invalid ExchangeMatcher: %q", s)
+	}
+}
+
 // Observed transport-leaf HTTP request.
 type ExchangeRequest struct {
 	Body    CapturedBase64   `json:"body"`
@@ -6537,6 +6559,7 @@ const (
 	HandleKindRecorder           HandleKind = "Recorder"
 	HandleKindSessionStore       HandleKind = "SessionStore"
 	HandleKindReplaySession      HandleKind = "ReplaySession"
+	HandleKindReplayRun          HandleKind = "ReplayRun"
 )
 
 func (v *HandleKind) UnmarshalJSON(data []byte) error {
@@ -6545,7 +6568,7 @@ func (v *HandleKind) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch HandleKind(s) {
-	case HandleKindProvider, HandleKindRegistry, HandleKindLanguage, HandleKindEmbedding, HandleKindImage, HandleKindSpeech, HandleKindTranscription, HandleKindReranking, HandleKindVideo, HandleKindSearch, HandleKindDecision, HandleKindFiles, HandleKindOperation, HandleKindAbort, HandleKindFetch, HandleKindWebSocket, HandleKindDownload, HandleKindCredentialResolver, HandleKindMiddleware, HandleKindTraceStore, HandleKindRecorder, HandleKindSessionStore, HandleKindReplaySession:
+	case HandleKindProvider, HandleKindRegistry, HandleKindLanguage, HandleKindEmbedding, HandleKindImage, HandleKindSpeech, HandleKindTranscription, HandleKindReranking, HandleKindVideo, HandleKindSearch, HandleKindDecision, HandleKindFiles, HandleKindOperation, HandleKindAbort, HandleKindFetch, HandleKindWebSocket, HandleKindDownload, HandleKindCredentialResolver, HandleKindMiddleware, HandleKindTraceStore, HandleKindRecorder, HandleKindSessionStore, HandleKindReplaySession, HandleKindReplayRun:
 		*v = HandleKind(s)
 		return nil
 	default:
@@ -10323,6 +10346,13 @@ type RepairedToolCall struct {
 	Type *string `json:"type,omitzero"`
 }
 
+type ReplayCapabilities struct {
+	Download  bool                   `json:"download"`
+	HTTP      ReplayHttpCapabilities `json:"http"`
+	Polling   bool                   `json:"polling"`
+	WebSocket bool                   `json:"webSocket"`
+}
+
 type ReplayCreateParams struct {
 	RecordingsJsonl string `json:"recordingsJsonl"`
 }
@@ -10359,6 +10389,13 @@ func (v *ReplayCreateParams) UnmarshalJSON(data []byte) error {
 	}
 	*v = ReplayCreateParams(tmp)
 	return nil
+}
+
+type ReplayHttpCapabilities struct {
+	Matchers         []ExchangeMatcher `json:"matchers"`
+	OfflineProviders []string          `json:"offlineProviders"`
+	Pacing           []ReplayPacing    `json:"pacing"`
+	Selection        []Similarity      `json:"selection"`
 }
 
 type ReplayInspection struct {
@@ -10449,6 +10486,96 @@ func (v ReplayLiveResultBranchDecideResult) MarshalJSON() ([]byte, error) {
 	return json.Marshal(v.Value)
 }
 
+type ReplayOfflineModelParams struct {
+	Provider *string `json:"provider,omitzero"`
+	Seq      *uint64 `json:"seq,omitzero"`
+}
+
+func (v *ReplayOfflineModelParams) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for ReplayOfflineModelParams, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "provider", "seq":
+		default:
+			return fmt.Errorf("unknown field %q in ReplayOfflineModelParams", key)
+		}
+	}
+	type alias ReplayOfflineModelParams
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = ReplayOfflineModelParams(tmp)
+	return nil
+}
+
+type ReplayOfflineModelResult struct {
+	Handle HandleID   `json:"handle"`
+	Kind   HandleKind `json:"kind"`
+}
+
+type ReplayOfflineParams struct {
+	Abort *HandleIdInput `json:"abort,omitzero"`
+	Input *InputRecord   `json:"input,omitzero"`
+	Model *HandleIdInput `json:"model,omitzero"`
+}
+
+func (v *ReplayOfflineParams) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for ReplayOfflineParams, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "abort", "input", "model":
+		default:
+			return fmt.Errorf("unknown field %q in ReplayOfflineParams", key)
+		}
+	}
+	type alias ReplayOfflineParams
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = ReplayOfflineParams(tmp)
+	return nil
+}
+
+type ReplayOfflineResult struct {
+	Consumed uint64           `json:"consumed"`
+	Result   ReplayLiveResult `json:"result"`
+	Total    uint64           `json:"total"`
+}
+
+type ReplayPacing string
+
+const (
+	ReplayPacingImmediate ReplayPacing = "immediate"
+)
+
+func (v *ReplayPacing) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch ReplayPacing(s) {
+	case ReplayPacingImmediate:
+		*v = ReplayPacing(s)
+		return nil
+	default:
+		return fmt.Errorf("invalid ReplayPacing: %q", s)
+	}
+}
+
 type ReplayPlan struct {
 	Calls []ReplayPlannedCall `json:"calls"`
 }
@@ -10474,8 +10601,51 @@ type ReplayRecordingInfo struct {
 	TransportClosed bool               `json:"transportClosed"`
 }
 
+type ReplayRunHandle struct {
+	Handle HandleID `json:"handle"`
+}
+
 type ReplaySessionHandle struct {
 	Handle HandleID `json:"handle"`
+}
+
+type ReplaySessionParams struct {
+	CallID  string           `json:"callId"`
+	Matcher *ExchangeMatcher `json:"matcher,omitzero"`
+}
+
+func (v *ReplaySessionParams) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for ReplaySessionParams, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "callId", "matcher":
+		default:
+			return fmt.Errorf("unknown field %q in ReplaySessionParams", key)
+		}
+	}
+	for _, req := range []string{"callId"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in ReplaySessionParams", req)
+		}
+	}
+	for _, req := range []string{"callId"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in ReplaySessionParams must not be null", req)
+		}
+	}
+	type alias ReplaySessionParams
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = ReplaySessionParams(tmp)
+	return nil
 }
 
 // Computed replayability flags and machine-readable reason codes.
@@ -11212,6 +11382,28 @@ func (v *SettingFieldSpec) UnmarshalJSON(data []byte) error {
 	}
 	*v = SettingFieldSpec(tmp)
 	return nil
+}
+
+// Prompt similarity strategy for [`ReplaySet::select`].
+type Similarity string
+
+const (
+	SimilarityScore  Similarity = "score"
+	SimilarityPrefix Similarity = "prefix"
+)
+
+func (v *Similarity) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch Similarity(s) {
+	case SimilarityScore, SimilarityPrefix:
+		*v = Similarity(s)
+		return nil
+	default:
+		return fmt.Errorf("invalid Similarity: %q", s)
+	}
 }
 
 // Image/video size in `{width}x{height}` format (e.g. `"1024x1024"`).
@@ -16289,6 +16481,8 @@ func NewDTO(name string) (any, error) {
 		return new(Exchange), nil
 	case "ExchangeBoundary":
 		return new(ExchangeBoundary), nil
+	case "ExchangeMatcher":
+		return new(ExchangeMatcher), nil
 	case "ExchangeRequest":
 		return new(ExchangeRequest), nil
 	case "ExchangeResponse":
@@ -16561,22 +16755,40 @@ func NewDTO(name string) (any, error) {
 		return new(RegistryUpdateResult), nil
 	case "RepairedToolCall":
 		return new(RepairedToolCall), nil
+	case "ReplayCapabilities":
+		return new(ReplayCapabilities), nil
 	case "ReplayCreateParams":
 		return new(ReplayCreateParams), nil
+	case "ReplayHttpCapabilities":
+		return new(ReplayHttpCapabilities), nil
 	case "ReplayInspection":
 		return new(ReplayInspection), nil
 	case "ReplayLiveParams":
 		return new(ReplayLiveParams), nil
 	case "ReplayLiveResult":
 		return new(ReplayLiveResult), nil
+	case "ReplayOfflineModelParams":
+		return new(ReplayOfflineModelParams), nil
+	case "ReplayOfflineModelResult":
+		return new(ReplayOfflineModelResult), nil
+	case "ReplayOfflineParams":
+		return new(ReplayOfflineParams), nil
+	case "ReplayOfflineResult":
+		return new(ReplayOfflineResult), nil
+	case "ReplayPacing":
+		return new(ReplayPacing), nil
 	case "ReplayPlan":
 		return new(ReplayPlan), nil
 	case "ReplayPlannedCall":
 		return new(ReplayPlannedCall), nil
 	case "ReplayRecordingInfo":
 		return new(ReplayRecordingInfo), nil
+	case "ReplayRunHandle":
+		return new(ReplayRunHandle), nil
 	case "ReplaySessionHandle":
 		return new(ReplaySessionHandle), nil
+	case "ReplaySessionParams":
+		return new(ReplaySessionParams), nil
 	case "Replayability":
 		return new(Replayability), nil
 	case "RequestCacheHints":
@@ -16639,6 +16851,8 @@ func NewDTO(name string) (any, error) {
 		return new(SettingFieldKind), nil
 	case "SettingFieldSpec":
 		return new(SettingFieldSpec), nil
+	case "Similarity":
+		return new(Similarity), nil
 	case "Size":
 		return new(Size), nil
 	case "Source":
