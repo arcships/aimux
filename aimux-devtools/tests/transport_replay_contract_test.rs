@@ -57,18 +57,29 @@ fn test_policy(model_provider: &str) -> ExchangePolicy {
     }
 }
 
-fn exchange(
-    seq: u64,
-    attempt: u32,
-    index: u32,
-    phase: RecordedExchangePhase,
+fn ex_req(
     method: &str,
     url: &str,
     headers: Vec<RecordedHeader>,
     body: Captured<String>,
-    response: Option<ExchangeResponse>,
-    chunks: Captured<Vec<ResponseChunk>>,
-    terminal: Option<ExchangeTerminal>,
+) -> ExchangeRequest {
+    ExchangeRequest {
+        method: method.to_owned(),
+        url: url.to_owned(),
+        headers,
+        body,
+    }
+}
+
+fn exchange(
+    (seq, attempt, index): (u64, u32, u32),
+    phase: RecordedExchangePhase,
+    request: ExchangeRequest,
+    (response, chunks, terminal): (
+        Option<ExchangeResponse>,
+        Captured<Vec<ResponseChunk>>,
+        Option<ExchangeTerminal>,
+    ),
 ) -> Exchange {
     let has_response = response.is_some();
     Exchange {
@@ -77,12 +88,7 @@ fn exchange(
         model_call: ModelCallRef { seq, attempt },
         exchange_index: index,
         boundary: ExchangeBoundary::TransportLeaf,
-        request: ExchangeRequest {
-            method: method.to_owned(),
-            url: url.to_owned(),
-            headers,
-            body,
-        },
+        request,
         response,
         chunks,
         timing: ExchangeTiming {
@@ -194,25 +200,27 @@ async fn exact_json_compares_exact_decimals_without_f64_rounding_and_ignores_key
         "openai.chat",
         single_call("openai.chat"),
         vec![exchange(
-            0,
-            1,
-            1,
+            (0, 1, 1),
             RecordedExchangePhase::Model,
-            "POST",
-            "https://api.openai.com/v1/chat/completions",
-            vec![
-                header("authorization", None),
-                header("content-type", Some("application/json")),
-                header("user-agent", Some("recorded-ua")),
-            ],
-            Captured::Captured {
-                value: b64(recorded_body),
-            },
-            resp,
-            chunks,
-            Some(ExchangeTerminal::Completed {
-                by: CompletionReason::Eof,
-            }),
+            ex_req(
+                "POST",
+                "https://api.openai.com/v1/chat/completions",
+                vec![
+                    header("authorization", None),
+                    header("content-type", Some("application/json")),
+                    header("user-agent", Some("recorded-ua")),
+                ],
+                Captured::Captured {
+                    value: b64(recorded_body),
+                },
+            ),
+            (
+                resp,
+                chunks,
+                Some(ExchangeTerminal::Completed {
+                    by: CompletionReason::Eof,
+                }),
+            ),
         )],
     );
 
@@ -324,24 +332,26 @@ async fn exact_multipart_ignores_boundary_compares_json_and_binary_parts() {
         "openai.chat",
         single_call("openai.chat"),
         vec![exchange(
-            0,
-            1,
-            1,
+            (0, 1, 1),
             RecordedExchangePhase::Model,
-            "POST",
-            "https://api.openai.com/v1/files",
-            vec![header(
-                "content-type",
-                Some("multipart/form-data; boundary=rec-bound"),
-            )],
-            Captured::Captured {
-                value: b64(rec_body),
-            },
-            resp,
-            chunks,
-            Some(ExchangeTerminal::Completed {
-                by: CompletionReason::Eof,
-            }),
+            ex_req(
+                "POST",
+                "https://api.openai.com/v1/files",
+                vec![header(
+                    "content-type",
+                    Some("multipart/form-data; boundary=rec-bound"),
+                )],
+                Captured::Captured {
+                    value: b64(rec_body),
+                },
+            ),
+            (
+                resp,
+                chunks,
+                Some(ExchangeTerminal::Completed {
+                    by: CompletionReason::Eof,
+                }),
+            ),
         )],
     );
 
@@ -413,22 +423,24 @@ async fn exact_strips_auth_query_checks_semantic_headers_and_never_leaks_values(
         "google.generative-ai",
         single_call("google.generative-ai"),
         vec![exchange(
-            0,
-            1,
-            1,
+            (0, 1, 1),
             RecordedExchangePhase::Model,
-            "POST",
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini:generateContent?alt=sse",
-            vec![
-                header("x-goog-api-key", None),
-                header("content-type", Some("application/json")),
-            ],
-            Captured::Captured { value: b64(b"{}") },
-            resp,
-            chunks,
-            Some(ExchangeTerminal::Completed {
-                by: CompletionReason::Eof,
-            }),
+            ex_req(
+                "POST",
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini:generateContent?alt=sse",
+                vec![
+                    header("x-goog-api-key", None),
+                    header("content-type", Some("application/json")),
+                ],
+                Captured::Captured { value: b64(b"{}") },
+            ),
+            (
+                resp,
+                chunks,
+                Some(ExchangeTerminal::Completed {
+                    by: CompletionReason::Eof,
+                }),
+            ),
         )],
     );
     let session = ReplaySession::new(rec.clone(), ExchangeMatcher::Exact, test_policy).unwrap();
@@ -512,73 +524,81 @@ async fn causal_ordering_handles_retries_parallel_seqs_and_non_blocking_auxiliar
         calls,
         vec![
             exchange(
-                0,
-                1,
-                1,
+                (0, 1, 1),
                 RecordedExchangePhase::Auxiliary,
-                "GET",
-                "https://api.openai.com/v1/aux",
-                vec![],
-                Captured::NotApplicable,
-                raux,
-                caux,
-                Some(ExchangeTerminal::Completed {
-                    by: CompletionReason::Eof,
-                }),
+                ex_req(
+                    "GET",
+                    "https://api.openai.com/v1/aux",
+                    vec![],
+                    Captured::NotApplicable,
+                ),
+                (
+                    raux,
+                    caux,
+                    Some(ExchangeTerminal::Completed {
+                        by: CompletionReason::Eof,
+                    }),
+                ),
             ),
             exchange(
-                0,
-                1,
-                2,
+                (0, 1, 2),
                 RecordedExchangePhase::Model,
-                "POST",
-                "https://api.openai.com/v1/chat/completions",
-                vec![header("content-type", Some("application/json"))],
-                Captured::Captured {
-                    value: b64(br#"{"seq":0}"#),
-                },
-                Some(ExchangeResponse {
-                    status: 503,
-                    headers: r1.unwrap().headers,
-                }),
-                c1,
-                Some(ExchangeTerminal::Completed {
-                    by: CompletionReason::Eof,
-                }),
+                ex_req(
+                    "POST",
+                    "https://api.openai.com/v1/chat/completions",
+                    vec![header("content-type", Some("application/json"))],
+                    Captured::Captured {
+                        value: b64(br#"{"seq":0}"#),
+                    },
+                ),
+                (
+                    Some(ExchangeResponse {
+                        status: 503,
+                        headers: r1.unwrap().headers,
+                    }),
+                    c1,
+                    Some(ExchangeTerminal::Completed {
+                        by: CompletionReason::Eof,
+                    }),
+                ),
             ),
             exchange(
-                0,
-                2,
-                1,
+                (0, 2, 1),
                 RecordedExchangePhase::Model,
-                "POST",
-                "https://api.openai.com/v1/chat/completions",
-                vec![header("content-type", Some("application/json"))],
-                Captured::Captured {
-                    value: b64(br#"{"seq":0}"#),
-                },
-                r2,
-                c2,
-                Some(ExchangeTerminal::Completed {
-                    by: CompletionReason::Eof,
-                }),
+                ex_req(
+                    "POST",
+                    "https://api.openai.com/v1/chat/completions",
+                    vec![header("content-type", Some("application/json"))],
+                    Captured::Captured {
+                        value: b64(br#"{"seq":0}"#),
+                    },
+                ),
+                (
+                    r2,
+                    c2,
+                    Some(ExchangeTerminal::Completed {
+                        by: CompletionReason::Eof,
+                    }),
+                ),
             ),
             exchange(
-                1,
-                1,
-                1,
+                (1, 1, 1),
                 RecordedExchangePhase::Model,
-                "POST",
-                "https://api.openai.com/v1/chat/completions",
-                vec![header("content-type", Some("application/json"))],
-                Captured::Captured {
-                    value: b64(br#"{"seq":1}"#),
-                },
-                r3,
-                c3,
-                Some(ExchangeTerminal::Completed {
-                    by: CompletionReason::Eof,
-                }),
+                ex_req(
+                    "POST",
+                    "https://api.openai.com/v1/chat/completions",
+                    vec![header("content-type", Some("application/json"))],
+                    Captured::Captured {
+                        value: b64(br#"{"seq":1}"#),
+                    },
+                ),
+                (
+                    r3,
+                    c3,
+                    Some(ExchangeTerminal::Completed {
+                        by: CompletionReason::Eof,
+                    }),
+                ),
             ),
         ],
     );
@@ -659,34 +679,38 @@ async fn ambiguous_matches_error_unless_responses_are_identical() {
             calls.clone(),
             vec![
                 exchange(
-                    0,
-                    1,
-                    1,
+                    (0, 1, 1),
                     RecordedExchangePhase::Model,
-                    "POST",
-                    "https://api.openai.com/v1/chat/completions",
-                    vec![header("content-type", Some("application/json"))],
-                    Captured::Captured { value: b64(b"{}") },
-                    r1,
-                    c1,
-                    Some(ExchangeTerminal::Completed {
-                        by: CompletionReason::Eof,
-                    }),
+                    ex_req(
+                        "POST",
+                        "https://api.openai.com/v1/chat/completions",
+                        vec![header("content-type", Some("application/json"))],
+                        Captured::Captured { value: b64(b"{}") },
+                    ),
+                    (
+                        r1,
+                        c1,
+                        Some(ExchangeTerminal::Completed {
+                            by: CompletionReason::Eof,
+                        }),
+                    ),
                 ),
                 exchange(
-                    1,
-                    1,
-                    1,
+                    (1, 1, 1),
                     RecordedExchangePhase::Model,
-                    "POST",
-                    "https://api.openai.com/v1/chat/completions",
-                    vec![header("content-type", Some("application/json"))],
-                    Captured::Captured { value: b64(b"{}") },
-                    r2,
-                    c2,
-                    Some(ExchangeTerminal::Completed {
-                        by: CompletionReason::Eof,
-                    }),
+                    ex_req(
+                        "POST",
+                        "https://api.openai.com/v1/chat/completions",
+                        vec![header("content-type", Some("application/json"))],
+                        Captured::Captured { value: b64(b"{}") },
+                    ),
+                    (
+                        r2,
+                        c2,
+                        Some(ExchangeTerminal::Completed {
+                            by: CompletionReason::Eof,
+                        }),
+                    ),
                 ),
             ],
         )
@@ -744,21 +768,23 @@ async fn sequential_allows_exact_blocked_recordings_and_enforces_method_and_path
         "openai.chat",
         single_call("openai.chat"),
         vec![exchange(
-            0,
-            1,
-            1,
+            (0, 1, 1),
             RecordedExchangePhase::Model,
-            "POST",
-            "https://api.openai.com/v1/chat/completions",
-            vec![header("x-unregistered", None)],
-            Captured::Forbidden {
-                reason: ForbiddenReason::SensitiveField,
-            },
-            resp,
-            chunks,
-            Some(ExchangeTerminal::Completed {
-                by: CompletionReason::ProtocolMarker,
-            }),
+            ex_req(
+                "POST",
+                "https://api.openai.com/v1/chat/completions",
+                vec![header("x-unregistered", None)],
+                Captured::Forbidden {
+                    reason: ForbiddenReason::SensitiveField,
+                },
+            ),
+            (
+                resp,
+                chunks,
+                Some(ExchangeTerminal::Completed {
+                    by: CompletionReason::ProtocolMarker,
+                }),
+            ),
         )],
     );
 
@@ -827,17 +853,15 @@ async fn terminals_preserve_retryability_abandoned_beyond_end_and_cancellation()
             "openai.chat",
             single_call("openai.chat"),
             vec![exchange(
-                0,
-                1,
-                1,
+                (0, 1, 1),
                 RecordedExchangePhase::Model,
-                "POST",
-                "https://api.openai.com/v1/chat/completions",
-                vec![],
-                Captured::NotApplicable,
-                resp,
-                chunks,
-                Some(ExchangeTerminal::Completed { by }),
+                ex_req(
+                    "POST",
+                    "https://api.openai.com/v1/chat/completions",
+                    vec![],
+                    Captured::NotApplicable,
+                ),
+                (resp, chunks, Some(ExchangeTerminal::Completed { by })),
             )],
         );
         let session =
@@ -869,17 +893,19 @@ async fn terminals_preserve_retryability_abandoned_beyond_end_and_cancellation()
             "openai.chat",
             single_call("openai.chat"),
             vec![exchange(
-                0,
-                1,
-                1,
+                (0, 1, 1),
                 RecordedExchangePhase::Model,
-                "POST",
-                "https://api.openai.com/v1/chat/completions",
-                vec![],
-                Captured::NotApplicable,
-                None,
-                Captured::NotApplicable,
-                Some(ExchangeTerminal::Error { kind }),
+                ex_req(
+                    "POST",
+                    "https://api.openai.com/v1/chat/completions",
+                    vec![],
+                    Captured::NotApplicable,
+                ),
+                (
+                    None,
+                    Captured::NotApplicable,
+                    Some(ExchangeTerminal::Error { kind }),
+                ),
             )],
         );
         let session =
@@ -904,17 +930,15 @@ async fn terminals_preserve_retryability_abandoned_beyond_end_and_cancellation()
         "openai.chat",
         single_call("openai.chat"),
         vec![exchange(
-            0,
-            1,
-            1,
+            (0, 1, 1),
             RecordedExchangePhase::Model,
-            "POST",
-            "https://api.openai.com/v1/chat/completions",
-            vec![],
-            Captured::NotApplicable,
-            resp,
-            chunks,
-            Some(ExchangeTerminal::Abandoned),
+            ex_req(
+                "POST",
+                "https://api.openai.com/v1/chat/completions",
+                vec![],
+                Captured::NotApplicable,
+            ),
+            (resp, chunks, Some(ExchangeTerminal::Abandoned)),
         )],
     );
     let stop_early = ReplaySession::new(
@@ -978,30 +1002,32 @@ async fn terminals_preserve_retryability_abandoned_beyond_end_and_cancellation()
         "openai.chat",
         single_call("openai.chat"),
         vec![exchange(
-            0,
-            1,
-            1,
+            (0, 1, 1),
             RecordedExchangePhase::Model,
-            "POST",
-            "https://api.openai.com/v1/chat/completions",
-            vec![],
-            Captured::NotApplicable,
-            resp,
-            Captured::Captured {
-                value: vec![
-                    ResponseChunk {
-                        offset_us: 100,
-                        data: b64(b"c1"),
-                    },
-                    ResponseChunk {
-                        offset_us: 150,
-                        data: b64(b"c2"),
-                    },
-                ],
-            },
-            Some(ExchangeTerminal::Completed {
-                by: CompletionReason::Eof,
-            }),
+            ex_req(
+                "POST",
+                "https://api.openai.com/v1/chat/completions",
+                vec![],
+                Captured::NotApplicable,
+            ),
+            (
+                resp,
+                Captured::Captured {
+                    value: vec![
+                        ResponseChunk {
+                            offset_us: 100,
+                            data: b64(b"c1"),
+                        },
+                        ResponseChunk {
+                            offset_us: 150,
+                            data: b64(b"c2"),
+                        },
+                    ],
+                },
+                Some(ExchangeTerminal::Completed {
+                    by: CompletionReason::Eof,
+                }),
+            ),
         )],
     );
     let cancelled = ReplaySession::new(
@@ -1060,19 +1086,21 @@ fn replay_session_rejects_unreplayable_and_url_download_recordings() {
         "openai.chat",
         single_call("openai.chat"),
         vec![exchange(
-            0,
-            1,
-            1,
+            (0, 1, 1),
             RecordedExchangePhase::Model,
-            "POST",
-            "https://api.openai.com/v1/chat/completions",
-            vec![],
-            Captured::NotApplicable,
-            resp.clone(),
-            chunks.clone(),
-            Some(ExchangeTerminal::Completed {
-                by: CompletionReason::Eof,
-            }),
+            ex_req(
+                "POST",
+                "https://api.openai.com/v1/chat/completions",
+                vec![],
+                Captured::NotApplicable,
+            ),
+            (
+                resp.clone(),
+                chunks.clone(),
+                Some(ExchangeTerminal::Completed {
+                    by: CompletionReason::Eof,
+                }),
+            ),
         )],
     );
     truncated.exchanges[0].truncated = Some(TruncationInfo {
@@ -1092,19 +1120,21 @@ fn replay_session_rejects_unreplayable_and_url_download_recordings() {
         "openai.chat",
         single_call("openai.chat"),
         vec![exchange(
-            0,
-            1,
-            1,
+            (0, 1, 1),
             RecordedExchangePhase::Model,
-            "POST",
-            "https://api.openai.com/v1/chat/completions",
-            vec![],
-            Captured::NotApplicable,
-            resp,
-            chunks,
-            Some(ExchangeTerminal::Completed {
-                by: CompletionReason::Eof,
-            }),
+            ex_req(
+                "POST",
+                "https://api.openai.com/v1/chat/completions",
+                vec![],
+                Captured::NotApplicable,
+            ),
+            (
+                resp,
+                chunks,
+                Some(ExchangeTerminal::Completed {
+                    by: CompletionReason::Eof,
+                }),
+            ),
         )],
     );
     url_input.input = Captured::Captured {
