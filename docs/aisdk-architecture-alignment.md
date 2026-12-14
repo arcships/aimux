@@ -1494,7 +1494,15 @@ providerOptions 的 namespace 不跟随 registry alias。将 `openai` 注册为 
 - feature 组合矩阵 CI（§9.2）。
 - 协议 fixture 扩到四个家族以外，逐字段比对结果与流（§9.3）。
 - CLI 探测加 `--method`；现在 OpenAI 只能探测 Responses（§4.6、RFC-0025）。
-- 录制 schema 3（§4.3、§4.4）；在 #268 之后作为单独的后续 PR 做，发版前完成。在此之前仍写主线的 schema 2，`ProviderRecord` 只记身份；主线写的录制可以读取（只有主线写的字段忽略，只有新层写的字段读时可缺省；公共 JSON 层把信封与其中的选项、结果写成 camelCase，主线的 snake_case 信封键作为别名读取），回放不了的部分在回放时报错说明。
+- 录制 schema 3 与 HTTP 传输级离线回放（已交付，§4.3、§4.4，RFC-0048 PR #574、PR #575）：`aimux-devtools` 已落地严格 schema 3 读写（`RECORDING_SCHEMA = 3`、`CapturePolicy::{Metadata, Payload}`、四态 `Captured<T>`、`ExchangePolicy` 默认拒绝脱敏、6 MiB/body、8 MiB/line、64 MiB 在途预算、`Recording::replayability` 重算与 `ReplaySet`）并移除 schema 1/2 读取、`ProviderRecord`、`MockReplayModel`、`MockDecisionReplayModel` 与 `rebuild_provider`；传输级回放已落地 `ReplaySession`、`ReplayFetch`、因果 `(seq, attempt)` 匹配、`Exact`（RFC 8259 精确十进制 JSON 与忽略 boundary 的 MIME multipart 规范化）/`Sequential`/`Score`/`Prefix`、`create_offline_provider`、`aimux-ops` 的 `HandleKind::ReplayRun` / `replay.session` / `replay.offlineModel` / `replay.offline` / `replay.capabilities`（Current）、`aimux-replay --mock` 与 `aimux-web` mock 模式。以下 RFC-0048 §9 明确未做项与登记差异保留为已知差距：
+  - WebSocket 录制与回放（RFC-0048 §9）：当前被录制的三个操作（`generate_text`、`stream_text`、`decide`）不走 WebSocket，schema 3 顶层不含 `wsSessions` 且 reader 拒绝未知字段；后续支持 WebSocket 需升级 schema 版本。
+  - 下载与轮询回放（RFC-0048 §9）：输入包含 URL 文件或图片的录制在离线回放时返回 `ReplayNotPossible`，防止离线路径触发网络请求；`replay.capabilities` 中 `webSocket`、`download`、`polling` 均报告 `false`。
+  - 流式增量 sanitizer（RFC-0048 §9、RFC-0041 §5）：响应分块在交换终态前缓存并在终态整段判定，含敏感字段、媒体类型未登记或无法判定时整段记 `forbidden`；请求 JSON 体含敏感字段时整段记 `forbidden`。
+  - 部分鉴权与路径模板包的离线组装配方（RFC-0048 §6、§9）：9 个需 SigV4 / Vertex ADC / Azure token / Basic Auth / 搜索 CX 或无默认 URL 的包（`amazon_bedrock`、`anthropic_aws`、`aws_polly`、`azure`、`dataforseo`、`google_pse`、`google_vertex`、`openai_compatible`、`searxng`）以及 12 个 path 含模板参数的预设（`cloudflare`、`cloudflare_workers_ai` 与 10 个 `vertex_ai_*_models` 预设）尚无离线配方，返回 `OfflineConstructionUnavailable`（5 个仅 host 含参数的预设以占位 host 支持，`jev` 已补 `JevConfig.fetch`，`codex` 按 API-key 通道支持）。
+  - `Recorded` / `Scaled` 节奏与虚拟时钟（RFC-0048 §9）：仅实现 `Immediate` 节奏，不等待录下间隔，也不注入虚拟时钟加速 core 重试退避。
+  - `fixture` 导出策略、`probe` / `diff` / `session` 治理命令与证据台账（RFC-0048 §9、RFC-0041 G4/G5）：本期未实现。
+  - 动态 ID 的双射映射（RFC-0048 §5.2、§9、RFC-0041 §7）：`Exact` 对 tool-call ID、previous-response ID 与业务时间戳按字面比较，不做登记字段的双射符号映射。
+  - Schema 3 形状与采集预算登记差异（RFC-0048 §9）：相对 RFC-0041 §4.1，`outcome` 仅对 `errorDetail` / `decisionResult` 包装 `Captured<T>`、`Captured<T>` 含 `not-applicable`、顶层无 `wsSessions`、传输错误终态不存原文（已在 `rfc/0041-replay-governance.md` §4.1 登记修订）；回放可见差异包括传输错误文字固定为 `replayed <kind> error`、仅留名字的响应头不返回、`outcome.error` 不带 ops 错误码；单行 8 MiB、每条录制 base64 后 6 MiB body、64 MiB 在途与 4096 条 JSONL 队列沿用 RFC-0041 §4.2 建议值，尚无压测数据。
 - Bedrock Mantle 仍是 registry 预设（OpenAI 兼容 chat），只对齐了 user-agent。上游 `createBedrockMantle` 是完整 provider，有 chat、responses 两种模型和自己的鉴权（amazon-bedrock 5.0.100 `mantle/bedrock-mantle-provider.ts:122-273`；§4.1）。
 - `decide` 的 onStart / onEnd 回调与 tracing span（`ai@7.0.128 src/decide/decide.ts:95-190`），随 Telemetry 一起做（§3.5）。
 - AWS SigV4 fetch（Bedrock、Anthropic-AWS）也给 GET 请求签名，即 `list_models`；上游只签带 body 的 POST（`amazon-bedrock-sigv4-fetch.ts:57-62`、`anthropic-aws-fetch.ts:57-62`）。模型列表是 aimux 独有的接口，不签名就调不通，所以保留这一差异，不再修改（§3.3）。
@@ -1511,7 +1519,7 @@ providerOptions 的 namespace 不跟随 registry alias。将 `openai` 注册为 
 - RFC-0039 D9：唯一的重试提示解析器位于 `aimux_core::error::retry_after_ms_from_headers`，供 core 重试和 provider 轮询使用，ops 不再重新导出也不再派生提示；已解析但无效的优先数值阻止回退、格式错误的文本允许回退，因为信封不带重试提示（#334）（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 D10：未暴露 stdio、宿主 fetch/token/model/telemetry 回调、单次原始二进制上传、原生透传及 skills/Batch/Evaluation 操作，因为这些能力需要超出现有引擎范围的独立实现（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 D11（已交付）：维护者接受 D8 在 ops/ABI 切换后按 RFC-0042 交付，ts-rs 与 `scripts/gen_ts_types.py` 在此之前保留为业务类型过渡链；#268 已交付 D8，`aimux-codegen` 生成业务 schema 与各绑定的 DTO，过渡链及其漂移门禁已删除，类型漂移由 `cargo run -p aimux-codegen -- --check` 与 `python3 scripts/check_dto_vectors.py <语言>` 把关，G-d 随之关闭（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
-- RFC-0039 D12：维护者接受 schema-2 读写保留至 #268 之后单独的后续 PR；该 PR 按 RFC-0041 迁移到 schema 3 并删除 schema-2 及更早格式的读取，须在发版前合入，不能提前删除，也不能作为长期兼容路径保留（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
+- RFC-0039 D12（已由 RFC-0048 PR #574、PR #575 关闭）：schema-2 读写保留期已结束；`aimux-devtools::recording` 写入并严格校验 schema 3，schema 1/2 读取与 `ProviderRecord` 已删除，非 schema 3 输入返回 `UnsupportedRecordingSchema`（码 106）（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 D13：Node 把大于 2^53 的整数按 IEEE 双精度处理，解码再编码时会舍入，DTO 向量检查对 Node 按 double 比较；`ModelLimits/002.json`（u64::MAX）和 `ModelLimits/003.json`（2^53+1）覆盖这一例外，取代随 #334 删除的信封重试提示字段中的 2^64-1；它与 RFC-0042 §7.2 "任意 JSON number 不得静默舍入、便捷投影显式校验"存在差异，因为 JS number 无法无损表示这类整数；句柄与序号是十进制字符串，不受影响（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 D14：Go 把单值（字面量）标签字段解码为普通字符串，接受任意取值，而 Java、Dart、Swift、Python 拒绝其他取值（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 D15：Java 与 Dart 以有符号 64 位整数保存整数，无法表示大于 2^63-1 的 u64，因此含这类值的向量对这两种语言不参与检查：`ModelLimits/002.json`（u64::MAX）在这两种语言跳过，`ModelLimits/003.json`（2^53+1，在 i64 范围内）照常运行（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
@@ -1520,15 +1528,15 @@ providerOptions 的 namespace 不跟随 registry alias。将 `openai` 注册为 
 - RFC-0039 D18：Java 绑定中 14 个 C ABI 原语的 JNA 声明（`AimuxFFI.java`）手写，`AbiContractTest` 固定 14 个原语的名单和可移植的 `size_t` 宽度，并对 C 夹具库实际调用；原语集合很小且随 ABI 版本冻结，生成一份不会减少漂移来源（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 D19：`docs/api/` 下的参考文档是手写说明并链接到生成的类型文件，只有 `docs/api/providers.md` 由 `scripts/gen_providers_doc.py` 生成并由 CI 检查；`aimux-codegen --check` 覆盖全部生成的代码、schema 和常量文件，不覆盖文档表格（[实现说明](rfc-0039-implementation.md#registered-differences-from-rfc-0039)）。
 - RFC-0039 G-a：录制器、会话存储挂接及推断状态仍为进程全局，因为按所有者隔离采集需要修改 core 的运行时上下文（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
-- RFC-0039 G-b：`aimux-core/src/recording.rs` 的写入格式是 schema 2，读取接受 schema 1 和 2，因为迁至 schema 3 并移除旧 schema 读取计划作为 #268 之后单独的后续 PR 按 RFC-0041 完成，并在发版前合入（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
-- RFC-0039 G-c：`credential.create` 和 `replay.capabilities` 仍属 Future 并返回 UnsupportedFunctionality，回放只保留既有 Language/Decision 模型路径，因为尚未实现凭据构造及 Fetch/WebSocket/Download 回放引擎（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
+- RFC-0039 G-b（已由 RFC-0048 PR #574、PR #575 关闭）：`aimux-devtools::recording` 读写均采用严格 schema 3（`CapturePolicy::{Metadata, Payload}`、四态 `Captured<T>`、`ExchangePolicy` 脱敏与预算、`Replayability` 重算），schema 1/2 读取已移除并返回 `UnsupportedRecordingSchema`（码 106）；未做项见上方 RFC-0048 §9 登记条目（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
+- RFC-0039 G-c（已由 RFC-0048 §7、PR #575 收窄为仅剩 `credential.create`）：`credential.create` 仍属 Future 并返回 `UnsupportedFunctionality`；`replay.capabilities` 已升为 Current，如实报告 HTTP 传输回放能力（`webSocket`/`download`/`polling` 为 `false`）（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
 - RFC-0039 G-d（已由 #268 关闭）：`aimux-codegen` 从 Rust 类型生成业务 schema 与各绑定的 DTO（RFC-0042 D8），ts-rs 与 `scripts/gen_ts_types.py` 已删除（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
 - RFC-0039 G-e：发布配置已将 ops 排在 FFI 前并打包头文件，但本文尚未提供所有平台产物的安装和运行验证，因为构建与打包定义不能证明发布验收完成（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
 - RFC-0039 G-f（部分关闭）：静态包描述（`provider.descriptors`）、全部 329 个包的权威默认方法以及直接语言子方法分发（`Provider::language_model_with_api`、`provider.model`、`model.resolve`）均已交付；句柄粒度的完整构造来源、非语言类厂商扩展方法（`provider.invoke` 仍只接受 `listModels`）以及文本请求直接传字符串/registry 模型提升仍未提供，因为注册项仍保留规范 Arc 且文本请求仍要求已解析的模型句柄（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
 - RFC-0039 G-g：队列和线格式限制尚不能约束所有 provider 分配及 core 现有的无界文本转发队列，因为本层只控制已准入的数据，不改写 core 的流式内部实现（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
 - RFC-0039 G-h：已为全部清单类型生成逐类型 `revision` 与传递 `schemaHash`、`TYPE_SCHEMA_HASHES` 及绑定 load fallback 协商（`MANIFEST_DIGEST` 快速路径 + 校验 `TYPE_SCHEMA_HASHES` 全部类型匹配 `manifest.types[].schemaHash`），并补齐 DTO Schema 与跨语言 parity vectors；G-h 剩余范围包括原生 C 逐类型校验辅助函数（R116）、`hello`/`requiredTypeCapabilities` 消费类型子集协商（随 D10 延后），以及各平台安装产物与分发打包验证（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
 - RFC-0039 G-i：本文尚未建立八种语言的完整业务向量、同源发布、已安装 wheel 及全部平台 sanitizer/链接/安装验证证据，Dart Windows 流式调用也明确不支持，因为局部和替身测试不能证明完整矩阵通过（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
-- RFC-0039 G-k：旧 MockReplayModel 构造器尚无暴露给离线文本生成的替代入口，因为 `replay.create` 返回 ReplaySession、文本操作只接受 Language，而 `replay.live` 还需要调用者另行提供目标（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
+- RFC-0039 G-k（已由 RFC-0048 PR #575 关闭）：离线语言与决策回放由传输级 `replay.create`（`ReplaySession`）→ `replay.session`（`HandleKind::ReplayRun`）→ `replay.offlineModel` / `replay.offline` 替代，`MockReplayModel` 与 `MockDecisionReplayModel` 已移除（[实现说明](rfc-0039-implementation.md#registered-gaps)）。
 
 ### 9.2 必须通过的构建检查
 

@@ -2,8 +2,9 @@
 
 This document describes the implementation in this tree. The ops manifest
 (precomputed at build time as a compressed snapshot and served at runtime via
-`aimux_ops::manifest`) contains 76 operations, 23 resource kinds and 321
-referenced type entries. ABI v1 is `65536` (`1 << 16`) and ops is `1.0`.
+`aimux_ops::manifest`) contains 79 operations, 24 resource kinds and 112
+top-level manifest type entries (with 183 input and 245 output definitions in
+`typeDefs`). ABI v1 is `65536` (`1 << 16`) and ops is `1.0`.
 Capability registration is not evidence that a live provider or every supported
 platform has been tested. See the
 [conformance matrix](rfc-0039-conformance.md) and
@@ -18,10 +19,13 @@ C/C++, Go, Java, Swift, Dart ──C ABI──> aimux-ffi
 Kotlin ──> same-version Java
 aimux-ffi ────────────────┐
 bindings/node (napi-rs) ──┼──> aimux-ops ──> aimux-providers
-bindings/python (PyO3) ──┘         ├──────> aimux-provider-utils
-                                 └──────> aimux-core
-aimux-providers ──> aimux-core, aimux-provider-utils
-aimux-provider-utils ──> aimux-core
+bindings/python (PyO3) ──┘         ├──────> aimux-devtools
+                                   ├──────> aimux-provider-utils
+                                   └──────> aimux-core
+aimux-providers ──> aimux-provider, aimux-provider-utils
+aimux-devtools ──> aimux-core, aimux-provider, aimux-provider-utils
+aimux-core ──> aimux-provider, aimux-provider-utils
+aimux-provider-utils ──> aimux-provider
 tools/aimux-codegen ──> aimux-ops (feature: runtime-manifest)
 ```
 
@@ -29,10 +33,12 @@ tools/aimux-codegen ──> aimux-ops (feature: runtime-manifest)
 manifest snapshot), `serde`, `serde_json`, Tokio, futures, SHA-256, and
 `schemars` (whose schema-generation path is gated behind the opt-in
 `runtime-manifest` feature so production binaries do not link it).
-Ops does not depend on FFI, napi or PyO3. Canonical business DTOs stay in core;
-ops owns control DTOs, registration, handle lifting, error projection, framing
-and Operation admission. Providers retain protocol conversion and factories;
-core retains generation, retry, tracing, recording and replay algorithms.
+Ops does not depend on FFI, napi or PyO3. Canonical business DTOs stay in
+`aimux-provider` and `aimux-core`; ops owns control DTOs, registration, handle
+lifting, error projection, framing and Operation admission. Providers retain
+protocol conversion, factories and offline transport assembly; core retains
+generation, retry and call observation; `aimux-devtools` retains tracing,
+session tracking, Schema 3 recording and transport replay algorithms.
 Jev construction uses the existing public `JevConfig`/`JevProvider` constructors.
 
 ## Dispatch and handle ownership
@@ -71,10 +77,10 @@ nothing. This preserves idempotence without disclosing whether another owner
 has a resource or allowing it to be disposed. Explicit close/drop does not flush a recorder. C drop may dispose a
 resource synchronously; the finalizer helper queues it off the GC thread.
 
-The 23 kinds are Provider, Registry, Language, Embedding, Image, Speech,
+The 24 kinds are Provider, Registry, Language, Embedding, Image, Speech,
 Transcription, Reranking, Video, Search, Decision, Files, Operation, Abort,
 Fetch, WebSocket, Download, CredentialResolver, Middleware, TraceStore,
-Recorder, SessionStore and ReplaySession.
+Recorder, SessionStore, ReplaySession and ReplayRun.
 
 The provider `default_method` metadata uses a process-level weak side table keyed
 by canonical `Arc<dyn Provider>` identity. It never retains a provider strongly,
@@ -85,7 +91,7 @@ registry still holds the canonical provider and enforces owner isolation.
 
 `G` means only global handle 0. `Models` means Language, Embedding, Image,
 Speech, Transcription, Reranking, Video, Search and Decision. `All` means the
-23 resource kinds; handle.drop additionally admits 0/unknown IDs. Functions
+24 resource kinds; handle.drop additionally admits 0/unknown IDs. Functions
 below are in `aimux_ops::ops`; `dispatch` and `Operation` refer to
 `aimux-ops/src/dispatch.rs` and `aimux-ops/src/operation.rs`. Modality functions
 are emitted by the local `model_call!` macro. Mode is the actual descriptor
@@ -136,11 +142,14 @@ mode, not an inference from the operation name.
 | `registry.list` | call | Registry | `registry::list` | Current |
 | `registry.provider` | call | Registry | `registry::provider` | Current |
 | `registry.update` | call | Registry | `registry::update` | Current |
-| `replay.capabilities` | call | ReplaySession | `replay::capabilities` | Future: UnsupportedFunctionality |
+| `replay.capabilities` | call | ReplaySession | `replay::offline::capabilities` | Current |
 | `replay.create` | call | G | `replay::create` | Current |
 | `replay.dryRun` | call | ReplaySession | `replay::dry_run` | Current |
 | `replay.inspect` | call | ReplaySession | `replay::inspect` | Current |
 | `replay.live` | call | ReplaySession | `replay::live` | Current |
+| `replay.offline` | call | ReplayRun | `replay::offline::offline` | Current |
+| `replay.offlineModel` | call | ReplayRun | `replay::offline::offline_model` | Current |
+| `replay.session` | call | ReplaySession | `replay::offline::start_session` | Current |
 | `reranking.rerank` | call | Reranking | `modalities::rerank` | Current |
 | `runtime.configure` | call | G | `runtime::configure` | Current |
 | `runtime.describe` | call | G | `runtime::describe` | Current |
@@ -204,14 +213,14 @@ and preserve the constructor's own error (such as `NoSuchModel` code 9 or
 atomically under a single write lock (dropping displaced providers outside the
 lock, or deriving from a single snapshot when `derive: true`).
 `model.wrap` supports existing Language/Image wrappers, not invented wrappers
-for every model kind. Trace middleware uses the canonical `TraceLayer` hook.
+for every model kind. Trace middleware uses the canonical `TraceMiddleware` hook.
 
 Runtime logging/proxy configuration shares native initialization authorities;
 identical settings are idempotent and changed/frozen settings fail InvalidState.
 An empty inspection request does not freeze proxy state. Logging and proxy
 updates are separate settings, not a transaction. Summaries omit secret values.
-Recording requires explicit `capturePolicy: "full"`; there is no audit-only
-recording format. Trace stores support off/shared/strict audit policy; trace
+Recording requires explicit `capturePolicy: "metadata" | "payload"` under Schema 3
+with deny-by-default `ExchangePolicy` header/query/body redaction. Trace stores support off/shared/strict audit policy; trace
 middleware inherits it unless disabled/shared/strict is supplied explicitly.
 
 ## C ABI: sixteen exports
@@ -286,7 +295,9 @@ retry; generation policy stays in core and bindings add no retry loop.
 | ResourceLimit | 305 |
 | HandleExhausted | 306 |
 
-AiMux uses 1–20 with 4 reserved; Recording uses 100–105 and Binding 200–206.
+AiMux uses 1–20 with 4 reserved; Recording uses 100–116 (100–105 for recorder
+and file persistence errors, 106–116 for Schema 3 and transport replay errors
+mapped from `aimux_devtools::replay::ReplayError`); Binding uses 200–206.
 Code 3 aliases InvalidResponseData, ToolCallNotFoundForApproval,
 ToolChoiceViolation and TypeValidation; code 6 aliases InvalidPrompt and
 MissingToolResults.
@@ -394,7 +405,7 @@ documentation change or that their existence establishes release readiness.
 | Workspace | `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets -- -D warnings`; workspace tests and docs |
 
 The manifest matrix uses probe handlers to test routing/admission across all
-76 names and 23 kinds plus global/invalid states; it does not execute every
+79 names and 24 kinds plus global/invalid states; it does not execute every
 business operation. Family suites test real dispatch with existing engine
 traits. stream_terminal runs all eleven native shared scenarios; its external
 driver hook remains ignored unless explicitly enabled. Cross-language complete
@@ -419,7 +430,7 @@ inventory; the canonical business error union remains owned by RFC-0042.
 - **D10 — Current capability scope (§11.4):** Stdio, host fetch/token/model/telemetry callbacks, raw one-shot binary upload, native passthrough and skills/Batch/Evaluation operations are not exposed because they require separate capabilities beyond the existing engine.
 
 - **D11 — D8 delivery order (§0.1.7), delivered:** The maintainer accepted business Schema/DTO generation after the ops/ABI switch, with ts-rs and `scripts/gen_ts_types.py` retained as the transitional business generation chain. This was a delivery-order exception. #268 delivered D8: `aimux-codegen` generates the business schemas and every binding's DTOs, and ts-rs, `scripts/gen_ts_types.py` and their drift gate are removed. Generated types are checked by `cargo run -p aimux-codegen -- --check` (CI step "Ops manifest and generated artifact drift") and by `python3 scripts/check_dto_vectors.py <languages>`.
-- **D12 — Schema-2 retention (§7.1):** The maintainer accepted schema-2 read/write retention until a separate follow-up PR after #268. That PR migrates to schema 3 and removes schema-2 and earlier reading under RFC-0041, and it lands before the release; the switch must not remove it early or turn it into a permanent compatibility path.
+- **D12 — Schema-2 retention (§7.1), closed by RFC-0048 (PR #574, PR #575):** Schema-2 read/write retention is finished and removed. `aimux-devtools::recording` now writes and validates strict Schema 3 (`RECORDING_SCHEMA = 3`), Schema 1/2 reading and `ProviderRecord` are removed, and non-3 inputs fail explicitly with `UnsupportedRecordingSchema` (`code 106`).
 - **D13 — Integers above 2^53 in Node (RFC-0042 §7.2):** RFC-0042 §7.2 says a binding must not silently round an arbitrary JSON number to a float and that convenience projections validate explicitly. JavaScript numbers are IEEE doubles, so Node rounds integers above 2^53 when it decodes and re-encodes a DTO and does not validate them. The DTO vector checker therefore compares Node values as doubles (`DOUBLE_NUMBERS` in `scripts/check_dto_vectors.py`). `ModelLimits/002.json` (u64::MAX) and `ModelLimits/003.json` (2^53+1) exercise it; they replace 2^64-1 in the envelope's former retry hint, removed in #334. Handle and sequence ids are decimal strings and are not affected.
 - **D14 — Single-value tags in Go:** Go decodes a single-value (literal) tag field as an ordinary string and accepts any value, while Java, Dart, Swift and Python reject any other value.
 - **D15 — u64 above 2^63-1 in Java and Dart:** Java and Dart hold integers as signed 64-bit values and cannot represent u64 above 2^63-1. The checker excludes any vector holding such a value for them (`INT64_NUMBERS` in `scripts/check_dto_vectors.py`): `ModelLimits/002.json` (u64::MAX) is skipped there, and `ModelLimits/003.json` (2^53+1, inside i64) still runs.
@@ -429,16 +440,17 @@ inventory; the canonical business error union remains owned by RFC-0042.
 - **D19 — Reference docs (§10.1, §10.2):** API reference pages under `docs/api/` are handwritten prose that links to the generated type files; only `docs/api/providers.md` is generated, by `scripts/gen_providers_doc.py`, and checked by the CI step "Providers doc generator drift". `aimux-codegen --check` therefore covers every generated code, schema and constant file but no document table.
 - **D20 — Provider descriptors and config-driven registry operations:** Four additional operations (`provider.descriptors`, `registry.fromConfig`, `registry.list`, `registry.update`) extend the runtime manifest beyond the Decision addition (`D2`, 72 operations) to 76 operations so callers can inspect static `PackageDescriptor` metadata for all 329 packages, build `Registry` handles directly from declarative configuration documents, enumerate registered keys, and apply in-place or derived registry updates.
 - **D21 — Hand-authored registrations and language facades (§10.1):** Operation descriptors and dispatch registrations in `aimux-ops/src/ops/` as well as each binding's idiomatic wrapper/facade layer (`bindings/node/src/native.ts`, `bindings/python/python/aimux/__init__.py`, `bindings/go/aimux.go`, `bindings/java/src/main/java/ai/arcships/aimux/Aimux.java`, `bindings/swift/Sources/Aimux/Aimux.swift`, `bindings/flutter/lib/src/native.dart`) are hand-authored rather than generated. The runtime manifest (`aimux-ops/src/manifest.rs` / `schema/manifest.json`) is projected from the Rust registrations, and `aimux-codegen` derives headers, op constants, JSON schemas, and DTO types/codecs from that manifest (see also D18 and R160).
+- **D22 — Schema 3 transport replay operations (RFC-0048, PR #575):** Three additional operations (`replay.session`, `replay.offlineModel`, `replay.offline`) and `HandleKind::ReplayRun` extend the runtime manifest beyond `D20` (76 operations, 23 kinds) to 79 operations and 24 kinds, while `replay.capabilities` is promoted from `Future` to `Current` to report HTTP transport replay support (`matchers: ["exact", "sequential"]`, `selection: ["score", "prefix"]`, `pacing: ["immediate"]`, `offlineProviders`, `webSocket: false`, `download: false`, `polling: false`).
 
 ## Registered gaps
 
 - **G-a — Process-wide capture (closed by RFC-0051 C5b):** `HandleRegistry` now maintains per-`Owner` `OwnerDevtools` (attached recorder, attached `SessionTracker`, and shared `ActiveSessions` handle), scopes `text.*`, `decision.*`, non-LM modality ops, and `replay.live` through `aimux_core::observation::CallScope`, binds `middleware.create { kind: "trace" }` to the owner's `ActiveSessions`, and releases owner capture state on `HandleRegistry::release_owner`. Process-wide `RECORDER`, `SESSION_STORE`, and `SESSION_INFERER` globals are removed.
-- **G-b — Recording compatibility:** Writers use schema 2 and readers accept schemas 1 and 2, as implemented in `aimux-core/src/recording.rs`, because migration to schema 3 and removal of old-schema reading are scheduled for a separate follow-up PR after #268 under RFC-0041, to land before the release.
-- **G-c — Future capabilities:** `credential.create` and `replay.capabilities` have Future scope and return UnsupportedFunctionality as amended in RFC-0039 §0.2 on the basis of RFC-0041, because no credential-construction or Fetch/WebSocket/Download replay engine is implemented; replay retains existing Language/Decision model replay.
+- **G-b — Recording compatibility (closed by RFC-0048, PR #574 / #575):** Writers and readers in `aimux-devtools::recording` use strict Schema 3 (`RECORDING_SCHEMA = 3`, `CapturePolicy::{Metadata, Payload}`, four-state `Captured<T>`, deny-by-default `ExchangePolicy` header/query/body redaction, 6 MiB base64 body / 8 MiB line / 64 MiB in-flight budgets, and `Recording::replayability(policy)` recomputation). Schema 1/2 reading and `ProviderRecord` are removed; non-3 cassettes return `UnsupportedRecordingSchema` (`code 106`). Remaining RFC-0048 §9 non-goals are registered in `docs/aisdk-architecture-alignment.md` §9.1.
+- **G-c — Future capabilities (narrowed by RFC-0048 §7, PR #575):** `credential.create` retains `Future` scope and returns `UnsupportedFunctionality`. `replay.capabilities` is now `Current` and reports actual HTTP transport replay support (`webSocket: false`, `download: false`, `polling: false`).
 - **G-d — Business schemas and DTO generation (closed by #268):** `aimux-codegen` generates the business schemas and every binding's DTOs from the Rust types (RFC-0042 D8); ts-rs and `scripts/gen_ts_types.py` are removed.
 - **G-e — Release installation evidence:** Release publishing orders ops before FFI and packages the header, but installation and execution of every platform asset are not established here because build and packaging definitions alone do not establish release closure.
 - **G-f — Provider metadata (partially closed):** Static package descriptors (`provider.descriptors`), authoritative default methods for all 329 packages, and direct language-model method dispatch (`Provider::language_model_with_api`, `provider.model`, `model.resolve`) are now delivered; per-handle construction provenance beyond owner-scoped model reference summaries, non-language vendor extension methods (`provider.invoke` accepts only `listModels`), and direct string/registry model lifting in `text.*` requests remain absent because entries retain canonical Arcs and text requests still require resolved model handles.
 - **G-g — End-to-end memory bound:** Queue and wire limits do not bound every provider allocation or the existing unbounded core text pump because this layer controls admitted payloads rather than rewriting core streaming internals.
 - **G-h — Generated-product consistency:** Partially closed for schema metadata and load negotiation: `schema/manifest.json` emits per-type `revision` and transitive `schemaHash` for every manifest type, generated bindings emit `TYPE_SCHEMA_HASHES` and fall back to checking every generated `TYPE_SCHEMA_HASHES` entry against `manifest.types[].schemaHash` on whole-manifest digest mismatch (consumed-type subset negotiation via `hello` remains deferred with D10), and `aimux-codegen` generates DTO schemas and parity vectors across bindings. Remaining G-h scope covers a raw C per-type hash helper (R116), optional `hello`/`requiredTypeCapabilities` subset negotiation (D10), and per-platform installed-asset and distribution verification.
 - **G-i — Cross-language and platform conformance:** Exhaustive eight-language business-vector execution, same-source release evidence, installed-wheel checks and all platform sanitizer/link/install results are not established here because narrower local and fixture suites do not prove the full matrix; Dart Windows streaming is explicitly unsupported.
-- **G-k — Offline mock-model migration:** The old MockReplayModel constructor has no exposed replacement for offline text generation because replay.create returns ReplaySession, text operations admit only Language, and replay.live requires a separate caller-supplied target.
+- **G-k — Offline mock-model migration (closed by RFC-0048, PR #575):** Offline language and decision replay is exposed at the HTTP transport layer through `replay.create` (`ReplaySession` holding `Arc<ReplaySet>`) → `replay.session` (`HandleKind::ReplayRun` holding `Arc<ReplaySession>`) → `replay.offlineModel` (returning an offline `Language` or `Decision` handle backed by `create_offline_provider` and `ReplaySession::fetch`) or one-shot `replay.offline` (`{ result, consumed, total }`). `MockReplayModel` and `MockDecisionReplayModel` are removed.

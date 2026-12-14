@@ -7,7 +7,7 @@ provider protocols, trace recording and replay algorithms remain in the existing
 Rust engine crates.
 
 Dependencies flow from adapters into `aimux-ops`, then into `aimux-core`,
-`aimux-providers` and `aimux-provider-utils`. Canonical business DTOs contain no
+`aimux-devtools`, `aimux-providers` and `aimux-provider-utils`. Canonical business DTOs contain no
 binding handle IDs or adapter types. See the [operation table](../docs/api/ops.md)
 for registered names and the runtime manifest for authoritative modes, handle
 kinds, type paths, cancellation, capabilities and byte policies.
@@ -57,9 +57,10 @@ to the owner's active-session map) for language models reached through
 Omitting middleware auditMode inherits the store policy; explicit
 `disabled|shared|strict` overrides it. `scopeName` isolates fingerprint history.
 Shared and strict use the existing rules auditor. Trace storage retains hashes
-and telemetry. Recording is separate: `recorder.create` supports only explicit
-`capturePolicy: full` with the existing redaction policy; audit-only recordings
-are not an exposed capability.
+and telemetry. Recording is separate: `recorder.create` accepts explicit
+`capturePolicy: "metadata" | "payload"` under Schema 3 (`aimux-devtools`) with
+deny-by-default `ExchangePolicy` header/query/body redaction and bounded
+6 MiB/body, 8 MiB/line, and 64 MiB in-flight limits.
 
 ## Streams and limits
 
@@ -81,10 +82,12 @@ finalizers enqueue cleanup.
 
 ## Manifest and registered differences
 
-`manifest::manifest()` exports all 76 operations, including two Decision
-operations and four provider/registry management operations
-(`provider.descriptors`, `registry.fromConfig`, `registry.list`,
-`registry.update`) beyond RFC-0039's original 70, 23 handle kinds, error codes,
+`manifest::manifest()` exports all 79 operations, including two Decision
+operations, four provider/registry management operations (`provider.descriptors`,
+`registry.fromConfig`, `registry.list`, `registry.update`), and three Schema 3
+transport-replay operations (`replay.session`, `replay.offlineModel`,
+`replay.offline`) beyond RFC-0039's original 70, 24 handle kinds (`ReplayRun`
+added in RFC-0048), error codes (including `recording` codes `106..=116`),
 `generatorVersion`, `sources` (pinned upstream SDK versions/integrity), and a
 `types` catalogue carrying per-type `revision` and transitive `schemaHash`.
 Codegen publishes the C header, `schema/manifest.json` (which records `inputHash`
@@ -111,12 +114,17 @@ Registered gaps:
   capture are isolated per `Owner` via `OwnerDevtools` on `HandleRegistry`,
   scoped through `aimux_core::observation::CallScope`, and released by
   `HandleRegistry::release_owner`.
-- **G-b:** recording format migration and removal of schema-1 reading belong to
-  RFC-0041. Current canonical readers retain their existing schema compatibility.
-- **G-c:** credential resolver creation and replay transport capabilities return
-  UnsupportedFunctionality and have Future scope. Replay uses existing model-level
-  language/Decision replay. Provider WebSocket/credential settings unsupported by
-  its native factory also fail explicitly.
+- **G-b (closed by RFC-0048, PR #574 / #575):** recording writers and readers in
+  `aimux-devtools` use strict Schema 3 (`CapturePolicy::{Metadata, Payload}`,
+  four-state `Captured<T>`, deny-by-default `ExchangePolicy` redaction, and
+  `Replayability` recomputation); Schema 1/2 reading is removed and returns
+  `UnsupportedRecordingSchema` (`code 106`).
+- **G-c (narrowed by RFC-0048, PR #575):** `credential.create` retains Future
+  scope and returns `UnsupportedFunctionality`. `replay.capabilities` is now
+  Current alongside `replay.session`, `replay.offlineModel`, and `replay.offline`
+  for HTTP transport replay (`webSocket`, `download`, and `polling` report
+  `false`). Provider WebSocket/credential settings unsupported by a native
+  factory still fail explicitly.
 - **G-d:** canonical business schemas and language DTO generation belong to
   RFC-0042. `cargo run -p aimux-codegen` writes the language DTOs from the
   embedded type schemas.

@@ -86,6 +86,13 @@ and update the `recorder.create` / `replay.*` / `Recording` DTO contract and
 
 ### Changed
 
+- Closed RFC-0039 `D12`, `G-b`, and `G-k`, narrowed `G-c` to `credential.create`
+  only in `aimux-ops` manifest `registeredGaps` (and regenerated manifest
+  artifacts / binding digests), updated RFC-0039 implementation / conformance /
+  coverage-ledger / ops / API / decision docs to reflect 79 operations, 24 handle
+  kinds (`ReplayRun`), `recording` codes `100..=116`, and Schema 3 transport
+  replay, and recorded RFC-0048 §9 non-goals and registered differences in
+  `docs/aisdk-architecture-alignment.md` §9.1 (RFC-0048 Step 5).
 - Removed `[dev-dependencies] aimux-core` and `tokio/test-util` from
   `aimux-providers` by refactoring 13 pure protocol test files to call
   `aimux-provider` traits directly, moving cross-layer `aimux-core` integration

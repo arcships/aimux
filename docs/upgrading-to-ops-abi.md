@@ -30,12 +30,12 @@ Python's former top-level model helpers are replaced by Client/Handle dispatch;
 Node has Client and typed resource facades. Go and Swift primarily expose the
 shared handle/operation interface. Check the actual API below before renaming.
 
-Recording writers use schema 2 and readers accept schemas 1 and 2, as defined
-in `aimux-core/src/recording.rs`. Schema 3 and removal of the old-schema
-reading paths are deferred to a follow-up release, not 0.6.0. Preserve
-original files. A future recording change can make rollback unable to read new
-data; no automatic converter or compatibility release is promised. Pin the
-entire previous release when rolling back, including packages and native assets.
+Recording writers and readers use strict Schema 3 in `aimux-devtools::recording`
+(RFC-0048); Schema 1 and Schema 2 reading paths are removed and return
+`UnsupportedRecordingSchema` (`code 106`). Preserve original files: rolling back
+to a release older than 0.9.0 cannot read Schema 3 recordings, and no automatic
+converter or compatibility reader is supplied. Pin the entire previous release
+when rolling back, including packages and native assets.
 
 ## Compact text result JSON
 
@@ -308,9 +308,11 @@ Use explicit recorder.create → recorder.attach → recorder.flush/stop/export;
 flush reports persistence failures. Use sessionStore.create with explicit infer
 and attach the selected store. Their capture state remains process-wide across
 C clients and Node/Python owners. TraceStore and Middleware are distinct handles.
-Replay accepts recordingsJsonl, inspect/dryRun and explicit Language/Decision
-targets for replay.live; transport replay and credential.create currently raise
-UnsupportedFunctionality, not empty success.
+Replay accepts Schema 3 `recordingsJsonl`, `inspect`/`dryRun`, explicit
+`Language`/`Decision`/`Registry` (`target.modelRef`) targets for `replay.live`,
+and HTTP transport replay via `replay.capabilities` (Current), `replay.session`
+(`ReplayRun`), `replay.offlineModel`, and `replay.offline`. `credential.create`
+retains Future scope and raises `UnsupportedFunctionality`, not empty success.
 
 Dropping an ordinary model does not cancel an admitted call. Dropping Abort
 does not signal it; dropping Operation cancels it. Finalization is leak

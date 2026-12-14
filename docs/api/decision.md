@@ -428,34 +428,35 @@ let result = devtools
 devtools.flush();
 ```
 
-标准 `recordings.jsonl` 每行记录一次逻辑调用：`input.operation = "decision"`，
-`input.options` 是脱敏后的 `DecideOptions`（state/questions/headers/providerOptions
-及操作设置）；不保存能力快照，模型属性由回放时调用方 registry 重建的 model 提供；
-provider 只记录 providerId/provider/modelId，endpoint 与凭证来自调用方配置；
-exchanges 记录各重试 attempt 的 HTTP 请求、响应和时延；
-`outcome.decisionResult` 保存 `decide` 返回的 `DecideResult`，`outcome.usage`
-保存 `DecideUsage`，均为上述 camelCase JSON。凭据沿用统一脱敏规则。
-录制使用 schema 2，与 aimux 0.5 相同；语言录制缺少 operation 时仍按 language model 解析。
-aimux 0.5 写的 decision 录制可以读取，但其选项与结果是旧形状、没有 provider_id，回放时报错说明。
+标准 `recordings.jsonl` 每行记录一次 Schema 3（RFC-0048）逻辑调用：`operation = "decision"`，
+`input`（`Captured<CallInput>`）在 `CapturePolicy::Payload` 下保存脱敏后的 `DecideOptions`
+（state/questions/headers/providerOptions 及操作设置）；`target` 保存逻辑调用目标与可选的
+结构化 `modelRef`（`{ namespace, key, method, modelId }`），不保存 endpoint、凭证或能力快照；
+`exchanges` 记录各 `(seq, attempt, index)` 的 HTTP 请求、响应分块、终态与时延；
+`outcome` 保存 `status`、`usage` 以及 `Captured<DecideResult>`（`decisionResult`）。
+读取侧严格要求 `schema = 3`，非 Schema 3 文件返回 `UnsupportedRecordingSchema`。
 
 CLI 离线回放不需要 key：
 
 ```sh
 aimux-replay ./recordings/recordings.jsonl --mock
+aimux-replay ./recordings/recordings.jsonl --mock --matcher sequential
 aimux-replay ./recordings/recordings.jsonl --dry-run
 ```
 
-Rust 可用 `aimux_devtools::replay::MockDecisionReplayModel::from_jsonl` 加载录制，
-再通过 `decide` 或 `replay_decision_with_model` 离线回放。匹配 provider/model、
-state/questions、headers 和 providerOptions；timeout/retry 控制不参与匹配。
-mock 接受任意题型，返回录制的结果。
-输入未命中或记录不完整时返回错误。请求回放可通过
-`aimux_ops::rebuild_decision_provider` 从调用方 registry 重建上述任一官方 provider 的 decision model，再调用
-`replay_decision_with_model` 发出真实请求；CLI 不带 `--mock` 时也走这条路径。
+Rust 可用 `aimux_devtools::replay::ReplaySet::load` 与 `ReplaySession::new` 加载录制，
+再通过 `aimux_providers::create_offline_provider("jev", session.fetch())` 构造离线
+`DecisionModel` 并经 `decide` 或 `replay_decision_with_model` 离线回放（回放后调用
+`session.verify_consumed()` 校验全部模型交换均已按因果顺序消费）。`Exact` 匹配在
+HTTP 传输层按 `ExchangePolicy` 比较规范化 method、path、非鉴权 query、semantic headers
+与精确十进制 JSON / MIME multipart 请求体；`Sequential` 按序消费并校验 method 与 path。
+在线请求回放通过宿主显式构造的 `DecisionModel` 或宿主 `ProviderRegistry` 解析
+`recording.target.model_ref`，再调用 `replay_decision_with_model` 发出真实请求；CLI 不带
+`--mock` 时走这条路径。
 
-实测录制在 `aimux-providers/tests/fixtures/jev_systemone_live.jsonl`。
-Provider 回归测试通过共享 HTTP replay helper 重放实际 wire 交换；另有
-规范化结果回放测试。两者均离线执行。
+实测录制在 `aimux-providers/tests/fixtures/jev_systemone_live.jsonl`（Schema 3）。
+Provider 回归测试在 `aimux-ops/tests/` 中经 `ReplaySession` + `create_offline_provider`
+直接离线回放实际 HTTP 交换（`Exact` + `verify_consumed`），无需 wiremock 或网络。
 OpenAI 使用 `aimux-providers/tests/fixtures/openai_decisions.json` 的 synthetic
 契约样本，运行时使用 runtime_decisions.json；图片/typed values 共用
 contract-tests/fixtures/decision-openai-full.json。均覆盖本地 HTTP、录制→mock replay、
