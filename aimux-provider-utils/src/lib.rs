@@ -33,7 +33,6 @@ pub mod headers;
 pub mod http;
 pub mod inject_json_instruction;
 pub mod is_valid_hostname_part;
-pub mod logging;
 pub mod map_reasoning_to_provider;
 pub mod media_type;
 pub mod message;
@@ -101,7 +100,6 @@ pub use headers::{
 pub use http::{ExchangeContext, ExchangeKind, HttpBody, HttpRequest, sleep_or_abort};
 pub use inject_json_instruction::{inject_json_instruction, inject_json_instruction_into_messages};
 pub use is_valid_hostname_part::is_valid_hostname_part;
-pub use logging::init_logging;
 pub use map_reasoning_to_provider::{
     DEFAULT_MIN_REASONING_BUDGET, DEFAULT_REASONING_BUDGET_PERCENTAGES,
     map_reasoning_to_provider_budget, map_reasoning_to_provider_effort,
@@ -151,6 +149,8 @@ pub use response_handler::{
     create_raw_event_source_response_handler, create_status_code_error_response_handler,
     invalid_response_api_call, parse_sse_json,
 };
+#[doc(hidden)]
+pub use response_handler::{provider_response_body_preference, scope_response_body_preference};
 pub use sigv4_fetch::{AwsCredentials, SigV4AuthFetch, SigV4Fetch, SigV4Signing};
 pub use strip_file_extension::strip_file_extension;
 pub use tool_result_to_content::{

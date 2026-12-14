@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use aimux_core::trace::store::{DEFAULT_RING_CAPACITY, DEFAULT_SCOPE_CAP, TraceAuditMode};
-use aimux_core::trace::{RingTraceStore, TraceFilter};
+use aimux_devtools::trace::store::{DEFAULT_RING_CAPACITY, DEFAULT_SCOPE_CAP, TraceAuditMode};
+use aimux_devtools::trace::{RingTraceStore, TraceFilter};
 use aimux_provider::error::{AiMuxError, SourceError};
 use serde::Deserialize;
 
@@ -14,8 +14,8 @@ use crate::handle::{Entry, HandleKind, HandleRegistry};
 use crate::op::{Cancellation, OpDescriptor, OpMode, RequestBytePolicy, Scope, TypeRef};
 use crate::ops::operation::EmptyParams;
 
-pub type TraceAggregateResult = Vec<aimux_core::trace::TraceStats>;
-pub type TraceTrajectoryResult = Vec<aimux_core::trace::SessionStepStat>;
+pub type TraceAggregateResult = Vec<aimux_devtools::trace::TraceStats>;
+pub type TraceTrajectoryResult = Vec<aimux_devtools::trace::SessionStepStat>;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -227,7 +227,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         TypeRef::of::<TraceCreateParams>(),
         TypeRef::of::<crate::handle::HandleId>(),
         true,
-        &["aimux_core::trace::RingTraceStore::with_capacity"],
+        &["aimux_devtools::trace::RingTraceStore::with_capacity"],
     ),
     descriptor(
         "trace.aggregate",
@@ -237,18 +237,18 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         false,
         &[
             "aimux_trace_aggregate",
-            "aimux_core::trace::RingTraceStore::aggregate",
+            "aimux_devtools::trace::RingTraceStore::aggregate",
         ],
     ),
     descriptor(
         "trace.sessionChain",
         &[HandleKind::TraceStore],
         TypeRef::of::<TraceSessionParams>(),
-        TypeRef::of::<aimux_core::trace::SessionChainView>(),
+        TypeRef::of::<aimux_devtools::trace::SessionChainView>(),
         false,
         &[
             "aimux_trace_session_chain",
-            "aimux_core::trace::RingTraceStore::session_chain",
+            "aimux_devtools::trace::RingTraceStore::session_chain",
         ],
     ),
     descriptor(
@@ -259,7 +259,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         false,
         &[
             "aimux_trace_session_trajectory",
-            "aimux_core::trace::RingTraceStore::session_cache_trajectory",
+            "aimux_devtools::trace::RingTraceStore::session_cache_trajectory",
         ],
     ),
     descriptor(
@@ -270,7 +270,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         false,
         &[
             "aimux_trace_export_jsonl",
-            "aimux_core::trace::RingTraceStore::export_jsonl",
+            "aimux_devtools::trace::RingTraceStore::export_jsonl",
         ],
     ),
     descriptor(
@@ -281,7 +281,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         true,
         &[
             "aimux_trace_clear",
-            "aimux_core::trace::RingTraceStore::clear",
+            "aimux_devtools::trace::RingTraceStore::clear",
         ],
     ),
 ];

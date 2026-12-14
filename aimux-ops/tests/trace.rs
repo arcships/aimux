@@ -1,7 +1,7 @@
 //! Family gates use real dispatch, owner resolution and canonical core queries.
 use std::sync::Arc;
 
-use aimux_core::trace::{RingTraceStore, TraceFilter, TraceRecord, TraceSink};
+use aimux_devtools::trace::{RingTraceStore, TraceFilter, TraceRecord, TraceSink};
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::{BindingError, OpsError, ProtocolError};
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
@@ -243,7 +243,7 @@ async fn invalid_controls_fail_before_mutation() {
 
 #[tokio::test]
 async fn trace_store_retains_audit_policy_for_middleware() {
-    use aimux_core::trace::store::TraceAuditMode;
+    use aimux_devtools::trace::store::TraceAuditMode;
     let owner = Owner::new_node().unwrap();
     for (mode, expected) in [
         ("shared", TraceAuditMode::Shared),

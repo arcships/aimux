@@ -12,7 +12,7 @@ use serde_json::json;
 
 use aimux_core::generate::{GenerateTextOptions, generate_text};
 use aimux_core::middleware::wrap_language_model;
-use aimux_core::trace::{TraceAuditMode, TraceFilter, TraceOptions};
+use aimux_devtools::trace::{TraceAuditMode, TraceFilter, TraceOptions};
 use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::message::{ModelMessage, ModelPrompt};
 

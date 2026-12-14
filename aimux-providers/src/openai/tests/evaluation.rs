@@ -271,24 +271,17 @@ async fn rejects_a_refusal_instead_of_returning_partial_answers() {
 
 mod older_decision {
     use std::collections::HashMap;
-    use std::sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    };
+    use std::sync::Arc;
 
     use crate::PresetSettings;
     use crate::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
-    use aimux_core::decide::{DecideOptions, DecideUsage, decide};
-    use aimux_core::devtools::Devtools;
-    use aimux_core::recording::RingRecorder;
-    use aimux_core::replay::{MockDecisionReplayModel, replay_decision_with_model};
     use aimux_provider::decision_model::*;
     use aimux_provider::shared::SharedProviderOptions;
     use aimux_provider::{AiMuxError, Provider};
     use indexmap::IndexMap;
     use serde_json::{Value, json};
     use wiremock::matchers::{body_json, header, method, path};
-    use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
 
     fn object(value: Value) -> serde_json::Map<String, Value> {
         value
@@ -304,7 +297,7 @@ mod older_decision {
         )))
         .unwrap()
     }
-    fn options() -> DecideOptions {
+    fn options() -> DecisionCallOptions {
         serde_json::from_value(fixture()["options"].clone()).unwrap()
     }
     fn provider(server: &MockServer, api_key: &str) -> OpenAIProvider {
@@ -326,21 +319,6 @@ mod older_decision {
             .decision_model("gpt-6-luna")
             .unwrap()
             .unwrap()
-    }
-    /// The caller's registry at replay time: the same OpenAI settings at the
-    /// replay server, with another key.
-    fn rebuild(
-        record: &aimux_core::recording::ProviderRecord,
-        server: &MockServer,
-    ) -> Arc<dyn DecisionModel> {
-        let registry = aimux_core::create_provider_registry(
-            std::collections::BTreeMap::from([(
-                "openai".into(),
-                Arc::new(provider(server, "replacement-key")) as Arc<dyn Provider>,
-            )]),
-            Default::default(),
-        );
-        crate::rebuild_decision_provider(record, &registry).unwrap()
     }
     async fn mount(server: &MockServer, response: Value) {
         Mock::given(method("POST"))
@@ -376,7 +354,7 @@ mod older_decision {
             ),
             ("other-provider".into(), object(json!({"ignored":true}))),
         ]));
-        let result = decide(model(&server).as_ref(), request).await.unwrap();
+        let result = model(&server).do_decide(&request).await.unwrap();
         assert_eq!(
             result.answers.keys().collect::<Vec<_>>(),
             ["urgent", "team", "severity"]
@@ -414,18 +392,15 @@ mod older_decision {
                 "answers": {"team": {"confidence": 0.9}, "severity": {"confidence": 0.6}}
             })
         );
-        assert_eq!(
-            result.response.body.as_ref().unwrap(),
-            &fixture()["response"]
-        );
-        assert_eq!(result.response.model_id.as_deref(), Some("gpt-6-luna"));
+        let response = result.response.as_ref().unwrap();
+        assert_eq!(response.body.as_ref().unwrap(), &fixture()["response"]);
+        assert_eq!(response.model_id.as_deref(), Some("gpt-6-luna"));
         assert_eq!(
             result.usage,
-            DecideUsage {
+            Some(DecisionUsage {
                 input_tokens: Some(100),
                 output_tokens: Some(0),
-                total_tokens: Some(100),
-            }
+            })
         );
     }
 
@@ -438,9 +413,7 @@ mod older_decision {
         let mut response = fixture()["response"].clone();
         response["answers"][0] = json!({"name": "urgent", "type": "refusal"});
         mount(&server, response).await;
-        let AiMuxError::ApiCall(error) = decide(model(&server).as_ref(), options())
-            .await
-            .unwrap_err()
+        let AiMuxError::ApiCall(error) = model(&server).do_decide(&options()).await.unwrap_err()
         else {
             panic!("expected HTTP context");
         };
@@ -473,14 +446,15 @@ mod older_decision {
                 .unwrap()
                 .reverse();
             mount(&server, response).await;
-            let result = decide(model(&server).as_ref(), options()).await.unwrap();
+            let result = model(&server).do_decide(&options()).await.unwrap();
             assert_eq!(
                 result.answers.keys().collect::<Vec<_>>(),
                 ["urgent", "team", "severity"]
             );
             let count = |key: &str| usage.get(key).and_then(Value::as_u64).map(|n| n as u32);
-            assert_eq!(result.usage.input_tokens, count("input_tokens"));
-            assert_eq!(result.usage.output_tokens, count("output_tokens"));
+            let parsed_usage = result.usage.unwrap_or_default();
+            assert_eq!(parsed_usage.input_tokens, count("input_tokens"));
+            assert_eq!(parsed_usage.output_tokens, count("output_tokens"));
         }
     }
 
@@ -492,9 +466,7 @@ mod older_decision {
         request.state =
             serde_json::from_value(json!({"messages":[{"role":"user","content":"ordinary JSON"}]}))
                 .unwrap();
-        decide(model(&server).as_ref(), request.clone())
-            .await
-            .unwrap();
+        model(&server).do_decide(&request).await.unwrap();
         let body: Value = server.received_requests().await.unwrap()[0]
             .body_json()
             .unwrap();
@@ -539,9 +511,7 @@ mod older_decision {
         for response in cases {
             let server = MockServer::start().await;
             mount(&server, response).await;
-            let error = decide(model(&server).as_ref(), options())
-                .await
-                .unwrap_err();
+            let error = model(&server).do_decide(&options()).await.unwrap_err();
             let AiMuxError::ApiCall(error) = error else {
                 panic!("expected HTTP context: {error}");
             };
@@ -588,56 +558,14 @@ mod older_decision {
             cases.push(options);
         }
         for request in cases {
-            let request = serde_json::from_value(request).unwrap();
-            assert!(decide(model(&server).as_ref(), request).await.is_err());
+            let request: DecisionCallOptions = serde_json::from_value(request).unwrap();
+            assert!(model(&server).do_decide(&request).await.is_err());
         }
         assert!(server.received_requests().await.unwrap().is_empty());
     }
 
-    #[tokio::test]
-    async fn retry_and_standard_provider_errors_use_the_shared_transport() {
-        let server = MockServer::start().await;
-        let attempts = Arc::new(AtomicUsize::new(0));
-        let counter = attempts.clone();
-        Mock::given(path("/v1/decisions"))
-            .respond_with(move |_: &Request| {
-                if counter.fetch_add(1, Ordering::Relaxed) == 0 {
-                    ResponseTemplate::new(429)
-                        .insert_header("retry-after", "0")
-                        .set_body_json(
-                            json!({"error":{"message":"busy","code":"rate_limit_exceeded"}}),
-                        )
-                } else {
-                    ResponseTemplate::new(200).set_body_json(&fixture()["response"])
-                }
-            })
-            .mount(&server)
-            .await;
-        let model = model(&server);
-        let mut request = options();
-        request.max_retries = Some(1);
-        decide(model.as_ref(), request).await.unwrap();
-        assert_eq!(attempts.load(Ordering::Relaxed), 2);
-        server.reset().await;
-        Mock::given(path("/v1/decisions"))
-            .respond_with(
-                ResponseTemplate::new(401)
-                    .set_body_json(json!({"error":{"message":"bad key","code":"invalid_api_key"}})),
-            )
-            .mount(&server)
-            .await;
-        let AiMuxError::ApiCall(error) = decide(model.as_ref(), options()).await.unwrap_err()
-        else {
-            panic!("API error");
-        };
-        assert_eq!(error.provider_code.as_deref(), Some("invalid_api_key"));
-        assert!(!error.is_retryable);
-    }
-
-    /// The native model is the provider's decision model, which the registry
-    /// takes before the evaluation model (`ai@7.0.128
-    /// src/registry/provider-registry.ts:447-461`); a provider without one
-    /// offers none.
+    /// The native model is the provider's decision model; a provider without
+    /// one offers none.
     #[test]
     fn factory_is_explicit_and_preserves_the_provider_boundary() {
         let provider = crate::create_provider(
@@ -662,17 +590,6 @@ mod older_decision {
             provider.decision_model(" "),
             Some(Err(AiMuxError::InvalidArgument { .. }))
         ));
-        let registry = aimux_core::create_provider_registry(
-            std::collections::BTreeMap::from([("openai".to_string(), provider)]),
-            Default::default(),
-        );
-        assert_eq!(
-            registry
-                .decision_model("openai:gpt-6-luna")
-                .unwrap()
-                .provider(),
-            "openai"
-        );
         let other = crate::create_provider(
             "deepseek",
             PresetSettings {
@@ -718,7 +635,7 @@ mod older_decision {
         let model = provider(&server, "decision-secret").evaluation("gpt-6-luna");
         assert_eq!(model.provider(), "openai.evaluation");
         assert_eq!(model.model_id(), "gpt-6-luna");
-        let result = decide(&model, options()).await.unwrap();
+        let result = model.do_decide(&options()).await.unwrap();
         assert_eq!(
             result.answers["urgent"],
             DecisionAnswer::Boolean { probability: 0.75 }
@@ -730,126 +647,17 @@ mod older_decision {
                 probabilities: None,
             }
         );
-        assert_eq!(result.usage.total_tokens, Some(35));
+        assert_eq!(
+            result.usage,
+            Some(DecisionUsage {
+                input_tokens: Some(30),
+                output_tokens: Some(5),
+            })
+        );
         let body: Value = server.received_requests().await.unwrap()[0]
             .body_json()
             .unwrap();
         assert_eq!(body["text"]["format"]["name"], "evaluation");
-    }
-
-    #[tokio::test]
-    async fn unified_recording_replays_and_rebuilds_from_the_registered_provider() {
-        let server = MockServer::start().await;
-        mount(&server, fixture()["response"].clone()).await;
-        let recorder = Arc::new(RingRecorder::new());
-        let devtools = Devtools::builder().recorder(recorder.clone()).build();
-        let result = devtools
-            .scope(decide(model(&server).as_ref(), options()))
-            .await
-            .unwrap();
-        let records = recorder.completed();
-        assert_eq!(records.len(), 1);
-        assert!(records[0].complete);
-        assert!(
-            !serde_json::to_string(&records)
-                .unwrap()
-                .contains("decision-secret")
-        );
-        let mock = MockDecisionReplayModel::new("openai", "gpt-6-luna", records.clone()).unwrap();
-        let replay = decide(&mock, options()).await.unwrap();
-        assert_eq!(
-            serde_json::to_value(replay.answers).unwrap(),
-            serde_json::to_value(&result.answers).unwrap()
-        );
-        let replay_server = MockServer::start().await;
-        crate::test_support::replay::mount_recording(&replay_server, &records[0]).await;
-        let rebuilt = rebuild(&records[0].provider, &replay_server);
-        let again = replay_decision_with_model(&records[0], rebuilt.as_ref())
-            .await
-            .unwrap();
-        assert_eq!(
-            serde_json::to_value(again.answers).unwrap(),
-            serde_json::to_value(result.answers).unwrap()
-        );
-        let request = &replay_server.received_requests().await.unwrap()[0];
-        assert_eq!(request.headers["authorization"], "Bearer replacement-key");
-        assert_eq!(request.headers["openai-project"], "proj-test");
-        assert_eq!(request.headers["x-client"], "decision-tests");
-    }
-
-    fn openai_options(request: &mut DecideOptions) -> &mut serde_json::Map<String, Value> {
-        request
-            .provider_options
-            .as_mut()
-            .unwrap()
-            .get_mut("openai")
-            .unwrap()
-    }
-
-    #[tokio::test]
-    async fn images_typed_choices_and_score_descriptions_roundtrip_and_key_replay() {
-        let contract: Value = serde_json::from_str(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../contract-tests/fixtures/decision-openai-full.json"
-        )))
-        .unwrap();
-        let server = MockServer::start().await;
-        Mock::given(path("/v1/decisions"))
-            .and(body_json(contract["request"].clone()))
-            .respond_with(ResponseTemplate::new(200).set_body_json(&contract["response"]))
-            .mount(&server)
-            .await;
-        let request: DecideOptions = serde_json::from_value(contract["options"].clone()).unwrap();
-        let recorder = Arc::new(RingRecorder::new());
-        let devtools = Devtools::builder().recorder(recorder.clone()).build();
-        let result = devtools
-            .scope(decide(model(&server).as_ref(), request.clone()))
-            .await
-            .unwrap();
-        assert_eq!(
-            result.answers["choice"],
-            DecisionAnswer::Choice {
-                choice: "boolean_true".into(),
-                probabilities: Some(IndexMap::from([
-                    ("boolean_true".to_string(), 0.75),
-                    ("text_true".to_string(), 0.25),
-                ])),
-            }
-        );
-        assert_eq!(
-            result.answers["score"],
-            DecisionAnswer::Score {
-                score: 0.75,
-                probabilities: Some(IndexMap::from([
-                    ("0".to_string(), 0.25),
-                    ("1".to_string(), 0.75),
-                ])),
-            }
-        );
-        // The native value the server chose is provider metadata of the answer.
-        assert_eq!(
-            result.provider_metadata.as_ref().unwrap()["openai"]["answers"]["choice"],
-            json!({"confidence": 0.7, "value": true})
-        );
-        let records = recorder.completed();
-        let mock = MockDecisionReplayModel::new("openai", "gpt-6-luna", records.clone()).unwrap();
-        decide(&mock, request.clone()).await.unwrap();
-        let mut changed = request.clone();
-        openai_options(&mut changed).remove("images");
-        assert!(decide(&mock, changed).await.is_err());
-        let mut changed = request.clone();
-        openai_options(&mut changed)["images"][0]["detail"] = json!("high");
-        assert!(decide(&mock, changed).await.is_err());
-        let replay_server = MockServer::start().await;
-        crate::test_support::replay::mount_recording(&replay_server, &records[0]).await;
-        let rebuilt = rebuild(&records[0].provider, &replay_server);
-        let again = replay_decision_with_model(&records[0], rebuilt.as_ref())
-            .await
-            .unwrap();
-        assert_eq!(
-            serde_json::to_value(result.answers).unwrap(),
-            serde_json::to_value(again.answers).unwrap()
-        );
     }
 
     #[tokio::test]
@@ -869,7 +677,7 @@ mod older_decision {
                 json!({"images": [{"data": encoded, "mediaType": "image/png", "detail": "low"}]}),
             ),
         )]));
-        let error = decide(model(&server).as_ref(), request).await.unwrap_err();
+        let error = model(&server).do_decide(&request).await.unwrap_err();
         let AiMuxError::ApiCall(error) = error else {
             panic!("expected contextual API error");
         };
@@ -919,14 +727,8 @@ mod older_decision {
         ] {
             let mut request = contract["options"].clone();
             *request.pointer_mut(pointer).unwrap() = value;
-            assert!(
-                decide(
-                    model(&server).as_ref(),
-                    serde_json::from_value(request).unwrap()
-                )
-                .await
-                .is_err()
-            );
+            let request: DecisionCallOptions = serde_json::from_value(request).unwrap();
+            assert!(model(&server).do_decide(&request).await.is_err());
         }
         assert!(server.received_requests().await.unwrap().is_empty());
     }

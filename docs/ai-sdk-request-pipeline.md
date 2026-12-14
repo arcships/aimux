@@ -899,7 +899,7 @@ parent, step_label, model)`、每个 `(seq, attempt)` 独立的原子 `exchange_
 不可变 `observers` 切片。Core 的 retry 包装在每次尝试推进 `next_attempt()`，composite
 模型（`RouterModel`、`MoaModel`）通过 `child(step, model)` 派生带新 `seq` 的子 scope；
 `ObservedFetch` 在叶子传输处递增当前 scope 的 `exchange_index` 并回调 `FetchObserver`，
-`aimux_core::recording::RecorderFetchObserver` 将 `(call_id, seq, attempt)` 映射为
+`aimux_devtools::recording::RecorderFetchObserver` 将 `(call_id, seq, attempt)` 映射为
 call 唯一的 schema-2 `attempt` 编号，确保 MoA 并发或 Router 交错执行时 sibling 之间互不碰撞。
 provider 不碰这些计数器。流式响应在响应头到达后被提前 drop（`FetchExchangeTerminal::Abandoned`）
 时，仅当属于 3xx redirect 跳或已在 2xx SSE 流中观测到确认的协议终结标记（如 `[DONE]`、

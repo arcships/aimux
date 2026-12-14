@@ -192,10 +192,45 @@ fn redaction_module_exposes_error_context_body_and_request_value_redaction() {
     assert_eq!(req_val["authorization"], "[REDACTED]");
     assert_eq!(req_val["k"], 1);
 
-    // Compatibility path in logging remains available in C5a.
-    let via_logging = crate::logging::redact_error_context(serde_json::json!({
-        "api_key": "sk-secret"
-    }));
-    assert_eq!(via_logging["api_key"], "[REDACTED]");
     let _ = crate::redaction::body_logging_enabled();
+}
+
+#[test]
+fn redact_json_body() {
+    let body = r#"{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}],"api_key":"sk-secret","nested":{"authorization":"Bearer xyz","token":"t"}}"#;
+    let out = crate::redaction::redact_body(body);
+    assert!(!out.contains("sk-secret"), "api_key value leaked: {out}");
+    assert!(!out.contains("Bearer xyz"), "authorization leaked: {out}");
+    assert!(
+        out.contains("\"api_key\":\"[REDACTED]\""),
+        "api_key not redacted: {out}"
+    );
+    assert!(
+        out.contains("\"authorization\":\"[REDACTED]\""),
+        "authorization not redacted: {out}"
+    );
+    assert!(
+        out.contains("\"model\":\"gpt-4o\""),
+        "innocent field changed: {out}"
+    );
+}
+
+#[test]
+fn redact_truncates_long_body() {
+    let body = "x".repeat(crate::redaction::BODY_LOG_LIMIT + 500);
+    let out = crate::redaction::redact_body(&body);
+    assert!(out.len() <= crate::redaction::BODY_LOG_LIMIT);
+}
+
+#[test]
+fn truncation_respects_utf8_char_boundaries() {
+    let body = format!("{}中中", "x".repeat(crate::redaction::BODY_LOG_LIMIT - 1));
+    let out = crate::redaction::redact_body(&body);
+    assert_eq!(out, "x".repeat(crate::redaction::BODY_LOG_LIMIT - 1));
+}
+
+#[test]
+fn redact_non_json_passthrough() {
+    let body = "not json at all";
+    assert_eq!(crate::redaction::redact_body(body), body);
 }

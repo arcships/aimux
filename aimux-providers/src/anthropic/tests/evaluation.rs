@@ -383,7 +383,6 @@ mod older_evaluation {
     use aimux_provider::decision_model::{DecisionAnswer, DecisionCallOptions};
     use aimux_provider::provider::Provider;
     use serde_json::json;
-    use std::collections::BTreeMap;
     use std::sync::Arc;
 
     fn options() -> DecisionCallOptions {
@@ -479,19 +478,5 @@ mod older_evaluation {
             .unwrap()
             .unwrap();
         assert_eq!(model.provider(), "acme.evaluation");
-    }
-
-    #[test]
-    fn the_registry_resolves_an_anthropic_decision_model() {
-        let mock = MockFetch::new(vec![]);
-        let providers: BTreeMap<String, Arc<dyn Provider>> = BTreeMap::from([(
-            "anthropic".to_string(),
-            Arc::new(provider(&mock, None)) as Arc<dyn Provider>,
-        )]);
-        let registry = aimux_core::create_provider_registry(providers, Default::default());
-        let model = registry
-            .decision_model("anthropic:claude-sonnet-4-5")
-            .unwrap();
-        assert_eq!(model.provider(), "anthropic.evaluation");
     }
 }

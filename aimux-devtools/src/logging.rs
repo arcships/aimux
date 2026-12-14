@@ -1,0 +1,326 @@
+//! Unified logging subscriber initialization (RFC-0014 / RFC-0051).
+//!
+//! As a library crate, `aimux-devtools` never auto-initializes a global
+//! subscriber on its own (that would conflict with Rust hosts that install
+//! their own subscriber). Core library crates (`aimux-provider`,
+//! `aimux-provider-utils`, `aimux`, `aimux-providers`) emit `tracing` events
+//! only and have zero `tracing-subscriber` dependency.
+//!
+//! Two explicit entry points exist in this module:
+//!
+//! - **programmatic API** (`init_logging` / `configure_logging`): idempotent
+//!   (`Once`-guarded), used by Rust hosts and `aimux-ops`'s `runtime.configure`
+//!   operation.
+//! - **env auto-init** (`auto_init_from_env` for `AIMUX_LOG` / `AIMUX_LOG_LEVEL`):
+//!   explicitly invoked by `aimux-ops` dispatch (for validated non-`runtime.*`
+//!   ops) and by the `aimux-cli`, `aimux-web`, and `aimux-replay` binaries.
+//!   Registers a stderr `fmt` subscriber only when an `AIMUX_LOG*` env var is
+//!   present and no global subscriber is registered yet.
+//!
+//! Privacy rules (§4.3): header *values*, URL query strings, and request/
+//! response bodies are **never** logged by default. Bodies only appear when
+//! `AIMUX_LOG_BODY=1` **and** the level is `trace`, truncated to 4KB with
+//! auth-looking JSON fields redacted (implemented in
+//! `aimux_provider_utils::redaction`).
+
+use std::io::Write;
+use std::sync::{Once, OnceLock};
+
+use tracing_subscriber::EnvFilter;
+use tracing_subscriber::fmt;
+
+/// Idempotency guard shared by environment, native API and ops initialization.
+static INIT: Once = Once::new();
+static REQUESTED_LEVEL: OnceLock<String> = OnceLock::new();
+
+/// Default level: `warn` — only retries and failures are printed, normal
+/// traffic stays silent.
+const DEFAULT_LEVEL: &str = "warn";
+
+/// Initialize the global logger (idempotent). Every entry point funnels here.
+///
+/// Precedence: `AIMUX_LOG` (RUST_LOG-style directives) > `AIMUX_LOG_LEVEL`
+/// (simple level name) > `level` argument > `DEFAULT_LEVEL`.
+///
+/// No-ops (without registering anything) when a global subscriber is already
+/// installed by the consumer — we never override the host's own logger.
+fn init_once(level: Option<&str>) -> bool {
+    let mut applied = false;
+    INIT.call_once(|| {
+        if tracing::dispatcher::has_been_set() {
+            return;
+        }
+        let filter = build_filter(level);
+        if fmt()
+            .with_env_filter(filter)
+            .with_writer(std::io::stderr)
+            .try_init()
+            .is_ok()
+        {
+            if let Some(level) = level {
+                let _ = REQUESTED_LEVEL.set(level.to_owned());
+            }
+            applied = true;
+        }
+    });
+    applied
+}
+
+/// Programmatic init: `aimux_devtools::logging::init_logging("debug")`.
+///
+/// Idempotent — later calls are no-ops. If the consumer already installed a
+/// global subscriber, this does nothing.
+pub fn init_logging(level: &str) {
+    init_once(Some(level));
+}
+
+/// Whether aimux or the host has initialized the process logger.
+#[must_use]
+pub fn logging_initialized() -> bool {
+    INIT.is_completed() || tracing::dispatcher::has_been_set()
+}
+
+/// Programmatic level requested at initialization; environment directives can override it.
+#[must_use]
+pub fn requested_logging_level() -> Option<&'static str> {
+    REQUESTED_LEVEL.get().map(String::as_str)
+}
+
+/// Initialize logging through the shared guard, permitting identical requests.
+/// # Errors
+/// Returns an error when the host/environment or a different level froze logging.
+pub fn configure_logging(level: &str) -> Result<(), LoggingFrozen> {
+    if init_once(Some(level)) || requested_logging_level() == Some(level) {
+        Ok(())
+    } else {
+        Err(LoggingFrozen)
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("logging is frozen")]
+pub struct LoggingFrozen;
+
+/// Lazy env-driven auto-init, called by `aimux-ops` dispatch and CLI/Web entrypoints.
+///
+/// Cheap when already initialized (`Once::is_completed` is a single atomic
+/// load). Registers a subscriber only when an `AIMUX_LOG*` env var is present
+/// **and** no global subscriber exists yet.
+pub fn auto_init_from_env() {
+    if INIT.is_completed() || tracing::dispatcher::has_been_set() {
+        return;
+    }
+    let env_present =
+        std::env::var_os("AIMUX_LOG").is_some() || std::env::var_os("AIMUX_LOG_LEVEL").is_some();
+    if env_present {
+        init_once(None);
+    }
+}
+
+/// Build the [`EnvFilter`] honoring the precedence documented on
+/// [`init_once`]. Unparseable directives fall back to `warn` rather than
+/// panicking.
+fn build_filter(level: Option<&str>) -> EnvFilter {
+    if let Ok(directive) = std::env::var("AIMUX_LOG")
+        && !directive.trim().is_empty()
+    {
+        return EnvFilter::try_new(directive).unwrap_or_else(|_| EnvFilter::new(DEFAULT_LEVEL));
+    }
+    let level = std::env::var("AIMUX_LOG_LEVEL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| level.map(str::to_owned))
+        .unwrap_or_else(|| DEFAULT_LEVEL.to_owned());
+    // "aimux" is the shared target prefix of the aimux workspace crates
+    // (`aimux_provider_utils`, `aimux_provider`, and downstream crates).
+    EnvFilter::try_new(format!("aimux={level}")).unwrap_or_else(|_| EnvFilter::new(DEFAULT_LEVEL))
+}
+
+/// Small helper used by tests to capture formatted output.
+#[doc(hidden)]
+pub struct CaptureWriter(pub std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for CaptureWriter {
+    type Writer = CaptureSink;
+    fn make_writer(&'a self) -> Self::Writer {
+        CaptureSink(self.0.clone())
+    }
+}
+
+#[doc(hidden)]
+pub struct CaptureSink(pub std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl Write for CaptureSink {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serial_test::serial;
+
+    /// RAII guard: cleans up the logging env vars on drop (including panic),
+    /// so a failed test cannot poison the next one.
+    struct EnvGuard;
+
+    impl EnvGuard {
+        fn set(name: &str, value: &str) -> Self {
+            // SAFETY: test process, env access is exclusive inside the serial group.
+            unsafe { std::env::set_var(name, value) };
+            Self
+        }
+    }
+
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            // SAFETY: see set().
+            unsafe {
+                std::env::remove_var("AIMUX_LOG");
+                std::env::remove_var("AIMUX_LOG_LEVEL");
+                std::env::remove_var("AIMUX_LOG_BODY");
+            }
+        }
+    }
+
+    fn capture(
+        filter: EnvFilter,
+    ) -> (
+        std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+        tracing::subscriber::DefaultGuard,
+    ) {
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let subscriber = fmt()
+            .with_ansi(false)
+            .with_env_filter(filter)
+            .with_writer(CaptureWriter(captured.clone()))
+            .finish();
+        let guard = tracing::subscriber::set_default(subscriber);
+        (captured, guard)
+    }
+
+    fn captured_text(captured: &std::sync::Arc<std::sync::Mutex<Vec<u8>>>) -> String {
+        String::from_utf8(captured.lock().unwrap().clone()).unwrap()
+    }
+
+    #[test]
+    fn startup_logging_shares_native_environment_host_and_concurrent_initialization() {
+        const CASE: &str = "AIMUX_LOGGING_TEST_CASE";
+        let Ok(case) = std::env::var(CASE) else {
+            for case in ["native", "environment", "host", "concurrent"] {
+                let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+                command.args(["--exact", "logging::tests::startup_logging_shares_native_environment_host_and_concurrent_initialization", "--nocapture"])
+                    .env(CASE, case).env_remove("AIMUX_LOG").env_remove("AIMUX_LOG_LEVEL");
+                if case == "environment" {
+                    command.env("AIMUX_LOG_LEVEL", "error");
+                }
+                assert!(command.status().unwrap().success(), "scenario {case}");
+            }
+            return;
+        };
+        assert!(!logging_initialized());
+        match case.as_str() {
+            "native" => {
+                init_logging("info");
+                assert!(configure_logging("info").is_ok());
+                assert!(configure_logging("trace").is_err());
+                assert_eq!(requested_logging_level(), Some("info"));
+            }
+            "environment" => {
+                auto_init_from_env();
+                assert!(logging_initialized());
+                assert_eq!(requested_logging_level(), None);
+                assert!(configure_logging("trace").is_err());
+            }
+            "host" => {
+                tracing::subscriber::set_global_default(
+                    tracing::subscriber::NoSubscriber::default(),
+                )
+                .unwrap();
+                assert!(configure_logging("warn").is_err());
+                assert_eq!(requested_logging_level(), None);
+            }
+            "concurrent" => {
+                let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
+                let callers: Vec<_> = (0..8)
+                    .map(|index| {
+                        let barrier = barrier.clone();
+                        std::thread::spawn(move || {
+                            let level = if index % 2 == 0 { "warn" } else { "trace" };
+                            barrier.wait();
+                            (level, configure_logging(level).is_ok())
+                        })
+                    })
+                    .collect();
+                for caller in callers {
+                    let (level, applied) = caller.join().unwrap();
+                    assert_eq!(applied, requested_logging_level() == Some(level));
+                }
+            }
+            _ => panic!("unknown test scenario"),
+        }
+        assert!(logging_initialized());
+    }
+
+    #[test]
+    #[serial]
+    fn filter_precedence_env_level() {
+        let _g = EnvGuard::set("AIMUX_LOG_LEVEL", "debug");
+        let (captured, _guard) = capture(build_filter(None));
+        tracing::debug!("visible-at-debug");
+        let out = captured_text(&captured);
+        assert!(
+            out.contains("visible-at-debug"),
+            "debug event not logged: {out}"
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn filter_precedence_aimux_log_wins() {
+        let _g1 = EnvGuard::set("AIMUX_LOG", "aimux_devtools=error");
+        let _g2 = EnvGuard::set("AIMUX_LOG_LEVEL", "debug");
+        let (captured, _guard) = capture(build_filter(None));
+        tracing::debug!("debug-must-be-filtered");
+        tracing::error!("error-must-appear");
+        let out = captured_text(&captured);
+        assert!(
+            !out.contains("debug-must-be-filtered"),
+            "AIMUX_LOG=error should suppress debug: {out}"
+        );
+        assert!(
+            out.contains("error-must-appear"),
+            "error event missing: {out}"
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn filter_defaults_to_warn() {
+        let (captured, _guard) = capture(build_filter(None));
+        tracing::debug!("debug-must-be-suppressed");
+        tracing::warn!("warn-must-appear");
+        let out = captured_text(&captured);
+        assert!(
+            !out.contains("debug-must-be-suppressed"),
+            "default level should suppress debug: {out}"
+        );
+        assert!(
+            out.contains("warn-must-appear"),
+            "warn event missing: {out}"
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn init_is_idempotent() {
+        init_logging("debug");
+        init_logging("trace"); // second call must be a no-op, not a panic
+        assert!(tracing::dispatcher::has_been_set());
+    }
+}

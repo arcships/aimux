@@ -1,5 +1,4 @@
 //! Offline Ark wire-contract tests based on the official API schemas.
-use aimux_core::generate_image::generate_image;
 use aimux_provider::image_model::{ImageCallOptions, ImageFile, ImageFileData, ImageOutputs};
 use aimux_provider::video_model::{
     VideoCallOptions, VideoFile, VideoFileData, VideoFrameImage, VideoFrameType,
@@ -410,33 +409,6 @@ async fn create_failures_stay_retryable_only_for_rate_limits() {
     }
 }
 
-/// The rate-limit flag reaches Core: it replays the create once, while a
-/// server error is returned after one attempt.
-#[tokio::test]
-async fn core_retries_a_rate_limited_create_but_not_a_server_error() {
-    for (status, posts) in [(429, 2), (500, 1)] {
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .respond_with(
-                ResponseTemplate::new(status).set_body_json(json!({"error":{"message":"busy"}})),
-            )
-            .mount(&server)
-            .await;
-        let mut call = ImageCallOptions::new("cat");
-        call.max_retries = Some(1);
-        assert!(
-            generate_image(&provider(&server).image("seedream"), call)
-                .await
-                .is_err()
-        );
-        assert_eq!(
-            server.received_requests().await.unwrap().len(),
-            posts,
-            "image create {status}"
-        );
-    }
-}
-
 /// A transient asset download failure is retried before the error becomes
 /// non-retryable, so the billed generation is downloaded without a resubmit.
 #[tokio::test]
@@ -476,44 +448,6 @@ async fn transient_download_failures_are_retried_without_resubmitting() {
             .filter(|request| request.url.path() == "/asset.png")
             .count(),
         2
-    );
-    assert_eq!(
-        requests
-            .iter()
-            .filter(|request| request.url.path() == "/relay/api/v3/images/generations")
-            .count(),
-        1
-    );
-}
-
-/// When every download attempt fails the error is terminal: the billed
-/// generation is never submitted a second time.
-#[tokio::test]
-async fn exhausted_download_failures_do_not_resubmit_the_generation() {
-    let server = MockServer::start().await;
-    image_mock(
-        &server,
-        json!({"data":[{"url":format!("{}/asset",server.uri())}]}),
-    )
-    .await;
-    Mock::given(method("GET"))
-        .and(path("/asset"))
-        .respond_with(ResponseTemplate::new(503))
-        .mount(&server)
-        .await;
-    let mut call = ImageCallOptions::new("cat");
-    call.max_retries = Some(2);
-    let error = generate_image(&provider(&server).image("seedream"), call)
-        .await
-        .unwrap_err();
-    assert!(!error.is_retryable());
-    let requests = server.received_requests().await.unwrap();
-    assert_eq!(
-        requests
-            .iter()
-            .filter(|request| request.url.path() == "/asset")
-            .count(),
-        3
     );
     assert_eq!(
         requests

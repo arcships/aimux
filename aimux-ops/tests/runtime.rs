@@ -129,7 +129,7 @@ fn startup_configuration_uses_native_freeze_authorities() {
         .unwrap();
     runtime.block_on(async {
         if case == "native" {
-            aimux_provider_utils::init_logging("info");
+            aimux_devtools::logging::init_logging("info");
         }
         let summary = dispatch::call(
             ctx(Owner::CProcess),
@@ -214,5 +214,120 @@ fn startup_configuration_uses_native_freeze_authorities() {
             .code(),
             304
         );
+    });
+}
+
+#[test]
+fn lazy_env_logging_skips_runtime_ops_and_triggers_on_first_valid_non_runtime_op() {
+    const CASE: &str = "AIMUX_RUNTIME_ENV_INIT_CASE";
+    let Ok(case) = std::env::var(CASE) else {
+        for case in [
+            "describe_then_configure",
+            "invalid_op_then_configure",
+            "non_runtime_op_auto_inits",
+        ] {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "lazy_env_logging_skips_runtime_ops_and_triggers_on_first_valid_non_runtime_op",
+                    "--nocapture",
+                ])
+                .env(CASE, case)
+                .env("AIMUX_LOG_LEVEL", "debug")
+                .env_remove("AIMUX_LOG")
+                .status()
+                .unwrap();
+            assert!(status.success(), "scenario {case}");
+        }
+        return;
+    };
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        match case.as_str() {
+            "describe_then_configure" => {
+                dispatch::call(
+                    ctx(Owner::CProcess),
+                    HandleId(0),
+                    "runtime.describe",
+                    json!({}),
+                )
+                .await
+                .unwrap();
+                let summary = dispatch::call(
+                    ctx(Owner::CProcess),
+                    HandleId(0),
+                    "runtime.configure",
+                    json!({"logging": {"level": "warn"}}),
+                )
+                .await
+                .unwrap();
+                assert_eq!(summary["logging"]["frozen"], true);
+                assert_eq!(summary["logging"]["requestedLevel"], "warn");
+            }
+            "invalid_op_then_configure" => {
+                let err = dispatch::call(
+                    ctx(Owner::CProcess),
+                    HandleId(0),
+                    "nonexistent.op",
+                    json!({}),
+                )
+                .await
+                .unwrap_err();
+                assert_eq!(err.code(), 300);
+                let err = dispatch::call(
+                    ctx(Owner::CProcess),
+                    HandleId(0),
+                    "transport.create",
+                    Value::Null,
+                )
+                .await
+                .unwrap_err();
+                assert_eq!(err.code(), 301);
+                let summary = dispatch::call(
+                    ctx(Owner::CProcess),
+                    HandleId(0),
+                    "runtime.configure",
+                    json!({"logging": {"level": "warn"}}),
+                )
+                .await
+                .unwrap();
+                assert_eq!(summary["logging"]["frozen"], true);
+                assert_eq!(summary["logging"]["requestedLevel"], "warn");
+            }
+            "non_runtime_op_auto_inits" => {
+                let created = dispatch::call(
+                    ctx(Owner::CProcess),
+                    HandleId(0),
+                    "transport.create",
+                    json!({"kind": "fetch"}),
+                )
+                .await
+                .unwrap();
+                assert!(created["handle"].is_string());
+                let summary = dispatch::call(
+                    ctx(Owner::CProcess),
+                    HandleId(0),
+                    "runtime.configure",
+                    json!({}),
+                )
+                .await
+                .unwrap();
+                assert_eq!(summary["logging"]["frozen"], true);
+                assert_eq!(summary["logging"]["requestedLevel"], Value::Null);
+                let err = dispatch::call(
+                    ctx(Owner::CProcess),
+                    HandleId(0),
+                    "runtime.configure",
+                    json!({"logging": {"level": "warn"}}),
+                )
+                .await
+                .unwrap_err();
+                assert_eq!(err.code(), 304);
+            }
+            _ => panic!("unknown case {case}"),
+        }
     });
 }

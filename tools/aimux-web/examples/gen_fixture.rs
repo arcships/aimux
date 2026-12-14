@@ -3,7 +3,7 @@
 //!
 //! Usage: `cargo run -p aimux-web --example gen_fixture [out.jsonl]`
 
-use aimux_core::recording::{
+use aimux_devtools::recording::{
     HttpExchange, HttpRecord, InputRecord, OutcomeRecord, OutcomeStatus, ProviderRecord, Recording,
     ResponseRecord, TimingRecord,
 };
@@ -31,7 +31,7 @@ fn main() {
     };
 
     let rec = Recording {
-        schema: aimux_core::recording::RECORDING_SCHEMA,
+        schema: aimux_devtools::recording::RECORDING_SCHEMA,
         call_id: "call-fixture-1".into(),
         recorded_at: "2026-08-14T00:00:00.000Z".into(),
         input: InputRecord {

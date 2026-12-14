@@ -7,13 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Target release: **0.9.0** (pre-1.0 breaking release; workspace crate version
+bump from `0.8.1` is handled in release prep). Pure Rust breaking changes
+extract developer-tooling modules into `aimux-devtools` and move provider
+rebuild helpers into `aimux-ops` with no compatibility re-exports; the C ABI,
+manifest ops set, and wire protocol remain compatible across all 7 language
+bindings.
+
 ### Added
 
-- Added `aimux_core::devtools` (`Devtools`, `DevtoolsBuilder`, `SessionTracker`,
-  `RecorderObserver`, `ActiveSessions`) and `aimux_core::trace::TraceMiddleware`
-  (`TraceOptions`, `DefaultSession`) as explicit, zero-global observation,
-  recording, session-grouping, and cache-tracing entrypoints (RFC-0051 /
-  RFC-0044 C5b).
+- Added the `aimux-devtools` workspace crate containing `devtools`
+  (`Devtools`, `DevtoolsBuilder`, `SessionTracker`, `RecorderObserver`,
+  `ActiveSessions`), `recording` (including public `RecorderFetchObserver::new`
+  and `RecorderFetchObserver::for_call`), `replay`, `session`, `trace`
+  (`TraceMiddleware`, `TraceOptions`, `DefaultSession`), and `logging`
+  (`init_logging`, `configure_logging`, `auto_init_from_env`,
+  `logging_initialized`, `requested_logging_level`, `LoggingFrozen`), with a
+  dedicated `crate_devtools` budget rule in `quality/size-budgets.json` and
+  Rules 7–11 in `scripts/check_crate_deps.py` (RFC-0051 / RFC-0044 C5b + C6a).
+  Moved `rebuild_provider` and `rebuild_decision_provider` from
+  `aimux-providers` into `aimux-ops` (`aimux_ops::{rebuild_provider, rebuild_decision_provider}`).
 - Added per-`Owner` `OwnerDevtools` in `aimux-ops` on `HandleRegistry`, closing
   RFC-0039 Gap G-a with owner-isolated recorder, session-store, and inference
   capture, shared `ActiveSessions` wiring for `middleware.create { kind: "trace" }`,
@@ -39,6 +52,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `aimux_provider_utils::redaction`, and gated `AIMUX_LOG_BODY` reads behind
   `tracing::enabled!(TRACE)`.
 
+### Changed
+
+- Removed `[dev-dependencies] aimux-core` and `tokio/test-util` from
+  `aimux-providers` by refactoring 13 pure protocol test files to call
+  `aimux-provider` traits directly, moving cross-layer `aimux-core` integration
+  tests and `examples/perf_data_plane.rs` into `aimux-ops` (switching the moved
+  `FetchResponse` helpers to `http = "1"` without adding `reqwest` to
+  `aimux-ops` dev-dependencies and adding `"examples/**"` to `aimux-ops`
+  `package.exclude`), removing `ALLOW_PROVIDERS_DEV_DEP_ON_CORE` in
+  `scripts/check_crate_deps.py` so Rule 9 permanently rejects any
+  `aimux-providers` normal/dev/build or transitive dependency on `aimux-core` or
+  `aimux-devtools`, and removing `aimux-core` from `aimux-providers`'s publish
+  wait dependencies in `.github/workflows/release.yml` (RFC-0051 / RFC-0044 C6b).
+
 ### Breaking
 
 - Removed process-wide recording/session globals (`RECORDER`, `SESSION_STORE`,
@@ -47,11 +74,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `session::{init_session_store, session_store, init_session_infer, session_inferer, resolve_session_id, session_calls, list_sessions}`,
   and `aimux_core::prelude` session re-exports), `aimux_core::trace::TraceLayer`,
   and `aimux_provider::LanguageModelMiddleware::wrap_model` with no compatibility
-  re-exports (RFC-0051 / RFC-0044 C5b). Pure Rust callers should use
-  `aimux_core::devtools::{Devtools, SessionTracker}` with `Devtools::scope(...)`
-  and `aimux_core::trace::TraceMiddleware` with `wrap_language_model`;
+  re-exports (RFC-0051 / RFC-0044 C5b + C6a). Pure Rust callers should use
+  `aimux_devtools::devtools::{Devtools, SessionTracker}` (re-exported at the
+  `aimux_devtools` root) with `Devtools::scope(...)` and
+  `aimux_devtools::trace::TraceMiddleware` with `wrap_language_model`;
   `aimux-ops` and all 7 language bindings keep wire and DTO compatibility
   unchanged.
+- Extracted developer-tooling modules out of `aimux-core` and
+  `aimux-provider-utils` into `aimux-devtools`, moved provider rebuild helpers
+  out of `aimux-providers` into `aimux-ops`, and lowered
+  `provider_response_body_preference` into `aimux-provider-utils` with no
+  compatibility re-exports (RFC-0051 / RFC-0044 C6a):
+  - `aimux_core::devtools::*` → `aimux_devtools::devtools::*` (re-exported at `aimux_devtools::*`)
+  - `aimux_core::recording::*` (including `RecorderFetchObserver::new` / `for_call`) → `aimux_devtools::recording::*`
+  - `aimux_core::replay::*` → `aimux_devtools::replay::*`
+  - `aimux_core::session::*` → `aimux_devtools::session::*`
+  - `aimux_core::trace::*` (`TraceMiddleware`, `TraceOptions`, `DefaultSession`, `RingTraceStore`, etc.) → `aimux_devtools::trace::*`
+  - `aimux_provider_utils::logging::*` (`init_logging`, `configure_logging`, `auto_init_from_env`, `logging_initialized`, `requested_logging_level`, `LoggingFrozen`) → `aimux_devtools::logging::*`
+  - `aimux_providers::replay::{rebuild_provider, rebuild_decision_provider}` → `aimux_ops::{rebuild_provider, rebuild_decision_provider}`
+  - `aimux_core::generate_text::provider_response_body_preference` → `aimux_provider_utils::provider_response_body_preference`
 
 ## [0.8.1] - 2026-12-08
 

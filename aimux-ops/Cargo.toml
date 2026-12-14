@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 description = "Transport-independent operation dispatch for aimux bindings"
 exclude = [
+    "examples/**",
     "tests/**",
     "src/**/tests/**",
     "src/**/tests.rs",
@@ -23,6 +24,7 @@ runtime-manifest = []
 schemars = { workspace = true }
 aimux-provider = { workspace = true }
 aimux-core = { workspace = true }
+aimux-devtools = { workspace = true }
 aimux-providers = { workspace = true }
 aimux-provider-utils = { workspace = true, features = ["ws"] }
 miniz_oxide = { workspace = true }
@@ -36,8 +38,18 @@ sha2 = "0.10"
 name = "type_schemas"
 required-features = ["runtime-manifest"]
 
+[dev-dependencies]
+aimux-providers = { workspace = true, features = ["test-support"] }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+http = "1"
+indexmap = { workspace = true }
+jsonschema = { workspace = true }
+serial_test = { workspace = true }
+# `test-util`: paused-clock tests in `slow_image_generation_test.rs` (#527).
+tokio = { workspace = true, features = ["test-util"] }
+url = { workspace = true }
+wiremock = "0.6"
+
 [lints]
 workspace = true
-
-[dev-dependencies]
-jsonschema = { workspace = true }

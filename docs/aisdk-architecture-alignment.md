@@ -216,7 +216,7 @@ AI SDK 确实具有模型序列化机制。`AI:@ai-sdk/provider-utils/src/serial
 | C5：registry 丢失 list models 可达性 | 成立 | 现有 FFI 可对其 provider 句柄调用 `list_models`。新注册条目必须保留扩展；§3.4、§6 定义访问路径 |
 | C6：catalogue/audit 元数据来源未定义 | 缺口成立 | `AX:aimux-providers/src/catalogue.rs:31` 当前依赖名称映射。§7 改为由宿主显式提供元数据（2026-10-13 修订：不设注册 sidecar，见 §7.2）；不采用模型身份反查 |
 | C7：关闭 telemetry 破坏 affinity | 成立 | 草稿让 scope 随 dispatcher 消失，又让 affinity 从 scope 读 session。§3.5 解耦。2026-10-13 修订：不设 session affinity middleware，会话头由调用方按请求经 `headers` 传入（RFC-0019），与 telemetry 开关无关（§4.6） |
-| C8：SessionInferer 依赖倒置 | 成立 | 当前 session 推断由 generate 入口调用；若接口移入 devtools，将违反目标依赖方向。2026-10-13 修订曾将 `SessionInferer` 暂留 `aimux`；RFC-0051 C5b 最终通过 `CallObserver::on_call_input`（直接接收 `CallInput::LanguageModel { options, settings }`）在不引入反向依赖的前提下将 `SessionInferer` 与 `SessionStore` 整体迁入 `aimux_core::devtools::SessionTracker`（C6a 拆出 `aimux-devtools`），`aimux` 仅透传 `OperationSettings.session_id`（§3.6） |
+| C8：SessionInferer 依赖倒置 | 成立 | 当前 session 推断由 generate 入口调用；若接口移入 devtools，将违反目标依赖方向。2026-10-13 修订曾将 `SessionInferer` 暂留 `aimux`；RFC-0051 C5b 最终通过 `CallObserver::on_call_input`（直接接收 `CallInput::LanguageModel { options, settings }`）在不引入反向依赖的前提下将 `SessionInferer` 与 `SessionStore` 整体迁入 `aimux_devtools::devtools::SessionTracker`（RFC-0051 C6a 已迁入 `aimux-devtools`），`aimux` 仅透传 `OperationSettings.session_id`（§3.6） |
 | F1：compat 透传展开顺序错误 | 成立 | `AI:@ai-sdk/openai-compatible/src/chat/openai-compatible-chat-language-model.ts:274–322` 中透传位于采样字段之后、消息与工具之前 |
 | F2：object tracing 描述错误 | 成立 | SDK tracing 类型没有 object；`generate-object.ts:399` 直接 retry `doGenerate`。§3.5 明确增加 aimux object spans |
 | F3：现有句柄表描述错误 | 成立 | `AX:aimux-ffi/src/lib.rs:97–158` 是 `HashMap<u64, HandleEntry>` 加递增 ID，且已有种类校验 |
@@ -710,7 +710,7 @@ Unknown 不冒充 OpenAI，不输出需要厂商规则才能成立的结论。
 
 工具与绑定初始化时，用 providers 导出的 descriptors 构造 devtools metadata index，并传给 trace middleware。纯 Rust 用户可以显式注入；不注入也能执行普通 trace，但未知模型没有厂商专用 verdict。
 
-session 归组与 opt-in 前缀推断（`SessionStore` + `SessionInferer`）由 `aimux_core::devtools::SessionTracker`（C6a 迁入 `aimux-devtools`）通过 `CallObserver::on_call_input` 统一执行，不再由 `generate` 入口直接调用；`aimux` 仅在 `OperationSettings.session_id` 中原样透传显式会话 ID，不抽象为 trait，不保留全局注册接口或 `AIMUX_SESSION_INFER` 环境变量（RFC-0051 C5b 修订，覆盖 2026-10-13 修订）。
+session 归组与 opt-in 前缀推断（`SessionStore` + `SessionInferer`）由 `aimux_devtools::devtools::SessionTracker`（RFC-0051 C6a 已迁入 `aimux-devtools`）通过 `CallObserver::on_call_input` 统一执行，不再由 `generate` 入口直接调用；`aimux` 仅在 `OperationSettings.session_id` 中原样透传显式会话 ID，不抽象为 trait，不保留全局注册接口或 `AIMUX_SESSION_INFER` 环境变量（RFC-0051 C5b 修订，覆盖 2026-10-13 修订）。
 
 ---
 
@@ -1482,7 +1482,7 @@ providerOptions 的 namespace 不跟随 registry alias。将 `openai` 注册为 
 
 **已知差距**（2026-10-13 登记）：以下各项是本文已定的设计，迁移各层不实现，迁移完成后再做（另有注明的除外）；对应章节描述的是目标设计，迁移完成时代码尚不具备。§9.2、§9.3 中与之对应的检查随对应项一起补齐。
 
-- 拆 crate：`aimux-provider-utils` 不再依赖 `aimux-core`（§2.1、D17，RFC-0044 C2–C4、RFC-0051 C5a/C5b 已落地；C6a 拆出独立 `aimux-devtools` crate 并迁出 `logging` subscriber）。
+- 拆 crate：`aimux-provider-utils` 不再依赖 `aimux-core`（§2.1、D17，RFC-0044 C2–C4、RFC-0051 C5a/C5b 已落地；C6a 拆出独立 `aimux-devtools` crate 并迁出 `logging` subscriber；C6b 清零 `aimux-providers` `[dev-dependencies] aimux-core` 并在 `scripts/check_crate_deps.py` 永久锁死规则 9）。
 - DiagnosticScope、CallScope、task-local scope 与 seq 分配器（已交付，§3.5、D3、D30，RFC-0051 C5a；`OperationRuntime` 由 `CallScope` + `DiagnosticScope` 承担）。
 - Telemetry 与 tracing 分开，`ModelCallOutput`，op / attempt 事件（§3.5、D27）。
 - 注册表具名语言模型方法、动态/派生 `ProviderRegistry` 与静态 `PackageDescriptor`（已交付，§3.4、D13、D29）：`Provider::language_model_with_api`（`LanguageApi::{Chat, Responses, Completion, Messages}`）、`RwLock` 支持的 `ProviderRegistry` 原地/派生更新以及 `aimux-ops` 的 `provider.descriptors` / `provider.model` / `model.resolve` / `registry.list` / `registry.update` 已落地；非语言类厂商扩展操作（如通用 tools 构造或 `provider.invoke` 除 `listModels` 外的任意方法）仍未暴露。

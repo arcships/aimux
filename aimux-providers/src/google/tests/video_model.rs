@@ -624,46 +624,23 @@ mod google_video_model {
 // Source: `reference/ai/packages/google/src/google-video-model.test.ts`
 
 mod older_video {
-    use std::sync::{Arc, Mutex};
-
     use crate::google::{GoogleProviderSettings, create_google};
-    use aimux_core::generate_video::generate_video;
-    use aimux_provider::download::{Download, DownloadRequest, DownloadedFile};
     use aimux_provider::provider::Provider;
-    use aimux_provider::video_model::VideoCallOptions;
+    use aimux_provider::video_model::{
+        VideoCallOptions, VideoData, VideoModel, VideoOperationStatus, VideoResult,
+    };
     use serde_json::{Value, json};
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    fn fast_poll() -> Option<aimux_provider::video_model::VideoPollOptions> {
-        Some(aimux_provider::video_model::VideoPollOptions {
-            interval_ms: Some(1),
-            timeout_ms: Some(10_000),
-        })
-    }
-
-    fn options(p: &str) -> VideoCallOptions {
-        let mut o = VideoCallOptions::new(p);
-        o.poll = fast_poll();
-        o.download = Some(recording_download(Arc::default()));
-        o
-    }
-
-    /// The bytes the test download returns for every video URL.
-    const VIDEO_BYTES: &[u8] = b"video bytes";
-
-    /// A download that fetches nothing: it records each URL `generate_video`
-    /// asks for and returns [`VIDEO_BYTES`].
-    fn recording_download(requests: Arc<Mutex<Vec<String>>>) -> Download {
-        Download::new(move |request: DownloadRequest| {
-            requests.lock().unwrap().push(request.url);
-            async {
-                Ok(DownloadedFile {
-                    data: VIDEO_BYTES.to_vec(),
-                    media_type: None,
-                })
-            }
-        })
+    async fn start_and_poll(model: &dyn VideoModel, opts: &VideoCallOptions) -> VideoResult {
+        let started = model.do_start(opts).await.unwrap();
+        let VideoOperationStatus::Completed(result) =
+            model.do_status(&started.operation, opts).await.unwrap()
+        else {
+            panic!("expected completed video operation");
+        };
+        result
     }
 
     async fn mock_predict_and_poll(server: &MockServer, result: &Value) {
@@ -699,25 +676,17 @@ mod older_video {
             .video_model("veo-3.0-generate-001")
             .unwrap()
             .unwrap();
-        let requests = Arc::new(Mutex::new(Vec::new()));
-        let mut opts = options("A cat");
-        opts.download = Some(recording_download(requests.clone()));
-        let r = generate_video(model.as_ref(), opts).await.unwrap();
-        // `generate_video` downloads the returned URL, as the AI SDK does.
-        assert_eq!(
-            *requests.lock().unwrap(),
-            [format!(
-                "{}/files/video-123.mp4?key=test-api-key",
-                server.uri()
-            )]
-        );
+        let r = start_and_poll(model.as_ref(), &VideoCallOptions::new("A cat")).await;
         assert_eq!(r.videos.len(), 1);
         match &r.videos[0] {
-            aimux_provider::video_model::VideoData::Binary { data, media_type } => {
-                assert_eq!(data, VIDEO_BYTES);
+            VideoData::Url { url, media_type } => {
+                assert_eq!(
+                    url,
+                    &format!("{}/files/video-123.mp4?key=test-api-key", server.uri())
+                );
                 assert_eq!(media_type, "video/mp4");
             }
-            _ => panic!("expected the downloaded video"),
+            other => panic!("expected completed video URL, got {other:?}"),
         }
     }
 
@@ -737,9 +706,7 @@ mod older_video {
             .video_model("veo-3.0-generate-001")
             .unwrap()
             .unwrap();
-        generate_video(model.as_ref(), options("A cat"))
-            .await
-            .unwrap();
+        start_and_poll(model.as_ref(), &VideoCallOptions::new("A cat")).await;
         let requests = server.received_requests().await.unwrap();
         let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
         assert_eq!(body["instances"][0]["prompt"], "A cat");
@@ -762,10 +729,10 @@ mod older_video {
             .video_model("veo-3.0-generate-001")
             .unwrap()
             .unwrap();
-        let mut opts = options("test");
+        let mut opts = VideoCallOptions::new("test");
         opts.aspect_ratio = Some(aimux_provider::shared::AspectRatio::new(16, 9));
         opts.duration = Some(5);
-        generate_video(model.as_ref(), opts).await.unwrap();
+        start_and_poll(model.as_ref(), &opts).await;
         let requests = server.received_requests().await.unwrap();
         let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
         assert_eq!(body["parameters"]["aspectRatio"], "16:9");
@@ -788,9 +755,7 @@ mod older_video {
             .video_model("veo-3.0-generate-001")
             .unwrap()
             .unwrap();
-        let r = generate_video(model.as_ref(), options("test"))
-            .await
-            .unwrap();
+        let r = start_and_poll(model.as_ref(), &VideoCallOptions::new("test")).await;
         assert!(r.response.timestamp.is_some());
         assert_eq!(
             r.response.model_id,

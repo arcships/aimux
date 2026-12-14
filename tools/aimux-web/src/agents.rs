@@ -195,7 +195,7 @@ fn now_iso_utc() -> String {
 }
 
 /// Days since 1970-01-01 → civil (year, month, day). `z` must be ≥ 0.
-/// Howard Hinnant's `civil_from_days` algorithm (same as `aimux-core::session`).
+/// Howard Hinnant's `civil_from_days` algorithm (same as `aimux_devtools::session`).
 fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;
     let era = (if z >= 0 { z } else { z - 146_096 }) / 146_097;
