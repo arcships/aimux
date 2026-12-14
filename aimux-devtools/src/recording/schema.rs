@@ -315,7 +315,7 @@ pub enum OutcomeStatus {
 /// Minimal structural error identity persisted under every capture policy.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OutcomeError {
+pub struct RecordedOutcomeError {
     pub name: String,
 }
 
@@ -337,7 +337,7 @@ pub struct OutcomeRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<OutcomeError>,
+    pub error: Option<RecordedOutcomeError>,
     pub error_detail: Captured<ErrorDetail>,
     pub decision_result: Captured<serde_json::Value>,
 }

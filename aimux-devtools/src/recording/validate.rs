@@ -96,7 +96,7 @@ pub(crate) fn validate_recording(rec: &Recording, line: usize) -> Result<(), Rep
             ));
         }
     }
-    for (&key, _) in &call_parents {
+    for &key in call_parents.keys() {
         let mut cursor = key;
         let mut visited = HashSet::new();
         visited.insert(cursor);

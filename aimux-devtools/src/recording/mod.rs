@@ -32,9 +32,10 @@ pub use observer::RecorderFetchObserver;
 pub use ring::{DEFAULT_RING_CAPACITY, RingRecorder};
 pub use schema::{
     CapturePolicy, Captured, CapturedSchemaName, ErrorDetail, ForbiddenReason, InputRecord,
-    MissingReason, ModelCallRecord, ModelCallRef, OutcomeError, OutcomeRecord, OutcomeStatus,
+    MissingReason, ModelCallRecord, ModelCallRef, OutcomeRecord, OutcomeStatus,
     RECORDING_BODY_BUDGET, RECORDING_IN_FLIGHT_LIMIT, RECORDING_LINE_LIMIT, RECORDING_SCHEMA,
-    RecordedModel, RecordedModelRef, Recording, RecordingOperation, RecordingTarget, Replayability,
+    RecordedModel, RecordedModelRef, RecordedOutcomeError, Recording, RecordingOperation,
+    RecordingTarget, Replayability,
 };
 pub(crate) use validate::{parse_recording_line, validate_recording};
 
@@ -139,6 +140,9 @@ pub trait Recorder: Send + Sync {
     fn flush(&self);
 
     /// Synchronously flushes completed recordings and returns any initialization or write error.
+    ///
+    /// # Errors
+    /// Returns [`RecordingError`] if flushing fails or times out.
     fn try_flush(&self) -> Result<(), RecordingError> {
         Ok(())
     }

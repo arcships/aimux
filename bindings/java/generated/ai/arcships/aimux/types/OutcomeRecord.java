@@ -17,7 +17,7 @@ public final class OutcomeRecord {
     @JsonProperty("decisionResult")
     private final CapturedJsonValue decisionResult;
     @JsonProperty("error")
-    private final OutcomeError error;
+    private final RecordedOutcomeError error;
     @JsonProperty("errorDetail")
     private final CapturedErrorDetail errorDetail;
     @JsonProperty("finishReason")
@@ -30,7 +30,7 @@ public final class OutcomeRecord {
     @JsonCreator
     public OutcomeRecord(
         @JsonProperty(value = "decisionResult", required = true) CapturedJsonValue decisionResult,
-        @JsonProperty(value = "error") OutcomeError error,
+        @JsonProperty(value = "error") RecordedOutcomeError error,
         @JsonProperty(value = "errorDetail", required = true) CapturedErrorDetail errorDetail,
         @JsonProperty(value = "finishReason") String finishReason,
         @JsonProperty(value = "status", required = true) OutcomeStatus status,
@@ -45,7 +45,7 @@ public final class OutcomeRecord {
 
     public static Builder builder() { return new Builder(); }
     public CapturedJsonValue getDecisionResult() { return decisionResult; }
-    public OutcomeError getError() { return error; }
+    public RecordedOutcomeError getError() { return error; }
     public CapturedErrorDetail getErrorDetail() { return errorDetail; }
     public String getFinishReason() { return finishReason; }
     public OutcomeStatus getStatus() { return status; }
@@ -53,7 +53,7 @@ public final class OutcomeRecord {
 
     public static final class Builder {
         private CapturedJsonValue decisionResult;
-        private OutcomeError error;
+        private RecordedOutcomeError error;
         private CapturedErrorDetail errorDetail;
         private String finishReason;
         private OutcomeStatus status;
@@ -64,7 +64,7 @@ public final class OutcomeRecord {
             return this;
         }
 
-        public Builder error(OutcomeError value) {
+        public Builder error(RecordedOutcomeError value) {
             this.error = value;
             return this;
         }

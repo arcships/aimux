@@ -344,8 +344,6 @@ Object? roundTripDto(String type, Object? value) {
       return Options.fromJson(value as Map<String, dynamic>).toJson();
     case 'Outcome':
       return Outcome.fromJson(value).toJson();
-    case 'OutcomeError':
-      return OutcomeError.fromJson(value as Map<String, dynamic>).toJson();
     case 'OutcomeRecord':
       return OutcomeRecord.fromJson(value as Map<String, dynamic>).toJson();
     case 'OutcomeStatus':
@@ -431,6 +429,9 @@ Object? roundTripDto(String type, Object? value) {
       return RecordedModel.fromJson(value as Map<String, dynamic>).toJson();
     case 'RecordedModelRef':
       return RecordedModelRef.fromJson(value as Map<String, dynamic>).toJson();
+    case 'RecordedOutcomeError':
+      return RecordedOutcomeError.fromJson(value as Map<String, dynamic>)
+          .toJson();
     case 'RecorderExport':
       return RecorderExport.fromJson(value as Map<String, dynamic>).toJson();
     case 'RecorderHandleResult':

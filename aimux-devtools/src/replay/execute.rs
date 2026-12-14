@@ -24,6 +24,9 @@ pub struct ReplayOverrides {
 }
 
 /// Re-executes a recorded language-model call against `model`.
+///
+/// # Errors
+/// Returns [`AiMuxError`] if the recording is not a language-model call, lacks captured input, fails to decode recorded options, or the model call fails.
 pub async fn replay_with_model(
     recording: &Recording,
     model: &dyn LanguageModel,
@@ -72,6 +75,9 @@ pub async fn replay_with_model(
 }
 
 /// Re-executes a recorded decision call against `model`.
+///
+/// # Errors
+/// Returns [`AiMuxError`] if the recording is not a decision call, lacks captured input, fails to decode recorded options, or the model call fails.
 pub async fn replay_decision_with_model(
     recording: &Recording,
     model: &dyn DecisionModel,

@@ -5,9 +5,10 @@
 
 use aimux_devtools::recording::{
     CapturePolicy, Captured, Exchange, ExchangeBoundary, ExchangeRequest, ExchangeResponse,
-    ExchangeTerminal, ExchangeTiming, InputRecord, ModelCallRecord, ModelCallRef, OutcomeError,
-    OutcomeRecord, OutcomeStatus, RECORDING_SCHEMA, RecordedExchangePhase, RecordedHeader,
-    RecordedModel, Recording, RecordingOperation, RecordingTarget, Replayability, ResponseChunk,
+    ExchangeTerminal, ExchangeTiming, InputRecord, ModelCallRecord, ModelCallRef, OutcomeRecord,
+    OutcomeStatus, RECORDING_SCHEMA, RecordedExchangePhase, RecordedHeader, RecordedModel,
+    RecordedOutcomeError, Recording, RecordingOperation, RecordingTarget, Replayability,
+    ResponseChunk,
 };
 use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage, TextPart};
 use aimux_provider::options::CallOptions;
@@ -122,7 +123,7 @@ fn recording(
             finish_reason: finish.map(str::to_string),
             usage: Some(usage),
             error: if status == OutcomeStatus::Error {
-                Some(OutcomeError {
+                Some(RecordedOutcomeError {
                     name: "AI_APICallError".into(),
                 })
             } else {

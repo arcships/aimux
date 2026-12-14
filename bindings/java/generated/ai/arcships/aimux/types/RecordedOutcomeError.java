@@ -13,12 +13,12 @@ import java.util.*;
 @JsonIgnoreProperties(ignoreUnknown = false)
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonAutoDetect(getterVisibility = JsonAutoDetect.Visibility.NONE, isGetterVisibility = JsonAutoDetect.Visibility.NONE)
-public final class OutcomeError {
+public final class RecordedOutcomeError {
     @JsonProperty("name")
     private final String name;
 
     @JsonCreator
-    public OutcomeError(
+    public RecordedOutcomeError(
         @JsonProperty(value = "name", required = true) String name) {
         this.name = name;
     }
@@ -34,6 +34,6 @@ public final class OutcomeError {
             return this;
         }
 
-        public OutcomeError build() { return new OutcomeError(name); }
+        public RecordedOutcomeError build() { return new RecordedOutcomeError(name); }
     }
 }

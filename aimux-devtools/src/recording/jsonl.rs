@@ -40,11 +40,17 @@ pub struct JsonlRecorder {
 
 impl JsonlRecorder {
     /// Creates a JSONL recorder in `dir` with default `CapturePolicy::Payload` and baseline header policy.
+    ///
+    /// # Errors
+    /// Returns [`RecordingError`] if `dir` cannot be created, `recordings.jsonl` cannot be opened, or the writer thread cannot be spawned.
     pub fn try_new(dir: impl Into<PathBuf>) -> Result<Self, RecordingError> {
         Self::try_new_with_options(dir, CapturePolicy::Payload, baseline_exchange_policy)
     }
 
     /// Creates a JSONL recorder in `dir` with explicit capture and exchange policies.
+    ///
+    /// # Errors
+    /// Returns [`RecordingError`] if `dir` cannot be created, `recordings.jsonl` cannot be opened, or the writer thread cannot be spawned.
     pub fn try_new_with_options(
         dir: impl Into<PathBuf>,
         capture_policy: CapturePolicy,
@@ -164,6 +170,10 @@ impl JsonlRecorder {
         v
     }
 
+    /// Flushes all pending completed recordings to disk and waits for acknowledgement.
+    ///
+    /// # Errors
+    /// Returns [`RecordingError`] if the writer thread stopped, timed out, or hit an I/O write error.
     pub fn try_flush(&self) -> Result<(), RecordingError> {
         let Some(tx) = &self.tx else {
             return Err(self.write_error.lock().unwrap().as_ref().map_or_else(

@@ -11,7 +11,7 @@
     "error": {
       "anyOf": [
         {
-          "$ref": "OutcomeError.json"
+          "$ref": "RecordedOutcomeError.json"
         },
         {
           "type": "null"

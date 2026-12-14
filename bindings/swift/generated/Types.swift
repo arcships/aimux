@@ -5889,42 +5889,16 @@ public enum Outcome: String, Codable, Equatable, Sendable {
     case cancelled = "cancelled"
 }
 
-/// Minimal structural error identity persisted under every capture policy.
-public struct OutcomeError: Codable, Equatable, Sendable {
-    public var name: String
-
-    public init(name: String) {
-        self.name = name
-    }
-    private enum CodingKeys: String, CodingKey {
-        case name = "name"
-    }
-    public init(from decoder: any Decoder) throws {
-        let raw = try decoder.container(keyedBy: WireKey.self)
-        for key in raw.allKeys {
-            if CodingKeys(stringValue: key.stringValue) == nil {
-                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
-            }
-        }
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.name = try c.decode(String.self, forKey: .name)
-    }
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(self.name, forKey: .name)
-    }
-}
-
 /// Operation outcome summary with payload-bearing fields wrapped in [`Captured`].
 public struct OutcomeRecord: Codable, Equatable, Sendable {
     public var decisionResult: CapturedJsonValue
-    public var error: OutcomeError?
+    public var error: RecordedOutcomeError?
     public var errorDetail: CapturedErrorDetail
     public var finishReason: String?
     public var status: OutcomeStatus
     public var usage: JSONValue?
 
-    public init(decisionResult: CapturedJsonValue, error: OutcomeError? = nil, errorDetail: CapturedErrorDetail, finishReason: String? = nil, status: OutcomeStatus, usage: JSONValue? = nil) {
+    public init(decisionResult: CapturedJsonValue, error: RecordedOutcomeError? = nil, errorDetail: CapturedErrorDetail, finishReason: String? = nil, status: OutcomeStatus, usage: JSONValue? = nil) {
         self.decisionResult = decisionResult
         self.error = error
         self.errorDetail = errorDetail
@@ -5949,7 +5923,7 @@ public struct OutcomeRecord: Codable, Equatable, Sendable {
         }
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.decisionResult = try c.decode(CapturedJsonValue.self, forKey: .decisionResult)
-        self.error = try c.decodeIfPresent(OutcomeError.self, forKey: .error)
+        self.error = try c.decodeIfPresent(RecordedOutcomeError.self, forKey: .error)
         self.errorDetail = try c.decode(CapturedErrorDetail.self, forKey: .errorDetail)
         self.finishReason = try c.decodeIfPresent(String.self, forKey: .finishReason)
         self.status = try c.decode(OutcomeStatus.self, forKey: .status)
@@ -7265,6 +7239,32 @@ public struct RecordedModelRef: Codable, Equatable, Sendable {
         try c.encode(self.method, forKey: .method)
         try c.encode(self.modelId, forKey: .modelId)
         try c.encode(self.namespace, forKey: .namespace)
+    }
+}
+
+/// Minimal structural error identity persisted under every capture policy.
+public struct RecordedOutcomeError: Codable, Equatable, Sendable {
+    public var name: String
+
+    public init(name: String) {
+        self.name = name
+    }
+    private enum CodingKeys: String, CodingKey {
+        case name = "name"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.name = try c.decode(String.self, forKey: .name)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.name, forKey: .name)
     }
 }
 

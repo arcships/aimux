@@ -8576,53 +8576,14 @@ func (v *Outcome) UnmarshalJSON(data []byte) error {
 	}
 }
 
-// Minimal structural error identity persisted under every capture policy.
-type OutcomeError struct {
-	Name string `json:"name"`
-}
-
-func (v *OutcomeError) UnmarshalJSON(data []byte) error {
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return err
-	}
-	if raw == nil {
-		return fmt.Errorf("expected object for OutcomeError, got null")
-	}
-	for key := range raw {
-		switch key {
-		case "name":
-		default:
-			return fmt.Errorf("unknown field %q in OutcomeError", key)
-		}
-	}
-	for _, req := range []string{"name"} {
-		if _, ok := raw[req]; !ok {
-			return fmt.Errorf("missing required field %q in OutcomeError", req)
-		}
-	}
-	for _, req := range []string{"name"} {
-		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
-			return fmt.Errorf("required field %q in OutcomeError must not be null", req)
-		}
-	}
-	type alias OutcomeError
-	var tmp alias
-	if err := json.Unmarshal(data, &tmp); err != nil {
-		return err
-	}
-	*v = OutcomeError(tmp)
-	return nil
-}
-
 // Operation outcome summary with payload-bearing fields wrapped in [`Captured`].
 type OutcomeRecord struct {
-	DecisionResult CapturedJsonValue   `json:"decisionResult"`
-	Error          *OutcomeError       `json:"error,omitzero"`
-	ErrorDetail    CapturedErrorDetail `json:"errorDetail"`
-	FinishReason   *string             `json:"finishReason,omitzero"`
-	Status         OutcomeStatus       `json:"status"`
-	Usage          *json.RawMessage    `json:"usage,omitzero"`
+	DecisionResult CapturedJsonValue     `json:"decisionResult"`
+	Error          *RecordedOutcomeError `json:"error,omitzero"`
+	ErrorDetail    CapturedErrorDetail   `json:"errorDetail"`
+	FinishReason   *string               `json:"finishReason,omitzero"`
+	Status         OutcomeStatus         `json:"status"`
+	Usage          *json.RawMessage      `json:"usage,omitzero"`
 }
 
 func (v *OutcomeRecord) UnmarshalJSON(data []byte) error {
@@ -9848,6 +9809,45 @@ func (v *RecordedModelRef) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*v = RecordedModelRef(tmp)
+	return nil
+}
+
+// Minimal structural error identity persisted under every capture policy.
+type RecordedOutcomeError struct {
+	Name string `json:"name"`
+}
+
+func (v *RecordedOutcomeError) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for RecordedOutcomeError, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "name":
+		default:
+			return fmt.Errorf("unknown field %q in RecordedOutcomeError", key)
+		}
+	}
+	for _, req := range []string{"name"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in RecordedOutcomeError", req)
+		}
+	}
+	for _, req := range []string{"name"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in RecordedOutcomeError must not be null", req)
+		}
+	}
+	type alias RecordedOutcomeError
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = RecordedOutcomeError(tmp)
 	return nil
 }
 
@@ -16413,8 +16413,6 @@ func NewDTO(name string) (any, error) {
 		return new(Options), nil
 	case "Outcome":
 		return new(Outcome), nil
-	case "OutcomeError":
-		return new(OutcomeError), nil
 	case "OutcomeRecord":
 		return new(OutcomeRecord), nil
 	case "OutcomeStatus":
@@ -16487,6 +16485,8 @@ func NewDTO(name string) (any, error) {
 		return new(RecordedModel), nil
 	case "RecordedModelRef":
 		return new(RecordedModelRef), nil
+	case "RecordedOutcomeError":
+		return new(RecordedOutcomeError), nil
 	case "RecorderExport":
 		return new(RecorderExport), nil
 	case "RecorderHandleResult":

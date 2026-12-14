@@ -16,7 +16,9 @@ use aimux_core::embed::embed;
 use aimux_core::generate_text::{GenerateTextOptions, TextStreamPart, generate_text, stream_text};
 use aimux_core::observation::{CallObserver, CallScope};
 use aimux_devtools::devtools::{Devtools, RecorderObserver, SessionTracker};
-use aimux_devtools::recording::{OutcomeStatus, RecordingOperation, RingRecorder};
+use aimux_devtools::recording::{
+    Captured, ForbiddenReason, OutcomeStatus, RecordingOperation, RingRecorder,
+};
 use aimux_devtools::session::{SessionSource, SessionStore};
 use aimux_provider::AbortSignal;
 use aimux_provider::content::FilePartData;
@@ -453,13 +455,15 @@ async fn stream_error_outcomes_and_usage_preservation_via_recorder_observer() {
         let recs = ring.completed();
         assert_eq!(recs.len(), 1);
         assert_eq!(recs[0].outcome.status, OutcomeStatus::Error);
-        assert!(
-            recs[0]
-                .outcome
-                .error
-                .as_deref()
-                .unwrap_or("")
-                .contains("upstream error frame")
+        assert_eq!(
+            recs[0].outcome.error.as_ref().map(|e| e.name.as_str()),
+            Some("AI_Error")
+        );
+        assert_eq!(
+            recs[0].outcome.error_detail,
+            Captured::Forbidden {
+                reason: ForbiddenReason::UnverifiedText
+            }
         );
         assert_eq!(recs[0].outcome.usage.as_ref().unwrap()["inputTokens"], 40);
         assert_eq!(recs[0].outcome.usage.as_ref().unwrap()["outputTokens"], 15);
@@ -494,13 +498,15 @@ async fn stream_error_outcomes_and_usage_preservation_via_recorder_observer() {
         let recs = ring.completed();
         assert_eq!(recs.len(), 1);
         assert_eq!(recs[0].outcome.status, OutcomeStatus::Error);
-        assert!(
-            recs[0]
-                .outcome
-                .error
-                .as_deref()
-                .unwrap_or("")
-                .contains("first provider error")
+        assert_eq!(
+            recs[0].outcome.error.as_ref().map(|e| e.name.as_str()),
+            Some("AI_Error")
+        );
+        assert_eq!(
+            recs[0].outcome.error_detail,
+            Captured::Forbidden {
+                reason: ForbiddenReason::UnverifiedText
+            }
         );
     }
 

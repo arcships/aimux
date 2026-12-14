@@ -315,8 +315,6 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Options.class));
             case "Outcome":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Outcome.class));
-            case "OutcomeError":
-                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, OutcomeError.class));
             case "OutcomeRecord":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, OutcomeRecord.class));
             case "OutcomeStatus":
@@ -389,6 +387,8 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RecordedModel.class));
             case "RecordedModelRef":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RecordedModelRef.class));
+            case "RecordedOutcomeError":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RecordedOutcomeError.class));
             case "RecorderExport":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RecorderExport.class));
             case "RecorderHandleResult":

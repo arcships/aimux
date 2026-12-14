@@ -11,14 +11,16 @@ use aimux_core::observation::{
 use aimux_provider_utils::FetchObserver;
 
 use crate::recording::{
-    Captured, ModelCallRecord, ModelCallRef, OutcomeError, OutcomeRecord, OutcomeStatus,
-    RecordedModel, RecordedModelRef, Recorder, RecorderFetchObserver, RecordingOperation,
+    Captured, ModelCallRecord, ModelCallRef, OutcomeRecord, OutcomeStatus, RecordedModel,
+    RecordedModelRef, RecordedOutcomeError, Recorder, RecorderFetchObserver, RecordingOperation,
     RecordingTarget, ai_mux_error_name, classify_decision_result, classify_error_detail,
 };
 
 struct ActiveRecordedCall {
-    provider: String,
-    model_id: String,
+    operation: RecordingOperation,
+    target: RecordingTarget,
+    input_recorded: bool,
+    pending_model_calls: Vec<ModelCallRecord>,
 }
 
 /// [`CallObserver`] adapter bridging call-layer lifecycle events and leaf HTTP
@@ -74,43 +76,51 @@ impl CallObserver for RecorderObserver {
                 model_id: model_id.clone(),
             },
         };
-        {
-            let mut calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
-            calls.insert(
-                event.call_id.to_owned(),
-                ActiveRecordedCall { provider, model_id },
-            );
-        }
-        self.recorder
-            .record_call_started(event.call_id, operation, &target);
+        let mut calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
+        calls.insert(
+            event.call_id.to_owned(),
+            ActiveRecordedCall {
+                operation,
+                target,
+                input_recorded: false,
+                pending_model_calls: Vec::new(),
+            },
+        );
     }
 
     fn on_model_call(&self, event: &ModelCallEvent<'_>) {
-        let active_model = {
-            let calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
-            let Some(entry) = calls.get(event.call_id) else {
+        let immediate = {
+            let mut calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some(entry) = calls.get_mut(event.call_id) else {
                 return;
             };
-            RecordedModel {
-                provider: entry.provider.clone(),
-                model_id: entry.model_id.clone(),
+            let model = event.model.map_or_else(
+                || entry.target.model.clone(),
+                |m| RecordedModel {
+                    provider: m.provider.to_string(),
+                    model_id: m.model_id.to_string(),
+                },
+            );
+            let record = ModelCallRecord {
+                seq: event.model_call.seq,
+                attempt: event.model_call.attempt,
+                parent: event.parent.map(|p| ModelCallRef {
+                    seq: p.seq,
+                    attempt: p.attempt,
+                }),
+                step_label: event.step_label.map(str::to_owned),
+                model,
+            };
+            if entry.input_recorded {
+                Some(record)
+            } else {
+                entry.pending_model_calls.push(record);
+                None
             }
         };
-        let model = event.model.map_or(active_model, |m| RecordedModel {
-            provider: m.provider.to_string(),
-            model_id: m.model_id.to_string(),
-        });
-        let record = ModelCallRecord {
-            seq: event.model_call.seq,
-            attempt: event.model_call.attempt,
-            parent: event.parent.map(|p| ModelCallRef {
-                seq: p.seq,
-                attempt: p.attempt,
-            }),
-            step_label: event.step_label.map(str::to_owned),
-            model,
-        };
-        self.recorder.record_model_call(event.call_id, &record);
+        if let Some(record) = immediate {
+            self.recorder.record_model_call(event.call_id, &record);
+        }
     }
 
     fn on_call_input(&self, event: &CallInputEvent<'_>) {
@@ -120,14 +130,23 @@ impl CallObserver for RecorderObserver {
         ) {
             return;
         }
-        let Some((provider, model_id)) = ({
-            let calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
-            calls
-                .get(event.call_id)
-                .map(|entry| (entry.provider.clone(), entry.model_id.clone()))
+        let Some((operation, target, pending_model_calls)) = ({
+            let mut calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
+            calls.get_mut(event.call_id).map(|entry| {
+                entry.input_recorded = true;
+                let buffered = std::mem::take(&mut entry.pending_model_calls);
+                (entry.operation, entry.target.clone(), buffered)
+            })
         }) else {
             return;
         };
+        let provider = target.model.provider.clone();
+        let model_id = target.model.model_id.clone();
+        self.recorder
+            .record_call_started(event.call_id, operation, &target);
+        for record in &pending_model_calls {
+            self.recorder.record_model_call(event.call_id, record);
+        }
         match &event.input {
             CallInput::LanguageModel { options, settings } => {
                 self.recorder.record_input_with_settings(
@@ -147,11 +166,13 @@ impl CallObserver for RecorderObserver {
     }
 
     fn on_call_finished(&self, event: &CallFinishEvent<'_>) {
-        let tracked = {
+        let should_record = {
             let calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
-            calls.contains_key(event.call_id)
+            calls
+                .get(event.call_id)
+                .is_some_and(|entry| entry.input_recorded)
         };
-        if !tracked {
+        if !should_record {
             return;
         }
         let capture_policy = self.recorder.capture_policy();
@@ -174,7 +195,7 @@ impl CallObserver for RecorderObserver {
                     status: OutcomeStatus::Error,
                     finish_reason: None,
                     usage: usage.and_then(|u| serde_json::to_value(u).ok()),
-                    error: Some(OutcomeError {
+                    error: Some(RecordedOutcomeError {
                         name: ai_mux_error_name(error).to_owned(),
                     }),
                     error_detail: classify_error_detail(error, capture_policy, &verified),
@@ -194,7 +215,7 @@ impl CallObserver for RecorderObserver {
             calls.remove(call_id)
         };
         self.fetch_observer.clear_call(call_id);
-        if removed.is_some() {
+        if removed.is_some_and(|entry| entry.input_recorded) {
             self.recorder.record_transport_closed(call_id);
         }
     }

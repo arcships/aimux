@@ -55,6 +55,9 @@ pub struct ReplaySet {
 
 impl ReplaySet {
     /// Parses and strictly validates every non-empty Schema 3 JSONL line in `jsonl`.
+    ///
+    /// # Errors
+    /// Returns [`ReplayError`] on schema mismatch, invalid syntax/invariants, duplicate `callId`, empty input, or limit violations.
     pub fn load(jsonl: &str, limits: ReplayLimits) -> Result<Self, ReplayError> {
         if jsonl.len() > limits.max_total_bytes {
             return Err(ReplayError::ReplayResourceLimit {
@@ -92,6 +95,9 @@ impl ReplaySet {
     }
 
     /// Validates an in-memory vector of Schema 3 recordings into a [`ReplaySet`].
+    ///
+    /// # Errors
+    /// Returns [`ReplayError`] if `recordings` is empty, contains duplicate `callId`s, or fails Schema 3 validation.
     pub fn from_recordings(recordings: Vec<Recording>) -> Result<Self, ReplayError> {
         if recordings.is_empty() {
             return Err(ReplayError::InvalidFixture {
@@ -118,6 +124,10 @@ impl ReplaySet {
         &self.recordings
     }
 
+    /// Looks up a validated recording by exact `call_id`.
+    ///
+    /// # Errors
+    /// Returns [`ReplayError::ReplayMiss`] if `call_id` is not in the set.
     pub fn get(&self, call_id: &str) -> Result<&Recording, ReplayError> {
         self.recordings
             .iter()
@@ -129,6 +139,9 @@ impl ReplaySet {
 
     /// Selects a language-model scenario by prompt similarity with deterministic
     /// lexicographic `callId` tie-breaking (RFC-0041 §7, RFC-0048 §5.1).
+    ///
+    /// # Errors
+    /// Returns [`ReplayError::ReplayMiss`] if no eligible recording matches `prompt`.
     pub fn select(
         &self,
         prompt: &LanguageModelPrompt,

@@ -8,8 +8,8 @@ use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
 use aimux_devtools::recording::{
     CapturePolicy, Captured, Exchange, ExchangeBoundary, ExchangeRequest, ExchangeResponse,
     ExchangeTerminal, ExchangeTiming, ForbiddenReason, InputRecord, ModelCallRecord, ModelCallRef,
-    OutcomeError, OutcomeRecord, OutcomeStatus, RECORDING_SCHEMA, RecordedExchangePhase,
-    RecordedHeader, RecordedModel, RecordedModelRef, Recording, RecordingOperation,
+    OutcomeRecord, OutcomeStatus, RECORDING_SCHEMA, RecordedExchangePhase, RecordedHeader,
+    RecordedModel, RecordedModelRef, RecordedOutcomeError, Recording, RecordingOperation,
     RecordingTarget, Replayability, ResponseChunk,
 };
 use aimux_ops::dispatch::{self, Ctx};
@@ -381,7 +381,7 @@ async fn creation_inspection_and_planning_recompute_replayability_and_map_error_
     };
     let mut rec_b = decision_fixture(None);
     rec_b.outcome.status = OutcomeStatus::Error;
-    rec_b.outcome.error = Some(OutcomeError {
+    rec_b.outcome.error = Some(RecordedOutcomeError {
         name: "AI_APICallError".into(),
     });
     rec_b.outcome.decision_result = Captured::NotApplicable;

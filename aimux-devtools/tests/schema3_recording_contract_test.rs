@@ -11,9 +11,9 @@ use aimux_devtools::devtools::Devtools;
 use aimux_devtools::recording::{
     CapturePolicy, Captured, ErrorDetail, Exchange, ExchangeBoundary, ExchangeRequest,
     ExchangeResponse, ExchangeTerminal, ExchangeTiming, ForbiddenReason, InputRecord,
-    JsonlRecorder, MissingReason, ModelCallRecord, ModelCallRef, OutcomeError, OutcomeRecord,
-    OutcomeStatus, RECORDING_BODY_BUDGET, RECORDING_LINE_LIMIT, RECORDING_SCHEMA,
-    RecordedExchangePhase, RecordedHeader, RecordedModel, RecordedModelRef, Recorder,
+    JsonlRecorder, MissingReason, ModelCallRecord, ModelCallRef, OutcomeRecord, OutcomeStatus,
+    RECORDING_BODY_BUDGET, RECORDING_LINE_LIMIT, RECORDING_SCHEMA, RecordedExchangePhase,
+    RecordedHeader, RecordedModel, RecordedModelRef, RecordedOutcomeError, Recorder,
     RecorderFetchObserver, Recording, RecordingOperation, RecordingTarget, Replayability,
     ResponseChunk, RingRecorder, TransportErrorKind,
 };
@@ -657,7 +657,7 @@ async fn pre_response_dropped_exchange_normalizes_to_aborted_error_and_loads_cle
             status: OutcomeStatus::Error,
             finish_reason: None,
             usage: None,
-            error: Some(OutcomeError {
+            error: Some(RecordedOutcomeError {
                 name: "TimeoutError".into(),
             }),
             error_detail: Captured::Forbidden {
@@ -947,11 +947,12 @@ async fn composite_router_records_model_calls_tree_and_target_ref() {
         }
     }
 
-    let router = aimux_core::composite::router(
+    let router = aimux_core::composite::router::RouterModel::new(
         vec![Arc::new(LeafModel("openai.chat")) as Arc<dyn LanguageModel>],
-        aimux_core::composite::RoutingStrategy::Priority,
-    )
-    .unwrap();
+        Box::new(aimux_core::composite::router::RuleRouter),
+        aimux_core::composite::router::FallbackPolicy::OnError,
+        aimux_core::composite::router::RouterConfig::default(),
+    );
     let recorder = Arc::new(RingRecorder::new());
     let devtools = Devtools::builder().recorder(recorder.clone()).build();
     devtools

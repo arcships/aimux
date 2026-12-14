@@ -9787,33 +9787,10 @@ enum Outcome {
   String toJson() => wireValue;
 }
 
-/// Minimal structural error identity persisted under every capture policy.
-final class OutcomeError {
-  final String name;
-  const OutcomeError({
-    required this.name,
-  });
-  factory OutcomeError.fromJson(Map<String, dynamic> json) {
-    const allowedKeys = <String>{'name'};
-    for (final key in json.keys) {
-      if (!allowedKeys.contains(key)) {
-        throw FormatException('Unknown field $key for OutcomeError');
-      }
-    }
-    return OutcomeError(
-      name: json['name'] as String,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'name': name,
-      };
-}
-
 /// Operation outcome summary with payload-bearing fields wrapped in [`Captured`].
 final class OutcomeRecord {
   final CapturedJsonValue decisionResult;
-  final OutcomeError? error;
+  final RecordedOutcomeError? error;
   final CapturedErrorDetail errorDetail;
   final String? finishReason;
   final OutcomeStatus status;
@@ -9838,7 +9815,8 @@ final class OutcomeRecord {
           json['decisionResult'] as Map<String, dynamic>),
       error: json['error'] == null
           ? null
-          : OutcomeError.fromJson(json['error'] as Map<String, dynamic>),
+          : RecordedOutcomeError.fromJson(
+              json['error'] as Map<String, dynamic>),
       errorDetail: CapturedErrorDetail.fromJson(
           json['errorDetail'] as Map<String, dynamic>),
       finishReason: json['finishReason'] as String?,
@@ -11516,6 +11494,29 @@ final class RecordedModelRef {
         'method': method,
         'modelId': modelId,
         'namespace': namespace,
+      };
+}
+
+/// Minimal structural error identity persisted under every capture policy.
+final class RecordedOutcomeError {
+  final String name;
+  const RecordedOutcomeError({
+    required this.name,
+  });
+  factory RecordedOutcomeError.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'name'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for RecordedOutcomeError');
+      }
+    }
+    return RecordedOutcomeError(
+      name: json['name'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
       };
 }
 

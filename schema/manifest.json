@@ -1,6 +1,6 @@
 {
   "abiVersion": 65536,
-  "digest": "f5ca261c700f29bbfad9d8d6092a4d81f573d87691f5e705907c0b32aaf10e09",
+  "digest": "9192176dfe73c41273863ff2259515a86c80ba1a925b82208273e1d4c825b1d2",
   "errorCodes": [
     {
       "aliases": [],
@@ -337,7 +337,7 @@
     "SessionStore",
     "ReplaySession"
   ],
-  "inputHash": "f5ca261c700f29bbfad9d8d6092a4d81f573d87691f5e705907c0b32aaf10e09",
+  "inputHash": "9192176dfe73c41273863ff2259515a86c80ba1a925b82208273e1d4c825b1d2",
   "manifestRevision": "1",
   "ops": [
     {
@@ -15106,19 +15106,6 @@
         ],
         "type": "string"
       },
-      "OutcomeError": {
-        "additionalProperties": false,
-        "description": "Minimal structural error identity persisted under every capture policy.",
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
       "OutcomeRecord": {
         "additionalProperties": false,
         "description": "Operation outcome summary with payload-bearing fields wrapped in [`Captured`].",
@@ -15129,7 +15116,7 @@
           "error": {
             "anyOf": [
               {
-                "$ref": "#/typeDefs/output/OutcomeError"
+                "$ref": "#/typeDefs/output/RecordedOutcomeError"
               },
               {
                 "type": "null"
@@ -15784,6 +15771,19 @@
           "key",
           "method",
           "modelId"
+        ],
+        "type": "object"
+      },
+      "RecordedOutcomeError": {
+        "additionalProperties": false,
+        "description": "Minimal structural error identity persisted under every capture policy.",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -20903,7 +20903,7 @@
       "output": "Recording",
       "revision": "1",
       "rustPath": "aimux_devtools::recording::schema::Recording",
-      "schemaHash": "53fbf8c66d70c3784946cc041383313c341b764ca6181db2ecba6f526898f378"
+      "schemaHash": "9bc7ff973a8d7e7662f08a3e2b474a9b4164d1a95f37543a302dfabb7e78b148"
     },
     {
       "id": "aimux_devtools::trace::record::TraceRecord",

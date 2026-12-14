@@ -165,7 +165,6 @@
     "bindings/java/generated/ai/arcships/aimux/types/OperationStatus.java",
     "bindings/java/generated/ai/arcships/aimux/types/Options.java",
     "bindings/java/generated/ai/arcships/aimux/types/Outcome.java",
-    "bindings/java/generated/ai/arcships/aimux/types/OutcomeError.java",
     "bindings/java/generated/ai/arcships/aimux/types/OutcomeRecord.java",
     "bindings/java/generated/ai/arcships/aimux/types/OutcomeStatus.java",
     "bindings/java/generated/ai/arcships/aimux/types/Output.java",
@@ -202,6 +201,7 @@
     "bindings/java/generated/ai/arcships/aimux/types/RecordedHeader.java",
     "bindings/java/generated/ai/arcships/aimux/types/RecordedModel.java",
     "bindings/java/generated/ai/arcships/aimux/types/RecordedModelRef.java",
+    "bindings/java/generated/ai/arcships/aimux/types/RecordedOutcomeError.java",
     "bindings/java/generated/ai/arcships/aimux/types/RecorderExport.java",
     "bindings/java/generated/ai/arcships/aimux/types/RecorderHandleResult.java",
     "bindings/java/generated/ai/arcships/aimux/types/RecorderStats.java",
@@ -525,7 +525,6 @@
     "schema/types/OperationStatus.json",
     "schema/types/Options.json",
     "schema/types/Outcome.json",
-    "schema/types/OutcomeError.json",
     "schema/types/OutcomeRecord.json",
     "schema/types/OutcomeStatus.json",
     "schema/types/Output.json",
@@ -562,6 +561,7 @@
     "schema/types/RecordedHeader.json",
     "schema/types/RecordedModel.json",
     "schema/types/RecordedModelRef.json",
+    "schema/types/RecordedOutcomeError.json",
     "schema/types/RecorderExport.json",
     "schema/types/RecorderHandleResult.json",
     "schema/types/RecorderStats.json",
@@ -729,5 +729,5 @@
     "tools/aimux-web/web/src/types/generated/WireOptions.ts",
     "tools/aimux-web/web/src/types/generated/WireTool.ts"
   ],
-  "manifestDigest": "f5ca261c700f29bbfad9d8d6092a4d81f573d87691f5e705907c0b32aaf10e09"
+  "manifestDigest": "9192176dfe73c41273863ff2259515a86c80ba1a925b82208273e1d4c825b1d2"
 }

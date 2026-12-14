@@ -277,7 +277,7 @@ fn check_multipart_bytes(body: &[u8], boundary: &str) -> Result<(), ForbiddenRea
         let mut end = window[1];
         if end >= start + 2 && &body[end - 2..end] == b"\r\n" {
             end -= 2;
-        } else if end >= start + 1 && body[end - 1] == b'\n' {
+        } else if end > start && body[end - 1] == b'\n' {
             end -= 1;
         }
         let part = &body[start..end];

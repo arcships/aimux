@@ -308,6 +308,10 @@ impl Devtools {
         }
     }
 
+    /// Synchronously flushes the attached recorder if one is configured.
+    ///
+    /// # Errors
+    /// Returns any [`RecordingError`] reported by the attached recorder.
     pub fn try_flush(&self) -> Result<(), RecordingError> {
         self.recorder().map_or(Ok(()), |rec| rec.try_flush())
     }

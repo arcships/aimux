@@ -450,7 +450,10 @@ async fn redirect_chain_records_each_hop_with_incrementing_exchange_index() {
 
     let recording = read_recording(&directory);
     assert_eq!(recording.exchanges.len(), 2);
-    assert_eq!(recording.exchanges[0].terminal, Some(ExchangeTerminal::Eof));
+    assert_eq!(
+        recording.exchanges[0].terminal,
+        Some(ExchangeTerminal::Abandoned)
+    );
     assert_eq!(recording.exchanges[0].model_call.attempt, 1);
     assert_eq!(recording.exchanges[0].exchange_index, 1);
     assert_eq!(
@@ -625,13 +628,10 @@ async fn dropped_stream_after_head_records_abandoned_terminal_and_replayable_chu
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/v1/stream"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .insert_header("content-type", "text/event-stream")
-                .set_body_string(
-                    "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n",
-                ),
-        )
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n",
+            "text/event-stream",
+        ))
         .expect(1)
         .mount(&server)
         .await;

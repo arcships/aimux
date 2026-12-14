@@ -136,6 +136,9 @@ impl RingRecorder {
     }
 
     /// Exports all completed recordings as Schema 3 JSONL.
+    ///
+    /// # Errors
+    /// Returns any serialization or I/O error encountered while writing to `w`.
     pub fn export_jsonl(&self, w: &mut impl Write) -> std::io::Result<()> {
         let inner = self.lock();
         for item in &inner.completed {

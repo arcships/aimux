@@ -2928,17 +2928,11 @@ class Options(_Wire):
 
 Outcome = TypeAliasType("Outcome", Literal["success", "error", "cancelled"])
 
-#: Minimal structural error identity persisted under every capture policy.
-class OutcomeError(_Wire):
-    model_config = ConfigDict(extra="forbid")
-    name: str = Field(alias="name")
-
-
 #: Operation outcome summary with payload-bearing fields wrapped in [`Captured`].
 class OutcomeRecord(_Wire):
     model_config = ConfigDict(extra="forbid")
     decision_result: "_dto.CapturedJsonValue" = Field(alias="decisionResult")
-    error: Optional["_dto.OutcomeError"] = Field(default=None, alias="error")
+    error: Optional["_dto.RecordedOutcomeError"] = Field(default=None, alias="error")
     error_detail: "_dto.CapturedErrorDetail" = Field(alias="errorDetail")
     finish_reason: Optional[str] = Field(default=None, alias="finishReason")
     status: "_dto.OutcomeStatus" = Field(alias="status")
@@ -3362,6 +3356,12 @@ class RecordedModelRef(_Wire):
     method: str = Field(alias="method")
     model_id: str = Field(alias="modelId")
     namespace: str = Field(alias="namespace")
+
+
+#: Minimal structural error identity persisted under every capture policy.
+class RecordedOutcomeError(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(alias="name")
 
 
 class RecorderExport(_Wire):
@@ -6095,7 +6095,6 @@ OperationPollResultEnded.model_rebuild(_types_namespace=globals())
 OperationPollResultTimeout.model_rebuild(_types_namespace=globals())
 OperationStatus.model_rebuild(_types_namespace=globals())
 Options.model_rebuild(_types_namespace=globals())
-OutcomeError.model_rebuild(_types_namespace=globals())
 OutcomeRecord.model_rebuild(_types_namespace=globals())
 OutputText.model_rebuild(_types_namespace=globals())
 OutputObject.model_rebuild(_types_namespace=globals())
@@ -6129,6 +6128,7 @@ ReasoningSpec.model_rebuild(_types_namespace=globals())
 RecordedHeader.model_rebuild(_types_namespace=globals())
 RecordedModel.model_rebuild(_types_namespace=globals())
 RecordedModelRef.model_rebuild(_types_namespace=globals())
+RecordedOutcomeError.model_rebuild(_types_namespace=globals())
 RecorderExport.model_rebuild(_types_namespace=globals())
 RecorderHandleResult.model_rebuild(_types_namespace=globals())
 RecorderStatsRing.model_rebuild(_types_namespace=globals())
@@ -6491,7 +6491,6 @@ DTO_TYPES = {
     "OperationStatus": OperationStatus,
     "Options": Options,
     "Outcome": Outcome,
-    "OutcomeError": OutcomeError,
     "OutcomeRecord": OutcomeRecord,
     "OutcomeStatus": OutcomeStatus,
     "Output": Output,
@@ -6528,6 +6527,7 @@ DTO_TYPES = {
     "RecordedHeader": RecordedHeader,
     "RecordedModel": RecordedModel,
     "RecordedModelRef": RecordedModelRef,
+    "RecordedOutcomeError": RecordedOutcomeError,
     "RecorderExport": RecorderExport,
     "RecorderHandleResult": RecorderHandleResult,
     "RecorderStats": RecorderStats,
@@ -7002,7 +7002,6 @@ __all__ = [
     "OperationStatus",
     "Options",
     "Outcome",
-    "OutcomeError",
     "OutcomeRecord",
     "OutcomeStatus",
     "Output",
@@ -7046,6 +7045,7 @@ __all__ = [
     "RecordedHeader",
     "RecordedModel",
     "RecordedModelRef",
+    "RecordedOutcomeError",
     "RecorderExport",
     "RecorderHandleResult",
     "RecorderStats",

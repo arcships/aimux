@@ -3082,18 +3082,11 @@ export interface Options {
 export type Outcome = "success" | "error" | "cancelled"
 
 /**
- * Minimal structural error identity persisted under every capture policy.
- */
-export interface OutcomeError {
-  name: string
-}
-
-/**
  * Operation outcome summary with payload-bearing fields wrapped in [`Captured`].
  */
 export interface OutcomeRecord {
   decisionResult: CapturedJsonValue
-  error?: OutcomeError | null
+  error?: RecordedOutcomeError | null
   errorDetail: CapturedErrorDetail
   finishReason?: string | null
   status: OutcomeStatus
@@ -3553,6 +3546,13 @@ export interface RecordedModelRef {
   method: string
   modelId: string
   namespace: string
+}
+
+/**
+ * Minimal structural error identity persisted under every capture policy.
+ */
+export interface RecordedOutcomeError {
+  name: string
 }
 
 export interface RecorderExport {

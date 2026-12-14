@@ -40,12 +40,6 @@ pub struct ReplayOverridesWire {
     pub max_output_tokens: Option<u32>,
 }
 
-#[derive(Deserialize)]
-pub struct MockLoadRequest {
-    /// NDJSON recordings (Schema 3).
-    pub jsonl: String,
-}
-
 /// `POST /api/replay` — re-send a recorded call against the real API.
 pub async fn run(State(state): State<AppState>, Json(req): Json<ReplayRequest>) -> Response {
     match run_inner(state, req).await {
@@ -161,10 +155,7 @@ async fn run_inner(state: AppState, req: ReplayRequest) -> Result<Response, AiMu
 }
 
 /// `POST /api/mock/load` — temporarily disabled in Step 3; restored via `ReplaySession` in Step 4.
-pub async fn mock_load(
-    State(_state): State<AppState>,
-    Json(_req): Json<MockLoadRequest>,
-) -> Response {
+pub async fn mock_load() -> Response {
     err_response(AiMuxError::UnsupportedFunctionality(
         "offline mock mode is temporarily removed in RFC-0048 Step 3 and restored via transport replay in Step 4"
             .into(),
