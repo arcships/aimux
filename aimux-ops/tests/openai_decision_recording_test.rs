@@ -1,17 +1,19 @@
 //! OpenAI decision recording and replay integration tests moved from
 //! `aimux-providers/src/openai/tests/evaluation.rs` (RFC-0051 C6a).
 
-mod common;
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use aimux_core::decide::{DecideOptions, decide};
 use aimux_devtools::devtools::Devtools;
-use aimux_devtools::recording::RingRecorder;
-use aimux_devtools::replay::replay_decision_with_model;
+use aimux_devtools::recording::{CapturePolicy, DEFAULT_RING_CAPACITY, RingRecorder};
+use aimux_devtools::replay::{
+    ExchangeMatcher, ReplayError, ReplaySession, replay_decision_with_model,
+};
 use aimux_provider::Provider;
 use aimux_provider::decision_model::{DecisionAnswer, DecisionModel};
+use aimux_provider_utils::FetchFunction;
+use aimux_providers::exchange_policy;
 use aimux_providers::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -29,33 +31,45 @@ fn options() -> DecideOptions {
     serde_json::from_value(fixture()["options"].clone()).unwrap()
 }
 
-fn provider(server: &MockServer, api_key: &str) -> OpenAIProvider {
+fn provider(server: &MockServer, api_key: &str, with_custom_header: bool) -> OpenAIProvider {
     create_openai(OpenAIProviderSettings {
         api_key: Some(api_key.into()),
         base_url: Some(format!("{}/v1", server.uri())),
         organization: Some("org-test".into()),
         project: Some("proj-test".into()),
-        headers: Some(HashMap::from([(
-            "X-Client".into(),
-            Some("decision-tests".into()),
-        )])),
+        headers: with_custom_header
+            .then(|| HashMap::from([("X-Client".into(), Some("decision-tests".into()))])),
         ..Default::default()
     })
     .unwrap()
 }
 
-fn model(server: &MockServer) -> Arc<dyn DecisionModel> {
-    provider(server, "decision-secret")
+fn model(server: &MockServer, with_custom_header: bool) -> Arc<dyn DecisionModel> {
+    provider(server, "decision-secret", with_custom_header)
         .decision_model("gpt-6-luna")
         .unwrap()
         .unwrap()
 }
 
-fn replacement_model(model_id: &str, server: &MockServer) -> Arc<dyn DecisionModel> {
-    provider(server, "replacement-key")
-        .decision_model(model_id)
-        .unwrap()
-        .unwrap()
+fn replacement_model(
+    model_id: &str,
+    fetch: FetchFunction,
+    with_custom_header: bool,
+) -> Arc<dyn DecisionModel> {
+    create_openai(OpenAIProviderSettings {
+        api_key: Some("replacement-key".into()),
+        base_url: Some("https://api.openai.com/v1".into()),
+        organization: Some("org-test".into()),
+        project: Some("proj-test".into()),
+        headers: with_custom_header
+            .then(|| HashMap::from([("X-Client".into(), Some("decision-tests".into()))])),
+        fetch: Some(fetch),
+        ..Default::default()
+    })
+    .unwrap()
+    .decision_model(model_id)
+    .unwrap()
+    .unwrap()
 }
 
 async fn mount(server: &MockServer, response: Value) {
@@ -67,13 +81,17 @@ async fn mount(server: &MockServer, response: Value) {
 }
 
 #[tokio::test]
-async fn unified_recording_replays_via_wire_exchanges_with_replacement_provider() {
+async fn unified_recording_replays_via_transport_session_with_replacement_provider() {
     let server = MockServer::start().await;
     mount(&server, fixture()["response"].clone()).await;
-    let recorder = Arc::new(RingRecorder::new());
+    let recorder = Arc::new(RingRecorder::with_options(
+        DEFAULT_RING_CAPACITY,
+        CapturePolicy::Payload,
+        exchange_policy,
+    ));
     let devtools = Devtools::builder().recorder(recorder.clone()).build();
     let result = devtools
-        .scope(decide(model(&server).as_ref(), options()))
+        .scope(decide(model(&server, true).as_ref(), options()))
         .await
         .unwrap();
     let records = recorder.completed();
@@ -84,9 +102,18 @@ async fn unified_recording_replays_via_wire_exchanges_with_replacement_provider(
             .unwrap()
             .contains("decision-secret")
     );
-    let replay_server = MockServer::start().await;
-    common::recording_replay::mount_recording(&replay_server, &records[0]).await;
-    let rebuilt = replacement_model(&records[0].target.model.model_id, &replay_server);
+    // Unregistered X-Client header blocks Exact matching but replays cleanly with Sequential.
+    assert!(matches!(
+        ReplaySession::new(records[0].clone(), ExchangeMatcher::Exact, exchange_policy),
+        Err(ReplayError::ReplayNotPossible { .. })
+    ));
+    let session = ReplaySession::new(
+        records[0].clone(),
+        ExchangeMatcher::Sequential,
+        exchange_policy,
+    )
+    .unwrap();
+    let rebuilt = replacement_model(&records[0].target.model.model_id, session.fetch(), true);
     let again = replay_decision_with_model(&records[0], rebuilt.as_ref())
         .await
         .unwrap();
@@ -94,14 +121,13 @@ async fn unified_recording_replays_via_wire_exchanges_with_replacement_provider(
         serde_json::to_value(again.answers).unwrap(),
         serde_json::to_value(result.answers).unwrap()
     );
-    let request = &replay_server.received_requests().await.unwrap()[0];
-    assert_eq!(request.headers["authorization"], "Bearer replacement-key");
-    assert_eq!(request.headers["openai-project"], "proj-test");
-    assert_eq!(request.headers["x-client"], "decision-tests");
+    let summary = session.verify_consumed().unwrap();
+    assert_eq!(summary.consumed, 1);
+    assert_eq!(summary.total, 1);
 }
 
 #[tokio::test]
-async fn images_typed_choices_and_score_descriptions_roundtrip_and_key_replay() {
+async fn images_typed_choices_and_score_descriptions_roundtrip_and_exact_replay() {
     let contract: Value = serde_json::from_str(include_str!(
         "../../contract-tests/fixtures/decision-openai-full.json"
     ))
@@ -113,10 +139,14 @@ async fn images_typed_choices_and_score_descriptions_roundtrip_and_key_replay() 
         .mount(&server)
         .await;
     let request: DecideOptions = serde_json::from_value(contract["options"].clone()).unwrap();
-    let recorder = Arc::new(RingRecorder::new());
+    let recorder = Arc::new(RingRecorder::with_options(
+        DEFAULT_RING_CAPACITY,
+        CapturePolicy::Payload,
+        exchange_policy,
+    ));
     let devtools = Devtools::builder().recorder(recorder.clone()).build();
     let result = devtools
-        .scope(decide(model(&server).as_ref(), request.clone()))
+        .scope(decide(model(&server, false).as_ref(), request.clone()))
         .await
         .unwrap();
     assert_eq!(
@@ -144,9 +174,9 @@ async fn images_typed_choices_and_score_descriptions_roundtrip_and_key_replay() 
         json!({"confidence": 0.7, "value": true})
     );
     let records = recorder.completed();
-    let replay_server = MockServer::start().await;
-    common::recording_replay::mount_recording(&replay_server, &records[0]).await;
-    let rebuilt = replacement_model(&records[0].target.model.model_id, &replay_server);
+    let session =
+        ReplaySession::new(records[0].clone(), ExchangeMatcher::Exact, exchange_policy).unwrap();
+    let rebuilt = replacement_model(&records[0].target.model.model_id, session.fetch(), false);
     let again = replay_decision_with_model(&records[0], rebuilt.as_ref())
         .await
         .unwrap();
@@ -154,4 +184,8 @@ async fn images_typed_choices_and_score_descriptions_roundtrip_and_key_replay() 
         serde_json::to_value(result.answers).unwrap(),
         serde_json::to_value(again.answers).unwrap()
     );
+    let summary = session.verify_consumed().unwrap();
+    assert_eq!(summary.consumed, 1);
+    assert_eq!(summary.total, 1);
+    assert_eq!(summary.normalizer, "exact-1;openai@1");
 }

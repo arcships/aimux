@@ -3,6 +3,10 @@
  * SSE `meta` event payload — the frontend trace anchor (RFC-0029 §5.2).
  */
 export interface WireMeta {
+  /**
+   * True when produced by offline similarity-selected Sequential mock replay (RFC-0048 §7).
+   */
+  approximate?: boolean | null
   callId: string
   outcome: string
   sessionId?: string | null

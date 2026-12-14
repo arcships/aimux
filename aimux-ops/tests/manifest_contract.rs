@@ -104,6 +104,9 @@ const RFC_OPS: &[(&str, &str, &[&str])] = &[
     ("sessionStore.calls", "call", &["SessionStore"]),
     ("replay.create", "call", &[]),
     ("replay.capabilities", "call", &["ReplaySession"]),
+    ("replay.session", "call", &["ReplaySession"]),
+    ("replay.offlineModel", "call", &["ReplayRun"]),
+    ("replay.offline", "call", &["ReplayRun"]),
     ("replay.inspect", "call", &["ReplaySession"]),
     ("replay.dryRun", "call", &["ReplaySession"]),
     ("replay.live", "call", &["ReplaySession"]),
@@ -140,6 +143,7 @@ const RFC_OPS: &[(&str, &str, &[&str])] = &[
             "Recorder",
             "SessionStore",
             "ReplaySession",
+            "ReplayRun",
         ],
     ),
 ];

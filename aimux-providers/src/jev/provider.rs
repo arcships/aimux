@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use aimux_provider::decision_model::DecisionModel;
 use aimux_provider::{AiMuxError, Provider};
-use aimux_provider_utils::load_api_key;
+use aimux_provider_utils::{FetchFunction, load_api_key};
 
 use crate::decision::DecisionProbabilitySource;
 
@@ -18,6 +18,8 @@ pub struct JevConfig {
     pub endpoint: String,
     pub headers: HashMap<String, String>,
     pub probability_source: DecisionProbabilitySource,
+    /// Optional HTTP transport (for example `ReplaySession::fetch`).
+    pub fetch: Option<FetchFunction>,
 }
 
 impl JevConfig {
@@ -28,6 +30,7 @@ impl JevConfig {
             endpoint: "https://api.typesafe.ai/v1/systemone".into(),
             headers: HashMap::new(),
             probability_source: DecisionProbabilitySource::Native,
+            fetch: None,
         }
     }
 
@@ -41,6 +44,13 @@ impl JevConfig {
     #[must_use]
     pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.endpoint = endpoint.into();
+        self
+    }
+
+    /// Override the HTTP transport for Jev exchanges.
+    #[must_use]
+    pub fn with_fetch(mut self, fetch: FetchFunction) -> Self {
+        self.fetch = Some(fetch);
         self
     }
 }

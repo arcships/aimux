@@ -1717,6 +1717,9 @@ class Exchange(_Wire):
 #: Fixed observation boundary marker for Schema 3 HTTP exchanges.
 ExchangeBoundary = TypeAliasType("ExchangeBoundary", Literal["transport-leaf"])
 
+#: Transport exchange matching mode (RFC-0048 §5.2).
+ExchangeMatcher = TypeAliasType("ExchangeMatcher", Literal["exact", "sequential"])
+
 #: Observed transport-leaf HTTP request.
 class ExchangeRequest(_Wire):
     model_config = ConfigDict(extra="forbid")
@@ -2245,7 +2248,7 @@ HandleId = TypeAliasType("HandleId", Annotated[str, BeforeValidator(u64_string)]
 #: Global scope is 0; live resource identifiers are never reused.
 HandleIdInput = TypeAliasType("HandleIdInput", Annotated[str, BeforeValidator(u64_string)])
 
-HandleKind = TypeAliasType("HandleKind", Literal["Provider", "Registry", "Language", "Embedding", "Image", "Speech", "Transcription", "Reranking", "Video", "Search", "Decision", "Files", "Operation", "Abort", "Fetch", "WebSocket", "Download", "CredentialResolver", "Middleware", "TraceStore", "Recorder", "SessionStore", "ReplaySession"])
+HandleKind = TypeAliasType("HandleKind", Literal["Provider", "Registry", "Language", "Embedding", "Image", "Speech", "Transcription", "Reranking", "Video", "Search", "Decision", "Files", "Operation", "Abort", "Fetch", "WebSocket", "Download", "CredentialResolver", "Middleware", "TraceStore", "Recorder", "SessionStore", "ReplaySession", "ReplayRun"])
 
 class HandleResult(_Wire):
     handle: "_dto.HandleId" = Field(alias="handle")
@@ -3503,9 +3506,23 @@ class RepairedToolCall(_Wire):
     _omit_null: ClassVar[frozenset[str]] = frozenset(["dynamic", "provider_executed", "provider_metadata", "type"])
 
 
+class ReplayCapabilities(_Wire):
+    download: bool = Field(alias="download")
+    http: "_dto.ReplayHttpCapabilities" = Field(alias="http")
+    polling: bool = Field(alias="polling")
+    web_socket: bool = Field(alias="webSocket")
+
+
 class ReplayCreateParams(_Wire):
     model_config = ConfigDict(extra="forbid")
     recordings_jsonl: str = Field(alias="recordingsJsonl")
+
+
+class ReplayHttpCapabilities(_Wire):
+    matchers: List["_dto.ExchangeMatcher"] = Field(alias="matchers")
+    offline_providers: List[str] = Field(alias="offlineProviders")
+    pacing: List["_dto.ReplayPacing"] = Field(alias="pacing")
+    selection: List["_dto.Similarity"] = Field(alias="selection")
 
 
 class ReplayInspection(_Wire):
@@ -3521,6 +3538,34 @@ class ReplayLiveParams(_Wire):
 
 
 ReplayLiveResult = TypeAliasType("ReplayLiveResult", Annotated[Union["_dto.GenerateTextResult", "_dto.DecideResult"], Field(union_mode="left_to_right")])
+
+class ReplayOfflineModelParams(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    provider: Optional[str] = Field(default=None, alias="provider")
+    seq: Optional[U64] = Field(default=None, alias="seq")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["provider", "seq"])
+
+
+class ReplayOfflineModelResult(_Wire):
+    handle: "_dto.HandleId" = Field(alias="handle")
+    kind: "_dto.HandleKind" = Field(alias="kind")
+
+
+class ReplayOfflineParams(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    abort: Optional["_dto.HandleIdInput"] = Field(default=None, alias="abort")
+    input: Optional["_dto.InputRecord"] = Field(default=None, alias="input")
+    model: Optional["_dto.HandleIdInput"] = Field(default=None, alias="model")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["abort", "input", "model"])
+
+
+class ReplayOfflineResult(_Wire):
+    consumed: U64 = Field(alias="consumed")
+    result: "_dto.ReplayLiveResult" = Field(alias="result")
+    total: U64 = Field(alias="total")
+
+
+ReplayPacing = TypeAliasType("ReplayPacing", Literal["immediate"])
 
 class ReplayPlan(_Wire):
     calls: List["_dto.ReplayPlannedCall"] = Field(alias="calls")
@@ -3548,8 +3593,19 @@ class ReplayRecordingInfo(_Wire):
     _omit_null: ClassVar[frozenset[str]] = frozenset(["error_code"])
 
 
+class ReplayRunHandle(_Wire):
+    handle: "_dto.HandleId" = Field(alias="handle")
+
+
 class ReplaySessionHandle(_Wire):
     handle: "_dto.HandleId" = Field(alias="handle")
+
+
+class ReplaySessionParams(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    call_id: str = Field(alias="callId")
+    matcher: Optional["_dto.ExchangeMatcher"] = Field(default=None, alias="matcher")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["matcher"])
 
 
 #: Computed replayability flags and machine-readable reason codes.
@@ -3889,6 +3945,9 @@ class SettingFieldSpec(_Wire):
     required: bool = Field(alias="required")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["env_var"])
 
+
+#: Prompt similarity strategy for [`ReplaySet::select`].
+Similarity = TypeAliasType("Similarity", Literal["score", "prefix"])
 
 #: Image/video size in `{width}x{height}` format (e.g. `"1024x1024"`).
 #:
@@ -6149,13 +6208,21 @@ RegistryProviderParams.model_rebuild(_types_namespace=globals())
 RegistryUpdateParams.model_rebuild(_types_namespace=globals())
 RegistryUpdateResult.model_rebuild(_types_namespace=globals())
 RepairedToolCall.model_rebuild(_types_namespace=globals())
+ReplayCapabilities.model_rebuild(_types_namespace=globals())
 ReplayCreateParams.model_rebuild(_types_namespace=globals())
+ReplayHttpCapabilities.model_rebuild(_types_namespace=globals())
 ReplayInspection.model_rebuild(_types_namespace=globals())
 ReplayLiveParams.model_rebuild(_types_namespace=globals())
+ReplayOfflineModelParams.model_rebuild(_types_namespace=globals())
+ReplayOfflineModelResult.model_rebuild(_types_namespace=globals())
+ReplayOfflineParams.model_rebuild(_types_namespace=globals())
+ReplayOfflineResult.model_rebuild(_types_namespace=globals())
 ReplayPlan.model_rebuild(_types_namespace=globals())
 ReplayPlannedCall.model_rebuild(_types_namespace=globals())
 ReplayRecordingInfo.model_rebuild(_types_namespace=globals())
+ReplayRunHandle.model_rebuild(_types_namespace=globals())
 ReplaySessionHandle.model_rebuild(_types_namespace=globals())
+ReplaySessionParams.model_rebuild(_types_namespace=globals())
 Replayability.model_rebuild(_types_namespace=globals())
 RequestCacheHints.model_rebuild(_types_namespace=globals())
 RequestInfo.model_rebuild(_types_namespace=globals())
@@ -6413,6 +6480,7 @@ DTO_TYPES = {
     "ErrorEnvelope": ErrorEnvelope,
     "Exchange": Exchange,
     "ExchangeBoundary": ExchangeBoundary,
+    "ExchangeMatcher": ExchangeMatcher,
     "ExchangeRequest": ExchangeRequest,
     "ExchangeResponse": ExchangeResponse,
     "ExchangeTerminal": ExchangeTerminal,
@@ -6549,14 +6617,23 @@ DTO_TYPES = {
     "RegistryUpdateParams": RegistryUpdateParams,
     "RegistryUpdateResult": RegistryUpdateResult,
     "RepairedToolCall": RepairedToolCall,
+    "ReplayCapabilities": ReplayCapabilities,
     "ReplayCreateParams": ReplayCreateParams,
+    "ReplayHttpCapabilities": ReplayHttpCapabilities,
     "ReplayInspection": ReplayInspection,
     "ReplayLiveParams": ReplayLiveParams,
     "ReplayLiveResult": ReplayLiveResult,
+    "ReplayOfflineModelParams": ReplayOfflineModelParams,
+    "ReplayOfflineModelResult": ReplayOfflineModelResult,
+    "ReplayOfflineParams": ReplayOfflineParams,
+    "ReplayOfflineResult": ReplayOfflineResult,
+    "ReplayPacing": ReplayPacing,
     "ReplayPlan": ReplayPlan,
     "ReplayPlannedCall": ReplayPlannedCall,
     "ReplayRecordingInfo": ReplayRecordingInfo,
+    "ReplayRunHandle": ReplayRunHandle,
     "ReplaySessionHandle": ReplaySessionHandle,
+    "ReplaySessionParams": ReplaySessionParams,
     "Replayability": Replayability,
     "RequestCacheHints": RequestCacheHints,
     "RequestInfo": RequestInfo,
@@ -6588,6 +6665,7 @@ DTO_TYPES = {
     "SessionView": SessionView,
     "SettingFieldKind": SettingFieldKind,
     "SettingFieldSpec": SettingFieldSpec,
+    "Similarity": Similarity,
     "Size": Size,
     "Source": Source,
     "SourceError": SourceError,
@@ -6881,6 +6959,7 @@ __all__ = [
     "ErrorEnvelope",
     "Exchange",
     "ExchangeBoundary",
+    "ExchangeMatcher",
     "ExchangeRequest",
     "ExchangeResponse",
     "ExchangeTerminal",
@@ -7070,14 +7149,23 @@ __all__ = [
     "RegistryUpdateParams",
     "RegistryUpdateResult",
     "RepairedToolCall",
+    "ReplayCapabilities",
     "ReplayCreateParams",
+    "ReplayHttpCapabilities",
     "ReplayInspection",
     "ReplayLiveParams",
     "ReplayLiveResult",
+    "ReplayOfflineModelParams",
+    "ReplayOfflineModelResult",
+    "ReplayOfflineParams",
+    "ReplayOfflineResult",
+    "ReplayPacing",
     "ReplayPlan",
     "ReplayPlannedCall",
     "ReplayRecordingInfo",
+    "ReplayRunHandle",
     "ReplaySessionHandle",
+    "ReplaySessionParams",
     "Replayability",
     "RequestCacheHints",
     "RequestInfo",
@@ -7111,6 +7199,7 @@ __all__ = [
     "SessionView",
     "SettingFieldKind",
     "SettingFieldSpec",
+    "Similarity",
     "Size",
     "Source",
     "SourceUrl",

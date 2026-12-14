@@ -149,6 +149,8 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Exchange.class));
             case "ExchangeBoundary":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ExchangeBoundary.class));
+            case "ExchangeMatcher":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ExchangeMatcher.class));
             case "ExchangeRequest":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ExchangeRequest.class));
             case "ExchangeResponse":
@@ -421,22 +423,40 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RegistryUpdateResult.class));
             case "RepairedToolCall":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RepairedToolCall.class));
+            case "ReplayCapabilities":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayCapabilities.class));
             case "ReplayCreateParams":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayCreateParams.class));
+            case "ReplayHttpCapabilities":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayHttpCapabilities.class));
             case "ReplayInspection":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayInspection.class));
             case "ReplayLiveParams":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayLiveParams.class));
             case "ReplayLiveResult":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayLiveResult.class));
+            case "ReplayOfflineModelParams":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayOfflineModelParams.class));
+            case "ReplayOfflineModelResult":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayOfflineModelResult.class));
+            case "ReplayOfflineParams":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayOfflineParams.class));
+            case "ReplayOfflineResult":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayOfflineResult.class));
+            case "ReplayPacing":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayPacing.class));
             case "ReplayPlan":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayPlan.class));
             case "ReplayPlannedCall":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayPlannedCall.class));
             case "ReplayRecordingInfo":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayRecordingInfo.class));
+            case "ReplayRunHandle":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayRunHandle.class));
             case "ReplaySessionHandle":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplaySessionHandle.class));
+            case "ReplaySessionParams":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplaySessionParams.class));
             case "Replayability":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Replayability.class));
             case "RequestCacheHints":
@@ -499,6 +519,8 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, SettingFieldKind.class));
             case "SettingFieldSpec":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, SettingFieldSpec.class));
+            case "Similarity":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Similarity.class));
             case "Size":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Size.class));
             case "Source":

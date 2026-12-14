@@ -53,5 +53,7 @@ public enum HandleKind {
     @JsonProperty("SessionStore")
     SESSION_STORE,
     @JsonProperty("ReplaySession")
-    REPLAY_SESSION
+    REPLAY_SESSION,
+    @JsonProperty("ReplayRun")
+    REPLAY_RUN
 }

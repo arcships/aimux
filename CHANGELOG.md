@@ -16,6 +16,11 @@ and update the `recorder.create` / `replay.*` / `Recording` DTO contract and
 
 ### Added
 
+- Added Schema 3 transport replay, offline provider assembly, and ops/CLI/Web mock replay (RFC-0048 Step 4):
+  - `aimux_devtools::replay`: added `ReplaySession` (`new`, `fetch`, `verify_consumed`, `cancel`, `recording`, `first_error`), `ReplaySummary`, `EXACT_NORMALIZER_VERSION`, `input_has_url_media`, causal `(seq, attempt)` matching under `Exact` (RFC 8259 exact decimal JSON comparison without `f64` rounding, boundary-agnostic MIME multipart comparison, header/query policy normalization) and `Sequential`, and `Immediate` response/terminal replay (`Completed`, `Error` with preserved retryability, `Abandoned` returning `ReplayBeyondRecording` on reads past the recorded end).
+  - `aimux_providers`: added `OFFLINE_API_KEY`, `create_offline_provider`, `offline_provider_name`, `offline_provider_names`, `exchange_policy`, and `JevConfig::with_fetch` (`JevConfig.fetch`) for env-isolated offline transport replay.
+  - `aimux-ops`: added `HandleKind::ReplayRun` and `replay.session` / `replay.offlineModel` / `replay.offline`, promoted `replay.capabilities` to `Scope::Current`, and wired `aimux_providers::exchange_policy` into recorder and replay operations across all generated bindings.
+  - `aimux-replay` / `aimux-web`: restored `aimux-replay --mock` (`--matcher exact|sequential`) and `POST /api/mock/load` + `POST /api/calls` (`mock: true`, `approximate: true` via `ReplaySet::select(Score)` + `Sequential`).
 - Added recording Schema 3 and `ReplaySet` (RFC-0048 Step 3, RFC-0051 §7.1):
   - `aimux_provider_utils`: added deny-by-default `ExchangePolicy`,
     `ExchangePolicyLookup`, `HeaderClass`, `baseline_exchange_policy`, and

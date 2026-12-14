@@ -313,7 +313,7 @@ fn business_vectors_match_rust_serialization() {
     };
     use aimux_devtools::trace::TraceRecord;
     use aimux_provider::options::CallOptions;
-    use aimux_provider_utils::baseline_exchange_policy;
+    use aimux_providers::exchange_policy;
     use base64::Engine;
     use serde_json::json;
 
@@ -428,7 +428,7 @@ fn business_vectors_match_rust_serialization() {
         transport_closed: true,
         replayability: Replayability::default(),
     };
-    recording.replayability = recording.replayability(baseline_exchange_policy);
+    recording.replayability = recording.replayability(exchange_policy);
     let trace: TraceRecord = serde_json::from_value(json!({
         "provider": "openai", "model": "gpt-4o", "callId": "call-dto-1",
         "requestId": "req-dto-1", "sessionId": "session-dto", "sentAtUnixMs": 1767225600000_i64,

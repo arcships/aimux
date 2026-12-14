@@ -5,23 +5,21 @@ use std::sync::{
 };
 use std::time::Duration;
 
-mod common;
-
 use aimux_core::decide::{DecideOptions, decide};
 use aimux_devtools::devtools::Devtools;
 use aimux_devtools::recording::{
-    Captured, CompletionReason, ExchangeTerminal, ForbiddenReason, JsonlRecorder, OutcomeStatus,
-    Recording, RecordingOperation, RingRecorder,
+    CapturePolicy, Captured, CompletionReason, DEFAULT_RING_CAPACITY, ExchangeTerminal,
+    ForbiddenReason, JsonlRecorder, OutcomeStatus, Recording, RecordingOperation, RingRecorder,
 };
-use aimux_devtools::replay::{ReplayLimits, ReplaySet, replay_decision_with_model};
+use aimux_devtools::replay::{
+    ExchangeMatcher, ReplayLimits, ReplaySession, ReplaySet, replay_decision_with_model,
+};
 use aimux_provider::Provider;
 use aimux_provider::decision_model::*;
-use aimux_providers::{JevConfig, JevProvider};
+use aimux_providers::{JevConfig, JevProvider, create_offline_provider, exchange_policy};
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
-
-use common::recording_replay as replay;
 
 fn example() -> Recording {
     serde_json::from_str(
@@ -124,7 +122,11 @@ async fn ring_records_one_complete_call_and_forbids_sensitive_input_without_leak
     }
 
     // Clean options (without sensitive headers) capture full input and replay cleanly.
-    let clean_recorder = Arc::new(RingRecorder::new());
+    let clean_recorder = Arc::new(RingRecorder::with_options(
+        DEFAULT_RING_CAPACITY,
+        CapturePolicy::Payload,
+        exchange_policy,
+    ));
     let clean_devtools = Devtools::builder().recorder(clean_recorder.clone()).build();
     let clean_result = clean_devtools
         .scope(decide(model(&server).as_ref(), options()))
@@ -141,15 +143,27 @@ async fn ring_records_one_complete_call_and_forbids_sensitive_input_without_leak
     let mut keys: Vec<_> = input_json.as_object().unwrap().keys().collect();
     keys.sort();
     assert_eq!(keys, ["options", "prompt"]);
-    let replay_server = MockServer::start().await;
-    replay::mount_recording(&replay_server, &clean_records[0]).await;
-    let replayed = replay_decision_with_model(&clean_records[0], model(&replay_server).as_ref())
+    let session = ReplaySession::new(
+        clean_records[0].clone(),
+        ExchangeMatcher::Exact,
+        exchange_policy,
+    )
+    .unwrap();
+    let offline = create_offline_provider("jev", session.fetch())
+        .unwrap()
+        .decision_model(&clean_records[0].target.model.model_id)
+        .unwrap()
+        .unwrap();
+    let replayed = replay_decision_with_model(&clean_records[0], offline.as_ref())
         .await
         .unwrap();
     assert_eq!(
         serde_json::to_value(replayed.answers).unwrap(),
         serde_json::to_value(clean_result.answers).unwrap()
     );
+    let summary = session.verify_consumed().unwrap();
+    assert_eq!(summary.consumed, 1);
+    assert_eq!(summary.total, 1);
 }
 
 #[tokio::test]
@@ -180,11 +194,16 @@ async fn jsonl_flush_has_no_duplicate_placeholders_and_loads_in_replay_set() {
     assert_eq!(set.recordings().len(), 1);
     let rec = &set.recordings()[0];
     assert!(rec.complete);
-    let replay_server = MockServer::start().await;
-    replay::mount_recording(&replay_server, rec).await;
-    replay_decision_with_model(rec, model(&replay_server).as_ref())
+    let session = ReplaySession::new(rec.clone(), ExchangeMatcher::Exact, exchange_policy).unwrap();
+    let offline = create_offline_provider("jev", session.fetch())
+        .unwrap()
+        .decision_model(&rec.target.model.model_id)
+        .unwrap()
+        .unwrap();
+    replay_decision_with_model(rec, offline.as_ref())
         .await
         .unwrap();
+    session.verify_consumed().unwrap();
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -224,12 +243,17 @@ async fn retries_share_call_id_with_distinct_attempts_and_replay_wire_exchanges(
         [1, 2]
     );
     assert_eq!(records[0].outcome.status, OutcomeStatus::Success);
-    let replay_server = MockServer::start().await;
-    replay::mount_recording(&replay_server, &records[0]).await;
-    decide(model(&replay_server).as_ref(), request)
-        .await
+    let session =
+        ReplaySession::new(records[0].clone(), ExchangeMatcher::Exact, exchange_policy).unwrap();
+    let offline = create_offline_provider("jev", session.fetch())
+        .unwrap()
+        .decision_model(&records[0].target.model.model_id)
+        .unwrap()
         .unwrap();
-    assert_eq!(replay_server.received_requests().await.unwrap().len(), 2);
+    decide(offline.as_ref(), request).await.unwrap();
+    let summary = session.verify_consumed().unwrap();
+    assert_eq!(summary.consumed, 2);
+    assert_eq!(summary.total, 2);
 }
 
 #[tokio::test]
@@ -280,35 +304,33 @@ async fn failed_response_and_timeout_have_complete_error_recordings() {
 }
 
 #[tokio::test]
-async fn recorded_native_calls_load_as_schema3_and_replay_via_wire_exchanges() {
+async fn recorded_native_calls_load_as_schema3_and_replay_via_exact_transport_session() {
     let jsonl = include_str!("../../aimux-providers/tests/fixtures/jev_systemone_live.jsonl");
     let set = ReplaySet::load(jsonl, ReplayLimits::default()).unwrap();
     assert_eq!(set.recordings().len(), 2);
     for rec in set.recordings() {
-        let server = MockServer::start().await;
-        replay::mount_recording(&server, rec).await;
-        let mut config =
-            JevConfig::new("test-key").with_endpoint(format!("{}/v1/systemone", server.uri()));
-        config.headers.insert("X-Routing".into(), "billing".into());
-        let provider = JevProvider::new(config);
+        let session =
+            ReplaySession::new(rec.clone(), ExchangeMatcher::Exact, exchange_policy).unwrap();
+        let provider = create_offline_provider("jev", session.fetch()).unwrap();
         let model = provider
             .decision_model(&rec.target.model.model_id)
             .unwrap()
             .unwrap();
-        let live = replay_decision_with_model(rec, model.as_ref())
+        let replayed = replay_decision_with_model(rec, model.as_ref())
             .await
             .unwrap();
-        let mut live = serde_json::to_value(live).unwrap();
+        let mut replayed = serde_json::to_value(replayed).unwrap();
         let mut recorded = rec.outcome.decision_result.as_captured().unwrap().clone();
-        for result in [&mut live, &mut recorded] {
+        for result in [&mut replayed, &mut recorded] {
             let response = result["response"].as_object_mut().unwrap();
             response.remove("timestamp");
             response.remove("headers");
         }
-        assert_eq!(live, recorded);
-        let requests = server.received_requests().await.unwrap();
-        assert_eq!(requests[0].headers["x-routing"], "billing");
-        assert_eq!(requests[0].headers["authorization"], "Bearer test-key");
+        assert_eq!(replayed, recorded);
+        let summary = session.verify_consumed().unwrap();
+        assert_eq!(summary.consumed, 1);
+        assert_eq!(summary.total, 1);
+        assert_eq!(summary.normalizer, "exact-1;jev@1");
     }
 }
 
@@ -354,15 +376,19 @@ async fn abort_keeps_its_scoped_recorder_isolated_from_other_scopes() {
 
 #[tokio::test]
 async fn recorded_official_live_responses_replay_through_core_validation() {
-    for line in
-        include_str!("../../aimux-providers/tests/fixtures/jev_systemone_live.jsonl").lines()
-    {
-        let recording: Recording = serde_json::from_str(line).unwrap();
-        let server = MockServer::start().await;
-        replay::mount_recording(&server, &recording).await;
+    let jsonl = include_str!("../../aimux-providers/tests/fixtures/jev_systemone_live.jsonl");
+    let set = ReplaySet::load(jsonl, ReplayLimits::default()).unwrap();
+    for recording in set.recordings() {
+        let session =
+            ReplaySession::new(recording.clone(), ExchangeMatcher::Exact, exchange_policy).unwrap();
+        let offline = create_offline_provider("jev", session.fetch())
+            .unwrap()
+            .decision_model(&recording.target.model.model_id)
+            .unwrap()
+            .unwrap();
         let request: DecideOptions =
             serde_json::from_value(recording.input.as_captured().unwrap().options.clone()).unwrap();
-        let result = decide(model(&server).as_ref(), request).await.unwrap();
+        let result = decide(offline.as_ref(), request).await.unwrap();
         let result = serde_json::to_value(result).unwrap();
         let expected = recording.outcome.decision_result.as_captured().unwrap();
         for field in ["answers", "rounding", "usage", "providerMetadata"] {
@@ -371,5 +397,6 @@ async fn recorded_official_live_responses_replay_through_core_validation() {
         }
         assert_eq!(result["response"]["body"], expected["response"]["body"]);
         assert_eq!(result["response"]["modelId"], "jev-1.13.0");
+        session.verify_consumed().unwrap();
     }
 }

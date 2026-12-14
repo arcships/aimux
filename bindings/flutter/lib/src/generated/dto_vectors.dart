@@ -158,6 +158,8 @@ Object? roundTripDto(String type, Object? value) {
       return Exchange.fromJson(value as Map<String, dynamic>).toJson();
     case 'ExchangeBoundary':
       return ExchangeBoundary.fromJson(value).toJson();
+    case 'ExchangeMatcher':
+      return ExchangeMatcher.fromJson(value).toJson();
     case 'ExchangeRequest':
       return ExchangeRequest.fromJson(value as Map<String, dynamic>).toJson();
     case 'ExchangeResponse':
@@ -472,8 +474,14 @@ Object? roundTripDto(String type, Object? value) {
           .toJson();
     case 'RepairedToolCall':
       return RepairedToolCall.fromJson(value as Map<String, dynamic>).toJson();
+    case 'ReplayCapabilities':
+      return ReplayCapabilities.fromJson(value as Map<String, dynamic>)
+          .toJson();
     case 'ReplayCreateParams':
       return ReplayCreateParams.fromJson(value as Map<String, dynamic>)
+          .toJson();
+    case 'ReplayHttpCapabilities':
+      return ReplayHttpCapabilities.fromJson(value as Map<String, dynamic>)
           .toJson();
     case 'ReplayInspection':
       return ReplayInspection.fromJson(value as Map<String, dynamic>).toJson();
@@ -481,6 +489,20 @@ Object? roundTripDto(String type, Object? value) {
       return ReplayLiveParams.fromJson(value as Map<String, dynamic>).toJson();
     case 'ReplayLiveResult':
       return ReplayLiveResult.fromJson(value).toJson();
+    case 'ReplayOfflineModelParams':
+      return ReplayOfflineModelParams.fromJson(value as Map<String, dynamic>)
+          .toJson();
+    case 'ReplayOfflineModelResult':
+      return ReplayOfflineModelResult.fromJson(value as Map<String, dynamic>)
+          .toJson();
+    case 'ReplayOfflineParams':
+      return ReplayOfflineParams.fromJson(value as Map<String, dynamic>)
+          .toJson();
+    case 'ReplayOfflineResult':
+      return ReplayOfflineResult.fromJson(value as Map<String, dynamic>)
+          .toJson();
+    case 'ReplayPacing':
+      return ReplayPacing.fromJson(value).toJson();
     case 'ReplayPlan':
       return ReplayPlan.fromJson(value as Map<String, dynamic>).toJson();
     case 'ReplayPlannedCall':
@@ -488,8 +510,13 @@ Object? roundTripDto(String type, Object? value) {
     case 'ReplayRecordingInfo':
       return ReplayRecordingInfo.fromJson(value as Map<String, dynamic>)
           .toJson();
+    case 'ReplayRunHandle':
+      return ReplayRunHandle.fromJson(value as Map<String, dynamic>).toJson();
     case 'ReplaySessionHandle':
       return ReplaySessionHandle.fromJson(value as Map<String, dynamic>)
+          .toJson();
+    case 'ReplaySessionParams':
+      return ReplaySessionParams.fromJson(value as Map<String, dynamic>)
           .toJson();
     case 'Replayability':
       return Replayability.fromJson(value as Map<String, dynamic>).toJson();
@@ -560,6 +587,8 @@ Object? roundTripDto(String type, Object? value) {
       return SettingFieldKind.fromJson(value).toJson();
     case 'SettingFieldSpec':
       return SettingFieldSpec.fromJson(value as Map<String, dynamic>).toJson();
+    case 'Similarity':
+      return Similarity.fromJson(value).toJson();
     case 'Size':
       return Size.fromJson(value).toJson();
     case 'Source':

@@ -96,6 +96,7 @@ pub enum HandleKind {
     Recorder,
     SessionStore,
     ReplaySession,
+    ReplayRun,
 }
 
 impl HandleKind {
@@ -123,6 +124,7 @@ impl HandleKind {
         Self::Recorder,
         Self::SessionStore,
         Self::ReplaySession,
+        Self::ReplayRun,
     ];
 }
 
@@ -152,6 +154,7 @@ pub enum Entry {
     Recorder(Arc<dyn aimux_devtools::recording::Recorder>),
     SessionStore(Arc<aimux_devtools::devtools::SessionTracker>),
     ReplaySession(Arc<aimux_devtools::replay::ReplaySet>),
+    ReplayRun(Arc<aimux_devtools::replay::ReplaySession>),
 }
 
 impl Entry {
@@ -181,6 +184,7 @@ impl Entry {
             Self::Recorder(_) => HandleKind::Recorder,
             Self::SessionStore(_) => HandleKind::SessionStore,
             Self::ReplaySession(_) => HandleKind::ReplaySession,
+            Self::ReplayRun(_) => HandleKind::ReplayRun,
         }
     }
 }
@@ -230,8 +234,10 @@ impl HandleRegistry {
         };
         let count = removed.len();
         for entry in &removed {
-            if let Entry::Operation(operation) = entry {
-                operation.consumer_close();
+            match entry {
+                Entry::Operation(operation) => operation.consumer_close(),
+                Entry::ReplayRun(session) => session.cancel(),
+                _ => {}
             }
         }
         crate::ops::recording::run_blocking_drop(|| {

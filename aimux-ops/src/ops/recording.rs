@@ -16,7 +16,8 @@ use aimux_devtools::recording::{
     RecordingOperation, RecordingTarget, RingRecorder,
 };
 use aimux_provider::options::CallOptions;
-use aimux_provider_utils::{ExchangePolicyLookup, baseline_exchange_policy};
+use aimux_provider_utils::ExchangePolicyLookup;
+use aimux_providers::exchange_policy;
 use serde::{Deserialize, Serialize};
 
 use crate::dispatch::serialize_result as result;
@@ -117,7 +118,7 @@ impl Recorder for OffloadOnAsyncDrop<JsonlRecorder> {
 
     fn exchange_policy_lookup(&self) -> ExchangePolicyLookup {
         self.get()
-            .map_or(baseline_exchange_policy, Recorder::exchange_policy_lookup)
+            .map_or(exchange_policy, Recorder::exchange_policy_lookup)
     }
 
     fn record_call_started(
@@ -244,11 +245,11 @@ impl RecorderHandle {
                 Backend::Ring(RingRecorder::with_options(
                     capacity,
                     policy,
-                    baseline_exchange_policy,
+                    exchange_policy,
                 ))
             }
             BackendConfig::Jsonl { directory } => Backend::Jsonl(OffloadOnAsyncDrop::new(
-                JsonlRecorder::try_new_with_options(directory, policy, baseline_exchange_policy)
+                JsonlRecorder::try_new_with_options(directory, policy, exchange_policy)
                     .map_err(OpsError::Recording)?,
             )),
         };

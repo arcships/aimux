@@ -25,7 +25,8 @@
     "TraceStore",
     "Recorder",
     "SessionStore",
-    "ReplaySession"
+    "ReplaySession",
+    "ReplayRun"
   ],
   "type": "string"
 }

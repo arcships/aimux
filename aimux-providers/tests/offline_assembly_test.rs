@@ -1,0 +1,339 @@
+//! Test-first behavioral contract tests for `aimux-providers` offline assembly
+//! and provider `ExchangePolicy` lookup (RFC-0048 §6).
+
+use std::sync::{Arc, Mutex};
+
+use aimux_provider::Provider;
+use aimux_provider::error::AiMuxError;
+use aimux_provider::options::CallOptions;
+use aimux_provider_utils::{
+    BASELINE_EXCHANGE_POLICY, Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse,
+    HeaderClass,
+};
+use aimux_providers::{
+    JevConfig, JevProvider, OFFLINE_API_KEY, create_offline_provider, exchange_policy,
+    offline_provider_name, offline_provider_names,
+};
+use async_trait::async_trait;
+use bytes::Bytes;
+use reqwest::StatusCode;
+use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderValue};
+use serial_test::serial;
+
+struct CaptureFetch {
+    requests: Mutex<Vec<FetchRequest>>,
+    body: &'static [u8],
+}
+
+impl CaptureFetch {
+    fn new(body: &'static [u8]) -> Arc<Self> {
+        Arc::new(Self {
+            requests: Mutex::new(Vec::new()),
+            body,
+        })
+    }
+
+    fn take(&self) -> Vec<FetchRequest> {
+        std::mem::take(&mut *self.requests.lock().unwrap())
+    }
+}
+
+#[async_trait]
+impl Fetch for CaptureFetch {
+    async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
+        let url = request.url.clone();
+        self.requests.lock().unwrap().push(request);
+        let mut headers = HeaderMap::new();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        Ok(FetchResponse::from_bytes(
+            StatusCode::OK,
+            headers,
+            url,
+            Bytes::from_static(self.body),
+        ))
+    }
+}
+
+struct EnvGuard(&'static str, Option<std::ffi::OsString>);
+impl EnvGuard {
+    fn set(key: &'static str, value: &str) -> Self {
+        let prev = std::env::var_os(key);
+        // SAFETY: guarded by `#[serial]`.
+        unsafe { std::env::set_var(key, value) };
+        Self(key, prev)
+    }
+}
+impl Drop for EnvGuard {
+    fn drop(&mut self) {
+        // SAFETY: guarded by `#[serial]`.
+        unsafe {
+            match &self.1 {
+                Some(v) => std::env::set_var(self.0, v),
+                None => std::env::remove_var(self.0),
+            }
+        }
+    }
+}
+
+const EXCLUDED_PROVIDERS: &[&str] = &[
+    // 9 excluded packages (SigV4 / ADC / Azure token / Basic / cx / no default URL)
+    "amazon_bedrock",
+    "anthropic_aws",
+    "aws_polly",
+    "azure",
+    "dataforseo",
+    "google_pse",
+    "google_vertex",
+    "openai_compatible",
+    "searxng",
+    // 12 path-parameterized presets
+    "cloudflare",
+    "cloudflare_workers_ai",
+    "vertex_ai_ai21_models",
+    "vertex_ai_anthropic_models",
+    "vertex_ai_deepseek_models",
+    "vertex_ai_llama_models",
+    "vertex_ai_minimax_models",
+    "vertex_ai_mistral_models",
+    "vertex_ai_moonshot_models",
+    "vertex_ai_openai_models",
+    "vertex_ai_qwen_models",
+    "vertex_ai_zai_models",
+];
+
+#[test]
+fn offline_provider_catalog_includes_expected_entries_and_excludes_unavailable_ones() {
+    assert_eq!(OFFLINE_API_KEY, "aimux-replay-offline");
+    let names = offline_provider_names();
+    assert!(
+        names.windows(2).all(|w| w[0] < w[1]),
+        "must be sorted & unique"
+    );
+
+    for required in [
+        "anthropic",
+        "bedrock_mantle",
+        "codex",
+        "cohere",
+        "deepseek",
+        "google",
+        "groq",
+        "huggingface",
+        "jev",
+        "mistral",
+        "neon",
+        "oci",
+        "ollama",
+        "openai",
+        "openrouter",
+        "snowflake",
+        "snowflake_cortex",
+        "xai",
+    ] {
+        assert!(
+            names.contains(&required),
+            "missing offline provider {required}"
+        );
+    }
+    for excluded in EXCLUDED_PROVIDERS {
+        assert!(
+            !names.contains(excluded),
+            "excluded provider {excluded} must not appear in offline_provider_names()"
+        );
+    }
+
+    let dummy_fetch: FetchFunction = CaptureFetch::new(b"{}");
+    for name in &names {
+        create_offline_provider(name, dummy_fetch.clone())
+            .unwrap_or_else(|e| panic!("create_offline_provider({name}) failed: {e}"));
+    }
+    for excluded in EXCLUDED_PROVIDERS {
+        let err = create_offline_provider(excluded, dummy_fetch.clone())
+            .err()
+            .unwrap_or_else(|| panic!("expected error for excluded provider {excluded}"));
+        assert!(
+            matches!(err, AiMuxError::UnsupportedFunctionality(_)),
+            "{excluded}: expected UnsupportedFunctionality, got {err:?}"
+        );
+    }
+    let unknown = create_offline_provider("no_such_offline_vendor", dummy_fetch)
+        .err()
+        .expect("unknown provider must error");
+    assert!(
+        matches!(unknown, AiMuxError::NoSuchProvider { .. }),
+        "{unknown:?}"
+    );
+}
+
+#[tokio::test]
+#[serial]
+async fn offline_providers_never_read_poisoned_env_vars_and_route_only_through_injected_fetch() {
+    let _g1 = EnvGuard::set("OPENAI_BASE_URL", "not a url");
+    let _g2 = EnvGuard::set("ANTHROPIC_BASE_URL", "not a url");
+    let _g3 = EnvGuard::set("OPENAI_API_KEY", "poisoned-openai-key");
+    let _g4 = EnvGuard::set("ANTHROPIC_API_KEY", "poisoned-anthropic-key");
+    let _g5 = EnvGuard::set("OLLAMA_API_KEY", "poisoned-ollama-key");
+    let _g6 = EnvGuard::set("CODEX_API_KEY", "poisoned-codex-key");
+    let _g7 = EnvGuard::set("TYPESAFE_API_KEY", "poisoned-jev-key");
+
+    let capture = CaptureFetch::new(br#"{"id":"x","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}"#);
+    for (pkg, expected_host_fragment) in [
+        ("openai", "api.openai.com"),
+        ("codex", "api.openai.com"),
+        ("bedrock_mantle", "aimux-replay-offline"),
+        ("neon", "aimux-replay-offline"),
+        ("ollama", "127.0.0.1"),
+    ] {
+        let provider = create_offline_provider(pkg, capture.clone()).unwrap();
+        let model = provider.language_model("test-model").unwrap();
+        let options = CallOptions::new(vec![
+            aimux_provider::language_model_message::LanguageModelMessage::user_text("hi"),
+        ]);
+        let _ = model.do_generate(&options).await;
+        let seen = capture.take();
+        assert_eq!(seen.len(), 1, "{pkg} must dispatch via injected fetch");
+        assert!(
+            seen[0]
+                .url
+                .host_str()
+                .unwrap_or("")
+                .contains(expected_host_fragment),
+            "{pkg}: unexpected host {}",
+            seen[0].url
+        );
+        for val in seen[0].headers.values() {
+            let text = val.to_str().unwrap_or("");
+            assert!(!text.contains("poisoned-"), "{pkg} leaked env var: {text}");
+        }
+    }
+
+    // JevConfig::with_fetch + offline jev provider route strictly through injected fetch.
+    let jev_capture = CaptureFetch::new(
+        br#"{"model":"jev-1","answers":{},"usage":{"input_tokens":1,"output_tokens":1}}"#,
+    );
+    let jev_provider = create_offline_provider("jev", jev_capture.clone()).unwrap();
+    let jev_model = jev_provider.decision_model("jev-latest").unwrap().unwrap();
+    let decide_opts: aimux_provider::decision_model::DecisionCallOptions =
+        serde_json::from_value(serde_json::json!({
+            "state": "test",
+            "questions": {"ok": {"type": "boolean", "instructions": "ok?"}}
+        }))
+        .unwrap();
+    let _ = jev_model.do_decide(&decide_opts).await;
+    let jev_seen = jev_capture.take();
+    assert_eq!(jev_seen.len(), 1);
+    assert_eq!(jev_seen[0].url.path(), "/v1/systemone");
+    assert_eq!(
+        jev_seen[0]
+            .headers
+            .get("authorization")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        format!("Bearer {OFFLINE_API_KEY}")
+    );
+
+    // Direct JevConfig::with_fetch builder also works independently.
+    let direct_capture = CaptureFetch::new(b"{}");
+    let direct = JevProvider::new(JevConfig::new("direct-key").with_fetch(direct_capture.clone()));
+    let direct_model = direct.decision_model("jev-latest").unwrap().unwrap();
+    let _ = direct_model.do_decide(&decide_opts).await;
+    assert_eq!(direct_capture.take().len(), 1);
+}
+
+#[test]
+fn offline_provider_name_and_exchange_policy_tables_cover_packages_and_presets() {
+    for (model_provider, expected_pkg) in [
+        ("openai.chat", Some("openai")),
+        ("openai.responses", Some("openai")),
+        ("openai.completion", Some("openai")),
+        ("openai", Some("openai")),
+        ("anthropic.messages", Some("anthropic")),
+        ("anthropic.evaluation", Some("anthropic")),
+        ("google.generative-ai", Some("google")),
+        ("google.evaluation", Some("google")),
+        ("codex.responses", Some("codex")),
+        ("cohere.chat", Some("cohere")),
+        ("deepseek.chat", Some("deepseek")),
+        ("groq.chat", Some("groq")),
+        ("huggingface.responses", Some("huggingface")),
+        ("mistral.chat", Some("mistral")),
+        ("xai.responses", Some("xai")),
+        ("jev", Some("jev")),
+        ("openrouter.chat", Some("openrouter")),
+        ("openrouter.completion", Some("openrouter")),
+        ("ollama.chat", Some("ollama")),
+        ("ollama", Some("ollama")),
+        ("vllm", Some("vllm")),
+        ("bedrock_mantle.chat", Some("bedrock_mantle")),
+        ("bedrock.converse", Some("amazon_bedrock")),
+        ("azure.chat", Some("azure")),
+        ("anthropic-aws.messages", Some("anthropic_aws")),
+        ("google.vertex", Some("google_vertex")),
+        ("cloudflare.chat", Some("cloudflare")),
+        ("cloudflare", Some("cloudflare")),
+        ("custom-alias.chat", None),
+    ] {
+        assert_eq!(
+            offline_provider_name(model_provider),
+            expected_pkg,
+            "model_provider={model_provider}"
+        );
+    }
+
+    let anthropic = exchange_policy("anthropic.messages");
+    assert_eq!(
+        anthropic.classify_header("x-api-key"),
+        HeaderClass::Authentication
+    );
+    assert_eq!(
+        anthropic.classify_header("anthropic-version"),
+        HeaderClass::Semantic
+    );
+    assert_eq!(
+        anthropic.classify_header("anthropic-beta"),
+        HeaderClass::Semantic
+    );
+
+    let openai = exchange_policy("openai.chat");
+    assert_eq!(
+        openai.classify_header("openai-organization"),
+        HeaderClass::Semantic
+    );
+    assert_eq!(
+        openai.classify_header("openai-project"),
+        HeaderClass::Semantic
+    );
+
+    let codex = exchange_policy("codex.responses");
+    assert_eq!(codex.classify_header("originator"), HeaderClass::Semantic);
+    assert_eq!(
+        codex.classify_header("chatgpt-account-id"),
+        HeaderClass::Semantic
+    );
+
+    let google = exchange_policy("google.generative-ai");
+    assert_eq!(
+        google.classify_header("x-goog-api-key"),
+        HeaderClass::Authentication
+    );
+    assert!(google.is_authentication_query_param("key"));
+
+    let azure = exchange_policy("azure.chat");
+    assert_eq!(
+        azure.classify_header("api-key"),
+        HeaderClass::Authentication
+    );
+    assert_eq!(
+        azure.classify_header("ocp-apim-subscription-key"),
+        HeaderClass::Authentication
+    );
+
+    let elevenlabs = exchange_policy("elevenlabs.speech");
+    assert_eq!(
+        elevenlabs.classify_header("xi-api-key"),
+        HeaderClass::Authentication
+    );
+
+    assert_eq!(exchange_policy("unknown-custom"), BASELINE_EXCHANGE_POLICY);
+}

@@ -1,6 +1,6 @@
 {
   "abiVersion": 65536,
-  "digest": "dd087f75d98d29d88d73c98dd5764a8cc9142bd6cca1456aaa7120465e9d0903",
+  "digest": "1eb3a846be404a2ad9d2569b5551d7285a2c91d0f3325ae4f926761c2bf53839",
   "errorCodes": [
     {
       "aliases": [],
@@ -335,9 +335,10 @@
     "TraceStore",
     "Recorder",
     "SessionStore",
-    "ReplaySession"
+    "ReplaySession",
+    "ReplayRun"
   ],
-  "inputHash": "dd087f75d98d29d88d73c98dd5764a8cc9142bd6cca1456aaa7120465e9d0903",
+  "inputHash": "1eb3a846be404a2ad9d2569b5551d7285a2c91d0f3325ae4f926761c2bf53839",
   "manifestRevision": "1",
   "ops": [
     {
@@ -681,6 +682,7 @@
         "Recorder",
         "SessionStore",
         "ReplaySession",
+        "ReplayRun",
         "Decision"
       ],
       "cancellation": "none",
@@ -1565,14 +1567,14 @@
       "requestType": "aimux_ops::ops::operation::EmptyParams",
       "requiredCapabilities": [],
       "resultOwnership": "owned",
-      "resultType": "null",
+      "resultType": "aimux_ops::ops::replay::offline::ReplayCapabilities",
       "retryOwner": "none",
       "runtimeHandleFields": [],
-      "scope": "future",
+      "scope": "current",
       "sideEffects": false,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_provider_utils::fetch::Fetch"
+        "aimux_providers::offline_provider_names"
       ],
       "terminalType": null
     },
@@ -1675,6 +1677,87 @@
       "sourceSymbolInventory": [
         "aimux_devtools::replay::replay_with_model",
         "aimux_devtools::replay::replay_decision_with_model"
+      ],
+      "terminalType": null
+    },
+    {
+      "allowedHandleKinds": [
+        "ReplayRun"
+      ],
+      "cancellation": "abort",
+      "mode": "call",
+      "name": "replay.offline",
+      "requestBytePolicy": "json",
+      "requestType": "aimux_ops::ops::replay::offline::ReplayOfflineParams",
+      "requiredCapabilities": [],
+      "resultOwnership": "owned",
+      "resultType": "aimux_ops::ops::replay::offline::ReplayOfflineResult",
+      "retryOwner": "core",
+      "runtimeHandleFields": [
+        [
+          "model",
+          [
+            "Language",
+            "Decision"
+          ]
+        ],
+        [
+          "abort",
+          [
+            "Abort"
+          ]
+        ]
+      ],
+      "scope": "current",
+      "sideEffects": true,
+      "sinceOpsVersion": "1.0",
+      "sourceSymbolInventory": [
+        "aimux_devtools::replay::ReplaySession::fetch",
+        "aimux_devtools::replay::ReplaySession::verify_consumed"
+      ],
+      "terminalType": null
+    },
+    {
+      "allowedHandleKinds": [
+        "ReplayRun"
+      ],
+      "cancellation": "none",
+      "mode": "call",
+      "name": "replay.offlineModel",
+      "requestBytePolicy": "json",
+      "requestType": "aimux_ops::ops::replay::offline::ReplayOfflineModelParams",
+      "requiredCapabilities": [],
+      "resultOwnership": "owned",
+      "resultType": "aimux_ops::ops::replay::offline::ReplayOfflineModelResult",
+      "retryOwner": "none",
+      "runtimeHandleFields": [],
+      "scope": "current",
+      "sideEffects": true,
+      "sinceOpsVersion": "1.0",
+      "sourceSymbolInventory": [
+        "aimux_providers::create_offline_provider"
+      ],
+      "terminalType": null
+    },
+    {
+      "allowedHandleKinds": [
+        "ReplaySession"
+      ],
+      "cancellation": "none",
+      "mode": "call",
+      "name": "replay.session",
+      "requestBytePolicy": "json",
+      "requestType": "aimux_ops::ops::replay::offline::ReplaySessionParams",
+      "requiredCapabilities": [],
+      "resultOwnership": "owned",
+      "resultType": "aimux_ops::ops::replay::offline::ReplayRunHandle",
+      "retryOwner": "none",
+      "runtimeHandleFields": [],
+      "scope": "current",
+      "sideEffects": true,
+      "sinceOpsVersion": "1.0",
+      "sourceSymbolInventory": [
+        "aimux_devtools::replay::ReplaySession::new"
       ],
       "terminalType": null
     },
@@ -3719,6 +3802,102 @@
           }
         ]
       },
+      "AssistantPart": {
+        "description": "Parts allowed in an assistant message.",
+        "oneOf": [
+          {
+            "$ref": "#/typeDefs/input/TextPart",
+            "properties": {
+              "type": {
+                "const": "text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/typeDefs/input/FilePart",
+            "properties": {
+              "type": {
+                "const": "file",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/typeDefs/input/LanguageModelReasoningPart",
+            "properties": {
+              "type": {
+                "const": "reasoning",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/typeDefs/input/ReasoningFilePart",
+            "properties": {
+              "type": {
+                "const": "reasoning-file",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/typeDefs/input/CustomPart",
+            "properties": {
+              "type": {
+                "const": "custom",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/typeDefs/input/ToolCallPart",
+            "properties": {
+              "type": {
+                "const": "tool-call",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/typeDefs/input/LanguageModelToolResultPart",
+            "properties": {
+              "type": {
+                "const": "tool-result",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "AudioInput": {
         "description": "Audio input: raw bytes, a base64-encoded string, or a URL.\n\nThe JSON is a string, as in the AI SDK's JSON: base64 for bytes, the URL\ntext for a URL. Reading takes a string that parses as a URL as a URL and\nany other string as base64 (base64 has no `:`), as a file part's string\ndata is read (ai@7.0.127 `prompt/file-part-data.ts:89-141`).",
         "type": "string"
@@ -4081,6 +4260,28 @@
         "properties": {
           "kind": {
             "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "CustomPart": {
+        "description": "Provider-specific content identified by its provider and kind.",
+        "properties": {
+          "kind": {
+            "$ref": "#/typeDefs/input/NamespacedKind"
+          },
+          "providerOptions": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4473,6 +4674,14 @@
         "description": "The error another error was built from: the AI SDK's `cause`.\n\nAn aimux error stays whole, as the AI SDK nests a `JSONParseError` in an\n`APICallError`; any other error is a [`SourceError`]. The JSON form is the\nnested error itself: a `name`-tagged aimux error, or `{ message, cause }`.",
         "x-aimux-codec": "ordered-untagged"
       },
+      "ExchangeMatcher": {
+        "description": "Transport exchange matching mode (RFC-0048 §5.2).",
+        "enum": [
+          "exact",
+          "sequential"
+        ],
+        "type": "string"
+      },
       "Fallback": {
         "enum": [
           "on-error",
@@ -4566,6 +4775,38 @@
             "type": "object"
           }
         ]
+      },
+      "FilePart": {
+        "description": "File content part (the only file part; `data` is a tagged `FileData`).",
+        "properties": {
+          "data": {
+            "$ref": "#/typeDefs/input/FileData"
+          },
+          "filename": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "providerOptions": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "mediaType"
+        ],
+        "type": "object"
       },
       "FilePartData": {
         "anyOf": [
@@ -5359,6 +5600,24 @@
         ],
         "type": "object"
       },
+      "InputRecord": {
+        "additionalProperties": false,
+        "description": "Captured operation input payload.",
+        "properties": {
+          "options": true,
+          "prompt": {
+            "items": {
+              "$ref": "#/typeDefs/input/LanguageModelMessage"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "prompt",
+          "options"
+        ],
+        "type": "object"
+      },
       "InputTokenDetails": {
         "description": "`LanguageModelUsage.inputTokenDetails`.",
         "properties": {
@@ -5415,6 +5674,335 @@
         "required": [
           "data",
           "mediaType"
+        ],
+        "type": "object"
+      },
+      "LanguageModelMessage": {
+        "description": "A single provider-facing message, a union by role.\n\n`provider_options` is message-level (e.g. `anthropic.cacheControl`),\nmirroring `LanguageModelV4Message.providerOptions`.",
+        "oneOf": [
+          {
+            "properties": {
+              "content": {
+                "type": "string"
+              },
+              "providerOptions": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "role": {
+                "const": "system",
+                "type": "string"
+              }
+            },
+            "required": [
+              "role",
+              "content"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "content": {
+                "items": {
+                  "$ref": "#/typeDefs/input/UserPart"
+                },
+                "type": "array"
+              },
+              "providerOptions": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "role": {
+                "const": "user",
+                "type": "string"
+              }
+            },
+            "required": [
+              "role",
+              "content"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "content": {
+                "items": {
+                  "$ref": "#/typeDefs/input/AssistantPart"
+                },
+                "type": "array"
+              },
+              "providerOptions": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "role": {
+                "const": "assistant",
+                "type": "string"
+              }
+            },
+            "required": [
+              "role",
+              "content"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "content": {
+                "items": {
+                  "$ref": "#/typeDefs/input/ToolPart"
+                },
+                "type": "array"
+              },
+              "providerOptions": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "role": {
+                "const": "tool",
+                "type": "string"
+              }
+            },
+            "required": [
+              "role",
+              "content"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "LanguageModelReasoningPart": {
+        "description": "Reasoning / thinking content part.",
+        "properties": {
+          "providerOptions": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "LanguageModelToolResultOutput": {
+        "description": "The provider-facing result of a tool call.",
+        "oneOf": [
+          {
+            "properties": {
+              "providerOptions": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "type": {
+                "const": "text",
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "providerOptions": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "type": {
+                "const": "json",
+                "type": "string"
+              },
+              "value": true
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "providerOptions": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "const": "execution-denied",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "providerOptions": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "type": {
+                "const": "error-text",
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "providerOptions": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "type": {
+                "const": "error-json",
+                "type": "string"
+              },
+              "value": true
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "isError": {
+                "description": "Whether the tool call failed. Beyond the AI SDK's `content` output,\nso a result that carries an image or a file can still be an\nerror (#470).",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "type": {
+                "const": "content",
+                "type": "string"
+              },
+              "value": {
+                "items": {
+                  "$ref": "#/typeDefs/input/ToolResultContent"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "LanguageModelToolResultPart": {
+        "description": "Tool result content part.",
+        "properties": {
+          "output": {
+            "$ref": "#/typeDefs/input/LanguageModelToolResultOutput"
+          },
+          "providerOptions": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "toolCallId": {
+            "type": "string"
+          },
+          "toolName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "toolCallId",
+          "toolName",
+          "output"
         ],
         "type": "object"
       },
@@ -7270,6 +7858,32 @@
           }
         ]
       },
+      "ReasoningFilePart": {
+        "description": "A file generated as part of reasoning.",
+        "properties": {
+          "data": {
+            "$ref": "#/typeDefs/input/GeneratedFileData"
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "providerOptions": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "mediaType"
+        ],
+        "type": "object"
+      },
       "ReasoningFilePartData": {
         "anyOf": [
           {
@@ -7516,6 +8130,90 @@
         "required": [
           "callId",
           "target"
+        ],
+        "type": "object"
+      },
+      "ReplayOfflineModelParams": {
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seq": {
+            "default": null,
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ReplayOfflineParams": {
+        "additionalProperties": false,
+        "properties": {
+          "abort": {
+            "anyOf": [
+              {
+                "$ref": "#/typeDefs/input/HandleId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "input": {
+            "anyOf": [
+              {
+                "$ref": "#/typeDefs/input/InputRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/typeDefs/input/HandleId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      },
+      "ReplaySessionParams": {
+        "additionalProperties": false,
+        "properties": {
+          "callId": {
+            "type": "string"
+          },
+          "matcher": {
+            "anyOf": [
+              {
+                "$ref": "#/typeDefs/input/ExchangeMatcher"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "callId"
         ],
         "type": "object"
       },
@@ -8343,6 +9041,28 @@
         "description": "Configuration string accepting either a literal secret/value or an `{ \"env\": \"VAR\" }` reference.",
         "x-aimux-codec": "ordered-untagged"
       },
+      "TextPart": {
+        "description": "Text content part.",
+        "properties": {
+          "providerOptions": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
       "TextRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8521,6 +9241,38 @@
         ],
         "type": "object"
       },
+      "ToolApprovalResponsePart": {
+        "description": "The user's decision for a provider-executed tool approval request.",
+        "properties": {
+          "approvalId": {
+            "type": "string"
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "providerOptions": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "approvalId",
+          "approved"
+        ],
+        "type": "object"
+      },
       "ToolCall": {
         "description": "A tool call requested by the model.",
         "properties": {
@@ -8576,6 +9328,40 @@
           },
           "toolName": {
             "description": "Tool name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "toolCallId",
+          "toolName",
+          "input"
+        ],
+        "type": "object"
+      },
+      "ToolCallPart": {
+        "description": "Tool call content part.",
+        "properties": {
+          "input": true,
+          "providerExecuted": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "providerOptions": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "toolCallId": {
+            "type": "string"
+          },
+          "toolName": {
             "type": "string"
           }
         },
@@ -8767,6 +9553,37 @@
           }
         ]
       },
+      "ToolPart": {
+        "description": "Parts allowed in a tool message.",
+        "oneOf": [
+          {
+            "$ref": "#/typeDefs/input/LanguageModelToolResultPart",
+            "properties": {
+              "type": {
+                "const": "tool-result",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/typeDefs/input/ToolApprovalResponsePart",
+            "properties": {
+              "type": {
+                "const": "tool-approval-response",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "ToolRepairApplyRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8886,6 +9703,59 @@
           "result"
         ],
         "type": "object"
+      },
+      "ToolResultContent": {
+        "description": "Content within a tool result.",
+        "oneOf": [
+          {
+            "$ref": "#/typeDefs/input/TextPart",
+            "properties": {
+              "type": {
+                "const": "text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/typeDefs/input/FilePart",
+            "properties": {
+              "type": {
+                "const": "file",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "providerOptions": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "type": {
+                "const": "custom",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "ToolResultContentPart": {
         "description": "One item of a `content` [`ToolResultOutput`] (upstream\n`content-part.ts:303-546`).\n\nThe `file-*` and `image-*` items are deprecated upstream in favour of\n`file` (`content-part.ts:361-532`); they are accepted on input and the\nconversion turns each into a `file` part with a deprecation warning, as\nupstream's `mapToolResultOutput` does.",
@@ -10120,6 +10990,37 @@
               "type",
               "data",
               "mediaType"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "UserPart": {
+        "description": "Parts allowed in a user message.",
+        "oneOf": [
+          {
+            "$ref": "#/typeDefs/input/TextPart",
+            "properties": {
+              "type": {
+                "const": "text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/typeDefs/input/FilePart",
+            "properties": {
+              "type": {
+                "const": "file",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
             ],
             "type": "object"
           }
@@ -12976,6 +13877,14 @@
         ],
         "type": "string"
       },
+      "ExchangeMatcher": {
+        "description": "Transport exchange matching mode (RFC-0048 §5.2).",
+        "enum": [
+          "exact",
+          "sequential"
+        ],
+        "type": "string"
+      },
       "ExchangeRequest": {
         "additionalProperties": false,
         "description": "Observed transport-leaf HTTP request.",
@@ -13784,7 +14693,8 @@
           "TraceStore",
           "Recorder",
           "SessionStore",
-          "ReplaySession"
+          "ReplaySession",
+          "ReplayRun"
         ],
         "type": "string"
       },
@@ -16075,6 +16985,64 @@
         ],
         "type": "object"
       },
+      "ReplayCapabilities": {
+        "properties": {
+          "download": {
+            "type": "boolean"
+          },
+          "http": {
+            "$ref": "#/typeDefs/output/ReplayHttpCapabilities"
+          },
+          "polling": {
+            "type": "boolean"
+          },
+          "webSocket": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "http",
+          "webSocket",
+          "download",
+          "polling"
+        ],
+        "type": "object"
+      },
+      "ReplayHttpCapabilities": {
+        "properties": {
+          "matchers": {
+            "items": {
+              "$ref": "#/typeDefs/output/ExchangeMatcher"
+            },
+            "type": "array"
+          },
+          "offlineProviders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pacing": {
+            "items": {
+              "$ref": "#/typeDefs/output/ReplayPacing"
+            },
+            "type": "array"
+          },
+          "selection": {
+            "items": {
+              "$ref": "#/typeDefs/output/Similarity"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "matchers",
+          "selection",
+          "pacing",
+          "offlineProviders"
+        ],
+        "type": "object"
+      },
       "ReplayInspection": {
         "properties": {
           "recordings": {
@@ -16099,6 +17067,50 @@
           }
         ],
         "x-aimux-codec": "ordered-untagged"
+      },
+      "ReplayOfflineModelResult": {
+        "properties": {
+          "handle": {
+            "$ref": "#/typeDefs/output/HandleId"
+          },
+          "kind": {
+            "$ref": "#/typeDefs/output/HandleKind"
+          }
+        },
+        "required": [
+          "handle",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "ReplayOfflineResult": {
+        "properties": {
+          "consumed": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "result": {
+            "$ref": "#/typeDefs/output/ReplayLiveResult"
+          },
+          "total": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "result",
+          "consumed",
+          "total"
+        ],
+        "type": "object"
+      },
+      "ReplayPacing": {
+        "enum": [
+          "immediate"
+        ],
+        "type": "string"
       },
       "ReplayPlan": {
         "properties": {
@@ -16190,6 +17202,17 @@
           "transportClosed",
           "exchangeCount",
           "replayability"
+        ],
+        "type": "object"
+      },
+      "ReplayRunHandle": {
+        "properties": {
+          "handle": {
+            "$ref": "#/typeDefs/output/HandleId"
+          }
+        },
+        "required": [
+          "handle"
         ],
         "type": "object"
       },
@@ -16824,6 +17847,14 @@
           "credential"
         ],
         "type": "object"
+      },
+      "Similarity": {
+        "description": "Prompt similarity strategy for [`ReplaySet::select`].",
+        "enum": [
+          "score",
+          "prefix"
+        ],
+        "type": "string"
       },
       "Source": {
         "description": "A source / citation (e.g. URL citation from search-preview models). The\npayload of both `GenerateContent::Source` and `StreamPart::Source`, and the\nelement of the text results' `sources`.",
@@ -21007,7 +22038,7 @@
       "output": "HandleResult",
       "revision": "1",
       "rustPath": "aimux_ops::ops::handles::HandleResult",
-      "schemaHash": "01fe7a49695da49143a48c0c53ec9b1ff4099dbc108770194430c38fe71f01c2"
+      "schemaHash": "f400f822c6f12086a03c19fcaf5f37e09e3552ad7824def793f2f354460d3237"
     },
     {
       "id": "aimux_ops::ops::handles::MiddlewareParams",
@@ -21105,7 +22136,7 @@
       "output": "HandleResult2",
       "revision": "1",
       "rustPath": "aimux_ops::ops::provider::HandleResult",
-      "schemaHash": "cea9958b3ff5c8896bab683db36a396bef563c35ec0121b77d51e9475d5d8df5"
+      "schemaHash": "1b434e538f418398a01e270823a9f69b24649c9d40791ce19f05227858ce7f8e"
     },
     {
       "id": "aimux_ops::ops::provider::ProviderCreateParams",
@@ -21196,7 +22227,7 @@
       "output": "HandleResult3",
       "revision": "1",
       "rustPath": "aimux_ops::ops::registry::HandleResult",
-      "schemaHash": "5f78b2970033052ccdef6827004094c65e9ee35ddc6f80d6c8a619c4db63b05a"
+      "schemaHash": "27b1e1b782bf703c0400b9463f9fe794f5cb8017f76e9654a88656082e9a3fca"
     },
     {
       "id": "aimux_ops::ops::registry::ModelInfo",
@@ -21273,7 +22304,7 @@
       "output": "RegistryUpdateResult",
       "revision": "1",
       "rustPath": "aimux_ops::ops::registry::RegistryUpdateResult",
-      "schemaHash": "3e2738ff293183afb575f47bd75daa8afd330f09e43cb4a39de975d97ba16c5b"
+      "schemaHash": "422c47fee12bd844c4eac634a481266295d64b7b496c5817191786ac53a10e0d"
     },
     {
       "id": "aimux_ops::ops::replay::ReplayCreateParams",
@@ -21316,6 +22347,55 @@
       "revision": "1",
       "rustPath": "aimux_ops::ops::replay::ReplaySessionHandle",
       "schemaHash": "5e779b71ce2a54e59948c605cdfc48797d0760027ad5f44966df958fe9781d11"
+    },
+    {
+      "id": "aimux_ops::ops::replay::offline::ReplayCapabilities",
+      "output": "ReplayCapabilities",
+      "revision": "1",
+      "rustPath": "aimux_ops::ops::replay::offline::ReplayCapabilities",
+      "schemaHash": "d1315143d4e9a57d9a4121a6e982997abd4f48da40741089be112b20e88e3263"
+    },
+    {
+      "id": "aimux_ops::ops::replay::offline::ReplayOfflineModelParams",
+      "input": "ReplayOfflineModelParams",
+      "revision": "1",
+      "rustPath": "aimux_ops::ops::replay::offline::ReplayOfflineModelParams",
+      "schemaHash": "bc3d011ff39c5276eb15af025e93659289083da86fd3fa0209b0793e1ccb15b9"
+    },
+    {
+      "id": "aimux_ops::ops::replay::offline::ReplayOfflineModelResult",
+      "output": "ReplayOfflineModelResult",
+      "revision": "1",
+      "rustPath": "aimux_ops::ops::replay::offline::ReplayOfflineModelResult",
+      "schemaHash": "9ae1d863c8b16b151fd37e126430a47ff0ba351da26c69b853a8e928fc4a9715"
+    },
+    {
+      "id": "aimux_ops::ops::replay::offline::ReplayOfflineParams",
+      "input": "ReplayOfflineParams",
+      "revision": "1",
+      "rustPath": "aimux_ops::ops::replay::offline::ReplayOfflineParams",
+      "schemaHash": "70475ba72291421bfec0a4df2322e7099fcaf35fb482a3e3a9edf5ffdb318e90"
+    },
+    {
+      "id": "aimux_ops::ops::replay::offline::ReplayOfflineResult",
+      "output": "ReplayOfflineResult",
+      "revision": "1",
+      "rustPath": "aimux_ops::ops::replay::offline::ReplayOfflineResult",
+      "schemaHash": "9a95e25ce2ab6d6f5802ddb2a4fe6b32c2942d26dcd6e7b6adaffc25c3c5c229"
+    },
+    {
+      "id": "aimux_ops::ops::replay::offline::ReplayRunHandle",
+      "output": "ReplayRunHandle",
+      "revision": "1",
+      "rustPath": "aimux_ops::ops::replay::offline::ReplayRunHandle",
+      "schemaHash": "5b470a3debe1030093b510781950e4ff8ed01a33147a8ae9c3ffd324d837c909"
+    },
+    {
+      "id": "aimux_ops::ops::replay::offline::ReplaySessionParams",
+      "input": "ReplaySessionParams",
+      "revision": "1",
+      "rustPath": "aimux_ops::ops::replay::offline::ReplaySessionParams",
+      "schemaHash": "11477bfa3e3559e0d1dbadd5441f8fc5967363276e65828c0384e371ffc30413"
     },
     {
       "id": "aimux_ops::ops::runtime::RuntimeConfigureParams",

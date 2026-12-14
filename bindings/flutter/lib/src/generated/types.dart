@@ -5826,6 +5826,18 @@ enum ExchangeBoundary {
   String toJson() => wireValue;
 }
 
+/// Transport exchange matching mode (RFC-0048 §5.2).
+enum ExchangeMatcher {
+  exact('exact'),
+  sequential('sequential');
+
+  const ExchangeMatcher(this.wireValue);
+  final String wireValue;
+  static ExchangeMatcher fromJson(Object? value) =>
+      values.firstWhere((item) => item.wireValue == value);
+  String toJson() => wireValue;
+}
+
 /// Observed transport-leaf HTTP request.
 final class ExchangeRequest {
   final CapturedBase64 body;
@@ -7346,7 +7358,8 @@ enum HandleKind {
   TraceStore('TraceStore'),
   Recorder('Recorder'),
   SessionStore('SessionStore'),
-  ReplaySession('ReplaySession');
+  ReplaySession('ReplaySession'),
+  ReplayRun('ReplayRun');
 
   const HandleKind(this.wireValue);
   final String wireValue;
@@ -12060,6 +12073,35 @@ final class RepairedToolCall {
       };
 }
 
+final class ReplayCapabilities {
+  final bool download;
+  final ReplayHttpCapabilities http;
+  final bool polling;
+  final bool webSocket;
+  const ReplayCapabilities({
+    required this.download,
+    required this.http,
+    required this.polling,
+    required this.webSocket,
+  });
+  factory ReplayCapabilities.fromJson(Map<String, dynamic> json) {
+    return ReplayCapabilities(
+      download: json['download'] as bool,
+      http:
+          ReplayHttpCapabilities.fromJson(json['http'] as Map<String, dynamic>),
+      polling: json['polling'] as bool,
+      webSocket: json['webSocket'] as bool,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'download': download,
+        'http': http.toJson(),
+        'polling': polling,
+        'webSocket': webSocket,
+      };
+}
+
 final class ReplayCreateParams {
   final String recordingsJsonl;
   const ReplayCreateParams({
@@ -12079,6 +12121,40 @@ final class ReplayCreateParams {
 
   Map<String, dynamic> toJson() => {
         'recordingsJsonl': recordingsJsonl,
+      };
+}
+
+final class ReplayHttpCapabilities {
+  final List<ExchangeMatcher> matchers;
+  final List<String> offlineProviders;
+  final List<ReplayPacing> pacing;
+  final List<Similarity> selection;
+  const ReplayHttpCapabilities({
+    required this.matchers,
+    required this.offlineProviders,
+    required this.pacing,
+    required this.selection,
+  });
+  factory ReplayHttpCapabilities.fromJson(Map<String, dynamic> json) {
+    return ReplayHttpCapabilities(
+      matchers: (json['matchers'] as List)
+          .map((item) => ExchangeMatcher.fromJson(item))
+          .toList(),
+      offlineProviders: (json['offlineProviders'] as List).cast<String>(),
+      pacing: (json['pacing'] as List)
+          .map((item) => ReplayPacing.fromJson(item))
+          .toList(),
+      selection: (json['selection'] as List)
+          .map((item) => Similarity.fromJson(item))
+          .toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'matchers': matchers.map((item) => item.toJson()).toList(),
+        'offlineProviders': offlineProviders,
+        'pacing': pacing.map((item) => item.toJson()).toList(),
+        'selection': selection.map((item) => item.toJson()).toList(),
       };
 }
 
@@ -12162,6 +12238,120 @@ final class ReplayLiveResultBranchDecideResult extends ReplayLiveResult {
       ReplayLiveResultBranchDecideResult(
           DecideResult.fromJson(value as Map<String, dynamic>));
   Object? toJson() => value.toJson();
+}
+
+final class ReplayOfflineModelParams {
+  final String? provider;
+  final int? seq;
+  const ReplayOfflineModelParams({
+    this.provider,
+    this.seq,
+  });
+  factory ReplayOfflineModelParams.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'provider', 'seq'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for ReplayOfflineModelParams');
+      }
+    }
+    return ReplayOfflineModelParams(
+      provider: json['provider'] as String?,
+      seq: json['seq'] as int?,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        if (provider != null) 'provider': provider,
+        if (seq != null) 'seq': seq,
+      };
+}
+
+final class ReplayOfflineModelResult {
+  final HandleId handle;
+  final HandleKind kind;
+  const ReplayOfflineModelResult({
+    required this.handle,
+    required this.kind,
+  });
+  factory ReplayOfflineModelResult.fromJson(Map<String, dynamic> json) {
+    return ReplayOfflineModelResult(
+      handle: HandleId.fromJson(json['handle']),
+      kind: HandleKind.fromJson(json['kind']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'handle': handle.toJson(),
+        'kind': kind.toJson(),
+      };
+}
+
+final class ReplayOfflineParams {
+  final HandleIdInput? abort;
+  final InputRecord? input;
+  final HandleIdInput? model;
+  const ReplayOfflineParams({
+    this.abort,
+    this.input,
+    this.model,
+  });
+  factory ReplayOfflineParams.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'abort', 'input', 'model'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for ReplayOfflineParams');
+      }
+    }
+    return ReplayOfflineParams(
+      abort:
+          json['abort'] == null ? null : HandleIdInput.fromJson(json['abort']),
+      input: json['input'] == null
+          ? null
+          : InputRecord.fromJson(json['input'] as Map<String, dynamic>),
+      model:
+          json['model'] == null ? null : HandleIdInput.fromJson(json['model']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        if (abort != null) 'abort': abort!.toJson(),
+        if (input != null) 'input': input!.toJson(),
+        if (model != null) 'model': model!.toJson(),
+      };
+}
+
+final class ReplayOfflineResult {
+  final int consumed;
+  final ReplayLiveResult result;
+  final int total;
+  const ReplayOfflineResult({
+    required this.consumed,
+    required this.result,
+    required this.total,
+  });
+  factory ReplayOfflineResult.fromJson(Map<String, dynamic> json) {
+    return ReplayOfflineResult(
+      consumed: json['consumed'] as int,
+      result: ReplayLiveResult.fromJson(json['result']),
+      total: json['total'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'consumed': consumed,
+        'result': result.toJson(),
+        'total': total,
+      };
+}
+
+enum ReplayPacing {
+  immediate('immediate');
+
+  const ReplayPacing(this.wireValue);
+  final String wireValue;
+  static ReplayPacing fromJson(Object? value) =>
+      values.firstWhere((item) => item.wireValue == value);
+  String toJson() => wireValue;
 }
 
 final class ReplayPlan {
@@ -12269,6 +12459,22 @@ final class ReplayRecordingInfo {
       };
 }
 
+final class ReplayRunHandle {
+  final HandleId handle;
+  const ReplayRunHandle({
+    required this.handle,
+  });
+  factory ReplayRunHandle.fromJson(Map<String, dynamic> json) {
+    return ReplayRunHandle(
+      handle: HandleId.fromJson(json['handle']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'handle': handle.toJson(),
+      };
+}
+
 final class ReplaySessionHandle {
   final HandleId handle;
   const ReplaySessionHandle({
@@ -12282,6 +12488,34 @@ final class ReplaySessionHandle {
 
   Map<String, dynamic> toJson() => {
         'handle': handle.toJson(),
+      };
+}
+
+final class ReplaySessionParams {
+  final String callId;
+  final ExchangeMatcher? matcher;
+  const ReplaySessionParams({
+    required this.callId,
+    this.matcher,
+  });
+  factory ReplaySessionParams.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'callId', 'matcher'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for ReplaySessionParams');
+      }
+    }
+    return ReplaySessionParams(
+      callId: json['callId'] as String,
+      matcher: json['matcher'] == null
+          ? null
+          : ExchangeMatcher.fromJson(json['matcher']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'callId': callId,
+        if (matcher != null) 'matcher': matcher!.toJson(),
       };
 }
 
@@ -13376,6 +13610,18 @@ final class SettingFieldSpec {
         'name': name,
         'required': required_,
       };
+}
+
+/// Prompt similarity strategy for [`ReplaySet::select`].
+enum Similarity {
+  score('score'),
+  prefix('prefix');
+
+  const Similarity(this.wireValue);
+  final String wireValue;
+  static Similarity fromJson(Object? value) =>
+      values.firstWhere((item) => item.wireValue == value);
+  String toJson() => wireValue;
 }
 
 /// Image/video size in `{width}x{height}` format (e.g. `"1024x1024"`).
