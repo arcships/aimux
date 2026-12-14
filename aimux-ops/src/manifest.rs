@@ -243,8 +243,7 @@ pub fn generate_manifest() -> (Box<str>, String) {
         "types": types,
         "typeDefs": type_defs,
         "registeredGaps": [
-            "G-b: recording schema migration belongs to RFC-0041",
-            "G-c: replay transport capabilities and credential creation are future",
+            "G-c: credential creation is future",
             "G-e: per-asset platform install verification is not claimed"
         ],
     });
@@ -467,7 +466,7 @@ mod tests {
         let value = manifest();
         assert_eq!(
             manifest_digest(),
-            "1eb3a846be404a2ad9d2569b5551d7285a2c91d0f3325ae4f926761c2bf53839",
+            "484d7288241f31ae374a8ea8eec1fc4ba481f8c258e87205bb92b85efc7644f5",
         );
         assert_eq!(value["abiVersion"], 65536);
         assert_eq!(value["opsVersion"], "1.0");

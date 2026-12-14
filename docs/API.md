@@ -170,7 +170,7 @@ All public errors use the shared envelope:
 | Range | Domain |
 |---|---|
 | `1..20` | core `AiMuxError` |
-| `100..105` | recording |
+| `100..116` | recording (100–105 recorder/file, 106–116 Schema 3 & replay) |
 | `200..206` | C ABI / binding boundary |
 | `300..306` | ops protocol |
 
@@ -182,10 +182,13 @@ Retry delays are read from `error.responseHeaders` (`retry-after-ms`, then
 
 ## Recording and replay
 
-Recording is opt-in and explicit: create a recorder, attach it, then flush it
-before closing. 0.6 records schema 2; schema 3 and transport replay are a
-follow-up. Recorded business JSON follows the same AI SDK V4 shapes as live
-calls. See [api/ops.md](api/ops.md), [RFC-0023](../rfc/0023-runtime-request-recording.md)
+Recording is opt-in and explicit: create a recorder (`capturePolicy: "metadata" | "payload"`),
+attach it, then flush it before closing. Recordings use strict Schema 3
+(`aimux-devtools`, RFC-0048) with HTTP transport replay via `replay.session`,
+`replay.offlineModel`, `replay.offline`, and `replay.capabilities`; older
+schemas return `UnsupportedRecordingSchema` (`code 106`). Recorded business JSON
+follows the same AI SDK V4 shapes as live calls. See [api/ops.md](api/ops.md),
+[RFC-0048](../rfc/0048-recording-schema-3-and-transport-replay.md)
 and the `aimux-replay` tool.
 
 ## Feature coverage

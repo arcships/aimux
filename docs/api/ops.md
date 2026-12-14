@@ -1,10 +1,14 @@
 # Shared operations
 
-> **0.6.0 / ops 1.0; 0.7.0 adds four operations without changing the protocol.**
-> Every binding calls these operations. 0.7.0 adds `provider.descriptors`,
+> **0.6.0 / ops 1.0; 0.7.0 added four registry/descriptor operations and 0.9.0
+> (RFC-0048) adds three transport-replay operations without changing the ops major version.**
+> Every binding calls these operations. 0.7.0 added `provider.descriptors`,
 > `registry.fromConfig`, `registry.list` and `registry.update` (76 operations,
 > up from 72) and the direct `chat` / `responses` / `completion` / `messages`
-> methods on `provider.model`, `model.resolve` and `provider.custom`. For the
+> methods on `provider.model`, `model.resolve` and `provider.custom`. 0.9.0 adds
+> `replay.session`, `replay.offlineModel`, and `replay.offline` (79 operations,
+> 24 handle kinds including `ReplayRun`) and promotes `replay.capabilities` from
+> `Future` to `Current`. For the
 > 0.5 constructor/error migration, see [Upgrading to 0.6](../upgrading-to-0.6.md).
 
 `aimux-ops` exposes the following registered operation names. Use
@@ -32,7 +36,7 @@ allowed handle kinds, cancellation and DTO schemas. See the
 | provider | `provider.create`, `provider.custom`, `provider.default`, `provider.descriptors`, `provider.files`, `provider.invoke`, `provider.model`, `provider.wrap` |
 | recorder | `recorder.attach`, `recorder.create`, `recorder.export`, `recorder.flush`, `recorder.stats`, `recorder.stop` |
 | registry | `registry.create`, `registry.fromConfig`, `registry.list`, `registry.provider`, `registry.update` |
-| replay | `replay.capabilities`, `replay.create`, `replay.dryRun`, `replay.inspect`, `replay.live` |
+| replay | `replay.capabilities`, `replay.create`, `replay.dryRun`, `replay.inspect`, `replay.live`, `replay.offline`, `replay.offlineModel`, `replay.session` |
 | reranking | `reranking.rerank` |
 | runtime | `runtime.configure`, `runtime.describe` |
 | search | `search.search` |
@@ -46,8 +50,10 @@ allowed handle kinds, cancellation and DTO schemas. See the
 | video | `video.generate` |
 
 `output.toOpenAI` is registered once by the output-conversion handler in misc.
-`credential.create` and `replay.capabilities` advertise Future scope and return
-UnsupportedFunctionality; the other registered operations use existing Rust
+`credential.create` advertises Future scope and returns
+UnsupportedFunctionality; `replay.capabilities` is Current and reports
+supported HTTP transport replay capabilities (`webSocket`, `download`, and
+`polling` are `false`), and the other registered operations use existing Rust
 capabilities. Unsupported middleware kinds and native factory settings fail
 explicitly. `provider.create` and `registry.fromConfig` are trusted-caller
 operations: `envAllowlist` gates `{ "env": "VAR" }` (`StringOrEnv`) config
