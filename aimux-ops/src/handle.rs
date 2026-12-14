@@ -151,7 +151,7 @@ pub enum Entry {
     TraceStore(Arc<aimux_devtools::trace::RingTraceStore>),
     Recorder(Arc<dyn aimux_devtools::recording::Recorder>),
     SessionStore(Arc<aimux_devtools::devtools::SessionTracker>),
-    ReplaySession(Arc<aimux_devtools::replay::MockReplayModel>),
+    ReplaySession(Arc<aimux_devtools::replay::ReplaySet>),
 }
 
 impl Entry {

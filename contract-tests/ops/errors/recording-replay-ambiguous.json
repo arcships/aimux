@@ -1,0 +1,12 @@
+{
+  "kind": "recording",
+  "code": 111,
+  "message": "replay ambiguous across exchanges: 0.1.1, 1.1.1",
+  "error": {
+    "name": "ReplayAmbiguous",
+    "exchangeIds": [
+      "0.1.1",
+      "1.1.1"
+    ]
+  }
+}

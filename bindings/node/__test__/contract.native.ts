@@ -75,7 +75,7 @@ test('typed lifecycle uses the real provider, registry, files, composite and dev
   const wrapped = await resolved.wrap([middleware])
   assert.equal(wrapped.kind, 'Language')
   assert.deepEqual(await wrapped.info(), raw)
-  const recorder = await client.recorder({ backend: { type: 'ring', capacity: 16 }, capturePolicy: 'full' })
+  const recorder = await client.recorder({ backend: { type: 'ring', capacity: 16 }, capturePolicy: 'payload' })
   assert.equal(recorder.kind, 'Recorder')
   await recorder.attach()
   await recorder.flush()
@@ -95,10 +95,15 @@ test('replay inspection and planning preserve the canonical recording DTO', asyn
   const { Client } = await import('../src/index.ts')
   const client = new Client()
   const recording = {
-    schema: 2, callId: 'node-replay', recordedAt: '2026-10-15T00:00:00Z',
-    input: { prompt: [{ role: 'user', content: [{ type: 'text', text: 'Hi' }] }], options: {} },
-    provider: { providerId: 'openai', provider: 'openai.chat', modelId: 'test-model' },
-    exchanges: [], outcome: { status: 'success' }, complete: true, transportClosed: true,
+    schema: 3, callId: 'node-replay', recordedAt: '2026-10-15T00:00:00Z',
+    operation: 'language-model',
+    target: { model: { provider: 'openai.chat', modelId: 'test-model' } },
+    capturePolicy: 'payload',
+    input: { type: 'captured', value: { prompt: [{ role: 'user', content: [{ type: 'text', text: 'Hi' }] }], options: {} } },
+    modelCalls: [], exchanges: [],
+    outcome: { status: 'success', errorDetail: { type: 'not-applicable' }, decisionResult: { type: 'not-applicable' } },
+    complete: true, transportClosed: true,
+    replayability: { mock: false, live: true, reasons: ['no-model-exchange'] },
   }
   const replay = await client.replay({ recordingsJsonl: JSON.stringify(recording) })
   try {
@@ -176,7 +181,7 @@ test('omitted bodies stay available to trace and recording', async (t) => {
   const trace = await client.trace({ capacity: 16 })
   const middleware = await client.middleware({ kind: 'trace', traceStore: trace.handle })
   const wrapped = await model.wrap([middleware])
-  const recorder = await client.recorder({ backend: { type: 'ring', capacity: 16 }, capturePolicy: 'full' })
+  const recorder = await client.recorder({ backend: { type: 'ring', capacity: 16 }, capturePolicy: 'payload' })
   try {
     await recorder.attach()
     const prompt = 'x'.repeat(1024)
@@ -214,8 +219,10 @@ test('omitted bodies stay available to trace and recording', async (t) => {
     const recordings = jsonl.trim().split('\n').map(line => JSON.parse(line))
     assert.equal(recordings.length, 3)
     for (const [result, request] of [[compact, requests[0]], [streamed, requests[2]]] as const) {
-      assert.equal(recordings.find(record => record.callId === result.finalStep.callId)
-        .exchanges[0].request.body, request)
+      const body = recordings.find(record => record.callId === result.finalStep.callId)
+        .exchanges[0].request.body
+      assert.equal(body.type, 'captured')
+      assert.equal(Buffer.from(body.value, 'base64').toString('utf8'), request)
     }
   } finally {
     await recorder.stop()

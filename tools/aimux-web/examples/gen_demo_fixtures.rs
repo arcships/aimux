@@ -1,20 +1,19 @@
-//! Demo fixture generator — several `Recording`s (RFC-0023) with varied
+//! Demo fixture generator — several Schema 3 `Recording`s with varied
 //! providers / sessions / statuses for the console preview screenshots.
 //!
 //! Usage: `cargo run -p aimux-web --example gen_demo_fixtures [out.jsonl]`
-//!
-//! The first two recordings are crafted so the console's mock mode matches:
-//! - `call-demo-pg`  prompt = [user: "what is 1 + 1?"]            (Playground)
-//! - `call-demo-agent` prompt = [system: <agent system>, user: "what is 17 * 19?"]  (Agent)
-//!
-//! The rest only enrich the Traces / Sessions listing.
 
 use aimux_devtools::recording::{
-    HttpExchange, HttpRecord, InputRecord, OutcomeRecord, OutcomeStatus, ProviderRecord, Recording,
-    ResponseRecord, TimingRecord,
+    CapturePolicy, Captured, CompletionReason, Exchange, ExchangeBoundary, ExchangeRequest,
+    ExchangeResponse, ExchangeTerminal, ExchangeTiming, ForbiddenReason, InputRecord,
+    ModelCallRecord, ModelCallRef, OutcomeRecord, OutcomeStatus, RECORDING_SCHEMA,
+    RecordedExchangePhase, RecordedHeader, RecordedModel, RecordedOutcomeError, Recording,
+    RecordingOperation, RecordingTarget, Replayability, ResponseChunk,
 };
 use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage, TextPart};
 use aimux_provider::options::CallOptions;
+use aimux_provider_utils::baseline_exchange_policy;
+use base64::Engine;
 
 const AGENT_SYSTEM: &str =
     "You are a helpful assistant. Always use the calculator tool for arithmetic, then answer.";
@@ -40,57 +39,113 @@ fn recording(
         temperature: Some(0.0),
         ..Default::default()
     };
-    Recording {
-        schema: aimux_devtools::recording::RECORDING_SCHEMA,
+    let is_sse = body.contains("data:");
+    let resp_ct = if is_sse {
+        "text/event-stream"
+    } else {
+        "application/json"
+    };
+    let mut rec = Recording {
+        schema: RECORDING_SCHEMA,
         call_id: call_id.into(),
         recorded_at: recorded_at.into(),
-        input: InputRecord {
-            operation: Default::default(),
-            prompt: prompt.clone(),
-            options: serde_json::to_value(&options).unwrap(),
+        operation: RecordingOperation::LanguageModel,
+        target: RecordingTarget {
+            model_ref: None,
+            model: RecordedModel {
+                provider: provider.into(),
+                model_id: model_id.into(),
+            },
         },
-        provider: ProviderRecord::from_model(provider, model_id),
-        exchanges: vec![HttpExchange {
-            step: None,
-            attempt: 0,
-            exchange_index: 0,
-            request: HttpRecord {
+        session_id: session.map(str::to_string),
+        session_step: step,
+        capture_policy: CapturePolicy::Payload,
+        input: Captured::Captured {
+            value: InputRecord {
+                prompt,
+                options: serde_json::to_value(&options).unwrap(),
+            },
+        },
+        model_calls: vec![ModelCallRecord {
+            seq: 0,
+            attempt: 1,
+            parent: None,
+            step_label: None,
+            model: RecordedModel {
+                provider: provider.into(),
+                model_id: model_id.into(),
+            },
+        }],
+        exchanges: vec![Exchange {
+            exchange_id: "0.1.1".into(),
+            phase: RecordedExchangePhase::Model,
+            model_call: ModelCallRef { seq: 0, attempt: 1 },
+            exchange_index: 1,
+            boundary: ExchangeBoundary::TransportLeaf,
+            request: ExchangeRequest {
                 method: "POST".into(),
                 url: "https://api.example.com/v1/chat/completions".to_string(),
-                headers: vec![],
-                body: Some("{\"model\":\"demo\",\"messages\":[...]}".into()),
+                headers: vec![RecordedHeader {
+                    name: "content-type".into(),
+                    value: Some("application/json".into()),
+                }],
+                body: Captured::Captured {
+                    value: base64::engine::general_purpose::STANDARD
+                        .encode(r#"{"model":"demo","messages":[]}"#),
+                },
             },
-            response: Some(ResponseRecord {
-                status: 200,
-                headers: vec![],
-                body: Some(body.into()),
-                stream_chunks: None,
-                ttfb_ms: None,
+            response: Some(ExchangeResponse {
+                status: if status == OutcomeStatus::Error {
+                    500
+                } else {
+                    200
+                },
+                headers: vec![RecordedHeader {
+                    name: "content-type".into(),
+                    value: Some(resp_ct.into()),
+                }],
             }),
-            timing: TimingRecord {
-                latency_ms,
-                ttfb_ms: None,
+            chunks: Captured::Captured {
+                value: vec![ResponseChunk {
+                    offset_us: latency_ms * 1000,
+                    data: base64::engine::general_purpose::STANDARD.encode(body.as_bytes()),
+                }],
             },
-            error: None,
-            finalized: true,
+            timing: ExchangeTiming {
+                response_head_offset_us: Some(latency_ms * 1000),
+                terminal_offset_us: Some(latency_ms * 1000),
+            },
+            terminal: Some(ExchangeTerminal::Completed {
+                by: CompletionReason::Eof,
+            }),
+            truncated: None,
         }],
         outcome: OutcomeRecord {
             status,
             finish_reason: finish.map(str::to_string),
+            usage: Some(usage),
             error: if status == OutcomeStatus::Error {
-                Some("upstream 500: provider returned an error".into())
+                Some(RecordedOutcomeError {
+                    name: "AI_APICallError".into(),
+                })
             } else {
                 None
             },
-            error_value: None,
-            decision_result: None,
-            usage: Some(usage),
+            error_detail: if status == OutcomeStatus::Error {
+                Captured::Forbidden {
+                    reason: ForbiddenReason::UnverifiedText,
+                }
+            } else {
+                Captured::NotApplicable
+            },
+            decision_result: Captured::NotApplicable,
         },
         complete: true,
         transport_closed: true,
-        session_id: session.map(str::to_string),
-        step,
-    }
+        replayability: Replayability::default(),
+    };
+    rec.replayability = rec.replayability(baseline_exchange_policy);
+    rec
 }
 
 fn main() {
@@ -98,30 +153,21 @@ fn main() {
         .nth(1)
         .unwrap_or_else(|| "demo.jsonl".to_string());
 
-    // OpenAI chat.completions SSE bodies so mock streaming emits text-delta parts.
-    let sse_pg = r#"data: {"id":"chatcmpl-demo-pg","model":"gpt-4o-mini"}
+    let sse_pg = "data: {\"id\":\"chatcmpl-demo-pg\",\"model\":\"gpt-4o-mini\"}\n\n\
+data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"1 + 1 = 2\"}}]}\n\n\
+data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":5}}\n\n\
+data: [DONE]\n\n";
 
-data: {"choices":[{"index":0,"delta":{"role":"assistant","content":"1 + 1 = 2"}}]}
-
-data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":5}}
-
-data: [DONE]"#;
-
-    let sse_agent = r#"data: {"id":"chatcmpl-demo-agent","model":"gpt-4o"}
-
-data: {"choices":[{"index":0,"delta":{"role":"assistant","content":"17 × 19 = 323"}}]}
-
-data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":64,"completion_tokens":9}}
-
-data: [DONE]"#;
+    let sse_agent = "data: {\"id\":\"chatcmpl-demo-agent\",\"model\":\"gpt-4o\"}\n\n\
+data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"17 × 19 = 323\"}}]}\n\n\
+data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":64,\"completion_tokens\":9}}\n\n\
+data: [DONE]\n\n";
 
     let recs = vec![
-        // Playground mock target: [user] only, same model as the Agent target
-        // so one `openai/gpt-4o` mock model serves both pages.
         recording(
             "call-demo-pg",
             "2026-08-14T09:31:10.000Z",
-            "openai",
+            "openai.chat",
             "gpt-4o",
             vec![LanguageModelMessage::user_text("what is 1 + 1?")],
             Some("sess-playground"),
@@ -135,11 +181,10 @@ data: [DONE]"#;
                 "outputTokens": { "total": 5 }
             }),
         ),
-        // Agent mock target: [system (agent), user] — matches the Agent page's default def.
         recording(
             "call-demo-agent",
             "2026-08-14T09:32:02.000Z",
-            "openai",
+            "openai.chat",
             "gpt-4o",
             vec![
                 LanguageModelMessage::System {
@@ -159,11 +204,10 @@ data: [DONE]"#;
                 "outputTokens": { "total": 9 }
             }),
         ),
-        // Enrichment: a multi-step session (steps 1 & 2) on deepseek.
         recording(
             "call-demo-ds-1",
             "2026-08-14T09:28:40.000Z",
-            "deepseek",
+            "deepseek.chat",
             "deepseek-chat",
             vec![
                 LanguageModelMessage::System {
@@ -186,7 +230,7 @@ data: [DONE]"#;
         recording(
             "call-demo-ds-2",
             "2026-08-14T09:29:01.000Z",
-            "deepseek",
+            "deepseek.chat",
             "deepseek-chat",
             vec![
                 LanguageModelMessage::System {
@@ -214,11 +258,10 @@ data: [DONE]"#;
                 "outputTokens": { "total": 18 }
             }),
         ),
-        // Enrichment: an errored call (shows the error badge).
         recording(
             "call-demo-err",
             "2026-08-14T09:25:15.000Z",
-            "groq",
+            "groq.chat",
             "llama-3.3-70b-versatile",
             vec![LanguageModelMessage::user_text("hi")],
             Some("sess-err"),
@@ -229,11 +272,10 @@ data: [DONE]"#;
             1200,
             serde_json::json!({ "inputTokens": null, "outputTokens": null }),
         ),
-        // Enrichment: an older successful call on a different model.
         recording(
             "call-demo-anth",
             "2026-08-14T09:10:05.000Z",
-            "anthropic",
+            "anthropic.messages",
             "claude-3-5-sonnet-latest",
             vec![LanguageModelMessage::user_text("Write a haiku about Rust.")],
             None,

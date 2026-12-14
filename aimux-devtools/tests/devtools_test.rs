@@ -16,7 +16,9 @@ use aimux_core::embed::embed;
 use aimux_core::generate_text::{GenerateTextOptions, TextStreamPart, generate_text, stream_text};
 use aimux_core::observation::{CallObserver, CallScope};
 use aimux_devtools::devtools::{Devtools, RecorderObserver, SessionTracker};
-use aimux_devtools::recording::{OutcomeStatus, RecordingOperation, RingRecorder};
+use aimux_devtools::recording::{
+    Captured, ForbiddenReason, OutcomeStatus, RecordingOperation, RingRecorder,
+};
 use aimux_devtools::session::{SessionSource, SessionStore};
 use aimux_provider::AbortSignal;
 use aimux_provider::content::FilePartData;
@@ -394,25 +396,34 @@ async fn concurrent_devtools_scopes_are_isolated_and_clean_active_sessions() {
 
     let recs_a = ring_a.completed();
     assert_eq!(recs_a.len(), 1);
-    assert_eq!(recs_a[0].provider.model_id, "m-a");
+    assert_eq!(recs_a[0].target.model.model_id, "m-a");
     assert_eq!(recs_a[0].session_id.as_deref(), Some("explicit-a"));
-    assert_eq!(recs_a[0].step, Some(0));
-    assert_eq!(recs_a[0].input.options["sessionId"], "explicit-a");
+    assert_eq!(recs_a[0].session_step, Some(0));
+    assert_eq!(
+        recs_a[0].input.as_captured().unwrap().options["sessionId"],
+        "explicit-a"
+    );
     assert_eq!(recs_a[0].exchanges.len(), 1);
 
     let recs_b = ring_b.completed();
     assert_eq!(recs_b.len(), 2);
-    assert_eq!(recs_b[0].provider.model_id, "m-b");
+    assert_eq!(recs_b[0].target.model.model_id, "m-b");
     let auto_sid = recs_b[0]
         .session_id
         .as_deref()
         .expect("inferred session id");
     assert!(auto_sid.starts_with("auto-"), "got {auto_sid}");
     assert_eq!(recs_b[1].session_id.as_deref(), Some(auto_sid));
-    assert_eq!(recs_b[0].step, Some(0));
-    assert_eq!(recs_b[1].step, Some(1));
+    assert_eq!(recs_b[0].session_step, Some(0));
+    assert_eq!(recs_b[1].session_step, Some(1));
     assert!(
-        recs_b[0].input.options.get("sessionId").is_none(),
+        recs_b[0]
+            .input
+            .as_captured()
+            .unwrap()
+            .options
+            .get("sessionId")
+            .is_none(),
         "inferred session id must not pollute InputRecord.options.sessionId"
     );
 
@@ -444,13 +455,15 @@ async fn stream_error_outcomes_and_usage_preservation_via_recorder_observer() {
         let recs = ring.completed();
         assert_eq!(recs.len(), 1);
         assert_eq!(recs[0].outcome.status, OutcomeStatus::Error);
-        assert!(
-            recs[0]
-                .outcome
-                .error
-                .as_deref()
-                .unwrap_or("")
-                .contains("upstream error frame")
+        assert_eq!(
+            recs[0].outcome.error.as_ref().map(|e| e.name.as_str()),
+            Some("AI_Error")
+        );
+        assert_eq!(
+            recs[0].outcome.error_detail,
+            Captured::Forbidden {
+                reason: ForbiddenReason::UnverifiedText
+            }
         );
         assert_eq!(recs[0].outcome.usage.as_ref().unwrap()["inputTokens"], 40);
         assert_eq!(recs[0].outcome.usage.as_ref().unwrap()["outputTokens"], 15);
@@ -485,13 +498,15 @@ async fn stream_error_outcomes_and_usage_preservation_via_recorder_observer() {
         let recs = ring.completed();
         assert_eq!(recs.len(), 1);
         assert_eq!(recs[0].outcome.status, OutcomeStatus::Error);
-        assert!(
-            recs[0]
-                .outcome
-                .error
-                .as_deref()
-                .unwrap_or("")
-                .contains("first provider error")
+        assert_eq!(
+            recs[0].outcome.error.as_ref().map(|e| e.name.as_str()),
+            Some("AI_Error")
+        );
+        assert_eq!(
+            recs[0].outcome.error_detail,
+            Captured::Forbidden {
+                reason: ForbiddenReason::UnverifiedText
+            }
         );
     }
 
@@ -711,7 +726,7 @@ async fn non_recorded_modality_under_devtools_leaves_recorder_clean() {
         .unwrap();
     let recs = ring.completed();
     assert_eq!(recs.len(), 1);
-    assert_eq!(recs[0].input.operation, RecordingOperation::Decision);
+    assert_eq!(recs[0].operation, RecordingOperation::Decision);
     assert_eq!(recs[0].exchanges.len(), 1);
     assert_eq!(recs[0].outcome.status, OutcomeStatus::Success);
 }

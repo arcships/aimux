@@ -3,6 +3,7 @@
 use std::fmt;
 
 use aimux_devtools::recording::RecordingError;
+use aimux_devtools::replay::ReplayError;
 use aimux_provider::error::AiMuxError;
 pub use aimux_provider::error::SourceError;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,7 @@ use crate::handle::HandleKind;
 pub enum OpsError {
     AiMux(AiMuxError),
     Recording(RecordingError),
+    Replay(ReplayError),
     Binding(BindingError),
     Protocol(ProtocolError),
 }
@@ -93,6 +95,7 @@ impl OpsError {
                 }
             },
             Self::Recording(error) => (ErrorDomain::Recording, recording_payload(error)),
+            Self::Replay(error) => (ErrorDomain::Recording, replay_payload(error)),
             Self::Binding(error) => (ErrorDomain::Binding, error.payload()),
             Self::Protocol(error) => (ErrorDomain::Protocol, error.payload()),
         };
@@ -140,6 +143,19 @@ impl OpsError {
                 RecordingError::FlushTimeout => 104,
                 RecordingError::Write(_) => 105,
             },
+            Self::Replay(error) => match error {
+                ReplayError::UnsupportedRecordingSchema { .. } => 106,
+                ReplayError::InvalidFixture { .. } => 107,
+                ReplayError::ReplayNotPossible { .. } => 108,
+                ReplayError::OfflineConstructionUnavailable { .. } => 109,
+                ReplayError::ReplayMiss { .. } => 110,
+                ReplayError::ReplayAmbiguous { .. } => 111,
+                ReplayError::ReplayOutOfOrder { .. } => 112,
+                ReplayError::ReplayUnusedExchange { .. } => 113,
+                ReplayError::ReplayCancelled => 114,
+                ReplayError::ReplayResourceLimit { .. } => 115,
+                ReplayError::ReplayBeyondRecording { .. } => 116,
+            },
             Self::Binding(error) => match error {
                 BindingError::NullPointer { .. } => 200,
                 BindingError::InvalidUtf8 { .. } => 201,
@@ -184,6 +200,69 @@ fn recording_payload(error: &RecordingError) -> Value {
         RecordingError::WriterGone => json!({"name": "WriterGone"}),
         RecordingError::FlushTimeout => json!({"name": "FlushTimeout"}),
         RecordingError::Write(message) => json!({"name": "Write", "message": message}),
+    }
+}
+
+fn replay_payload(error: &ReplayError) -> Value {
+    let name = error.code();
+    match error {
+        ReplayError::UnsupportedRecordingSchema { found } => {
+            json!({"name": name, "found": found})
+        }
+        ReplayError::InvalidFixture { line, message } => {
+            json!({"name": name, "line": line, "message": message})
+        }
+        ReplayError::ReplayNotPossible { reasons } => {
+            json!({"name": name, "reasons": reasons})
+        }
+        ReplayError::OfflineConstructionUnavailable { provider } => {
+            json!({"name": name, "provider": provider})
+        }
+        ReplayError::ReplayMiss { summary } => json!({"name": name, "summary": summary}),
+        ReplayError::ReplayAmbiguous { exchange_ids } => {
+            json!({"name": name, "exchangeIds": exchange_ids})
+        }
+        ReplayError::ReplayOutOfOrder { exchange_id } => {
+            json!({"name": name, "exchangeId": exchange_id})
+        }
+        ReplayError::ReplayUnusedExchange { exchange_ids } => {
+            json!({"name": name, "exchangeIds": exchange_ids})
+        }
+        ReplayError::ReplayCancelled => json!({"name": name}),
+        ReplayError::ReplayResourceLimit { what } => json!({"name": name, "what": what}),
+        ReplayError::ReplayBeyondRecording { exchange_id } => {
+            json!({"name": name, "exchangeId": exchange_id})
+        }
+    }
+}
+
+/// Maps a recorded AI SDK wire error name (`Recording.outcome.error.name`) to its ops code.
+#[must_use]
+pub(crate) fn aimux_error_code_by_name(name: &str) -> Option<i32> {
+    match name {
+        "AI_Error" => Some(1),
+        "AI_JSONParseError" => Some(2),
+        "AI_InvalidResponseDataError"
+        | "AI_TypeValidationError"
+        | "AI_ToolCallNotFoundForApprovalError"
+        | "AI_ToolChoiceViolationError" => Some(3),
+        "AI_InvalidArgumentError" => Some(5),
+        "AI_InvalidPromptError" | "AI_MissingToolResultsError" => Some(6),
+        "AI_TokenExpiredError" => Some(7),
+        "AI_UnsupportedFunctionalityError" => Some(8),
+        "AI_NoSuchModelError" => Some(9),
+        "AI_NoSuchProviderError" => Some(10),
+        "AI_APICallError" => Some(11),
+        "TimeoutError" => Some(12),
+        "AbortError" => Some(13),
+        "AI_RetryError" => Some(14),
+        "AI_NoSuchToolError" => Some(15),
+        "AI_InvalidToolInputError" => Some(16),
+        "AI_ToolCallRepairError" => Some(17),
+        "AI_NoOutputGeneratedError" => Some(18),
+        "AI_LoadAPIKeyError" => Some(19),
+        "AI_LoadSettingError" => Some(20),
+        _ => None,
     }
 }
 
@@ -302,6 +381,7 @@ impl fmt::Display for OpsError {
         match self {
             Self::AiMux(error) => error.fmt(f),
             Self::Recording(error) => error.fmt(f),
+            Self::Replay(error) => error.fmt(f),
             Self::Binding(error) => error.fmt(f),
             Self::Protocol(error) => error.fmt(f),
         }
@@ -332,6 +412,7 @@ impl std::error::Error for OpsError {
         match self {
             Self::AiMux(error) => Some(error),
             Self::Recording(error) => Some(error),
+            Self::Replay(error) => Some(error),
             Self::Binding(error) => Some(error),
             Self::Protocol(error) => Some(error),
         }
@@ -347,6 +428,12 @@ impl From<AiMuxError> for OpsError {
 impl From<RecordingError> for OpsError {
     fn from(error: RecordingError) -> Self {
         Self::Recording(error)
+    }
+}
+
+impl From<ReplayError> for OpsError {
+    fn from(error: ReplayError) -> Self {
+        Self::Replay(error)
     }
 }
 

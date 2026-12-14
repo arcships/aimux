@@ -17,38 +17,44 @@ public final class ReplayPlannedCall {
     private final Boolean liveSupported;
     @JsonProperty("operation")
     private final RecordingOperation operation;
-    @JsonProperty("provider")
-    private final ProviderRecord provider;
+    @JsonProperty("replayability")
+    private final Replayability replayability;
     @JsonProperty("requiresTarget")
     private final Boolean requiresTarget;
+    @JsonProperty("target")
+    private final RecordingTarget target;
 
     @JsonCreator
     public ReplayPlannedCall(
         @JsonProperty(value = "callId", required = true) String callId,
         @JsonProperty(value = "liveSupported", required = true) Boolean liveSupported,
         @JsonProperty(value = "operation", required = true) RecordingOperation operation,
-        @JsonProperty(value = "provider", required = true) ProviderRecord provider,
-        @JsonProperty(value = "requiresTarget", required = true) Boolean requiresTarget) {
+        @JsonProperty(value = "replayability", required = true) Replayability replayability,
+        @JsonProperty(value = "requiresTarget", required = true) Boolean requiresTarget,
+        @JsonProperty(value = "target", required = true) RecordingTarget target) {
         this.callId = callId;
         this.liveSupported = liveSupported;
         this.operation = operation;
-        this.provider = provider;
+        this.replayability = replayability;
         this.requiresTarget = requiresTarget;
+        this.target = target;
     }
 
     public static Builder builder() { return new Builder(); }
     public String getCallId() { return callId; }
     public Boolean getLiveSupported() { return liveSupported; }
     public RecordingOperation getOperation() { return operation; }
-    public ProviderRecord getProvider() { return provider; }
+    public Replayability getReplayability() { return replayability; }
     public Boolean getRequiresTarget() { return requiresTarget; }
+    public RecordingTarget getTarget() { return target; }
 
     public static final class Builder {
         private String callId;
         private Boolean liveSupported;
         private RecordingOperation operation;
-        private ProviderRecord provider;
+        private Replayability replayability;
         private Boolean requiresTarget;
+        private RecordingTarget target;
 
         public Builder callId(String value) {
             this.callId = value;
@@ -65,8 +71,8 @@ public final class ReplayPlannedCall {
             return this;
         }
 
-        public Builder provider(ProviderRecord value) {
-            this.provider = value;
+        public Builder replayability(Replayability value) {
+            this.replayability = value;
             return this;
         }
 
@@ -75,6 +81,11 @@ public final class ReplayPlannedCall {
             return this;
         }
 
-        public ReplayPlannedCall build() { return new ReplayPlannedCall(callId, liveSupported, operation, provider, requiresTarget); }
+        public Builder target(RecordingTarget value) {
+            this.target = value;
+            return this;
+        }
+
+        public ReplayPlannedCall build() { return new ReplayPlannedCall(callId, liveSupported, operation, replayability, requiresTarget, target); }
     }
 }

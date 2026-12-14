@@ -11,7 +11,7 @@ mod common;
 use aimux_core::decide::{DecideOptions, DecideResult, decide};
 use aimux_devtools::devtools::Devtools;
 use aimux_devtools::recording::RingRecorder;
-use aimux_devtools::replay::{MockDecisionReplayModel, replay_decision_with_model};
+use aimux_devtools::replay::replay_decision_with_model;
 use aimux_provider::decision_model::*;
 use aimux_provider::{AbortSignal, AiMuxError, Provider};
 use aimux_providers::{
@@ -73,17 +73,6 @@ fn model(provider: &str, server: &MockServer) -> Arc<dyn DecisionModel> {
     .unwrap()
     .unwrap()
 }
-/// Rebuild from the caller's registry, which names the provider as recorded.
-fn rebuild(
-    record: &aimux_devtools::recording::ProviderRecord,
-    provider: Arc<dyn Provider>,
-) -> Result<Arc<dyn DecisionModel>, AiMuxError> {
-    let registry = aimux_core::create_provider_registry(
-        std::collections::BTreeMap::from([(record.provider_id.clone(), provider)]),
-        Default::default(),
-    );
-    aimux_ops::rebuild_decision_provider(record, &registry)
-}
 async fn replay(
     provider: &str,
     server: &MockServer,
@@ -100,27 +89,23 @@ async fn replay(
     let recordings = recorder.completed();
     assert_eq!(recordings.len(), 1);
     assert_eq!(recordings[0].exchanges.len(), count);
-    assert!(recordings[0].exchanges.iter().all(|e| e.attempt == 1));
+    assert!(
+        recordings[0]
+            .exchanges
+            .iter()
+            .all(|e| e.model_call.attempt == 1)
+    );
     assert!(
         !serde_json::to_string(&recordings)
             .unwrap()
             .contains("runtime-secret")
     );
-    let offline =
-        MockDecisionReplayModel::new(provider, model.model_id(), recordings.clone()).unwrap();
-    let replayed = decide(&offline, request).await.unwrap();
-    assert_eq!(
-        serde_json::to_value(&replayed.answers).unwrap(),
-        serde_json::to_value(&result.answers).unwrap()
-    );
-    assert_eq!(replayed.provider_metadata, result.provider_metadata);
     let server = MockServer::start().await;
     replay::mount_recording(&server, &recordings[0]).await;
-    let rebuilt = rebuild(
-        &recordings[0].provider,
-        runtime(provider, Some("new-key"), format!("{}/v1", server.uri())),
-    )
-    .unwrap();
+    let rebuilt = runtime(provider, Some("new-key"), format!("{}/v1", server.uri()))
+        .decision_model(&recordings[0].target.model.model_id)
+        .unwrap()
+        .unwrap();
     let again = replay_decision_with_model(&recordings[0], rebuilt.as_ref())
         .await
         .unwrap();
@@ -620,27 +605,12 @@ async fn retry_and_cancellation_use_shared_transport() {
 }
 
 #[test]
-fn local_presets_record_identity_and_rebuild_from_the_registry() {
+fn local_presets_report_canonical_provider_identity_and_non_decision_presets_opt_out() {
     for provider in ["ollama", "llamacpp", "localai", "laya", "sglang", "vllm"] {
         let handle = runtime(provider, None, "http://127.0.0.1:1/v1".into());
         let model = handle.decision_model("served-alias").unwrap().unwrap();
         assert_eq!(model.provider(), provider);
-        let record = aimux_devtools::recording::ProviderRecord::from_model(
-            model.provider(),
-            model.model_id(),
-        );
-        assert_eq!(record.provider_id, provider);
-        let rebuilt = rebuild(&record, handle.clone()).unwrap();
-        assert_eq!(rebuilt.provider(), provider);
-        // Another runtime registered under the recorded name is refused.
-        let other = if provider == "vllm" { "sglang" } else { "vllm" };
-        assert!(
-            rebuild(
-                &record,
-                runtime(other, None, "http://127.0.0.1:1/v1".into())
-            )
-            .is_err()
-        );
+        assert_eq!(model.model_id(), "served-alias");
     }
     // ai@7.0.128 src/decide/decision-provider.ts:7-11: not offered.
     assert!(

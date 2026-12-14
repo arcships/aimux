@@ -250,7 +250,10 @@ class AbiContractTest {
             "ReentrantCall", "ResultSerialization", "CallbackFailure");
         assertVariants("protocol", 300, "InvalidOp", "InvalidParams", "UnsupportedOpsVersion",
             "ConcurrentConsumer", "InvalidState", "ResourceLimit", "HandleExhausted");
-        assertVariants("recording", 100, "Init", "OpenFile", "Spawn", "WriterGone", "FlushTimeout", "Write");
+        assertVariants("recording", 100, "Init", "OpenFile", "Spawn", "WriterGone", "FlushTimeout", "Write",
+            "UnsupportedRecordingSchema", "InvalidFixture", "ReplayNotPossible", "OfflineConstructionUnavailable",
+            "ReplayMiss", "ReplayAmbiguous", "ReplayOutOfOrder", "ReplayUnusedExchange",
+            "ReplayCancelled", "ReplayResourceLimit", "ReplayBeyondRecording");
     }
 
     private static NativeException envelope(String kind, int code, String name) {
@@ -273,7 +276,7 @@ class AbiContractTest {
         assertThat(envelope("aimux", 21, "AI_NewError")).isInstanceOf(AimuxException.Unknown.class);
         assertThat(envelope("binding", 207, "NewBindingError")).isInstanceOf(BindingException.Unknown.class);
         assertThat(envelope("protocol", 307, "NewProtocolError")).isInstanceOf(ProtocolException.Unknown.class);
-        NativeException error = envelope("recording", 106, "NewRecordingError");
+        NativeException error = envelope("recording", 199, "NewRecordingError");
         assertThat(error).isInstanceOf(RecordingException.Unknown.class);
         assertThat(error.getErrorName()).isEqualTo("NewRecordingError");
         assertThat(error.getError().path("extra").asInt()).isEqualTo(42);

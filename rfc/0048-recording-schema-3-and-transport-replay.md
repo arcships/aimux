@@ -118,7 +118,7 @@ Exchange {
   response?: { status, headers: [ { name, value? } ] },
   chunks: Captured<[ { offsetUs, data: base64 } ]>,
   timing: { responseHeadOffsetUs?, terminalOffsetUs? },
-  terminal?: { type: "eof" } | { type: "error", kind: "connect"|"timeout"|"aborted"|"io"|"other" } | { type: "abandoned" },
+  terminal?: { type: "completed", by: "eof" | "protocol-marker" | "redirect" } | { type: "error", kind: "connect"|"timeout"|"aborted"|"io"|"other" } | { type: "abandoned" },
   truncated?: { originalBytes, capturedBytes }
 }
 ```
@@ -143,7 +143,7 @@ Exchange {
   - `modelCalls` 的 `(seq, attempt)` 唯一，`parent` 指向已有条目且无环；
   - 每个交换的 `modelCall` 指向 `modelCalls` 里的条目；`phase` 只说明交换的用途；
   - `exchangeId` 等于 `<seq>.<attempt>.<exchangeIndex>`，`exchangeIndex` 在同一 `modelCall` 内从 1 严格递增；
-  - `complete: true` 时每个交换都有 `terminal` 和 `timing.terminalOffsetUs`。`complete: false` 的录制里可以有没终结的交换（recorder 关闭超时、pending 被淘汰时 writer 照样写出，`recording.rs:1267`、`:1704`），它们缺 `terminal` 和 `terminalOffsetUs`，这不是坏 fixture；replayability 记 `unfinished:<exchangeId>`。有 `terminal` 的交换必须有 `terminalOffsetUs`；没有响应又已终结的交换只能是 `error` 终态；时间顺序 `responseHeadOffsetUs ≤ 每个分块的 offsetUs ≤ terminalOffsetUs` 只检查存在的值，分块之间不逆序；
+  - `complete: true` 时每个交换都有 `terminal` 和 `timing.terminalOffsetUs`。`complete: false` 的录制里可以有没终结的交换（recorder 关闭超时、pending 被淘汰时 writer 照样写出，`recording.rs:1267`、`:1704`），它们缺 `terminal` 和 `terminalOffsetUs`，这不是坏 fixture；replayability 记 `unfinished:<exchangeId>`。有 `terminal` 的交换必须有 `terminalOffsetUs`；没有响应又已终结的交换只能是 `error` 终态（按 RFC-0051 §7.1 修订：无 `response` 的 `Abandoned` 写入 `error { kind: "aborted" }`，无 `response` 的 `Eof` 写入 `error { kind: "other" }`；有 `response` 且 3xx 重定向或 2xx SSE 已见到完成标记的 `Abandoned` 写入 `completed { by: "redirect" | "protocol-marker" }`，正常 EOF 写入 `completed { by: "eof" }`）；时间顺序 `responseHeadOffsetUs ≤ 每个分块的 offsetUs ≤ terminalOffsetUs` 只检查存在的值，分块之间不逆序；
   - `complete: true` 时 `transportClosed` 必须为 true、每个交换都有终态。`complete` 描述记录是否完整，不描述调用是否成功（RFC-0041 §4.2），所以不限制 `outcome.status`：四个值 `success`、`error`、`cancelled`、`incomplete` 都可以和 `complete: true` 同时出现。例如流在 Finish 之前 EOF，观测流写 `incomplete`（`aimux-core/src/recording.rs:1863`），但交换都已终结、传输已关闭，这是一条完整的录制，回放得到同样的 EOF；`incomplete` 本身不影响 replayability；
   - `not-applicable` 只出现在上一条列出的位置，并且与事实一致：请求有 body 时请求体不能是它，有 `response` 的交换 `chunks` 不能是它，status 为 `error` 时 `errorDetail` 不能是它，decision 操作成功时 `decisionResult` 不能是它。
 
@@ -281,7 +281,7 @@ RFC-0041 §7 的 Score、Prefix 在这里是选 scenario 的方式（`ReplaySet:
 
 ### 5.3 响应
 
-录下的 status 和 headers 原样返回，缺值的头不返回。body 是异步流，按序吐出录下的分块（`Immediate` 节奏：不等待录下的间隔，但每块之间都检查取消），最后吐出录下的终态：`eof` 正常结束；`error` 按录下的 `kind` 映射回对应的 `FetchError`，文字固定为 `replayed <kind> error`（录制不存原文，§3），可重试性不变（connect、timeout、io 可重试）。接下来要不要重试由操作的重试循环决定，它用的是录下的 input（含 `maxRetries`），所以和录制时走同一条路：要么录制里有下一个 attempt，要么这就是最后一次，循环耗尽后返回和录制时一样的 RetryError。循环如果要一个录制里没有的 attempt（比如宿主改了重试设置），那个请求在 §5.2 找不到候选，按 `ReplayMiss` 处理，不可重试；`abandoned` 表示原操作读到这里就不再读了，回放时同一个操作也应该在这里停下，所以吐完录下的分块后如果还有人继续读，body 返回 `FetchError::Other("ReplayBeyondRecording: …")` 并把引擎错误记为 `ReplayBeyondRecording`。`Other` 不可重试（`aimux-provider-utils/src/fetch.rs:188`），不会触发录制里没有的重试，也就不会改变录下的 attempt 序列。没有响应只有错误终态的交换，`fetch` 直接返回那个错误。请求的 `AbortSignal` 和 `cancel()` 都会让挂起的 `fetch` 与正在读的 body 结束。录下的 429、5xx 是普通响应，走 provider 的错误解析和操作重试，不变成回放引擎错误。
+录下的 status 和 headers 原样返回，缺值的头不返回。body 是异步流，按序吐出录下的分块（`Immediate` 节奏：不等待录下的间隔，但每块之间都检查取消），最后吐出录下的终态：`completed`（`by: "eof" | "protocol-marker" | "redirect"`，见 RFC-0051 §7.1）均正常结束（`Poll::Ready(None)`）；`error` 按录下的 `kind` 映射回对应的 `FetchError`，文字固定为 `replayed <kind> error`（录制不存原文，§3），可重试性不变（connect、timeout、io 可重试）。接下来要不要重试由操作的重试循环决定，它用的是录下的 input（含 `maxRetries`），所以和录制时走同一条路：要么录制里有下一个 attempt，要么这就是最后一次，循环耗尽后返回和录制时一样的 RetryError。循环如果要一个录制里没有的 attempt（比如宿主改了重试设置），那个请求在 §5.2 找不到候选，按 `ReplayMiss` 处理，不可重试；`abandoned` 表示原操作在未确认协议完成前就不再读了（如 chunk 超时或提前 `take(N)`），回放时同一个操作也应该在这里停下，所以吐完录下的分块后如果还有人继续读，body 返回 `FetchError::Other("ReplayBeyondRecording: …")` 并把引擎错误记为 `ReplayBeyondRecording`。`Other` 不可重试（`aimux-provider-utils/src/fetch.rs:188`），不会触发录制里没有的重试，也就不会改变录下的 attempt 序列。没有响应只有错误终态的交换，`fetch` 直接返回那个错误。请求的 `AbortSignal` 和 `cancel()` 都会让挂起的 `fetch` 与正在读的 body 结束。录下的 429、5xx 是普通响应，走 provider 的错误解析和操作重试，不变成回放引擎错误。
 
 ## 6. 离线组装
 

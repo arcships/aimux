@@ -1,6 +1,4 @@
-//! Replay / mock endpoints (RFC-0023 P3/P4, RFC-0029 Replay page).
-
-use std::sync::Arc;
+//! Replay / mock endpoints (RFC-0048 Step 3; offline mock mode restored in Step 4).
 
 use axum::Json;
 use axum::extract::State;
@@ -9,10 +7,9 @@ use serde::Deserialize;
 use serde_json::json;
 
 use aimux_core::prompt::convert_to_language_model_prompt;
-use aimux_devtools::recording::Recording;
-use aimux_devtools::replay::{MockReplayModel, ReplayOverrides, replay_with_model};
-use aimux_provider::error::{AiMuxError, ErrorCause};
-use aimux_provider::language_model::LanguageModel;
+use aimux_devtools::replay::{ReplayOverrides, replay_with_model};
+use aimux_provider::error::AiMuxError;
+use aimux_provider::provider::LanguageApi;
 use aimux_provider_utils::message::ModelPrompt;
 
 use crate::api::err_response;
@@ -23,9 +20,9 @@ use crate::wire::{self, WireMessage};
 #[serde(rename_all = "camelCase")]
 pub struct ReplayRequest {
     pub call_id: String,
-    /// Fallback for recordings whose key source is `explicit`/`unknown`:
-    /// `env:VAR` reference, or a plaintext literal on loopback binds
-    /// (RFC-0029 §5.5). Keys saved in Settings apply as well.
+    /// Built-in provider name to replay against; falls back to `target.modelRef.key`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -43,12 +40,6 @@ pub struct ReplayOverridesWire {
     pub max_output_tokens: Option<u32>,
 }
 
-#[derive(Deserialize)]
-pub struct MockLoadRequest {
-    /// NDJSON recordings (RFC-0023 format).
-    pub jsonl: String,
-}
-
 /// `POST /api/replay` — re-send a recorded call against the real API.
 pub async fn run(State(state): State<AppState>, Json(req): Json<ReplayRequest>) -> Response {
     match run_inner(state, req).await {
@@ -62,14 +53,23 @@ async fn run_inner(state: AppState, req: ReplayRequest) -> Result<Response, AiMu
         AiMuxError::invalid_argument(format!("recording '{}' not found", req.call_id))
     })?;
 
-    // Resolve the key for provider rebuild: the request spec first, then the
-    // Settings key store; otherwise the provider's registered env var is read
-    // (RFC-0029 §5.5). The recording stores no credential source and no base
-    // URL (only the provider identity), so the replay goes to the provider's
-    // default endpoint: never a custom base URL.
-    // A recording written by aimux 0.5 or earlier has no provider_id to
-    // rebuild from; refuse it before any key is resolved.
-    let provider_id = recording.provider.registry_id()?;
+    let (provider_id, method, model_id) =
+        match req.provider.as_deref().filter(|s| !s.trim().is_empty()) {
+            Some(provider_id) => (provider_id, None, recording.target.model.model_id.as_str()),
+            None => match &recording.target.model_ref {
+                Some(model_ref) => (
+                    model_ref.key.as_str(),
+                    Some(model_ref.method.as_str()),
+                    model_ref.model_id.as_str(),
+                ),
+                None => {
+                    return Err(AiMuxError::invalid_argument(
+                        "recording has no target.modelRef; specify `provider` to run live replay",
+                    ));
+                }
+            },
+        };
+
     let key = wire::resolve_api_key(
         req.api_key.as_deref(),
         provider_id,
@@ -78,21 +78,44 @@ async fn run_inner(state: AppState, req: ReplayRequest) -> Result<Response, AiMu
         false,
     )?;
 
-    let mut providers = aimux_providers::default_providers();
-    if let Some(key) = key {
-        providers.insert(
-            provider_id.to_string(),
-            aimux_providers::create_provider(
-                provider_id,
-                aimux_providers::PresetSettings {
-                    api_key: Some(key.into()),
-                    ..Default::default()
-                },
-            )?,
-        );
-    }
-    let registry = aimux_core::create_provider_registry(providers, Default::default());
-    let model = aimux_ops::rebuild_provider(&recording.provider, &registry)?;
+    let provider = aimux_providers::create_provider(
+        provider_id,
+        aimux_providers::PresetSettings {
+            api_key: key.map(Into::into),
+            ..Default::default()
+        },
+    )?;
+    let model = match method {
+        Some("chat") => provider
+            .language_model_with_api(LanguageApi::Chat, model_id)
+            .ok_or_else(|| {
+                AiMuxError::UnsupportedFunctionality(format!(
+                    "provider '{provider_id}' does not support chat API"
+                ))
+            })??,
+        Some("responses") => provider
+            .language_model_with_api(LanguageApi::Responses, model_id)
+            .ok_or_else(|| {
+                AiMuxError::UnsupportedFunctionality(format!(
+                    "provider '{provider_id}' does not support responses API"
+                ))
+            })??,
+        Some("completion") => provider
+            .language_model_with_api(LanguageApi::Completion, model_id)
+            .ok_or_else(|| {
+                AiMuxError::UnsupportedFunctionality(format!(
+                    "provider '{provider_id}' does not support completion API"
+                ))
+            })??,
+        Some("messages") => provider
+            .language_model_with_api(LanguageApi::Messages, model_id)
+            .ok_or_else(|| {
+                AiMuxError::UnsupportedFunctionality(format!(
+                    "provider '{provider_id}' does not support messages API"
+                ))
+            })??,
+        _ => provider.language_model(model_id)?,
+    };
 
     let mut overrides = ReplayOverrides {
         prompt: None,
@@ -131,72 +154,10 @@ async fn run_inner(state: AppState, req: ReplayRequest) -> Result<Response, AiMu
     .into_response())
 }
 
-/// `POST /api/mock/load` — load NDJSON recordings into a `MockReplayModel`
-/// and switch the console to offline mock mode (no real API calls).
-pub async fn mock_load(
-    State(state): State<AppState>,
-    Json(req): Json<MockLoadRequest>,
-) -> Response {
-    match mock_load_inner(state, req) {
-        Ok(resp) => resp,
-        Err(e) => err_response(e),
-    }
-}
-
-fn mock_load_inner(state: AppState, req: MockLoadRequest) -> Result<Response, AiMuxError> {
-    let mut recordings: Vec<Recording> = Vec::new();
-    for (idx, line) in req.jsonl.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let rec: Recording = serde_json::from_str(line).map_err(|e| {
-            let message = format!("mock load line {}: {e}", idx + 1);
-            let cause = Some(ErrorCause::source(&e));
-            if e.classify() == serde_json::error::Category::Data {
-                AiMuxError::InvalidArgument { message, cause }
-            } else {
-                AiMuxError::JsonParse { message, cause }
-            }
-        })?;
-        recordings.push(rec);
-    }
-    if recordings.is_empty() {
-        return Err(AiMuxError::invalid_argument(
-            "mock load: empty recording data",
-        ));
-    }
-
-    // Group recordings by (provider, model_id): each model gets its own
-    // `MockReplayModel` (a mock model is bound to one provider/model).
-    let mut grouped: std::collections::HashMap<(String, String), Vec<Recording>> =
-        std::collections::HashMap::new();
-    for rec in recordings {
-        grouped
-            .entry((rec.provider.provider.clone(), rec.provider.model_id.clone()))
-            .or_default()
-            .push(rec);
-    }
-
-    let mut models: std::collections::HashMap<String, Arc<dyn LanguageModel>> =
-        std::collections::HashMap::new();
-    for ((provider, model_id), recs) in grouped {
-        let key = format!("{provider}/{model_id}");
-        let mock = Arc::new(MockReplayModel::new(provider, model_id, recs));
-        models.insert(key, mock);
-    }
-    *state.mock_models.lock().unwrap() = models.clone();
-
-    let mut loaded: Vec<serde_json::Value> = Vec::new();
-    for (provider, model_id) in models.keys().map(|k| {
-        let (p, m) = k.split_once('/').unwrap_or((k, ""));
-        (p.to_string(), m.to_string())
-    }) {
-        loaded.push(json!({ "provider": provider, "model": model_id }));
-    }
-    Ok(Json(json!({
-        "loaded": true,
-        "models": loaded,
-    }))
-    .into_response())
+/// `POST /api/mock/load` — temporarily disabled in Step 3; restored via `ReplaySession` in Step 4.
+pub async fn mock_load() -> Response {
+    err_response(AiMuxError::UnsupportedFunctionality(
+        "offline mock mode is temporarily removed in RFC-0048 Step 3 and restored via transport replay in Step 4"
+            .into(),
+    ))
 }

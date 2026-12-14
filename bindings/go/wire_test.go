@@ -256,10 +256,10 @@ func TestClosedParentsKeepNestedOpenStructsAndClosedVariantsRejectUnknown(t *tes
 		t.Fatal("closed tagged variant BackendConfigVariantRing accepted unknown field")
 	}
 	var recorder CreateRecorderParams
-	if err := json.Unmarshal([]byte(`{"backend":{"type":"jsonl"},"capturePolicy":"full"}`), &recorder); err == nil {
+	if err := json.Unmarshal([]byte(`{"backend":{"type":"jsonl"},"capturePolicy":"payload"}`), &recorder); err == nil {
 		t.Fatal("closed tagged variant BackendConfigVariantJsonl accepted missing required directory")
 	}
-	if err := json.Unmarshal([]byte(`{"backend":{"type":"jsonl","directory":null},"capturePolicy":"full"}`), &recorder); err == nil {
+	if err := json.Unmarshal([]byte(`{"backend":{"type":"jsonl","directory":null},"capturePolicy":"payload"}`), &recorder); err == nil {
 		t.Fatal("closed tagged variant BackendConfigVariantJsonl accepted null required directory")
 	}
 	var frame StreamFrame

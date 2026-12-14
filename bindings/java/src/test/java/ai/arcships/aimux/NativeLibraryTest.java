@@ -104,7 +104,7 @@ class NativeLibraryTest {
 
     @Test void genericRecorderUsesRealCreateFlushAndExportShapes() {
         try (Resource recorder = aimux.create(AimuxOps.OP_RECORDER_CREATE,
-                "{\"backend\":{\"type\":\"ring\",\"capacity\":8},\"capturePolicy\":\"full\"}")) {
+                "{\"backend\":{\"type\":\"ring\",\"capacity\":8},\"capturePolicy\":\"payload\"}")) {
             recorder.call(AimuxOps.OP_RECORDER_FLUSH, "{}");
             assertThat(recorder.call(AimuxOps.OP_RECORDER_EXPORT, "{}").path("jsonl").asText()).isEmpty();
             assertThat(recorder.call(AimuxOps.OP_RECORDER_STATS, "{}").isObject()).isTrue();

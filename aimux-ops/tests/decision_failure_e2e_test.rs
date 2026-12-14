@@ -10,9 +10,11 @@ use std::sync::Arc;
 
 use aimux_core::decide::{DecideOptions, decide};
 use aimux_devtools::devtools::Devtools;
-use aimux_devtools::recording::{OutcomeStatus, Recording, RingRecorder};
-use aimux_devtools::replay::MockDecisionReplayModel;
+use aimux_devtools::recording::{
+    Captured, ForbiddenReason, OutcomeStatus, Recording, RingRecorder,
+};
 use aimux_provider::{AiMuxError, Provider};
+use aimux_provider_utils::baseline_exchange_policy;
 use aimux_providers::{OpenAIProviderSettings, PresetSettings, create_openai, create_provider};
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
@@ -57,29 +59,32 @@ async fn decide_recorded(
     (error, recordings.remove(0))
 }
 
-/// The recording of a failed decision and its offline replay.
-async fn assert_recorded_failure(
-    recording: Recording,
-    secret: &str,
-    options: DecideOptions,
-    expected: &str,
-) {
+/// Verifies the Schema 3 recording shape of a failed decision.
+fn assert_recorded_failure(recording: Recording, secret: &str) {
+    assert!(recording.complete);
     assert_eq!(recording.outcome.status, OutcomeStatus::Error);
-    assert!(recording.outcome.decision_result.is_none());
+    assert_eq!(
+        recording
+            .outcome
+            .error
+            .as_ref()
+            .map(|error| error.name.as_str()),
+        Some("AI_APICallError")
+    );
+    // Provider-synthesized refusal/skipped-question messages do not appear
+    // verbatim in the captured HTTP body, so RFC-0048 §3 records errorDetail
+    // as forbidden: unverified-text while preserving the full response chunks.
+    assert_eq!(
+        recording.outcome.error_detail,
+        Captured::Forbidden {
+            reason: ForbiddenReason::UnverifiedText
+        }
+    );
+    assert_eq!(recording.outcome.decision_result, Captured::NotApplicable);
     assert_eq!(recording.exchanges.len(), 1);
+    assert!(recording.exchanges[0].chunks.is_captured());
+    assert!(recording.replayability(baseline_exchange_policy).mock);
     assert!(!serde_json::to_string(&recording).unwrap().contains(secret));
-
-    let offline = MockDecisionReplayModel::new(
-        recording.provider.provider.clone(),
-        recording.provider.model_id.clone(),
-        vec![recording],
-    )
-    .unwrap();
-    let replayed = match decide(&offline, options).await {
-        Ok(_) => panic!("a failed recording must not replay as an answer"),
-        Err(error) => error,
-    };
-    assert!(replayed.to_string().contains(expected), "{replayed}");
 }
 
 /// A refused question fails `decide("openai:<id>")`, the native Decisions API
@@ -126,7 +131,7 @@ async fn a_refusal_fails_the_registry_resolved_openai_decision() {
         1,
         "not retried"
     );
-    assert_recorded_failure(recording, "decision-secret", options, "declined to answer").await;
+    assert_recorded_failure(recording, "decision-secret");
 }
 
 /// A question vLLM skipped under `ask_if` fails `decide("vllm:<id>")`
@@ -169,5 +174,5 @@ async fn a_skipped_question_fails_the_registry_resolved_vllm_decision() {
         1,
         "not retried"
     );
-    assert_recorded_failure(recording, "runtime-secret", options, "skipped question").await;
+    assert_recorded_failure(recording, "runtime-secret");
 }

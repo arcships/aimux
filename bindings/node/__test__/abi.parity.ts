@@ -8,10 +8,15 @@ import * as ops from '../src/generated/ops.ts'
 test('Node dispatch and the C ABI agree on provider, registry, devtools and errors', async () => {
   assert.ok(process.env.AIMUX_FFI_LIBRARY, 'Set AIMUX_FFI_LIBRARY to the built aimux-ffi library')
   const recording = {
-    schema: 2, callId: 'node-c-parity', recordedAt: '2026-10-15T00:00:00Z',
-    input: { prompt: [{ role: 'user', content: [{ type: 'text', text: 'Hi' }] }], options: {} },
-    provider: { providerId: 'openai', provider: 'openai.chat', modelId: 'test-model' },
-    exchanges: [], outcome: { status: 'success' }, complete: true, transportClosed: true,
+    schema: 3, callId: 'node-c-parity', recordedAt: '2026-10-15T00:00:00Z',
+    operation: 'language-model',
+    target: { model: { provider: 'openai.chat', modelId: 'test-model' } },
+    capturePolicy: 'payload',
+    input: { type: 'captured', value: { prompt: [{ role: 'user', content: [{ type: 'text', text: 'Hi' }] }], options: {} } },
+    modelCalls: [], exchanges: [],
+    outcome: { status: 'success', errorDetail: { type: 'not-applicable' }, decisionResult: { type: 'not-applicable' } },
+    complete: true, transportClosed: true,
+    replayability: { mock: false, live: true, reasons: ['no-model-exchange'] },
   }
   const vectors = [
     { op: ops.OP_PROVIDER_CREATE, params: { package: 'openai', settings: { apiKey: 'local-test-key' } }, save: 'provider' },
@@ -24,7 +29,7 @@ test('Node dispatch and the C ABI agree on provider, registry, devtools and erro
     { handle: '$trace', op: ops.OP_TRACE_AGGREGATE, params: { filter: {} } },
     { op: ops.OP_SESSION_STORE_CREATE, params: { infer: false }, save: 'sessions' },
     { handle: '$sessions', op: ops.OP_SESSION_STORE_LIST },
-    { op: ops.OP_RECORDER_CREATE, params: { backend: { type: 'ring', capacity: 16 }, capturePolicy: 'full' }, save: 'recorder' },
+    { op: ops.OP_RECORDER_CREATE, params: { backend: { type: 'ring', capacity: 16 }, capturePolicy: 'payload' }, save: 'recorder' },
     { handle: '$recorder', op: ops.OP_RECORDER_EXPORT },
     { op: ops.OP_REPLAY_CREATE, params: { recordingsJsonl: JSON.stringify(recording) }, save: 'replay' },
     { handle: '$replay', op: ops.OP_REPLAY_INSPECT },

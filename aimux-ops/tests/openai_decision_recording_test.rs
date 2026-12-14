@@ -8,9 +8,8 @@ use std::sync::Arc;
 
 use aimux_core::decide::{DecideOptions, decide};
 use aimux_devtools::devtools::Devtools;
-use aimux_devtools::recording::{ProviderRecord, RingRecorder};
-use aimux_devtools::replay::{MockDecisionReplayModel, replay_decision_with_model};
-use aimux_ops::rebuild_decision_provider;
+use aimux_devtools::recording::RingRecorder;
+use aimux_devtools::replay::replay_decision_with_model;
 use aimux_provider::Provider;
 use aimux_provider::decision_model::{DecisionAnswer, DecisionModel};
 use aimux_providers::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
@@ -52,15 +51,11 @@ fn model(server: &MockServer) -> Arc<dyn DecisionModel> {
         .unwrap()
 }
 
-fn rebuild(record: &ProviderRecord, server: &MockServer) -> Arc<dyn DecisionModel> {
-    let registry = aimux_core::create_provider_registry(
-        std::collections::BTreeMap::from([(
-            "openai".into(),
-            Arc::new(provider(server, "replacement-key")) as Arc<dyn Provider>,
-        )]),
-        Default::default(),
-    );
-    rebuild_decision_provider(record, &registry).unwrap()
+fn replacement_model(model_id: &str, server: &MockServer) -> Arc<dyn DecisionModel> {
+    provider(server, "replacement-key")
+        .decision_model(model_id)
+        .unwrap()
+        .unwrap()
 }
 
 async fn mount(server: &MockServer, response: Value) {
@@ -71,17 +66,8 @@ async fn mount(server: &MockServer, response: Value) {
         .await;
 }
 
-fn openai_options(request: &mut DecideOptions) -> &mut serde_json::Map<String, Value> {
-    request
-        .provider_options
-        .as_mut()
-        .unwrap()
-        .get_mut("openai")
-        .unwrap()
-}
-
 #[tokio::test]
-async fn unified_recording_replays_and_rebuilds_from_the_registered_provider() {
+async fn unified_recording_replays_via_wire_exchanges_with_replacement_provider() {
     let server = MockServer::start().await;
     mount(&server, fixture()["response"].clone()).await;
     let recorder = Arc::new(RingRecorder::new());
@@ -98,15 +84,9 @@ async fn unified_recording_replays_and_rebuilds_from_the_registered_provider() {
             .unwrap()
             .contains("decision-secret")
     );
-    let mock = MockDecisionReplayModel::new("openai", "gpt-6-luna", records.clone()).unwrap();
-    let replay = decide(&mock, options()).await.unwrap();
-    assert_eq!(
-        serde_json::to_value(replay.answers).unwrap(),
-        serde_json::to_value(&result.answers).unwrap()
-    );
     let replay_server = MockServer::start().await;
     common::recording_replay::mount_recording(&replay_server, &records[0]).await;
-    let rebuilt = rebuild(&records[0].provider, &replay_server);
+    let rebuilt = replacement_model(&records[0].target.model.model_id, &replay_server);
     let again = replay_decision_with_model(&records[0], rebuilt.as_ref())
         .await
         .unwrap();
@@ -164,17 +144,9 @@ async fn images_typed_choices_and_score_descriptions_roundtrip_and_key_replay() 
         json!({"confidence": 0.7, "value": true})
     );
     let records = recorder.completed();
-    let mock = MockDecisionReplayModel::new("openai", "gpt-6-luna", records.clone()).unwrap();
-    decide(&mock, request.clone()).await.unwrap();
-    let mut changed = request.clone();
-    openai_options(&mut changed).remove("images");
-    assert!(decide(&mock, changed).await.is_err());
-    let mut changed = request.clone();
-    openai_options(&mut changed)["images"][0]["detail"] = json!("high");
-    assert!(decide(&mock, changed).await.is_err());
     let replay_server = MockServer::start().await;
     common::recording_replay::mount_recording(&replay_server, &records[0]).await;
-    let rebuilt = rebuild(&records[0].provider, &replay_server);
+    let rebuilt = replacement_model(&records[0].target.model.model_id, &replay_server);
     let again = replay_decision_with_model(&records[0], rebuilt.as_ref())
         .await
         .unwrap();

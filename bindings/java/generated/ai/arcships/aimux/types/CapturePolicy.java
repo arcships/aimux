@@ -7,7 +7,12 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import java.math.BigDecimal;
 import java.util.*;
 
+/**
+ * Recording capture policy (RFC-0048 §3 / §7).
+ */
 public enum CapturePolicy {
-    @JsonProperty("full")
-    FULL
+    @JsonProperty("metadata")
+    METADATA,
+    @JsonProperty("payload")
+    PAYLOAD
 }

@@ -1,0 +1,9 @@
+{
+  "kind": "recording",
+  "code": 116,
+  "message": "replay read past recorded end of exchange 0.1.1",
+  "error": {
+    "name": "ReplayBeyondRecording",
+    "exchangeId": "0.1.1"
+  }
+}

@@ -6,7 +6,7 @@
 //! execute inside `state.devtools.scope(...)`, producing both a `Recording`
 //! (RFC-0023) and a `TraceRecord` (RFC-0015).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use aimux_core::middleware::wrap_language_model;
@@ -80,10 +80,7 @@ pub struct AppState {
     pub session_store: Arc<SessionStore>,
     /// Scoped devtools coordinator attaching `recorder` and `session_store`.
     pub devtools: Devtools,
-    /// Loaded `MockReplayModel`s (offline mock mode, RFC-0023 P3), keyed by
-    /// `"{provider}/{model_id}"` — each model has its own recordings.
-    pub mock_models: Arc<Mutex<HashMap<String, Arc<dyn LanguageModel>>>>,
-    /// Recordings imported from jsonl (RFC-0023), merged into listings.
+    /// Recordings imported from jsonl (Schema 3), merged into listings.
     pub imported: Arc<Mutex<Vec<Recording>>>,
     /// Console credential store (RFC-0029 §5.5): per-provider keys saved
     /// from the Settings page, optionally persisted under the config dir.
@@ -125,7 +122,6 @@ impl AppState {
             trace_sink,
             session_store,
             devtools,
-            mock_models: Arc::new(Mutex::new(HashMap::new())),
             imported: Arc::new(Mutex::new(Vec::new())),
             keys: Arc::new(keys),
             loopback,
@@ -193,7 +189,7 @@ impl AppState {
         Some(crate::wire::WireMeta {
             call_id: rec.call_id.clone(),
             session_id: rec.session_id.clone(),
-            step: rec.step,
+            step: rec.session_step,
             outcome: format!("{:?}", rec.outcome.status).to_lowercase(),
         })
     }

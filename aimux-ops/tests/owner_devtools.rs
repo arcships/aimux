@@ -235,7 +235,7 @@ async fn create_and_attach_ring(owner: &TestOwner) -> HandleId {
         owner,
         HandleId(0),
         "recorder.create",
-        json!({"backend": {"type": "ring", "capacity": 16}, "capturePolicy": "full"}),
+        json!({"backend": {"type": "ring", "capacity": 16}, "capturePolicy": "payload"}),
     )
     .await;
     let handle: HandleId = serde_json::from_value(rec["handle"].clone()).unwrap();
@@ -363,16 +363,16 @@ async fn two_owners_have_completely_isolated_recorders_and_sessions() {
     let recs_b = export_recordings(call_ok(&owner_b, rec_b, "recorder.export", json!({})).await);
 
     assert_eq!(recs_a.len(), 2);
-    assert!(recs_a.iter().any(|r| r.provider.model_id == "m-a"));
+    assert!(recs_a.iter().any(|r| r.target.model.model_id == "m-a"));
     assert!(
         recs_a
             .iter()
-            .any(|r| r.input.operation == RecordingOperation::Decision)
+            .any(|r| r.operation == RecordingOperation::Decision)
     );
     assert!(
         recs_a
             .iter()
-            .find(|r| r.provider.model_id == "m-a")
+            .find(|r| r.target.model.model_id == "m-a")
             .unwrap()
             .session_id
             .is_none(),
@@ -380,7 +380,7 @@ async fn two_owners_have_completely_isolated_recorders_and_sessions() {
     );
 
     assert_eq!(recs_b.len(), 2);
-    assert!(recs_b.iter().all(|r| r.provider.model_id == "m-b"));
+    assert!(recs_b.iter().all(|r| r.target.model.model_id == "m-b"));
     assert!(
         recs_b.iter().all(|r| r
             .session_id
@@ -651,7 +651,7 @@ async fn release_owner_unbinds_devtools_and_flushes_jsonl_recorder_deterministic
         "recorder.create",
         json!({
             "backend": {"type": "jsonl", "directory": dir.to_str().unwrap()},
-            "capturePolicy": "full"
+            "capturePolicy": "payload"
         }),
     )
     .await
@@ -696,7 +696,7 @@ async fn release_owner_unbinds_devtools_and_flushes_jsonl_recorder_deterministic
         .collect();
     assert_eq!(lines.len(), 1);
     assert!(lines[0].complete);
-    assert_eq!(lines[0].provider.model_id, "m-jsonl");
+    assert_eq!(lines[0].target.model.model_id, "m-jsonl");
     let _ = Arc::new(RingTraceStore::new());
 }
 
@@ -727,7 +727,7 @@ async fn in_flight_call_dropping_final_jsonl_recorder_offloads_off_current_threa
         "recorder.create",
         json!({
             "backend": {"type": "jsonl", "directory": dir.to_str().unwrap()},
-            "capturePolicy": "full"
+            "capturePolicy": "payload"
         }),
     )
     .await
@@ -838,5 +838,5 @@ async fn in_flight_call_dropping_final_jsonl_recorder_offloads_off_current_threa
     }
     assert_eq!(lines.len(), 1);
     assert!(lines[0].complete);
-    assert_eq!(lines[0].provider.model_id, "m-gated");
+    assert_eq!(lines[0].target.model.model_id, "m-gated");
 }

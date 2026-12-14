@@ -42,19 +42,10 @@ async fn run(state: AppState, req: WireCallRequest) -> Result<Response, AiMuxErr
     )?;
 
     let model: Arc<dyn LanguageModel> = if req.mock {
-        let key = format!("{}/{}", req.provider, req.model);
-        state
-            .mock_models
-            .lock()
-            .unwrap()
-            .get(&key)
-            .cloned()
-            .ok_or_else(|| {
-                AiMuxError::invalid_argument(format!(
-                    "mock mode requested for '{key}' but no recordings are loaded for it — \
-                     POST /api/mock/load first (recordings must include this provider/model)"
-                ))
-            })?
+        return Err(AiMuxError::UnsupportedFunctionality(
+            "offline mock mode is temporarily removed in RFC-0048 Step 3 and restored via transport replay in Step 4"
+                .into(),
+        ));
     } else {
         let m =
             model_builder::build_model(&req.provider, key, &req.model, req.base_url.as_deref())?;

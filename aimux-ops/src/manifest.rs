@@ -330,6 +330,17 @@ const ERROR_CODES: &[(&str, &[(i32, &str)])] = &[
             (103, "WriterGone"),
             (104, "FlushTimeout"),
             (105, "Write"),
+            (106, "UnsupportedRecordingSchema"),
+            (107, "InvalidFixture"),
+            (108, "ReplayNotPossible"),
+            (109, "OfflineConstructionUnavailable"),
+            (110, "ReplayMiss"),
+            (111, "ReplayAmbiguous"),
+            (112, "ReplayOutOfOrder"),
+            (113, "ReplayUnusedExchange"),
+            (114, "ReplayCancelled"),
+            (115, "ReplayResourceLimit"),
+            (116, "ReplayBeyondRecording"),
         ],
     ),
     (
@@ -456,7 +467,7 @@ mod tests {
         let value = manifest();
         assert_eq!(
             manifest_digest(),
-            "295712fdb686acad05b1632178140871526b35e4927bc3ef2c7a3a345458925c",
+            "dd087f75d98d29d88d73c98dd5764a8cc9142bd6cca1456aaa7120465e9d0903",
         );
         assert_eq!(value["abiVersion"], 65536);
         assert_eq!(value["opsVersion"], "1.0");

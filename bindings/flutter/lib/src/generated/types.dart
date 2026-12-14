@@ -2500,14 +2500,605 @@ enum CancelResult {
   String toJson() => wireValue;
 }
 
+/// Recording capture policy (RFC-0048 §3 / §7).
 enum CapturePolicy {
-  full('full');
+  metadata('metadata'),
+  payload('payload');
 
   const CapturePolicy(this.wireValue);
   final String wireValue;
   static CapturePolicy fromJson(Object? value) =>
       values.firstWhere((item) => item.wireValue == value);
   String toJson() => wireValue;
+}
+
+enum CapturePolicyInput {
+  metadata('metadata'),
+  payload('payload');
+
+  const CapturePolicyInput(this.wireValue);
+  final String wireValue;
+  static CapturePolicyInput fromJson(Object? value) =>
+      values.firstWhere((item) => item.wireValue == value);
+  String toJson() => wireValue;
+}
+
+sealed class CapturedBase64 {
+  const CapturedBase64();
+  String get type;
+  factory CapturedBase64.fromJson(Map<String, dynamic> json) {
+    switch (json['type']) {
+      case 'captured':
+        return CapturedBase64Captured.fromJson(json);
+      case 'forbidden':
+        return CapturedBase64Forbidden.fromJson(json);
+      case 'missing':
+        return CapturedBase64Missing.fromJson(json);
+      case 'not-applicable':
+        return CapturedBase64NotApplicable.fromJson(json);
+      default:
+        throw FormatException('Unknown CapturedBase64 tag: ${json['type']}');
+    }
+  }
+
+  Map<String, dynamic> toJson();
+}
+
+final class CapturedBase64Captured extends CapturedBase64 {
+  final String value;
+  const CapturedBase64Captured({
+    required this.value,
+  });
+  @override
+  String get type => 'captured';
+  factory CapturedBase64Captured.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'value', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedBase64Captured');
+      }
+    }
+    return CapturedBase64Captured(
+      value: json['value'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'captured',
+        'value': value,
+      };
+}
+
+final class CapturedBase64Forbidden extends CapturedBase64 {
+  final ForbiddenReason reason;
+  const CapturedBase64Forbidden({
+    required this.reason,
+  });
+  @override
+  String get type => 'forbidden';
+  factory CapturedBase64Forbidden.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'reason', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedBase64Forbidden');
+      }
+    }
+    return CapturedBase64Forbidden(
+      reason: ForbiddenReason.fromJson(json['reason']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'forbidden',
+        'reason': reason.toJson(),
+      };
+}
+
+final class CapturedBase64Missing extends CapturedBase64 {
+  final MissingReason reason;
+  const CapturedBase64Missing({
+    required this.reason,
+  });
+  @override
+  String get type => 'missing';
+  factory CapturedBase64Missing.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'reason', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedBase64Missing');
+      }
+    }
+    return CapturedBase64Missing(
+      reason: MissingReason.fromJson(json['reason']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'missing',
+        'reason': reason.toJson(),
+      };
+}
+
+final class CapturedBase64NotApplicable extends CapturedBase64 {
+  const CapturedBase64NotApplicable();
+  @override
+  String get type => 'not-applicable';
+  factory CapturedBase64NotApplicable.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedBase64NotApplicable');
+      }
+    }
+    return CapturedBase64NotApplicable();
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'not-applicable',
+      };
+}
+
+sealed class CapturedChunks {
+  const CapturedChunks();
+  String get type;
+  factory CapturedChunks.fromJson(Map<String, dynamic> json) {
+    switch (json['type']) {
+      case 'captured':
+        return CapturedChunksCaptured.fromJson(json);
+      case 'forbidden':
+        return CapturedChunksForbidden.fromJson(json);
+      case 'missing':
+        return CapturedChunksMissing.fromJson(json);
+      case 'not-applicable':
+        return CapturedChunksNotApplicable.fromJson(json);
+      default:
+        throw FormatException('Unknown CapturedChunks tag: ${json['type']}');
+    }
+  }
+
+  Map<String, dynamic> toJson();
+}
+
+final class CapturedChunksCaptured extends CapturedChunks {
+  final List<ResponseChunk> value;
+  const CapturedChunksCaptured({
+    required this.value,
+  });
+  @override
+  String get type => 'captured';
+  factory CapturedChunksCaptured.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'value', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedChunksCaptured');
+      }
+    }
+    return CapturedChunksCaptured(
+      value: (json['value'] as List)
+          .map((item) => ResponseChunk.fromJson(item as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'captured',
+        'value': value.map((item) => item.toJson()).toList(),
+      };
+}
+
+final class CapturedChunksForbidden extends CapturedChunks {
+  final ForbiddenReason reason;
+  const CapturedChunksForbidden({
+    required this.reason,
+  });
+  @override
+  String get type => 'forbidden';
+  factory CapturedChunksForbidden.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'reason', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedChunksForbidden');
+      }
+    }
+    return CapturedChunksForbidden(
+      reason: ForbiddenReason.fromJson(json['reason']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'forbidden',
+        'reason': reason.toJson(),
+      };
+}
+
+final class CapturedChunksMissing extends CapturedChunks {
+  final MissingReason reason;
+  const CapturedChunksMissing({
+    required this.reason,
+  });
+  @override
+  String get type => 'missing';
+  factory CapturedChunksMissing.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'reason', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedChunksMissing');
+      }
+    }
+    return CapturedChunksMissing(
+      reason: MissingReason.fromJson(json['reason']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'missing',
+        'reason': reason.toJson(),
+      };
+}
+
+final class CapturedChunksNotApplicable extends CapturedChunks {
+  const CapturedChunksNotApplicable();
+  @override
+  String get type => 'not-applicable';
+  factory CapturedChunksNotApplicable.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedChunksNotApplicable');
+      }
+    }
+    return CapturedChunksNotApplicable();
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'not-applicable',
+      };
+}
+
+sealed class CapturedErrorDetail {
+  const CapturedErrorDetail();
+  String get type;
+  factory CapturedErrorDetail.fromJson(Map<String, dynamic> json) {
+    switch (json['type']) {
+      case 'captured':
+        return CapturedErrorDetailCaptured.fromJson(json);
+      case 'forbidden':
+        return CapturedErrorDetailForbidden.fromJson(json);
+      case 'missing':
+        return CapturedErrorDetailMissing.fromJson(json);
+      case 'not-applicable':
+        return CapturedErrorDetailNotApplicable.fromJson(json);
+      default:
+        throw FormatException(
+            'Unknown CapturedErrorDetail tag: ${json['type']}');
+    }
+  }
+
+  Map<String, dynamic> toJson();
+}
+
+final class CapturedErrorDetailCaptured extends CapturedErrorDetail {
+  final ErrorDetail value;
+  const CapturedErrorDetailCaptured({
+    required this.value,
+  });
+  @override
+  String get type => 'captured';
+  factory CapturedErrorDetailCaptured.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'value', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedErrorDetailCaptured');
+      }
+    }
+    return CapturedErrorDetailCaptured(
+      value: ErrorDetail.fromJson(json['value'] as Map<String, dynamic>),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'captured',
+        'value': value.toJson(),
+      };
+}
+
+final class CapturedErrorDetailForbidden extends CapturedErrorDetail {
+  final ForbiddenReason reason;
+  const CapturedErrorDetailForbidden({
+    required this.reason,
+  });
+  @override
+  String get type => 'forbidden';
+  factory CapturedErrorDetailForbidden.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'reason', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedErrorDetailForbidden');
+      }
+    }
+    return CapturedErrorDetailForbidden(
+      reason: ForbiddenReason.fromJson(json['reason']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'forbidden',
+        'reason': reason.toJson(),
+      };
+}
+
+final class CapturedErrorDetailMissing extends CapturedErrorDetail {
+  final MissingReason reason;
+  const CapturedErrorDetailMissing({
+    required this.reason,
+  });
+  @override
+  String get type => 'missing';
+  factory CapturedErrorDetailMissing.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'reason', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedErrorDetailMissing');
+      }
+    }
+    return CapturedErrorDetailMissing(
+      reason: MissingReason.fromJson(json['reason']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'missing',
+        'reason': reason.toJson(),
+      };
+}
+
+final class CapturedErrorDetailNotApplicable extends CapturedErrorDetail {
+  const CapturedErrorDetailNotApplicable();
+  @override
+  String get type => 'not-applicable';
+  factory CapturedErrorDetailNotApplicable.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedErrorDetailNotApplicable');
+      }
+    }
+    return CapturedErrorDetailNotApplicable();
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'not-applicable',
+      };
+}
+
+sealed class CapturedInput {
+  const CapturedInput();
+  String get type;
+  factory CapturedInput.fromJson(Map<String, dynamic> json) {
+    switch (json['type']) {
+      case 'captured':
+        return CapturedInputCaptured.fromJson(json);
+      case 'forbidden':
+        return CapturedInputForbidden.fromJson(json);
+      case 'missing':
+        return CapturedInputMissing.fromJson(json);
+      case 'not-applicable':
+        return CapturedInputNotApplicable.fromJson(json);
+      default:
+        throw FormatException('Unknown CapturedInput tag: ${json['type']}');
+    }
+  }
+
+  Map<String, dynamic> toJson();
+}
+
+final class CapturedInputCaptured extends CapturedInput {
+  final InputRecord value;
+  const CapturedInputCaptured({
+    required this.value,
+  });
+  @override
+  String get type => 'captured';
+  factory CapturedInputCaptured.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'value', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedInputCaptured');
+      }
+    }
+    return CapturedInputCaptured(
+      value: InputRecord.fromJson(json['value'] as Map<String, dynamic>),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'captured',
+        'value': value.toJson(),
+      };
+}
+
+final class CapturedInputForbidden extends CapturedInput {
+  final ForbiddenReason reason;
+  const CapturedInputForbidden({
+    required this.reason,
+  });
+  @override
+  String get type => 'forbidden';
+  factory CapturedInputForbidden.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'reason', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedInputForbidden');
+      }
+    }
+    return CapturedInputForbidden(
+      reason: ForbiddenReason.fromJson(json['reason']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'forbidden',
+        'reason': reason.toJson(),
+      };
+}
+
+final class CapturedInputMissing extends CapturedInput {
+  final MissingReason reason;
+  const CapturedInputMissing({
+    required this.reason,
+  });
+  @override
+  String get type => 'missing';
+  factory CapturedInputMissing.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'reason', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedInputMissing');
+      }
+    }
+    return CapturedInputMissing(
+      reason: MissingReason.fromJson(json['reason']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'missing',
+        'reason': reason.toJson(),
+      };
+}
+
+final class CapturedInputNotApplicable extends CapturedInput {
+  const CapturedInputNotApplicable();
+  @override
+  String get type => 'not-applicable';
+  factory CapturedInputNotApplicable.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedInputNotApplicable');
+      }
+    }
+    return CapturedInputNotApplicable();
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'not-applicable',
+      };
+}
+
+sealed class CapturedJsonValue {
+  const CapturedJsonValue();
+  String get type;
+  factory CapturedJsonValue.fromJson(Map<String, dynamic> json) {
+    switch (json['type']) {
+      case 'captured':
+        return CapturedJsonValueCaptured.fromJson(json);
+      case 'forbidden':
+        return CapturedJsonValueForbidden.fromJson(json);
+      case 'missing':
+        return CapturedJsonValueMissing.fromJson(json);
+      case 'not-applicable':
+        return CapturedJsonValueNotApplicable.fromJson(json);
+      default:
+        throw FormatException('Unknown CapturedJsonValue tag: ${json['type']}');
+    }
+  }
+
+  Map<String, dynamic> toJson();
+}
+
+final class CapturedJsonValueCaptured extends CapturedJsonValue {
+  final Object? value;
+  const CapturedJsonValueCaptured({
+    required this.value,
+  });
+  @override
+  String get type => 'captured';
+  factory CapturedJsonValueCaptured.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'value', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedJsonValueCaptured');
+      }
+    }
+    return CapturedJsonValueCaptured(
+      value: json['value'],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'captured',
+        'value': value,
+      };
+}
+
+final class CapturedJsonValueForbidden extends CapturedJsonValue {
+  final ForbiddenReason reason;
+  const CapturedJsonValueForbidden({
+    required this.reason,
+  });
+  @override
+  String get type => 'forbidden';
+  factory CapturedJsonValueForbidden.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'reason', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedJsonValueForbidden');
+      }
+    }
+    return CapturedJsonValueForbidden(
+      reason: ForbiddenReason.fromJson(json['reason']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'forbidden',
+        'reason': reason.toJson(),
+      };
+}
+
+final class CapturedJsonValueMissing extends CapturedJsonValue {
+  final MissingReason reason;
+  const CapturedJsonValueMissing({
+    required this.reason,
+  });
+  @override
+  String get type => 'missing';
+  factory CapturedJsonValueMissing.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'reason', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedJsonValueMissing');
+      }
+    }
+    return CapturedJsonValueMissing(
+      reason: MissingReason.fromJson(json['reason']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'missing',
+        'reason': reason.toJson(),
+      };
+}
+
+final class CapturedJsonValueNotApplicable extends CapturedJsonValue {
+  const CapturedJsonValueNotApplicable();
+  @override
+  String get type => 'not-applicable';
+  factory CapturedJsonValueNotApplicable.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for CapturedJsonValueNotApplicable');
+      }
+    }
+    return CapturedJsonValueNotApplicable();
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'not-applicable',
+      };
 }
 
 /// In-memory catalogue: per-provider model specs, keyed by aimux provider
@@ -3083,6 +3674,20 @@ final class CodexTokens {
         'expires_in_secs': expiresInSecs,
         'refresh_token': refreshToken,
       };
+}
+
+/// How a completed HTTP exchange finished at the transport or protocol layer
+/// (RFC-0051 §7.1, RFC-0048 §3).
+enum CompletionReason {
+  eof('eof'),
+  protocolMarker('protocol-marker'),
+  redirect('redirect');
+
+  const CompletionReason(this.wireValue);
+  final String wireValue;
+  static CompletionReason fromJson(Object? value) =>
+      values.firstWhere((item) => item.wireValue == value);
+  String toJson() => wireValue;
 }
 
 final class CompletionTokensDetails {
@@ -4127,7 +4732,7 @@ final class ContentPartInputToolApprovalResponse extends ContentPartInput {
 
 final class CreateRecorderParams {
   final BackendConfig backend;
-  final CapturePolicy capturePolicy;
+  final CapturePolicyInput capturePolicy;
   const CreateRecorderParams({
     required this.backend,
     required this.capturePolicy,
@@ -4141,7 +4746,7 @@ final class CreateRecorderParams {
     }
     return CreateRecorderParams(
       backend: BackendConfig.fromJson(json['backend'] as Map<String, dynamic>),
-      capturePolicy: CapturePolicy.fromJson(json['capturePolicy']),
+      capturePolicy: CapturePolicyInput.fromJson(json['capturePolicy']),
     );
   }
 
@@ -5069,6 +5674,33 @@ final class ErrorCauseInputBranchSourceError extends ErrorCauseInput {
   Object? toJson() => value.toJson();
 }
 
+/// Provenance-verified error message and structured AI SDK error value.
+final class ErrorDetail {
+  final String message;
+  final Object? value;
+  const ErrorDetail({
+    required this.message,
+    required this.value,
+  });
+  factory ErrorDetail.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'message', 'value'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for ErrorDetail');
+      }
+    }
+    return ErrorDetail(
+      message: json['message'] as String,
+      value: json['value'],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'message': message,
+        'value': value,
+      };
+}
+
 enum ErrorDomain {
   aimux('aimux'),
   recording('recording'),
@@ -5109,6 +5741,271 @@ final class ErrorEnvelope {
         'error': error,
         'kind': kind.toJson(),
         'message': message,
+      };
+}
+
+/// One transport-leaf HTTP exchange.
+final class Exchange {
+  final ExchangeBoundary boundary;
+  final CapturedChunks chunks;
+  final String exchangeId;
+  final int exchangeIndex;
+  final ModelCallRef modelCall;
+  final RecordedExchangePhase phase;
+  final ExchangeRequest request;
+  final ExchangeResponse? response;
+  final ExchangeTerminal? terminal;
+  final ExchangeTiming timing;
+  final TruncationInfo? truncated;
+  const Exchange({
+    required this.boundary,
+    required this.chunks,
+    required this.exchangeId,
+    required this.exchangeIndex,
+    required this.modelCall,
+    required this.phase,
+    required this.request,
+    this.response,
+    this.terminal,
+    required this.timing,
+    this.truncated,
+  });
+  factory Exchange.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'boundary', 'chunks', 'exchangeId', 'exchangeIndex', 'modelCall', 'phase', 'request', 'response', 'terminal', 'timing', 'truncated'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for Exchange');
+      }
+    }
+    return Exchange(
+      boundary: ExchangeBoundary.fromJson(json['boundary']),
+      chunks: CapturedChunks.fromJson(json['chunks'] as Map<String, dynamic>),
+      exchangeId: json['exchangeId'] as String,
+      exchangeIndex: json['exchangeIndex'] as int,
+      modelCall:
+          ModelCallRef.fromJson(json['modelCall'] as Map<String, dynamic>),
+      phase: RecordedExchangePhase.fromJson(json['phase']),
+      request:
+          ExchangeRequest.fromJson(json['request'] as Map<String, dynamic>),
+      response: json['response'] == null
+          ? null
+          : ExchangeResponse.fromJson(json['response'] as Map<String, dynamic>),
+      terminal: json['terminal'] == null
+          ? null
+          : ExchangeTerminal.fromJson(json['terminal'] as Map<String, dynamic>),
+      timing: ExchangeTiming.fromJson(json['timing'] as Map<String, dynamic>),
+      truncated: json['truncated'] == null
+          ? null
+          : TruncationInfo.fromJson(json['truncated'] as Map<String, dynamic>),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'boundary': boundary.toJson(),
+        'chunks': chunks.toJson(),
+        'exchangeId': exchangeId,
+        'exchangeIndex': exchangeIndex,
+        'modelCall': modelCall.toJson(),
+        'phase': phase.toJson(),
+        'request': request.toJson(),
+        if (response != null) 'response': response!.toJson(),
+        if (terminal != null) 'terminal': terminal!.toJson(),
+        'timing': timing.toJson(),
+        if (truncated != null) 'truncated': truncated!.toJson(),
+      };
+}
+
+/// Fixed observation boundary marker for Schema 3 HTTP exchanges.
+enum ExchangeBoundary {
+  transportLeaf('transport-leaf');
+
+  const ExchangeBoundary(this.wireValue);
+  final String wireValue;
+  static ExchangeBoundary fromJson(Object? value) =>
+      values.firstWhere((item) => item.wireValue == value);
+  String toJson() => wireValue;
+}
+
+/// Observed transport-leaf HTTP request.
+final class ExchangeRequest {
+  final CapturedBase64 body;
+  final List<RecordedHeader> headers;
+  final String method;
+  final String url;
+  const ExchangeRequest({
+    required this.body,
+    required this.headers,
+    required this.method,
+    required this.url,
+  });
+  factory ExchangeRequest.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'body', 'headers', 'method', 'url'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for ExchangeRequest');
+      }
+    }
+    return ExchangeRequest(
+      body: CapturedBase64.fromJson(json['body'] as Map<String, dynamic>),
+      headers: (json['headers'] as List)
+          .map((item) => RecordedHeader.fromJson(item as Map<String, dynamic>))
+          .toList(),
+      method: json['method'] as String,
+      url: json['url'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'body': body.toJson(),
+        'headers': headers.map((item) => item.toJson()).toList(),
+        'method': method,
+        'url': url,
+      };
+}
+
+/// Observed transport-leaf HTTP response head.
+final class ExchangeResponse {
+  final List<RecordedHeader> headers;
+  final int status;
+  const ExchangeResponse({
+    required this.headers,
+    required this.status,
+  });
+  factory ExchangeResponse.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'headers', 'status'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for ExchangeResponse');
+      }
+    }
+    return ExchangeResponse(
+      headers: (json['headers'] as List)
+          .map((item) => RecordedHeader.fromJson(item as Map<String, dynamic>))
+          .toList(),
+      status: json['status'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'headers': headers.map((item) => item.toJson()).toList(),
+        'status': status,
+      };
+}
+
+/// Terminal state of one HTTP exchange.
+sealed class ExchangeTerminal {
+  const ExchangeTerminal();
+  String get type;
+  factory ExchangeTerminal.fromJson(Map<String, dynamic> json) {
+    switch (json['type']) {
+      case 'completed':
+        return ExchangeTerminalCompleted.fromJson(json);
+      case 'error':
+        return ExchangeTerminalError.fromJson(json);
+      case 'abandoned':
+        return ExchangeTerminalAbandoned.fromJson(json);
+      default:
+        throw FormatException('Unknown ExchangeTerminal tag: ${json['type']}');
+    }
+  }
+
+  Map<String, dynamic> toJson();
+}
+
+final class ExchangeTerminalCompleted extends ExchangeTerminal {
+  final CompletionReason by;
+  const ExchangeTerminalCompleted({
+    required this.by,
+  });
+  @override
+  String get type => 'completed';
+  factory ExchangeTerminalCompleted.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'by', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for ExchangeTerminalCompleted');
+      }
+    }
+    return ExchangeTerminalCompleted(
+      by: CompletionReason.fromJson(json['by']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'completed',
+        'by': by.toJson(),
+      };
+}
+
+final class ExchangeTerminalError extends ExchangeTerminal {
+  final TransportErrorKind kind;
+  const ExchangeTerminalError({
+    required this.kind,
+  });
+  @override
+  String get type => 'error';
+  factory ExchangeTerminalError.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'kind', 'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for ExchangeTerminalError');
+      }
+    }
+    return ExchangeTerminalError(
+      kind: TransportErrorKind.fromJson(json['kind']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'error',
+        'kind': kind.toJson(),
+      };
+}
+
+final class ExchangeTerminalAbandoned extends ExchangeTerminal {
+  const ExchangeTerminalAbandoned();
+  @override
+  String get type => 'abandoned';
+  factory ExchangeTerminalAbandoned.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'type'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for ExchangeTerminalAbandoned');
+      }
+    }
+    return ExchangeTerminalAbandoned();
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'abandoned',
+      };
+}
+
+/// Relative microsecond timestamps measured from exchange start.
+final class ExchangeTiming {
+  final int? responseHeadOffsetUs;
+  final int? terminalOffsetUs;
+  const ExchangeTiming({
+    this.responseHeadOffsetUs,
+    this.terminalOffsetUs,
+  });
+  factory ExchangeTiming.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'responseHeadOffsetUs', 'terminalOffsetUs'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for ExchangeTiming');
+      }
+    }
+    return ExchangeTiming(
+      responseHeadOffsetUs: json['responseHeadOffsetUs'] as int?,
+      terminalOffsetUs: json['terminalOffsetUs'] as int?,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        if (responseHeadOffsetUs != null)
+          'responseHeadOffsetUs': responseHeadOffsetUs,
+        if (terminalOffsetUs != null) 'terminalOffsetUs': terminalOffsetUs,
       };
 }
 
@@ -5380,6 +6277,21 @@ enum FinishReasonUnified {
   const FinishReasonUnified(this.wireValue);
   final String wireValue;
   static FinishReasonUnified fromJson(Object? value) =>
+      values.firstWhere((item) => item.wireValue == value);
+  String toJson() => wireValue;
+}
+
+/// Reason a field value was withheld by capture or sensitivity policy.
+enum ForbiddenReason {
+  capturePolicy('capture-policy'),
+  sensitiveField('sensitive-field'),
+  unknownMedia('unknown-media'),
+  unparsed('unparsed'),
+  unverifiedText('unverified-text');
+
+  const ForbiddenReason(this.wireValue);
+  final String wireValue;
+  static ForbiddenReason fromJson(Object? value) =>
       values.firstWhere((item) => item.wireValue == value);
   String toJson() => wireValue;
 }
@@ -6463,98 +7375,6 @@ final class HandleResult {
       };
 }
 
-/// ③ HTTP 侧:单次 attempt 的 wire 交换。
-final class HttpExchange {
-  /// Core operation attempt, starting at 1. Attempt numbers are unique
-  /// across the whole call, including composite child steps, so
-  /// `(attempt, exchange_index)` alone still identifies an exchange.
-  final int attempt;
-  final String? error;
-
-  /// HTTP exchange within the operation attempt, starting at 1.
-  final int exchangeIndex;
-
-  /// 流式:该 exchange 是否已终结(收到 response 补全)。非流式恒 true。
-  final bool finalized;
-  final HttpRecord request;
-
-  /// None = 请求失败未获响应。
-  final ResponseRecord? response;
-
-  /// Composite step this exchange belongs to (e.g. `router[0]:openai/gpt-4o`
-  /// or `moa.ref[1]:...`). `None` for a plain, non-composite operation.
-  final String? step;
-  final TimingRecord timing;
-  const HttpExchange({
-    required this.attempt,
-    this.error,
-    required this.exchangeIndex,
-    required this.finalized,
-    required this.request,
-    this.response,
-    this.step,
-    required this.timing,
-  });
-  factory HttpExchange.fromJson(Map<String, dynamic> json) {
-    return HttpExchange(
-      attempt: json['attempt'] as int,
-      error: json['error'] as String?,
-      exchangeIndex: json['exchangeIndex'] as int,
-      finalized: json['finalized'] as bool,
-      request: HttpRecord.fromJson(json['request'] as Map<String, dynamic>),
-      response: json['response'] == null
-          ? null
-          : ResponseRecord.fromJson(json['response'] as Map<String, dynamic>),
-      step: json['step'] as String?,
-      timing: TimingRecord.fromJson(json['timing'] as Map<String, dynamic>),
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'attempt': attempt,
-        if (error != null) 'error': error,
-        'exchangeIndex': exchangeIndex,
-        'finalized': finalized,
-        'request': request.toJson(),
-        if (response != null) 'response': response!.toJson(),
-        if (step != null) 'step': step,
-        'timing': timing.toJson(),
-      };
-}
-
-final class HttpRecord {
-  /// 明文(脱敏后);None = 无 body。
-  final String? body;
-
-  /// 敏感头(authorization/cookie/含 api-key/key/x-amz-security-token 等)已脱敏为 "\[REDACTED\]"。
-  final List<List<String>> headers;
-  final String method;
-  final String url;
-  const HttpRecord({
-    this.body,
-    required this.headers,
-    required this.method,
-    required this.url,
-  });
-  factory HttpRecord.fromJson(Map<String, dynamic> json) {
-    return HttpRecord(
-      body: json['body'] as String?,
-      headers: (json['headers'] as List)
-          .map((item) => (item as List).cast<String>())
-          .toList(),
-      method: json['method'] as String,
-      url: json['url'] as String,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        if (body != null) 'body': body,
-        'headers': headers,
-        'method': method,
-        'url': url,
-      };
-}
-
 /// Options passed to [`ImageModel::do_generate`].
 ///
 /// Aligned with V4 `ImageModelV4CallOptions`.
@@ -6933,28 +7753,22 @@ final class InputAudioFormat {
       };
 }
 
-/// ① 输入侧:完整调用参数,足以重建 generate_text 调用。
+/// Captured operation input payload.
 final class InputRecord {
-  final RecordingOperation? operation;
-
-  /// 序列化的 CallOptions(abort_signal 已 serde skip),
-  /// 加上所在操作的 `max_retries` / `timeout` / `session_id`
-  /// (`OperationSettings`);headers/provider_options 已递归脱敏。
   final Object? options;
-
-  /// 完整 prompt(消息数组,含 ContentPart::Image 等多模态)。Loads as
-  /// empty when this version cannot read it ([`Self::unreadable_prompt`]).
   final List<LanguageModelMessage> prompt;
   const InputRecord({
-    this.operation,
     required this.options,
     required this.prompt,
   });
   factory InputRecord.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'options', 'prompt'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for InputRecord');
+      }
+    }
     return InputRecord(
-      operation: json['operation'] == null
-          ? null
-          : RecordingOperation.fromJson(json['operation']),
       options: json['options'],
       prompt: (json['prompt'] as List)
           .map((item) =>
@@ -6964,7 +7778,6 @@ final class InputRecord {
   }
 
   Map<String, dynamic> toJson() => {
-        if (operation != null) 'operation': operation!.toJson(),
         'options': options,
         'prompt': prompt.map((item) => item.toJson()).toList(),
       };
@@ -7806,6 +8619,19 @@ final class MiddlewareParams {
       };
 }
 
+/// Reason an otherwise eligible field value is absent.
+enum MissingReason {
+  sizeLimit('size-limit'),
+  dropped('dropped'),
+  notObserved('not-observed');
+
+  const MissingReason(this.wireValue);
+  final String wireValue;
+  static MissingReason fromJson(Object? value) =>
+      values.firstWhere((item) => item.wireValue == value);
+  String toJson() => wireValue;
+}
+
 /// Reference-failure policy.
 enum MoaFailMode {
   bestEffort('best-effort'),
@@ -7918,6 +8744,74 @@ enum ModalityKind {
   static ModalityKind fromJson(Object? value) =>
       values.firstWhere((item) => item.wireValue == value);
   String toJson() => wireValue;
+}
+
+/// One logical model-call attempt in the operation call tree.
+final class ModelCallRecord {
+  final int attempt;
+  final RecordedModel model;
+  final ModelCallRef? parent;
+  final int seq;
+  final String? stepLabel;
+  const ModelCallRecord({
+    required this.attempt,
+    required this.model,
+    this.parent,
+    required this.seq,
+    this.stepLabel,
+  });
+  factory ModelCallRecord.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'attempt', 'model', 'parent', 'seq', 'stepLabel'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for ModelCallRecord');
+      }
+    }
+    return ModelCallRecord(
+      attempt: json['attempt'] as int,
+      model: RecordedModel.fromJson(json['model'] as Map<String, dynamic>),
+      parent: json['parent'] == null
+          ? null
+          : ModelCallRef.fromJson(json['parent'] as Map<String, dynamic>),
+      seq: json['seq'] as int,
+      stepLabel: json['stepLabel'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'attempt': attempt,
+        'model': model.toJson(),
+        if (parent != null) 'parent': parent!.toJson(),
+        'seq': seq,
+        if (stepLabel != null) 'stepLabel': stepLabel,
+      };
+}
+
+/// Reference to one logical `(seq, attempt)` entry in `Recording.modelCalls`.
+final class ModelCallRef {
+  final int attempt;
+  final int seq;
+  const ModelCallRef({
+    required this.attempt,
+    required this.seq,
+  });
+  factory ModelCallRef.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'attempt', 'seq'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for ModelCallRef');
+      }
+    }
+    return ModelCallRef(
+      attempt: json['attempt'] as int,
+      seq: json['seq'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'attempt': attempt,
+        'seq': seq,
+      };
 }
 
 /// Model-level capability flags (more precise than provider-level `supports_*`).
@@ -8913,34 +9807,38 @@ enum Outcome {
   String toJson() => wireValue;
 }
 
-/// 最终结果摘要。
+/// Operation outcome summary with payload-bearing fields wrapped in [`Captured`].
 final class OutcomeRecord {
-  /// The result `decide` returned (`DecideResult`), independent of a
-  /// provider's wire format.
-  final Object? decisionResult;
-  final String? error;
-
-  /// Lossless structured domain error. In particular, `RetryError.errors`
-  /// keeps the complete attempt history rather than only its display text.
-  final Object? errorValue;
+  final CapturedJsonValue decisionResult;
+  final RecordedOutcomeError? error;
+  final CapturedErrorDetail errorDetail;
   final String? finishReason;
   final OutcomeStatus status;
-
-  /// 序列化的 Usage。
   final Object? usage;
   const OutcomeRecord({
-    this.decisionResult,
+    required this.decisionResult,
     this.error,
-    this.errorValue,
+    required this.errorDetail,
     this.finishReason,
     required this.status,
     this.usage,
   });
   factory OutcomeRecord.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'decisionResult', 'error', 'errorDetail', 'finishReason', 'status', 'usage'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for OutcomeRecord');
+      }
+    }
     return OutcomeRecord(
-      decisionResult: json['decisionResult'],
-      error: json['error'] as String?,
-      errorValue: json['errorValue'],
+      decisionResult: CapturedJsonValue.fromJson(
+          json['decisionResult'] as Map<String, dynamic>),
+      error: json['error'] == null
+          ? null
+          : RecordedOutcomeError.fromJson(
+              json['error'] as Map<String, dynamic>),
+      errorDetail: CapturedErrorDetail.fromJson(
+          json['errorDetail'] as Map<String, dynamic>),
       finishReason: json['finishReason'] as String?,
       status: OutcomeStatus.fromJson(json['status']),
       usage: json['usage'],
@@ -8948,19 +9846,18 @@ final class OutcomeRecord {
   }
 
   Map<String, dynamic> toJson() => {
-        if (decisionResult != null) 'decisionResult': decisionResult,
-        if (error != null) 'error': error,
-        if (errorValue != null) 'errorValue': errorValue,
+        'decisionResult': decisionResult.toJson(),
+        if (error != null) 'error': error!.toJson(),
+        'errorDetail': errorDetail.toJson(),
         if (finishReason != null) 'finishReason': finishReason,
         'status': status.toJson(),
         if (usage != null) 'usage': usage,
       };
 }
 
-/// 调用终结状态。
+/// Terminal operation status persisted in Schema 3.
 enum OutcomeStatus {
   success('success'),
-  pending('pending'),
   error('error'),
   incomplete('incomplete'),
   cancelled('cancelled');
@@ -9899,41 +10796,6 @@ final class ProviderModelParams {
       };
 }
 
-/// ② 配置侧:provider 身份(请求回放重建用)。
-///
-/// 只记身份,不记配置:回放时按 `provider_id` + `model_id` 重新构建 model,
-/// 凭证与 base URL 只来自环境/registry(RFC-0036 §3.3)。
-final class ProviderRecord {
-  /// `model.model_id()`,如 "gpt-4o"。
-  final String modelId;
-
-  /// `model.provider()`,如 "openai.chat"。
-  final String provider;
-
-  /// provider 名(registry 名),回放重建的查找键,如 "openai"、"deepseek"。
-  /// Empty in a recording written by aimux 0.5 or earlier, which has none
-  /// ([`Self::registry_id`]).
-  final String providerId;
-  const ProviderRecord({
-    required this.modelId,
-    required this.provider,
-    required this.providerId,
-  });
-  factory ProviderRecord.fromJson(Map<String, dynamic> json) {
-    return ProviderRecord(
-      modelId: json['modelId'] as String,
-      provider: json['provider'] as String,
-      providerId: json['providerId'] as String,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'modelId': modelId,
-        'provider': provider,
-        'providerId': providerId,
-      };
-}
-
 final class ProviderSettings {
   final StringOrEnv? accessKeyId;
   final StringOrEnv? accessToken;
@@ -10553,6 +11415,131 @@ enum ReasoningVisibility {
   String toJson() => wireValue;
 }
 
+/// Exchange phase relative to the enclosing operation.
+enum RecordedExchangePhase {
+  prepare('prepare'),
+  model('model'),
+  auxiliary('auxiliary');
+
+  const RecordedExchangePhase(this.wireValue);
+  final String wireValue;
+  static RecordedExchangePhase fromJson(Object? value) =>
+      values.firstWhere((item) => item.wireValue == value);
+  String toJson() => wireValue;
+}
+
+/// One ordered HTTP header entry; `value` is omitted when withheld by policy.
+final class RecordedHeader {
+  final String name;
+  final String? value;
+  const RecordedHeader({
+    required this.name,
+    this.value,
+  });
+  factory RecordedHeader.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'name', 'value'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for RecordedHeader');
+      }
+    }
+    return RecordedHeader(
+      name: json['name'] as String,
+      value: json['value'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        if (value != null) 'value': value,
+      };
+}
+
+/// Provider/model identity pair (`model.provider()`, `model.model_id()`).
+final class RecordedModel {
+  final String modelId;
+  final String provider;
+  const RecordedModel({
+    required this.modelId,
+    required this.provider,
+  });
+  factory RecordedModel.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'modelId', 'provider'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for RecordedModel');
+      }
+    }
+    return RecordedModel(
+      modelId: json['modelId'] as String,
+      provider: json['provider'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'modelId': modelId,
+        'provider': provider,
+      };
+}
+
+/// Structured registry model reference stored on `Recording.target.modelRef`.
+final class RecordedModelRef {
+  final String key;
+  final String method;
+  final String modelId;
+  final String namespace;
+  const RecordedModelRef({
+    required this.key,
+    required this.method,
+    required this.modelId,
+    required this.namespace,
+  });
+  factory RecordedModelRef.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'key', 'method', 'modelId', 'namespace'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for RecordedModelRef');
+      }
+    }
+    return RecordedModelRef(
+      key: json['key'] as String,
+      method: json['method'] as String,
+      modelId: json['modelId'] as String,
+      namespace: json['namespace'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+        'method': method,
+        'modelId': modelId,
+        'namespace': namespace,
+      };
+}
+
+/// Minimal structural error identity persisted under every capture policy.
+final class RecordedOutcomeError {
+  final String name;
+  const RecordedOutcomeError({
+    required this.name,
+  });
+  factory RecordedOutcomeError.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'name'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for RecordedOutcomeError');
+      }
+    }
+    return RecordedOutcomeError(
+      name: json['name'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+      };
+}
+
 final class RecorderExport {
   final String jsonl;
   const RecorderExport({
@@ -10670,98 +11657,91 @@ final class RecorderStatsJsonl extends RecorderStats {
       };
 }
 
-/// 一次完整调用的录制记录(三层 + call_id 关联)。
+/// Complete Schema 3 recording envelope for one operation.
 final class Recording {
-  /// 暴露逻辑调用 ID,关联三层。
   final String callId;
-
-  /// wire 是否完整(流式 body 未补全时为 false;由 writer 标记)。A call
-  /// that lost an event (full queue, writer gone) or was marked
-  /// inconsistent (duplicate attempt, unmatched update) is never complete.
+  final CapturePolicy capturePolicy;
   final bool complete;
-
-  /// ③ HTTP 侧:实际 wire 交换(per-attempt 一条)。
-  final List<HttpExchange> exchanges;
-
-  /// ① 输入侧:调用参数(prompt + options)。
-  final InputRecord input;
-
-  /// 最终结果摘要(状态 + finish_reason + usage)。
+  final List<Exchange> exchanges;
+  final CapturedInput input;
+  final List<ModelCallRecord> modelCalls;
+  final RecordingOperation operation;
   final OutcomeRecord outcome;
-
-  /// ② 配置侧:provider 身份与配置。
-  final ProviderRecord provider;
-
-  /// ISO 8601 时间戳。
   final String recordedAt;
-
-  /// 格式版本。Written as [`RECORDING_SCHEMA`]; schemas 1 and 2 are read.
-  /// Recordings written by aimux 0.5 and earlier also carry a configuration
-  /// snapshot under `provider` (base URL, key source, profile, provider
-  /// options), which is ignored, and write the envelope's keys snake_case
-  /// (`call_id`, `recorded_at`, ...), which are read as aliases of the
-  /// camelCase keys this version writes.
+  final Replayability replayability;
   final int schema;
-
-  /// 会话归组(RFC-0024 P3):所在会话 id。None = 未归组(无 session_id 且
-  /// 推断关闭)。由 `Recorder::record_session` 填充,写入 InputRecord 之前
-  /// 或之后均可(writer 端按 call_id 合并)。
   final String? sessionId;
-
-  /// 会话内步号(0 起,由 SessionStore 分配)。与 `session_id` 同生命周期。
-  final int? step;
-
-  /// 传输层封闭信号:层 B 声明"不再有 exchange"(P1:层 A 收尾自动发;
-  /// P2:由层 B 发送)。false = 仍可能来 exchange(记录暂不可定稿)。
+  final int? sessionStep;
+  final RecordingTarget target;
   final bool transportClosed;
   const Recording({
     required this.callId,
+    required this.capturePolicy,
     required this.complete,
     required this.exchanges,
     required this.input,
+    required this.modelCalls,
+    required this.operation,
     required this.outcome,
-    required this.provider,
     required this.recordedAt,
+    required this.replayability,
     required this.schema,
     this.sessionId,
-    this.step,
+    this.sessionStep,
+    required this.target,
     required this.transportClosed,
   });
   factory Recording.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'callId', 'capturePolicy', 'complete', 'exchanges', 'input', 'modelCalls', 'operation', 'outcome', 'recordedAt', 'replayability', 'schema', 'sessionId', 'sessionStep', 'target', 'transportClosed'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for Recording');
+      }
+    }
     return Recording(
       callId: json['callId'] as String,
+      capturePolicy: CapturePolicy.fromJson(json['capturePolicy']),
       complete: json['complete'] as bool,
       exchanges: (json['exchanges'] as List)
-          .map((item) => HttpExchange.fromJson(item as Map<String, dynamic>))
+          .map((item) => Exchange.fromJson(item as Map<String, dynamic>))
           .toList(),
-      input: InputRecord.fromJson(json['input'] as Map<String, dynamic>),
+      input: CapturedInput.fromJson(json['input'] as Map<String, dynamic>),
+      modelCalls: (json['modelCalls'] as List)
+          .map((item) => ModelCallRecord.fromJson(item as Map<String, dynamic>))
+          .toList(),
+      operation: RecordingOperation.fromJson(json['operation']),
       outcome: OutcomeRecord.fromJson(json['outcome'] as Map<String, dynamic>),
-      provider:
-          ProviderRecord.fromJson(json['provider'] as Map<String, dynamic>),
       recordedAt: json['recordedAt'] as String,
+      replayability:
+          Replayability.fromJson(json['replayability'] as Map<String, dynamic>),
       schema: json['schema'] as int,
       sessionId: json['sessionId'] as String?,
-      step: json['step'] as int?,
+      sessionStep: json['sessionStep'] as int?,
+      target: RecordingTarget.fromJson(json['target'] as Map<String, dynamic>),
       transportClosed: json['transportClosed'] as bool,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'callId': callId,
+        'capturePolicy': capturePolicy.toJson(),
         'complete': complete,
         'exchanges': exchanges.map((item) => item.toJson()).toList(),
         'input': input.toJson(),
+        'modelCalls': modelCalls.map((item) => item.toJson()).toList(),
+        'operation': operation.toJson(),
         'outcome': outcome.toJson(),
-        'provider': provider.toJson(),
         'recordedAt': recordedAt,
+        'replayability': replayability.toJson(),
         'schema': schema,
         if (sessionId != null) 'sessionId': sessionId,
-        if (step != null) 'step': step,
+        if (sessionStep != null) 'sessionStep': sessionStep,
+        'target': target.toJson(),
         'transportClosed': transportClosed,
       };
 }
 
-/// Operation stored in a unified recording. Older recordings are language calls.
+/// Recorded operation kind.
 enum RecordingOperation {
   languageModel('language-model'),
   decision('decision');
@@ -10771,6 +11751,35 @@ enum RecordingOperation {
   static RecordingOperation fromJson(Object? value) =>
       values.firstWhere((item) => item.wireValue == value);
   String toJson() => wireValue;
+}
+
+/// Operation target metadata.
+final class RecordingTarget {
+  final RecordedModel model;
+  final RecordedModelRef? modelRef;
+  const RecordingTarget({
+    required this.model,
+    this.modelRef,
+  });
+  factory RecordingTarget.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'model', 'modelRef'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for RecordingTarget');
+      }
+    }
+    return RecordingTarget(
+      model: RecordedModel.fromJson(json['model'] as Map<String, dynamic>),
+      modelRef: json['modelRef'] == null
+          ? null
+          : RecordedModelRef.fromJson(json['modelRef'] as Map<String, dynamic>),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'model': model.toJson(),
+        if (modelRef != null) 'modelRef': modelRef!.toJson(),
+      };
 }
 
 final class RegistryCreateParams {
@@ -11178,23 +12187,26 @@ final class ReplayPlannedCall {
   final String callId;
   final bool liveSupported;
   final RecordingOperation operation;
-  final ProviderRecord provider;
+  final Replayability replayability;
   final bool requiresTarget;
+  final RecordingTarget target;
   const ReplayPlannedCall({
     required this.callId,
     required this.liveSupported,
     required this.operation,
-    required this.provider,
+    required this.replayability,
     required this.requiresTarget,
+    required this.target,
   });
   factory ReplayPlannedCall.fromJson(Map<String, dynamic> json) {
     return ReplayPlannedCall(
       callId: json['callId'] as String,
       liveSupported: json['liveSupported'] as bool,
       operation: RecordingOperation.fromJson(json['operation']),
-      provider:
-          ProviderRecord.fromJson(json['provider'] as Map<String, dynamic>),
+      replayability:
+          Replayability.fromJson(json['replayability'] as Map<String, dynamic>),
       requiresTarget: json['requiresTarget'] as bool,
+      target: RecordingTarget.fromJson(json['target'] as Map<String, dynamic>),
     );
   }
 
@@ -11202,44 +12214,57 @@ final class ReplayPlannedCall {
         'callId': callId,
         'liveSupported': liveSupported,
         'operation': operation.toJson(),
-        'provider': provider.toJson(),
+        'replayability': replayability.toJson(),
         'requiresTarget': requiresTarget,
+        'target': target.toJson(),
       };
 }
 
 final class ReplayRecordingInfo {
   final String callId;
+  final CapturePolicy capturePolicy;
   final bool complete;
+  final int? errorCode;
   final int exchangeCount;
   final RecordingOperation operation;
-  final ProviderRecord provider;
+  final Replayability replayability;
+  final RecordingTarget target;
   final bool transportClosed;
   const ReplayRecordingInfo({
     required this.callId,
+    required this.capturePolicy,
     required this.complete,
+    this.errorCode,
     required this.exchangeCount,
     required this.operation,
-    required this.provider,
+    required this.replayability,
+    required this.target,
     required this.transportClosed,
   });
   factory ReplayRecordingInfo.fromJson(Map<String, dynamic> json) {
     return ReplayRecordingInfo(
       callId: json['callId'] as String,
+      capturePolicy: CapturePolicy.fromJson(json['capturePolicy']),
       complete: json['complete'] as bool,
+      errorCode: json['errorCode'] as int?,
       exchangeCount: json['exchangeCount'] as int,
       operation: RecordingOperation.fromJson(json['operation']),
-      provider:
-          ProviderRecord.fromJson(json['provider'] as Map<String, dynamic>),
+      replayability:
+          Replayability.fromJson(json['replayability'] as Map<String, dynamic>),
+      target: RecordingTarget.fromJson(json['target'] as Map<String, dynamic>),
       transportClosed: json['transportClosed'] as bool,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'callId': callId,
+        'capturePolicy': capturePolicy.toJson(),
         'complete': complete,
+        if (errorCode != null) 'errorCode': errorCode,
         'exchangeCount': exchangeCount,
         'operation': operation.toJson(),
-        'provider': provider.toJson(),
+        'replayability': replayability.toJson(),
+        'target': target.toJson(),
         'transportClosed': transportClosed,
       };
 }
@@ -11257,6 +12282,37 @@ final class ReplaySessionHandle {
 
   Map<String, dynamic> toJson() => {
         'handle': handle.toJson(),
+      };
+}
+
+/// Computed replayability flags and machine-readable reason codes.
+final class Replayability {
+  final bool live;
+  final bool mock;
+  final List<String> reasons;
+  const Replayability({
+    required this.live,
+    required this.mock,
+    required this.reasons,
+  });
+  factory Replayability.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'live', 'mock', 'reasons'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for Replayability');
+      }
+    }
+    return Replayability(
+      live: json['live'] as bool,
+      mock: json['mock'] as bool,
+      reasons: (json['reasons'] as List).cast<String>(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'live': live,
+        'mock': mock,
+        'reasons': reasons,
       };
 }
 
@@ -11556,6 +12612,33 @@ final class RerankingResult {
       };
 }
 
+/// One raw response body chunk with microsecond offset from exchange start.
+final class ResponseChunk {
+  final String data;
+  final int offsetUs;
+  const ResponseChunk({
+    required this.data,
+    required this.offsetUs,
+  });
+  factory ResponseChunk.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'data', 'offsetUs'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for ResponseChunk');
+      }
+    }
+    return ResponseChunk(
+      data: json['data'] as String,
+      offsetUs: json['offsetUs'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'data': data,
+        'offsetUs': offsetUs,
+      };
+}
+
 /// Response information for telemetry and debugging.
 ///
 /// Aligned with the `response` object that appears on most V4 model results.
@@ -11607,43 +12690,6 @@ final class ResponseInfo {
         if (id != null) 'id': id,
         if (modelId != null) 'modelId': modelId,
         if (timestamp != null) 'timestamp': timestamp!.toJson(),
-      };
-}
-
-final class ResponseRecord {
-  /// 非流式:完整 JSON;流式:原始 SSE 拼接文本(上限截断)。
-  final String? body;
-  final List<List<String>> headers;
-  final int status;
-  final int? streamChunks;
-
-  /// 首字节延迟(流式)。
-  final int? ttfbMs;
-  const ResponseRecord({
-    this.body,
-    required this.headers,
-    required this.status,
-    this.streamChunks,
-    this.ttfbMs,
-  });
-  factory ResponseRecord.fromJson(Map<String, dynamic> json) {
-    return ResponseRecord(
-      body: json['body'] as String?,
-      headers: (json['headers'] as List)
-          .map((item) => (item as List).cast<String>())
-          .toList(),
-      status: json['status'] as int,
-      streamChunks: json['streamChunks'] as int?,
-      ttfbMs: json['ttfbMs'] as int?,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        if (body != null) 'body': body,
-        'headers': headers,
-        'status': status,
-        if (streamChunks != null) 'streamChunks': streamChunks,
-        if (ttfbMs != null) 'ttfbMs': ttfbMs,
       };
 }
 
@@ -14715,27 +15761,6 @@ final class Timestamp {
   Object? toJson() => value;
 }
 
-final class TimingRecord {
-  /// ms 级延迟,TS 用 number(远小于 2^53,避免 bigint)。
-  final int latencyMs;
-  final int? ttfbMs;
-  const TimingRecord({
-    required this.latencyMs,
-    this.ttfbMs,
-  });
-  factory TimingRecord.fromJson(Map<String, dynamic> json) {
-    return TimingRecord(
-      latencyMs: json['latencyMs'] as int,
-      ttfbMs: json['ttfbMs'] as int?,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'latencyMs': latencyMs,
-        if (ttfbMs != null) 'ttfbMs': ttfbMs,
-      };
-}
-
 /// A tool that can be either a user-defined function tool or a
 /// provider-defined tool. Mirrors the V4
 /// `Array<LanguageModelV4FunctionTool | LanguageModelV4ProviderTool>`.
@@ -17495,6 +18520,21 @@ enum TranscriptionTimestampGranularity {
   String toJson() => wireValue;
 }
 
+/// Coarse transport error classification recorded on failed exchanges.
+enum TransportErrorKind {
+  connect('connect'),
+  timeout('timeout'),
+  aborted('aborted'),
+  io('io'),
+  other('other');
+
+  const TransportErrorKind(this.wireValue);
+  final String wireValue;
+  static TransportErrorKind fromJson(Object? value) =>
+      values.firstWhere((item) => item.wireValue == value);
+  String toJson() => wireValue;
+}
+
 sealed class TransportParams {
   const TransportParams();
   String get kind;
@@ -17628,6 +18668,33 @@ final class TransportProxy {
         if (httpUrl != null) 'http_url': httpUrl,
         if (httpsUrl != null) 'https_url': httpsUrl,
         if (noProxy != null) 'no_proxy': noProxy,
+      };
+}
+
+/// Byte counts recorded when body capture stops at `RECORDING_BODY_BUDGET`.
+final class TruncationInfo {
+  final int capturedBytes;
+  final int originalBytes;
+  const TruncationInfo({
+    required this.capturedBytes,
+    required this.originalBytes,
+  });
+  factory TruncationInfo.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'capturedBytes', 'originalBytes'};
+    for (final key in json.keys) {
+      if (!allowedKeys.contains(key)) {
+        throw FormatException('Unknown field $key for TruncationInfo');
+      }
+    }
+    return TruncationInfo(
+      capturedBytes: json['capturedBytes'] as int,
+      originalBytes: json['originalBytes'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'capturedBytes': capturedBytes,
+        'originalBytes': originalBytes,
       };
 }
 

@@ -1,0 +1,9 @@
+{
+  "kind": "recording",
+  "code": 109,
+  "message": "offline construction unavailable for provider 'amazon_bedrock'",
+  "error": {
+    "name": "OfflineConstructionUnavailable",
+    "provider": "amazon_bedrock"
+  }
+}

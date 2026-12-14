@@ -145,7 +145,7 @@ def recording(method):
         reader = multiprocessing.Process(target=_fifo_reader, args=(str(path), opened, drain))
         reader.start()
         client, recorder = aimux.Client(), None
-        params = {"backend": {"type": "jsonl", "directory": directory}, "capturePolicy": "full"}
+        params = {"backend": {"type": "jsonl", "directory": directory}, "capturePolicy": "payload"}
         try:
             if method == "create":
                 def invoke():

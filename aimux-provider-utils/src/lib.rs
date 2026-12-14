@@ -21,6 +21,7 @@ pub mod diagnostic_scope;
 pub mod download_blob;
 pub mod download_guard;
 mod exchange_meta;
+pub mod exchange_policy;
 pub mod extract_lines;
 pub mod extract_response_headers;
 pub mod fetch;
@@ -77,6 +78,11 @@ pub use diagnostic_scope::{
 };
 pub use download_blob::download_blob;
 pub use download_guard::same_origin;
+pub use exchange_policy::{
+    BASELINE_AUTHENTICATION_HEADERS, BASELINE_AUTHENTICATION_QUERY, BASELINE_EXCHANGE_POLICY,
+    BASELINE_NONSEMANTIC_HEADERS, BASELINE_SEMANTIC_HEADERS, ExchangePolicy, ExchangePolicyLookup,
+    HeaderClass, baseline_exchange_policy,
+};
 pub use extract_lines::extract_lines;
 pub use fetch::{
     Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, PinnedFetch,
@@ -133,8 +139,8 @@ pub use post_to_api::{
 };
 pub use provider_headers::{AuthScheme, Credential, ProviderHeaders};
 pub use redaction::{
-    is_sensitive_key, redact_error_context, redact_json, sanitize_location_header, sanitize_url,
-    sanitize_url_str,
+    is_sensitive_key, json_would_redact, redact_error_context, redact_json,
+    sanitize_location_header, sanitize_url, sanitize_url_str,
 };
 pub use resolvable::Resolvable;
 pub use resolve_provider_options::{

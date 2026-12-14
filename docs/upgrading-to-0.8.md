@@ -224,6 +224,15 @@ If you diff cassettes or build tooling on `exchanges[]`, the recording
 Old cassettes replay unchanged: the replay matchers key on the prompt,
 provider and model, not on request bodies or headers.
 
+> **Note for `0.9.0` (RFC-0048):** Recording Schema 2 is superseded in `0.9.0`
+> by strict **Schema 3** (`RECORDING_SCHEMA = 3`, `capturePolicy: "metadata" | "payload"`,
+> `ReplaySet`, and `target.modelRef` live replay; non-3 cassettes return
+> `UnsupportedRecordingSchema`). The 0.8 SSE completion-marker and redirect
+> distinction above is preserved explicitly at the transport terminal layer via
+> `terminal: { "type": "completed", "by": "eof" | "protocol-marker" | "redirect" }`
+> vs `{ "type": "abandoned" }` (RFC-0051 §7.1). See `CHANGELOG.md` → `[Unreleased]`
+> and `rfc/0048-recording-schema-3-and-transport-replay.md`.
+
 ## Bindings
 
 No source change. Rebuild against the 0.8.0 native library so the

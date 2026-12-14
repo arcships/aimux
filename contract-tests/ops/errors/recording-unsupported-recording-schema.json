@@ -1,0 +1,9 @@
+{
+  "kind": "recording",
+  "code": 106,
+  "message": "unsupported recording schema 2: only schema 3 is supported",
+  "error": {
+    "name": "UnsupportedRecordingSchema",
+    "found": 2
+  }
+}

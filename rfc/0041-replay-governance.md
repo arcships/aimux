@@ -99,6 +99,8 @@ Decision（RFC-0037/0038）作为普通 operation 录制与回放，不另建格
 
 `Captured<T>` 的规范 JSON 为共享 codec 中的显式 `type` 标签联合：`{"type":"captured","value":T}`、`{"type":"forbidden","reason":"..."}`、`{"type":"missing","reason":"..."}`。不能以 null 同时表示未请求、被策略禁止和丢失。截断另记录 original length、captured length、算法/摘要可用性，不用一段合法 JSON 假装完整 body。
 
+> 修订（RFC-0048 §3 / §9）：schema 3 落盘时 `outcome` 仅对可能携带正文或外部值的 `errorDetail` / `decisionResult` 包装 `Captured<T>`（`status` / `finishReason` / `usage` / `error.name` 始终保留结构字段）；`Captured<T>` 增加 `{"type":"not-applicable"}` 变体表示该值本就不存在；顶层暂不写 `wsSessions` 且首个写出 schema 3 的版本发布后字段集合封闭（拒绝未知字段，新增字段升版本）；传输错误终态只记枚举 `kind`、不存错误正文。
+
 ### 4.2 completion barrier
 
 operation 终结后仍等全部 producer/child/pump/WS/body guard 关闭；所有已登记 exchange 必须终结且无必需控制事件丢失，才可写 `complete=true`。`do_stream` 返回、收到 Finish、用户不再 poll 三者都不能独自替代 barrier。

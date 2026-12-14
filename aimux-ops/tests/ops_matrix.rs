@@ -317,7 +317,10 @@ async fn handle_exhausted_negative_state_behaves_per_contract() {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use aimux_devtools::recording::{InputRecord, ProviderRecord, Recording};
+    use aimux_devtools::recording::{
+        CapturePolicy, Captured, InputRecord, OutcomeRecord, OutcomeStatus, RECORDING_SCHEMA,
+        RecordedModel, Recording, RecordingOperation, RecordingTarget, Replayability,
+    };
     use aimux_ops::dispatch;
     use aimux_ops::envelope::{OpsError, ProtocolError};
     use aimux_ops::handle::{
@@ -546,7 +549,7 @@ async fn handle_exhausted_negative_state_behaves_per_contract() {
         ctx(owner),
         HandleId(0),
         "recorder.create",
-        json!({"backend": {"type": "ring"}, "capturePolicy": "full"}),
+        json!({"backend": {"type": "ring"}, "capturePolicy": "payload"}),
     )
     .await
     .unwrap();
@@ -566,13 +569,34 @@ async fn handle_exhausted_negative_state_behaves_per_contract() {
     .await
     .unwrap();
     let session_id = HandleId(session_created["handle"].as_str().unwrap().parse().unwrap());
-    let mut recording = Recording::new(
-        "exhaust-replay",
-        InputRecord::from_call_options(&CallOptions::default()),
-        ProviderRecord::new("openai", "openai.chat", "gpt-4o"),
-    );
-    recording.complete = true;
-    recording.transport_closed = true;
+    let recording = Recording {
+        schema: RECORDING_SCHEMA,
+        call_id: "exhaust-replay".into(),
+        recorded_at: "2026-12-14T00:00:00.000Z".into(),
+        operation: RecordingOperation::LanguageModel,
+        target: RecordingTarget {
+            model_ref: None,
+            model: RecordedModel {
+                provider: "openai.chat".into(),
+                model_id: "gpt-4o".into(),
+            },
+        },
+        session_id: None,
+        session_step: None,
+        capture_policy: CapturePolicy::Payload,
+        input: Captured::Captured {
+            value: InputRecord::from_call_options(&CallOptions::default()),
+        },
+        model_calls: Vec::new(),
+        exchanges: Vec::new(),
+        outcome: OutcomeRecord {
+            status: OutcomeStatus::Success,
+            ..Default::default()
+        },
+        complete: true,
+        transport_closed: true,
+        replayability: Replayability::default(),
+    };
     let recording_jsonl = serde_json::to_string(&recording).unwrap();
     let replay_created = dispatch::call(
         ctx(owner),
@@ -651,7 +675,7 @@ async fn handle_exhausted_negative_state_behaves_per_contract() {
             ctx(owner),
             HandleId(0),
             "recorder.create",
-            json!({"backend": {"type": "jsonl", "directory": jsonl_dir.to_string_lossy()}, "capturePolicy": "full"}),
+            json!({"backend": {"type": "jsonl", "directory": jsonl_dir.to_string_lossy()}, "capturePolicy": "payload"}),
         )
         .await
         .expect_err("jsonl recorder.create must fail with HandleExhausted");
@@ -853,7 +877,7 @@ async fn handle_exhausted_negative_state_behaves_per_contract() {
             (
                 "recorder.create",
                 HandleId(0),
-                json!({"backend": {"type": "ring"}, "capturePolicy": "full"}),
+                json!({"backend": {"type": "ring"}, "capturePolicy": "payload"}),
             ),
             ("sessionStore.create", HandleId(0), json!({"infer": false})),
             (

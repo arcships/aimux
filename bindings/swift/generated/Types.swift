@@ -1317,8 +1317,375 @@ public enum CancelResult: String, Codable, Equatable, Sendable {
     case alreadyTerminal = "alreadyTerminal"
 }
 
+/// Recording capture policy (RFC-0048 §3 / §7).
 public enum CapturePolicy: String, Codable, Equatable, Sendable {
-    case full = "full"
+    case metadata = "metadata"
+    case payload = "payload"
+}
+
+public enum CapturePolicyInput: String, Codable, Equatable, Sendable {
+    case metadata = "metadata"
+    case payload = "payload"
+}
+
+public indirect enum CapturedBase64: Codable, Equatable, Sendable {
+    case captured(value: String)
+    case forbidden(reason: ForbiddenReason)
+    case missing(reason: MissingReason)
+    case notApplicable
+    private enum CodingKeys: String, CodingKey {
+        case reason = "reason"
+        case type = "type"
+        case value = "value"
+    }
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        let tag = try c.decode(String.self, forKey: .type)
+        switch tag {
+        case "captured":
+            let allowed: Set<String> = ["value", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .captured(value: try c.decode(String.self, forKey: .value))
+            return
+        case "forbidden":
+            let allowed: Set<String> = ["reason", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .forbidden(reason: try c.decode(ForbiddenReason.self, forKey: .reason))
+            return
+        case "missing":
+            let allowed: Set<String> = ["reason", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .missing(reason: try c.decode(MissingReason.self, forKey: .reason))
+            return
+        case "not-applicable":
+            let allowed: Set<String> = ["type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .notApplicable
+            return
+        default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown CapturedBase64 tag \(tag)"))
+        }
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .captured(let v0):
+            try c.encode("captured", forKey: .type)
+            try c.encode(v0, forKey: .value)
+        case .forbidden(let v0):
+            try c.encode("forbidden", forKey: .type)
+            try c.encode(v0, forKey: .reason)
+        case .missing(let v0):
+            try c.encode("missing", forKey: .type)
+            try c.encode(v0, forKey: .reason)
+        case .notApplicable:
+            try c.encode("not-applicable", forKey: .type)
+        }
+    }
+}
+
+public indirect enum CapturedChunks: Codable, Equatable, Sendable {
+    case captured(value: [ResponseChunk])
+    case forbidden(reason: ForbiddenReason)
+    case missing(reason: MissingReason)
+    case notApplicable
+    private enum CodingKeys: String, CodingKey {
+        case reason = "reason"
+        case type = "type"
+        case value = "value"
+    }
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        let tag = try c.decode(String.self, forKey: .type)
+        switch tag {
+        case "captured":
+            let allowed: Set<String> = ["value", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .captured(value: try c.decode([ResponseChunk].self, forKey: .value))
+            return
+        case "forbidden":
+            let allowed: Set<String> = ["reason", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .forbidden(reason: try c.decode(ForbiddenReason.self, forKey: .reason))
+            return
+        case "missing":
+            let allowed: Set<String> = ["reason", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .missing(reason: try c.decode(MissingReason.self, forKey: .reason))
+            return
+        case "not-applicable":
+            let allowed: Set<String> = ["type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .notApplicable
+            return
+        default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown CapturedChunks tag \(tag)"))
+        }
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .captured(let v0):
+            try c.encode("captured", forKey: .type)
+            try c.encode(v0, forKey: .value)
+        case .forbidden(let v0):
+            try c.encode("forbidden", forKey: .type)
+            try c.encode(v0, forKey: .reason)
+        case .missing(let v0):
+            try c.encode("missing", forKey: .type)
+            try c.encode(v0, forKey: .reason)
+        case .notApplicable:
+            try c.encode("not-applicable", forKey: .type)
+        }
+    }
+}
+
+public indirect enum CapturedErrorDetail: Codable, Equatable, Sendable {
+    case captured(value: ErrorDetail)
+    case forbidden(reason: ForbiddenReason)
+    case missing(reason: MissingReason)
+    case notApplicable
+    private enum CodingKeys: String, CodingKey {
+        case reason = "reason"
+        case type = "type"
+        case value = "value"
+    }
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        let tag = try c.decode(String.self, forKey: .type)
+        switch tag {
+        case "captured":
+            let allowed: Set<String> = ["value", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .captured(value: try c.decode(ErrorDetail.self, forKey: .value))
+            return
+        case "forbidden":
+            let allowed: Set<String> = ["reason", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .forbidden(reason: try c.decode(ForbiddenReason.self, forKey: .reason))
+            return
+        case "missing":
+            let allowed: Set<String> = ["reason", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .missing(reason: try c.decode(MissingReason.self, forKey: .reason))
+            return
+        case "not-applicable":
+            let allowed: Set<String> = ["type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .notApplicable
+            return
+        default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown CapturedErrorDetail tag \(tag)"))
+        }
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .captured(let v0):
+            try c.encode("captured", forKey: .type)
+            try c.encode(v0, forKey: .value)
+        case .forbidden(let v0):
+            try c.encode("forbidden", forKey: .type)
+            try c.encode(v0, forKey: .reason)
+        case .missing(let v0):
+            try c.encode("missing", forKey: .type)
+            try c.encode(v0, forKey: .reason)
+        case .notApplicable:
+            try c.encode("not-applicable", forKey: .type)
+        }
+    }
+}
+
+public indirect enum CapturedInput: Codable, Equatable, Sendable {
+    case captured(value: InputRecord)
+    case forbidden(reason: ForbiddenReason)
+    case missing(reason: MissingReason)
+    case notApplicable
+    private enum CodingKeys: String, CodingKey {
+        case reason = "reason"
+        case type = "type"
+        case value = "value"
+    }
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        let tag = try c.decode(String.self, forKey: .type)
+        switch tag {
+        case "captured":
+            let allowed: Set<String> = ["value", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .captured(value: try c.decode(InputRecord.self, forKey: .value))
+            return
+        case "forbidden":
+            let allowed: Set<String> = ["reason", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .forbidden(reason: try c.decode(ForbiddenReason.self, forKey: .reason))
+            return
+        case "missing":
+            let allowed: Set<String> = ["reason", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .missing(reason: try c.decode(MissingReason.self, forKey: .reason))
+            return
+        case "not-applicable":
+            let allowed: Set<String> = ["type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .notApplicable
+            return
+        default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown CapturedInput tag \(tag)"))
+        }
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .captured(let v0):
+            try c.encode("captured", forKey: .type)
+            try c.encode(v0, forKey: .value)
+        case .forbidden(let v0):
+            try c.encode("forbidden", forKey: .type)
+            try c.encode(v0, forKey: .reason)
+        case .missing(let v0):
+            try c.encode("missing", forKey: .type)
+            try c.encode(v0, forKey: .reason)
+        case .notApplicable:
+            try c.encode("not-applicable", forKey: .type)
+        }
+    }
+}
+
+public indirect enum CapturedJsonValue: Codable, Equatable, Sendable {
+    case captured(value: JSONValue)
+    case forbidden(reason: ForbiddenReason)
+    case missing(reason: MissingReason)
+    case notApplicable
+    private enum CodingKeys: String, CodingKey {
+        case reason = "reason"
+        case type = "type"
+        case value = "value"
+    }
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        let tag = try c.decode(String.self, forKey: .type)
+        switch tag {
+        case "captured":
+            let allowed: Set<String> = ["value", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .captured(value: try c.decode(JSONValue.self, forKey: .value))
+            return
+        case "forbidden":
+            let allowed: Set<String> = ["reason", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .forbidden(reason: try c.decode(ForbiddenReason.self, forKey: .reason))
+            return
+        case "missing":
+            let allowed: Set<String> = ["reason", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .missing(reason: try c.decode(MissingReason.self, forKey: .reason))
+            return
+        case "not-applicable":
+            let allowed: Set<String> = ["type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .notApplicable
+            return
+        default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown CapturedJsonValue tag \(tag)"))
+        }
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .captured(let v0):
+            try c.encode("captured", forKey: .type)
+            try c.encode(v0, forKey: .value)
+        case .forbidden(let v0):
+            try c.encode("forbidden", forKey: .type)
+            try c.encode(v0, forKey: .reason)
+        case .missing(let v0):
+            try c.encode("missing", forKey: .type)
+            try c.encode(v0, forKey: .reason)
+        case .notApplicable:
+            try c.encode("not-applicable", forKey: .type)
+        }
+    }
 }
 
 /// In-memory catalogue: per-provider model specs, keyed by aimux provider
@@ -1744,6 +2111,14 @@ public struct CodexTokens: Codable, Equatable, Sendable {
     }
 }
 
+/// How a completed HTTP exchange finished at the transport or protocol layer
+/// (RFC-0051 §7.1, RFC-0048 §3).
+public enum CompletionReason: String, Codable, Equatable, Sendable {
+    case eof = "eof"
+    case protocolMarker = "protocol-marker"
+    case redirect = "redirect"
+}
+
 public struct CompletionTokensDetails: Codable, Equatable, Sendable {
     public var reasoningTokens: UInt32?
 
@@ -2157,9 +2532,9 @@ public indirect enum ContentPartInput: Codable, Equatable, Sendable {
 
 public struct CreateRecorderParams: Codable, Equatable, Sendable {
     public var backend: BackendConfig
-    public var capturePolicy: CapturePolicy
+    public var capturePolicy: CapturePolicyInput
 
-    public init(backend: BackendConfig, capturePolicy: CapturePolicy) {
+    public init(backend: BackendConfig, capturePolicy: CapturePolicyInput) {
         self.backend = backend
         self.capturePolicy = capturePolicy
     }
@@ -2176,7 +2551,7 @@ public struct CreateRecorderParams: Codable, Equatable, Sendable {
         }
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.backend = try c.decode(BackendConfig.self, forKey: .backend)
-        self.capturePolicy = try c.decode(CapturePolicy.self, forKey: .capturePolicy)
+        self.capturePolicy = try c.decode(CapturePolicyInput.self, forKey: .capturePolicy)
     }
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -2779,6 +3154,37 @@ public indirect enum ErrorCauseInput: Codable, Equatable, Sendable {
     }
 }
 
+/// Provenance-verified error message and structured AI SDK error value.
+public struct ErrorDetail: Codable, Equatable, Sendable {
+    public var message: String
+    public var value: JSONValue
+
+    public init(message: String, value: JSONValue) {
+        self.message = message
+        self.value = value
+    }
+    private enum CodingKeys: String, CodingKey {
+        case message = "message"
+        case value = "value"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.message = try c.decode(String.self, forKey: .message)
+        self.value = try c.decode(JSONValue.self, forKey: .value)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.message, forKey: .message)
+        try c.encode(self.value, forKey: .value)
+    }
+}
+
 public enum ErrorDomain: String, Codable, Equatable, Sendable {
     case aimux = "aimux"
     case recording = "recording"
@@ -2799,6 +3205,250 @@ public struct ErrorEnvelope: Codable, Equatable, Sendable {
         self.error = error
         self.kind = kind
         self.message = message
+    }
+}
+
+/// One transport-leaf HTTP exchange.
+public struct Exchange: Codable, Equatable, Sendable {
+    public var boundary: ExchangeBoundary
+    public var chunks: CapturedChunks
+    public var exchangeId: String
+    public var exchangeIndex: UInt32
+    public var modelCall: ModelCallRef
+    public var phase: RecordedExchangePhase
+    public var request: ExchangeRequest
+    public var response: ExchangeResponse?
+    public var terminal: ExchangeTerminal?
+    public var timing: ExchangeTiming
+    public var truncated: TruncationInfo?
+
+    public init(boundary: ExchangeBoundary, chunks: CapturedChunks, exchangeId: String, exchangeIndex: UInt32, modelCall: ModelCallRef, phase: RecordedExchangePhase, request: ExchangeRequest, response: ExchangeResponse? = nil, terminal: ExchangeTerminal? = nil, timing: ExchangeTiming, truncated: TruncationInfo? = nil) {
+        self.boundary = boundary
+        self.chunks = chunks
+        self.exchangeId = exchangeId
+        self.exchangeIndex = exchangeIndex
+        self.modelCall = modelCall
+        self.phase = phase
+        self.request = request
+        self.response = response
+        self.terminal = terminal
+        self.timing = timing
+        self.truncated = truncated
+    }
+    private enum CodingKeys: String, CodingKey {
+        case boundary = "boundary"
+        case chunks = "chunks"
+        case exchangeId = "exchangeId"
+        case exchangeIndex = "exchangeIndex"
+        case modelCall = "modelCall"
+        case phase = "phase"
+        case request = "request"
+        case response = "response"
+        case terminal = "terminal"
+        case timing = "timing"
+        case truncated = "truncated"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.boundary = try c.decode(ExchangeBoundary.self, forKey: .boundary)
+        self.chunks = try c.decode(CapturedChunks.self, forKey: .chunks)
+        self.exchangeId = try c.decode(String.self, forKey: .exchangeId)
+        self.exchangeIndex = try c.decode(UInt32.self, forKey: .exchangeIndex)
+        self.modelCall = try c.decode(ModelCallRef.self, forKey: .modelCall)
+        self.phase = try c.decode(RecordedExchangePhase.self, forKey: .phase)
+        self.request = try c.decode(ExchangeRequest.self, forKey: .request)
+        self.response = try c.decodeIfPresent(ExchangeResponse.self, forKey: .response)
+        self.terminal = try c.decodeIfPresent(ExchangeTerminal.self, forKey: .terminal)
+        self.timing = try c.decode(ExchangeTiming.self, forKey: .timing)
+        self.truncated = try c.decodeIfPresent(TruncationInfo.self, forKey: .truncated)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.boundary, forKey: .boundary)
+        try c.encode(self.chunks, forKey: .chunks)
+        try c.encode(self.exchangeId, forKey: .exchangeId)
+        try c.encode(self.exchangeIndex, forKey: .exchangeIndex)
+        try c.encode(self.modelCall, forKey: .modelCall)
+        try c.encode(self.phase, forKey: .phase)
+        try c.encode(self.request, forKey: .request)
+        try c.encodeIfPresent(self.response, forKey: .response)
+        try c.encodeIfPresent(self.terminal, forKey: .terminal)
+        try c.encode(self.timing, forKey: .timing)
+        try c.encodeIfPresent(self.truncated, forKey: .truncated)
+    }
+}
+
+/// Fixed observation boundary marker for Schema 3 HTTP exchanges.
+public enum ExchangeBoundary: String, Codable, Equatable, Sendable {
+    case transportLeaf = "transport-leaf"
+}
+
+/// Observed transport-leaf HTTP request.
+public struct ExchangeRequest: Codable, Equatable, Sendable {
+    public var body: CapturedBase64
+    public var headers: [RecordedHeader]
+    public var method: String
+    public var url: String
+
+    public init(body: CapturedBase64, headers: [RecordedHeader], method: String, url: String) {
+        self.body = body
+        self.headers = headers
+        self.method = method
+        self.url = url
+    }
+    private enum CodingKeys: String, CodingKey {
+        case body = "body"
+        case headers = "headers"
+        case method = "method"
+        case url = "url"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.body = try c.decode(CapturedBase64.self, forKey: .body)
+        self.headers = try c.decode([RecordedHeader].self, forKey: .headers)
+        self.method = try c.decode(String.self, forKey: .method)
+        self.url = try c.decode(String.self, forKey: .url)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.body, forKey: .body)
+        try c.encode(self.headers, forKey: .headers)
+        try c.encode(self.method, forKey: .method)
+        try c.encode(self.url, forKey: .url)
+    }
+}
+
+/// Observed transport-leaf HTTP response head.
+public struct ExchangeResponse: Codable, Equatable, Sendable {
+    public var headers: [RecordedHeader]
+    public var status: UInt16
+
+    public init(headers: [RecordedHeader], status: UInt16) {
+        self.headers = headers
+        self.status = status
+    }
+    private enum CodingKeys: String, CodingKey {
+        case headers = "headers"
+        case status = "status"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.headers = try c.decode([RecordedHeader].self, forKey: .headers)
+        self.status = try c.decode(UInt16.self, forKey: .status)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.headers, forKey: .headers)
+        try c.encode(self.status, forKey: .status)
+    }
+}
+
+/// Terminal state of one HTTP exchange.
+public indirect enum ExchangeTerminal: Codable, Equatable, Sendable {
+    case completed(by: CompletionReason)
+    case error(kind: TransportErrorKind)
+    case abandoned
+    private enum CodingKeys: String, CodingKey {
+        case by = "by"
+        case kind = "kind"
+        case type = "type"
+    }
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        let tag = try c.decode(String.self, forKey: .type)
+        switch tag {
+        case "abandoned":
+            let allowed: Set<String> = ["type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .abandoned
+            return
+        case "completed":
+            let allowed: Set<String> = ["by", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .completed(by: try c.decode(CompletionReason.self, forKey: .by))
+            return
+        case "error":
+            let allowed: Set<String> = ["kind", "type"]
+            for key in raw.allKeys {
+                if !allowed.contains(key.stringValue) {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+                }
+            }
+            self = .error(kind: try c.decode(TransportErrorKind.self, forKey: .kind))
+            return
+        default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown ExchangeTerminal tag \(tag)"))
+        }
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .completed(let v0):
+            try c.encode("completed", forKey: .type)
+            try c.encode(v0, forKey: .by)
+        case .error(let v0):
+            try c.encode("error", forKey: .type)
+            try c.encode(v0, forKey: .kind)
+        case .abandoned:
+            try c.encode("abandoned", forKey: .type)
+        }
+    }
+}
+
+/// Relative microsecond timestamps measured from exchange start.
+public struct ExchangeTiming: Codable, Equatable, Sendable {
+    public var responseHeadOffsetUs: UInt64?
+    public var terminalOffsetUs: UInt64?
+
+    public init(responseHeadOffsetUs: UInt64? = nil, terminalOffsetUs: UInt64? = nil) {
+        self.responseHeadOffsetUs = responseHeadOffsetUs
+        self.terminalOffsetUs = terminalOffsetUs
+    }
+    private enum CodingKeys: String, CodingKey {
+        case responseHeadOffsetUs = "responseHeadOffsetUs"
+        case terminalOffsetUs = "terminalOffsetUs"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.responseHeadOffsetUs = try c.decodeIfPresent(UInt64.self, forKey: .responseHeadOffsetUs)
+        self.terminalOffsetUs = try c.decodeIfPresent(UInt64.self, forKey: .terminalOffsetUs)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(self.responseHeadOffsetUs, forKey: .responseHeadOffsetUs)
+        try c.encodeIfPresent(self.terminalOffsetUs, forKey: .terminalOffsetUs)
     }
 }
 
@@ -2947,6 +3597,15 @@ public enum FinishReasonUnified: String, Codable, Equatable, Sendable {
     case error = "error"
     case other = "other"
     case interrupted = "interrupted"
+}
+
+/// Reason a field value was withheld by capture or sensitivity policy.
+public enum ForbiddenReason: String, Codable, Equatable, Sendable {
+    case capturePolicy = "capture-policy"
+    case sensitiveField = "sensitive-field"
+    case unknownMedia = "unknown-media"
+    case unparsed = "unparsed"
+    case unverifiedText = "unverified-text"
 }
 
 /// A tool definition passed to the model in `CallOptions.tools`.
@@ -3640,53 +4299,6 @@ public struct HandleResult: Codable, Equatable, Sendable {
     }
 }
 
-/// ③ HTTP 侧:单次 attempt 的 wire 交换。
-public struct HttpExchange: Codable, Equatable, Sendable {
-    /// Core operation attempt, starting at 1. Attempt numbers are unique
-    /// across the whole call, including composite child steps, so
-    /// `(attempt, exchange_index)` alone still identifies an exchange.
-    public var attempt: UInt32
-    public var error: String?
-    /// HTTP exchange within the operation attempt, starting at 1.
-    public var exchangeIndex: UInt32
-    /// 流式:该 exchange 是否已终结(收到 response 补全)。非流式恒 true。
-    public var finalized: Bool
-    public var request: HttpRecord
-    /// None = 请求失败未获响应。
-    public var response: ResponseRecord?
-    /// Composite step this exchange belongs to (e.g. `router[0]:openai/gpt-4o`
-    /// or `moa.ref[1]:...`). `None` for a plain, non-composite operation.
-    public var step: String?
-    public var timing: TimingRecord
-
-    public init(attempt: UInt32, error: String? = nil, exchangeIndex: UInt32, finalized: Bool, request: HttpRecord, response: ResponseRecord? = nil, step: String? = nil, timing: TimingRecord) {
-        self.attempt = attempt
-        self.error = error
-        self.exchangeIndex = exchangeIndex
-        self.finalized = finalized
-        self.request = request
-        self.response = response
-        self.step = step
-        self.timing = timing
-    }
-}
-
-public struct HttpRecord: Codable, Equatable, Sendable {
-    /// 明文(脱敏后);None = 无 body。
-    public var body: String?
-    /// 敏感头(authorization/cookie/含 api-key/key/x-amz-security-token 等)已脱敏为 "\[REDACTED\]"。
-    public var headers: [[String]]
-    public var method: String
-    public var url: String
-
-    public init(body: String? = nil, headers: [[String]], method: String, url: String) {
-        self.body = body
-        self.headers = headers
-        self.method = method
-        self.url = url
-    }
-}
-
 /// Options passed to [`ImageModel::do_generate`].
 ///
 /// Aligned with V4 `ImageModelV4CallOptions`.
@@ -3963,21 +4575,34 @@ public struct InputAudioFormat: Codable, Equatable, Sendable {
     }
 }
 
-/// ① 输入侧:完整调用参数,足以重建 generate_text 调用。
+/// Captured operation input payload.
 public struct InputRecord: Codable, Equatable, Sendable {
-    public var operation: RecordingOperation?
-    /// 序列化的 CallOptions(abort_signal 已 serde skip),
-    /// 加上所在操作的 `max_retries` / `timeout` / `session_id`
-    /// (`OperationSettings`);headers/provider_options 已递归脱敏。
     public var options: JSONValue
-    /// 完整 prompt(消息数组,含 ContentPart::Image 等多模态)。Loads as
-    /// empty when this version cannot read it ([`Self::unreadable_prompt`]).
     public var prompt: [LanguageModelMessage]
 
-    public init(operation: RecordingOperation? = nil, options: JSONValue, prompt: [LanguageModelMessage]) {
-        self.operation = operation
+    public init(options: JSONValue, prompt: [LanguageModelMessage]) {
         self.options = options
         self.prompt = prompt
+    }
+    private enum CodingKeys: String, CodingKey {
+        case options = "options"
+        case prompt = "prompt"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.options = try c.decode(JSONValue.self, forKey: .options)
+        self.prompt = try c.decode([LanguageModelMessage].self, forKey: .prompt)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.options, forKey: .options)
+        try c.encode(self.prompt, forKey: .prompt)
     }
 }
 
@@ -4419,6 +5044,13 @@ public struct MiddlewareParams: Codable, Equatable, Sendable {
     }
 }
 
+/// Reason an otherwise eligible field value is absent.
+public enum MissingReason: String, Codable, Equatable, Sendable {
+    case sizeLimit = "size-limit"
+    case dropped = "dropped"
+    case notObserved = "not-observed"
+}
+
 /// Reference-failure policy.
 public enum MoaFailMode: String, Codable, Equatable, Sendable {
     case bestEffort = "best-effort"
@@ -4513,6 +5145,83 @@ public enum ModalityKind: String, Codable, Equatable, Sendable {
     case videoModel = "videoModel"
     case searchModel = "searchModel"
     case decision = "decision"
+}
+
+/// One logical model-call attempt in the operation call tree.
+public struct ModelCallRecord: Codable, Equatable, Sendable {
+    public var attempt: UInt32
+    public var model: RecordedModel
+    public var parent: ModelCallRef?
+    public var seq: UInt64
+    public var stepLabel: String?
+
+    public init(attempt: UInt32, model: RecordedModel, parent: ModelCallRef? = nil, seq: UInt64, stepLabel: String? = nil) {
+        self.attempt = attempt
+        self.model = model
+        self.parent = parent
+        self.seq = seq
+        self.stepLabel = stepLabel
+    }
+    private enum CodingKeys: String, CodingKey {
+        case attempt = "attempt"
+        case model = "model"
+        case parent = "parent"
+        case seq = "seq"
+        case stepLabel = "stepLabel"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.attempt = try c.decode(UInt32.self, forKey: .attempt)
+        self.model = try c.decode(RecordedModel.self, forKey: .model)
+        self.parent = try c.decodeIfPresent(ModelCallRef.self, forKey: .parent)
+        self.seq = try c.decode(UInt64.self, forKey: .seq)
+        self.stepLabel = try c.decodeIfPresent(String.self, forKey: .stepLabel)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.attempt, forKey: .attempt)
+        try c.encode(self.model, forKey: .model)
+        try c.encodeIfPresent(self.parent, forKey: .parent)
+        try c.encode(self.seq, forKey: .seq)
+        try c.encodeIfPresent(self.stepLabel, forKey: .stepLabel)
+    }
+}
+
+/// Reference to one logical `(seq, attempt)` entry in `Recording.modelCalls`.
+public struct ModelCallRef: Codable, Equatable, Sendable {
+    public var attempt: UInt32
+    public var seq: UInt64
+
+    public init(attempt: UInt32, seq: UInt64) {
+        self.attempt = attempt
+        self.seq = seq
+    }
+    private enum CodingKeys: String, CodingKey {
+        case attempt = "attempt"
+        case seq = "seq"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.attempt = try c.decode(UInt32.self, forKey: .attempt)
+        self.seq = try c.decode(UInt64.self, forKey: .seq)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.attempt, forKey: .attempt)
+        try c.encode(self.seq, forKey: .seq)
+    }
 }
 
 /// Model-level capability flags (more precise than provider-level `supports_*`).
@@ -5190,34 +5899,60 @@ public enum Outcome: String, Codable, Equatable, Sendable {
     case cancelled = "cancelled"
 }
 
-/// 最终结果摘要。
+/// Operation outcome summary with payload-bearing fields wrapped in [`Captured`].
 public struct OutcomeRecord: Codable, Equatable, Sendable {
-    /// The result `decide` returned (`DecideResult`), independent of a
-    /// provider's wire format.
-    public var decisionResult: JSONValue?
-    public var error: String?
-    /// Lossless structured domain error. In particular, `RetryError.errors`
-    /// keeps the complete attempt history rather than only its display text.
-    public var errorValue: JSONValue?
+    public var decisionResult: CapturedJsonValue
+    public var error: RecordedOutcomeError?
+    public var errorDetail: CapturedErrorDetail
     public var finishReason: String?
     public var status: OutcomeStatus
-    /// 序列化的 Usage。
     public var usage: JSONValue?
 
-    public init(decisionResult: JSONValue? = nil, error: String? = nil, errorValue: JSONValue? = nil, finishReason: String? = nil, status: OutcomeStatus, usage: JSONValue? = nil) {
+    public init(decisionResult: CapturedJsonValue, error: RecordedOutcomeError? = nil, errorDetail: CapturedErrorDetail, finishReason: String? = nil, status: OutcomeStatus, usage: JSONValue? = nil) {
         self.decisionResult = decisionResult
         self.error = error
-        self.errorValue = errorValue
+        self.errorDetail = errorDetail
         self.finishReason = finishReason
         self.status = status
         self.usage = usage
     }
+    private enum CodingKeys: String, CodingKey {
+        case decisionResult = "decisionResult"
+        case error = "error"
+        case errorDetail = "errorDetail"
+        case finishReason = "finishReason"
+        case status = "status"
+        case usage = "usage"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.decisionResult = try c.decode(CapturedJsonValue.self, forKey: .decisionResult)
+        self.error = try c.decodeIfPresent(RecordedOutcomeError.self, forKey: .error)
+        self.errorDetail = try c.decode(CapturedErrorDetail.self, forKey: .errorDetail)
+        self.finishReason = try c.decodeIfPresent(String.self, forKey: .finishReason)
+        self.status = try c.decode(OutcomeStatus.self, forKey: .status)
+        self.usage = try c.decodeIfPresent(JSONValue.self, forKey: .usage)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.decisionResult, forKey: .decisionResult)
+        try c.encodeIfPresent(self.error, forKey: .error)
+        try c.encode(self.errorDetail, forKey: .errorDetail)
+        try c.encodeIfPresent(self.finishReason, forKey: .finishReason)
+        try c.encode(self.status, forKey: .status)
+        try c.encodeIfPresent(self.usage, forKey: .usage)
+    }
 }
 
-/// 调用终结状态。
+/// Terminal operation status persisted in Schema 3.
 public enum OutcomeStatus: String, Codable, Equatable, Sendable {
     case success = "success"
-    case pending = "pending"
     case error = "error"
     case incomplete = "incomplete"
     case cancelled = "cancelled"
@@ -5973,27 +6708,6 @@ public struct ProviderModelParams: Codable, Equatable, Sendable {
     }
 }
 
-/// ② 配置侧:provider 身份(请求回放重建用)。
-///
-/// 只记身份,不记配置:回放时按 `provider_id` + `model_id` 重新构建 model,
-/// 凭证与 base URL 只来自环境/registry(RFC-0036 §3.3)。
-public struct ProviderRecord: Codable, Equatable, Sendable {
-    /// `model.model_id()`,如 "gpt-4o"。
-    public var modelId: String
-    /// `model.provider()`,如 "openai.chat"。
-    public var provider: String
-    /// provider 名(registry 名),回放重建的查找键,如 "openai"、"deepseek"。
-    /// Empty in a recording written by aimux 0.5 or earlier, which has none
-    /// ([`Self::registry_id`]).
-    public var providerId: String
-
-    public init(modelId: String, provider: String, providerId: String) {
-        self.modelId = modelId
-        self.provider = provider
-        self.providerId = providerId
-    }
-}
-
 public struct ProviderSettings: Codable, Equatable, Sendable {
     public var accessKeyId: StringOrEnv?
     public var accessToken: StringOrEnv?
@@ -6428,6 +7142,142 @@ public enum ReasoningVisibility: String, Codable, Equatable, Sendable {
     case other = "Other"
 }
 
+/// Exchange phase relative to the enclosing operation.
+public enum RecordedExchangePhase: String, Codable, Equatable, Sendable {
+    case prepare = "prepare"
+    case model = "model"
+    case auxiliary = "auxiliary"
+}
+
+/// One ordered HTTP header entry; `value` is omitted when withheld by policy.
+public struct RecordedHeader: Codable, Equatable, Sendable {
+    public var name: String
+    public var value: String?
+
+    public init(name: String, value: String? = nil) {
+        self.name = name
+        self.value = value
+    }
+    private enum CodingKeys: String, CodingKey {
+        case name = "name"
+        case value = "value"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.name = try c.decode(String.self, forKey: .name)
+        self.value = try c.decodeIfPresent(String.self, forKey: .value)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.name, forKey: .name)
+        try c.encodeIfPresent(self.value, forKey: .value)
+    }
+}
+
+/// Provider/model identity pair (`model.provider()`, `model.model_id()`).
+public struct RecordedModel: Codable, Equatable, Sendable {
+    public var modelId: String
+    public var provider: String
+
+    public init(modelId: String, provider: String) {
+        self.modelId = modelId
+        self.provider = provider
+    }
+    private enum CodingKeys: String, CodingKey {
+        case modelId = "modelId"
+        case provider = "provider"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.modelId = try c.decode(String.self, forKey: .modelId)
+        self.provider = try c.decode(String.self, forKey: .provider)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.modelId, forKey: .modelId)
+        try c.encode(self.provider, forKey: .provider)
+    }
+}
+
+/// Structured registry model reference stored on `Recording.target.modelRef`.
+public struct RecordedModelRef: Codable, Equatable, Sendable {
+    public var key: String
+    public var method: String
+    public var modelId: String
+    public var namespace: String
+
+    public init(key: String, method: String, modelId: String, namespace: String) {
+        self.key = key
+        self.method = method
+        self.modelId = modelId
+        self.namespace = namespace
+    }
+    private enum CodingKeys: String, CodingKey {
+        case key = "key"
+        case method = "method"
+        case modelId = "modelId"
+        case namespace = "namespace"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.key = try c.decode(String.self, forKey: .key)
+        self.method = try c.decode(String.self, forKey: .method)
+        self.modelId = try c.decode(String.self, forKey: .modelId)
+        self.namespace = try c.decode(String.self, forKey: .namespace)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.key, forKey: .key)
+        try c.encode(self.method, forKey: .method)
+        try c.encode(self.modelId, forKey: .modelId)
+        try c.encode(self.namespace, forKey: .namespace)
+    }
+}
+
+/// Minimal structural error identity persisted under every capture policy.
+public struct RecordedOutcomeError: Codable, Equatable, Sendable {
+    public var name: String
+
+    public init(name: String) {
+        self.name = name
+    }
+    private enum CodingKeys: String, CodingKey {
+        case name = "name"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.name = try c.decode(String.self, forKey: .name)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.name, forKey: .name)
+    }
+}
+
 public struct RecorderExport: Codable, Equatable, Sendable {
     public var jsonl: String
 
@@ -6490,60 +7340,137 @@ public indirect enum RecorderStats: Codable, Equatable, Sendable {
     }
 }
 
-/// 一次完整调用的录制记录(三层 + call_id 关联)。
+/// Complete Schema 3 recording envelope for one operation.
 public struct Recording: Codable, Equatable, Sendable {
-    /// 暴露逻辑调用 ID,关联三层。
     public var callId: String
-    /// wire 是否完整(流式 body 未补全时为 false;由 writer 标记)。A call
-    /// that lost an event (full queue, writer gone) or was marked
-    /// inconsistent (duplicate attempt, unmatched update) is never complete.
+    public var capturePolicy: CapturePolicy
     public var complete: Bool
-    /// ③ HTTP 侧:实际 wire 交换(per-attempt 一条)。
-    public var exchanges: [HttpExchange]
-    /// ① 输入侧:调用参数(prompt + options)。
-    public var input: InputRecord
-    /// 最终结果摘要(状态 + finish_reason + usage)。
+    public var exchanges: [Exchange]
+    public var input: CapturedInput
+    public var modelCalls: [ModelCallRecord]
+    public var operation: RecordingOperation
     public var outcome: OutcomeRecord
-    /// ② 配置侧:provider 身份与配置。
-    public var provider: ProviderRecord
-    /// ISO 8601 时间戳。
     public var recordedAt: String
-    /// 格式版本。Written as [`RECORDING_SCHEMA`]; schemas 1 and 2 are read.
-    /// Recordings written by aimux 0.5 and earlier also carry a configuration
-    /// snapshot under `provider` (base URL, key source, profile, provider
-    /// options), which is ignored, and write the envelope's keys snake_case
-    /// (`call_id`, `recorded_at`, ...), which are read as aliases of the
-    /// camelCase keys this version writes.
+    public var replayability: Replayability
     public var schema: UInt32
-    /// 会话归组(RFC-0024 P3):所在会话 id。None = 未归组(无 session_id 且
-    /// 推断关闭)。由 `Recorder::record_session` 填充,写入 InputRecord 之前
-    /// 或之后均可(writer 端按 call_id 合并)。
     public var sessionId: String?
-    /// 会话内步号(0 起,由 SessionStore 分配)。与 `session_id` 同生命周期。
-    public var step: UInt32?
-    /// 传输层封闭信号:层 B 声明"不再有 exchange"(P1:层 A 收尾自动发;
-    /// P2:由层 B 发送)。false = 仍可能来 exchange(记录暂不可定稿)。
+    public var sessionStep: UInt32?
+    public var target: RecordingTarget
     public var transportClosed: Bool
 
-    public init(callId: String, complete: Bool, exchanges: [HttpExchange], input: InputRecord, outcome: OutcomeRecord, provider: ProviderRecord, recordedAt: String, schema: UInt32, sessionId: String? = nil, step: UInt32? = nil, transportClosed: Bool) {
+    public init(callId: String, capturePolicy: CapturePolicy, complete: Bool, exchanges: [Exchange], input: CapturedInput, modelCalls: [ModelCallRecord], operation: RecordingOperation, outcome: OutcomeRecord, recordedAt: String, replayability: Replayability, schema: UInt32, sessionId: String? = nil, sessionStep: UInt32? = nil, target: RecordingTarget, transportClosed: Bool) {
         self.callId = callId
+        self.capturePolicy = capturePolicy
         self.complete = complete
         self.exchanges = exchanges
         self.input = input
+        self.modelCalls = modelCalls
+        self.operation = operation
         self.outcome = outcome
-        self.provider = provider
         self.recordedAt = recordedAt
+        self.replayability = replayability
         self.schema = schema
         self.sessionId = sessionId
-        self.step = step
+        self.sessionStep = sessionStep
+        self.target = target
         self.transportClosed = transportClosed
+    }
+    private enum CodingKeys: String, CodingKey {
+        case callId = "callId"
+        case capturePolicy = "capturePolicy"
+        case complete = "complete"
+        case exchanges = "exchanges"
+        case input = "input"
+        case modelCalls = "modelCalls"
+        case operation = "operation"
+        case outcome = "outcome"
+        case recordedAt = "recordedAt"
+        case replayability = "replayability"
+        case schema = "schema"
+        case sessionId = "sessionId"
+        case sessionStep = "sessionStep"
+        case target = "target"
+        case transportClosed = "transportClosed"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.callId = try c.decode(String.self, forKey: .callId)
+        self.capturePolicy = try c.decode(CapturePolicy.self, forKey: .capturePolicy)
+        self.complete = try c.decode(Bool.self, forKey: .complete)
+        self.exchanges = try c.decode([Exchange].self, forKey: .exchanges)
+        self.input = try c.decode(CapturedInput.self, forKey: .input)
+        self.modelCalls = try c.decode([ModelCallRecord].self, forKey: .modelCalls)
+        self.operation = try c.decode(RecordingOperation.self, forKey: .operation)
+        self.outcome = try c.decode(OutcomeRecord.self, forKey: .outcome)
+        self.recordedAt = try c.decode(String.self, forKey: .recordedAt)
+        self.replayability = try c.decode(Replayability.self, forKey: .replayability)
+        self.schema = try c.decode(UInt32.self, forKey: .schema)
+        self.sessionId = try c.decodeIfPresent(String.self, forKey: .sessionId)
+        self.sessionStep = try c.decodeIfPresent(UInt32.self, forKey: .sessionStep)
+        self.target = try c.decode(RecordingTarget.self, forKey: .target)
+        self.transportClosed = try c.decode(Bool.self, forKey: .transportClosed)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.callId, forKey: .callId)
+        try c.encode(self.capturePolicy, forKey: .capturePolicy)
+        try c.encode(self.complete, forKey: .complete)
+        try c.encode(self.exchanges, forKey: .exchanges)
+        try c.encode(self.input, forKey: .input)
+        try c.encode(self.modelCalls, forKey: .modelCalls)
+        try c.encode(self.operation, forKey: .operation)
+        try c.encode(self.outcome, forKey: .outcome)
+        try c.encode(self.recordedAt, forKey: .recordedAt)
+        try c.encode(self.replayability, forKey: .replayability)
+        try c.encode(self.schema, forKey: .schema)
+        try c.encodeIfPresent(self.sessionId, forKey: .sessionId)
+        try c.encodeIfPresent(self.sessionStep, forKey: .sessionStep)
+        try c.encode(self.target, forKey: .target)
+        try c.encode(self.transportClosed, forKey: .transportClosed)
     }
 }
 
-/// Operation stored in a unified recording. Older recordings are language calls.
+/// Recorded operation kind.
 public enum RecordingOperation: String, Codable, Equatable, Sendable {
     case languageModel = "language-model"
     case decision = "decision"
+}
+
+/// Operation target metadata.
+public struct RecordingTarget: Codable, Equatable, Sendable {
+    public var model: RecordedModel
+    public var modelRef: RecordedModelRef?
+
+    public init(model: RecordedModel, modelRef: RecordedModelRef? = nil) {
+        self.model = model
+        self.modelRef = modelRef
+    }
+    private enum CodingKeys: String, CodingKey {
+        case model = "model"
+        case modelRef = "modelRef"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.model = try c.decode(RecordedModel.self, forKey: .model)
+        self.modelRef = try c.decodeIfPresent(RecordedModelRef.self, forKey: .modelRef)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.model, forKey: .model)
+        try c.encodeIfPresent(self.modelRef, forKey: .modelRef)
+    }
 }
 
 public struct RegistryCreateParams: Codable, Equatable, Sendable {
@@ -6911,32 +7838,40 @@ public struct ReplayPlannedCall: Codable, Equatable, Sendable {
     public var callId: String
     public var liveSupported: Bool
     public var operation: RecordingOperation
-    public var provider: ProviderRecord
+    public var replayability: Replayability
     public var requiresTarget: Bool
+    public var target: RecordingTarget
 
-    public init(callId: String, liveSupported: Bool, operation: RecordingOperation, provider: ProviderRecord, requiresTarget: Bool) {
+    public init(callId: String, liveSupported: Bool, operation: RecordingOperation, replayability: Replayability, requiresTarget: Bool, target: RecordingTarget) {
         self.callId = callId
         self.liveSupported = liveSupported
         self.operation = operation
-        self.provider = provider
+        self.replayability = replayability
         self.requiresTarget = requiresTarget
+        self.target = target
     }
 }
 
 public struct ReplayRecordingInfo: Codable, Equatable, Sendable {
     public var callId: String
+    public var capturePolicy: CapturePolicy
     public var complete: Bool
+    public var errorCode: Int32?
     public var exchangeCount: UInt64
     public var operation: RecordingOperation
-    public var provider: ProviderRecord
+    public var replayability: Replayability
+    public var target: RecordingTarget
     public var transportClosed: Bool
 
-    public init(callId: String, complete: Bool, exchangeCount: UInt64, operation: RecordingOperation, provider: ProviderRecord, transportClosed: Bool) {
+    public init(callId: String, capturePolicy: CapturePolicy, complete: Bool, errorCode: Int32? = nil, exchangeCount: UInt64, operation: RecordingOperation, replayability: Replayability, target: RecordingTarget, transportClosed: Bool) {
         self.callId = callId
+        self.capturePolicy = capturePolicy
         self.complete = complete
+        self.errorCode = errorCode
         self.exchangeCount = exchangeCount
         self.operation = operation
-        self.provider = provider
+        self.replayability = replayability
+        self.target = target
         self.transportClosed = transportClosed
     }
 }
@@ -6946,6 +7881,42 @@ public struct ReplaySessionHandle: Codable, Equatable, Sendable {
 
     public init(handle: HandleId) {
         self.handle = handle
+    }
+}
+
+/// Computed replayability flags and machine-readable reason codes.
+public struct Replayability: Codable, Equatable, Sendable {
+    public var live: Bool
+    public var mock: Bool
+    public var reasons: [String]
+
+    public init(live: Bool, mock: Bool, reasons: [String]) {
+        self.live = live
+        self.mock = mock
+        self.reasons = reasons
+    }
+    private enum CodingKeys: String, CodingKey {
+        case live = "live"
+        case mock = "mock"
+        case reasons = "reasons"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.live = try c.decode(Bool.self, forKey: .live)
+        self.mock = try c.decode(Bool.self, forKey: .mock)
+        self.reasons = try c.decode([String].self, forKey: .reasons)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.live, forKey: .live)
+        try c.encode(self.mock, forKey: .mock)
+        try c.encode(self.reasons, forKey: .reasons)
     }
 }
 
@@ -7165,6 +8136,37 @@ public struct RerankingResult: Codable, Equatable, Sendable {
     }
 }
 
+/// One raw response body chunk with microsecond offset from exchange start.
+public struct ResponseChunk: Codable, Equatable, Sendable {
+    public var data: String
+    public var offsetUs: UInt64
+
+    public init(data: String, offsetUs: UInt64) {
+        self.data = data
+        self.offsetUs = offsetUs
+    }
+    private enum CodingKeys: String, CodingKey {
+        case data = "data"
+        case offsetUs = "offsetUs"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.data = try c.decode(String.self, forKey: .data)
+        self.offsetUs = try c.decode(UInt64.self, forKey: .offsetUs)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.data, forKey: .data)
+        try c.encode(self.offsetUs, forKey: .offsetUs)
+    }
+}
+
 /// Response information for telemetry and debugging.
 ///
 /// Aligned with the `response` object that appears on most V4 model results.
@@ -7213,24 +8215,6 @@ public struct ResponseInfo: Codable, Equatable, Sendable {
         try c.encodeIfPresent(self.id, forKey: .id)
         try c.encodeIfPresent(self.modelId, forKey: .modelId)
         try c.encodeIfPresent(self.timestamp, forKey: .timestamp)
-    }
-}
-
-public struct ResponseRecord: Codable, Equatable, Sendable {
-    /// 非流式:完整 JSON;流式:原始 SSE 拼接文本(上限截断)。
-    public var body: String?
-    public var headers: [[String]]
-    public var status: UInt16
-    public var streamChunks: UInt64?
-    /// 首字节延迟(流式)。
-    public var ttfbMs: UInt64?
-
-    public init(body: String? = nil, headers: [[String]], status: UInt16, streamChunks: UInt64? = nil, ttfbMs: UInt64? = nil) {
-        self.body = body
-        self.headers = headers
-        self.status = status
-        self.streamChunks = streamChunks
-        self.ttfbMs = ttfbMs
     }
 }
 
@@ -9123,17 +10107,6 @@ public struct TimeoutConfiguration: Codable, Equatable, Sendable {
 /// therefore gives `new Date(text).toISOString()`.
 public typealias Timestamp = String
 
-public struct TimingRecord: Codable, Equatable, Sendable {
-    /// ms 级延迟,TS 用 number(远小于 2^53,避免 bigint)。
-    public var latencyMs: UInt64
-    public var ttfbMs: UInt64?
-
-    public init(latencyMs: UInt64, ttfbMs: UInt64? = nil) {
-        self.latencyMs = latencyMs
-        self.ttfbMs = ttfbMs
-    }
-}
-
 /// A tool that can be either a user-defined function tool or a
 /// provider-defined tool. Mirrors the V4
 /// `Array<LanguageModelV4FunctionTool | LanguageModelV4ProviderTool>`.
@@ -10670,6 +11643,15 @@ public enum TranscriptionTimestampGranularity: String, Codable, Equatable, Senda
     case segment = "segment"
 }
 
+/// Coarse transport error classification recorded on failed exchanges.
+public enum TransportErrorKind: String, Codable, Equatable, Sendable {
+    case connect = "connect"
+    case timeout = "timeout"
+    case aborted = "aborted"
+    case io = "io"
+    case other = "other"
+}
+
 public indirect enum TransportParams: Codable, Equatable, Sendable {
     case fetch(proxy: TransportProxy?)
     case ws(proxy: TransportProxy?)
@@ -10771,6 +11753,37 @@ public struct TransportProxy: Codable, Equatable, Sendable {
         try c.encodeIfPresent(self.httpUrl, forKey: .httpUrl)
         try c.encodeIfPresent(self.httpsUrl, forKey: .httpsUrl)
         try c.encodeIfPresent(self.noProxy, forKey: .noProxy)
+    }
+}
+
+/// Byte counts recorded when body capture stops at `RECORDING_BODY_BUDGET`.
+public struct TruncationInfo: Codable, Equatable, Sendable {
+    public var capturedBytes: UInt64
+    public var originalBytes: UInt64
+
+    public init(capturedBytes: UInt64, originalBytes: UInt64) {
+        self.capturedBytes = capturedBytes
+        self.originalBytes = originalBytes
+    }
+    private enum CodingKeys: String, CodingKey {
+        case capturedBytes = "capturedBytes"
+        case originalBytes = "originalBytes"
+    }
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.container(keyedBy: WireKey.self)
+        for key in raw.allKeys {
+            if CodingKeys(stringValue: key.stringValue) == nil {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
+            }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.capturedBytes = try c.decode(UInt64.self, forKey: .capturedBytes)
+        self.originalBytes = try c.decode(UInt64.self, forKey: .originalBytes)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.capturedBytes, forKey: .capturedBytes)
+        try c.encode(self.originalBytes, forKey: .originalBytes)
     }
 }
 

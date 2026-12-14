@@ -1,0 +1,10 @@
+{
+  "kind": "recording",
+  "code": 107,
+  "message": "invalid recording fixture at line 1: missing field `schema`",
+  "error": {
+    "name": "InvalidFixture",
+    "line": 1,
+    "message": "missing field `schema`"
+  }
+}

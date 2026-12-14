@@ -1,0 +1,9 @@
+{
+  "kind": "recording",
+  "code": 115,
+  "message": "replay resource limit exceeded: line exceeded 8388608 bytes",
+  "error": {
+    "name": "ReplayResourceLimit",
+    "what": "line exceeded 8388608 bytes"
+  }
+}

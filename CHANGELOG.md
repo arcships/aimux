@@ -9,13 +9,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Target release: **0.9.0** (pre-1.0 breaking release; workspace crate version
 bump from `0.8.1` is handled in release prep). Pure Rust breaking changes
-extract developer-tooling modules into `aimux-devtools` and move provider
-rebuild helpers into `aimux-ops` with no compatibility re-exports; the C ABI,
-manifest ops set, and wire protocol remain compatible across all 7 language
-bindings.
+extract developer-tooling modules into `aimux-devtools` with no compatibility
+re-exports, replace recording Schema 2 with strict Schema 3 (RFC-0048 Step 3),
+and update the `recorder.create` / `replay.*` / `Recording` DTO contract and
+`recording` error codes across all language bindings.
 
 ### Added
 
+- Added recording Schema 3 and `ReplaySet` (RFC-0048 Step 3, RFC-0051 §7.1):
+  - `aimux_provider_utils`: added deny-by-default `ExchangePolicy`,
+    `ExchangePolicyLookup`, `HeaderClass`, `baseline_exchange_policy`, and
+    `json_would_redact` so recording and transport replay share header
+    allowlists, URL sanitization, and non-mutating redaction checks without
+    coupling `aimux-devtools` to `aimux-providers`.
+  - `aimux_devtools::recording`: added strict Schema 3 types
+    (`RECORDING_SCHEMA = 3`, `CapturePolicy::{Metadata, Payload}`,
+    `Captured<T>` with `captured`/`forbidden`/`missing`/`not-applicable`,
+    `Recording`, `RecordingTarget`, `RecordedModel`, `RecordedModelRef`,
+    `ModelCallRecord`, `ModelCallRef`, `Exchange`, `ExchangeRequest`,
+    `ExchangeResponse`, `ResponseChunk`, `ExchangeTiming`,
+    `ExchangeTerminal::{Completed { by: CompletionReason }, Error { kind }, Abandoned}`,
+    `CompletionReason::{Eof, ProtocolMarker, Redirect}`, `TruncationInfo`,
+    `OutcomeRecord`, `RecordedOutcomeError`, `ErrorDetail`, `Replayability`),
+    strict structural validation + `Recording::replayability(policy)`
+    recomputation, 6 MiB base64 body / 8 MiB line / 64 MiB in-flight budgets,
+    4096-entry JSONL queue, and `SseCompletionTracker` + `is_redirect_status`
+    terminal classification in `RecorderFetchObserver`.
+  - `aimux_devtools::replay`: added `ReplaySet` (`load`, `from_recordings`,
+    `recordings`, `get`, `select`), `ReplayLimits`, `Similarity::{Score, Prefix}`,
+    and `ReplayError`.
+  - `aimux-ops`: extended the `recording` error domain with codes `106..=116`
+    (`UnsupportedRecordingSchema`, `InvalidFixture`, `ReplayNotPossible`,
+    `OfflineConstructionUnavailable`, `ReplayMiss`, `ReplayAmbiguous`,
+    `ReplayOutOfOrder`, `ReplayUnusedExchange`, `ReplayCancelled`,
+    `ReplayResourceLimit`, `ReplayBeyondRecording`) across Rust, FFI, and all
+    generated bindings, and wired `replay.live` registry targets to resolve
+    structured `target.modelRef` with namespace verification.
 - Added the `aimux-devtools` workspace crate containing `devtools`
   (`Devtools`, `DevtoolsBuilder`, `SessionTracker`, `RecorderObserver`,
   `ActiveSessions`), `recording` (including public `RecorderFetchObserver::new`
@@ -25,8 +54,6 @@ bindings.
   `logging_initialized`, `requested_logging_level`, `LoggingFrozen`), with a
   dedicated `crate_devtools` budget rule in `quality/size-budgets.json` and
   Rules 7–11 in `scripts/check_crate_deps.py` (RFC-0051 / RFC-0044 C5b + C6a).
-  Moved `rebuild_provider` and `rebuild_decision_provider` from
-  `aimux-providers` into `aimux-ops` (`aimux_ops::{rebuild_provider, rebuild_decision_provider}`).
 - Added per-`Owner` `OwnerDevtools` in `aimux-ops` on `HandleRegistry`, closing
   RFC-0039 Gap G-a with owner-isolated recorder, session-store, and inference
   capture, shared `ActiveSessions` wiring for `middleware.create { kind: "trace" }`,
@@ -68,6 +95,20 @@ bindings.
 
 ### Breaking
 
+- Replaced recording Schema 1/2 with strict Schema 3 and removed legacy replay
+  types (RFC-0048 Step 3):
+  - `ReplaySet::load` rejects any recording whose `schema != 3` with
+    `ReplayError::UnsupportedRecordingSchema` (`code 106`) and enforces
+    `deny_unknown_fields` plus structural invariants (`InvalidFixture`, `code 107`).
+  - Replaced `CapturePolicy::Full` (`"full"`) with `CapturePolicy::Payload`
+    (`"payload"`) in `aimux-devtools` and `recorder.create`.
+  - Removed Schema 1/2 types and readers, `ProviderRecord`, `MockReplayModel`,
+    `MockDecisionReplayModel`, and `rebuild_provider` /
+    `rebuild_decision_provider` (live replay via registry now resolves
+    `Recording.target.modelRef` directly).
+  - Temporarily removed `aimux-replay --mock` and `aimux-web` mock mode in Step 3
+    (restored via transport-layer `ReplaySession` in RFC-0048 Step 4 before
+    `0.9.0` release).
 - Removed process-wide recording/session globals (`RECORDER`, `SESSION_STORE`,
   `SESSION_INFERER`, `INFER_ENV_CHECKED`, `AIMUX_SESSION_INFER`), global helpers
   (`recording::{init_recording, detach_recording_if, recorder, attach_legacy_recorder, RecordingOutcomeStream, StreamOutcome, RecordingStreamPart}`,
@@ -91,7 +132,7 @@ bindings.
   - `aimux_core::session::*` → `aimux_devtools::session::*`
   - `aimux_core::trace::*` (`TraceMiddleware`, `TraceOptions`, `DefaultSession`, `RingTraceStore`, etc.) → `aimux_devtools::trace::*`
   - `aimux_provider_utils::logging::*` (`init_logging`, `configure_logging`, `auto_init_from_env`, `logging_initialized`, `requested_logging_level`, `LoggingFrozen`) → `aimux_devtools::logging::*`
-  - `aimux_providers::replay::{rebuild_provider, rebuild_decision_provider}` → `aimux_ops::{rebuild_provider, rebuild_decision_provider}`
+  - `aimux_providers::replay::{rebuild_provider, rebuild_decision_provider}` → moved to `aimux-ops` in C6a and subsequently removed in RFC-0048 Step 3 in favor of `target.modelRef` resolution in `replay.live`
   - `aimux_core::generate_text::provider_response_body_preference` → `aimux_provider_utils::provider_response_body_preference`
 
 ## [0.8.1] - 2026-12-08

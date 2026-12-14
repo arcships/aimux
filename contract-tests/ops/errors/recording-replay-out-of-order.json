@@ -1,0 +1,9 @@
+{
+  "kind": "recording",
+  "code": 112,
+  "message": "replay out of order at exchange 0.1.1",
+  "error": {
+    "name": "ReplayOutOfOrder",
+    "exchangeId": "0.1.1"
+  }
+}

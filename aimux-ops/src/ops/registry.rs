@@ -274,6 +274,25 @@ impl ModelMethod {
             Self::Decision => "decision",
         }
     }
+
+    fn from_wire_str(value: &str) -> Option<Self> {
+        match value {
+            "languageModel" => Some(Self::LanguageModel),
+            "chat" => Some(Self::Chat),
+            "responses" => Some(Self::Responses),
+            "completion" => Some(Self::Completion),
+            "messages" => Some(Self::Messages),
+            "embeddingModel" => Some(Self::EmbeddingModel),
+            "imageModel" => Some(Self::ImageModel),
+            "speechModel" => Some(Self::SpeechModel),
+            "transcriptionModel" => Some(Self::TranscriptionModel),
+            "rerankingModel" => Some(Self::RerankingModel),
+            "videoModel" => Some(Self::VideoModel),
+            "searchModel" => Some(Self::SearchModel),
+            "decision" => Some(Self::Decision),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -707,6 +726,32 @@ fn offered_entry<T>(
     wrap: impl FnOnce(T) -> Entry,
 ) -> Result<Entry, AiMuxError> {
     model.ok_or_else(|| unsupported(method))?.map(wrap)
+}
+
+pub(crate) fn resolve_recorded_model(
+    owner: Owner,
+    registry_entry: &Entry,
+    recorded: &aimux_devtools::recording::RecordedModelRef,
+) -> Result<Entry, OpsError> {
+    let Entry::Registry(registry) = registry_entry else {
+        return Err(wrong(registry_entry, &[HandleKind::Registry]));
+    };
+    let namespace = match metadata(owner, registry_entry, None) {
+        Some(Metadata::Namespace(namespace)) => namespace,
+        _ => String::new(),
+    };
+    if recorded.namespace != namespace {
+        return Err(invalid("modelRef namespace does not match this registry"));
+    }
+    let method = ModelMethod::from_wire_str(&recorded.method)
+        .ok_or_else(|| invalid(format!("unknown modelRef method '{}'", recorded.method)))?;
+    let reference = ModelRef {
+        namespace: recorded.namespace.clone(),
+        key: recorded.key.clone(),
+        method,
+        model_id: recorded.model_id.clone(),
+    };
+    resolve_model(registry, &reference)
 }
 
 fn resolve_model(registry: &ProviderRegistry, reference: &ModelRef) -> Result<Entry, OpsError> {

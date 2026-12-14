@@ -194,7 +194,7 @@ async fn the_recorded_input_keeps_the_operation_settings_and_replay_restores_the
     ring.flush();
     let recording = ring.get(&call_id).expect("the call is recorded");
 
-    let options = &recording.input.options;
+    let options = &recording.input.as_captured().unwrap().options;
     assert_eq!(options["maxRetries"], 1);
     assert_eq!(options["timeout"]["totalMs"], 60_000);
     assert_eq!(options["sessionId"], "session-op");

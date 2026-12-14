@@ -29,7 +29,10 @@ and response bodies, are unchanged. The file as master recorded it is kept as
 The public JSON layer writes the recording envelope, the shared timeout type
 and the decision options and results camelCase (`maxRetries`, usage
 `inputTokens` / `outputTokens` / `totalTokens`, `rounding.probabilityDecimals`,
-`providerMetadata.jev.probabilitySource`), still as schema 2; readers also
-accept the snake_case envelope keys master writes. The converted keys were
-renamed in place, and the original HTTP request and response bodies, including
-the vendor body kept in the result's `response.body`, remain unchanged.
+`providerMetadata.jev.probabilitySource`). Under RFC-0048 (§11 Q4), the fixture
+was deterministically converted in place to Schema 3: request headers include
+the transport-leaf `user-agent` (`ai-sdk-provider-utils/5.0.88`) and
+`content-type: application/json`, authentication/unregistered headers omit
+values, request and response bodies are base64-encoded (`chunks` with microsecond
+offsets), and the legacy Schema 2 copy `master_decision_recordings.jsonl` was
+removed. The original HTTP request and response JSON bytes remain unchanged.

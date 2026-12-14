@@ -147,7 +147,7 @@ fn identifier(value: &str) -> Result<String> {
 fn error_domain(code: i32) -> Result<&'static str> {
     match code {
         1..=20 => Ok("aimux"),
-        100..=105 => Ok("recording"),
+        100..=116 => Ok("recording"),
         200..=206 => Ok("binding"),
         300..=399 => Ok("protocol"),
         _ => Err(format!("unregistered error code range: {code}").into()),

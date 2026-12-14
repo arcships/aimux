@@ -8,8 +8,8 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::json;
 
-use aimux_devtools::recording::Recording;
-use aimux_provider::error::{AiMuxError, ErrorCause};
+use aimux_devtools::replay::{ReplayLimits, ReplaySet};
+use aimux_provider::error::AiMuxError;
 
 use crate::api::err_response;
 use crate::state::AppState;
@@ -26,7 +26,7 @@ pub struct ListQuery {
 pub async fn list(State(state): State<AppState>, Query(q): Query<ListQuery>) -> Response {
     let mut recs = state.all_recordings();
     if let Some(p) = &q.provider {
-        recs.retain(|r| r.provider.provider == *p);
+        recs.retain(|r| r.target.model.provider == *p);
     }
     if let Some(s) = &q.session {
         recs.retain(|r| r.session_id.as_deref() == Some(s.as_str()));
@@ -70,29 +70,18 @@ pub async fn export_jsonl(State(state): State<AppState>) -> Response {
     ([(header::CONTENT_TYPE, "application/x-ndjson")], out).into_response()
 }
 
-/// `POST /api/recordings/import` — append recordings from NDJSON body.
+/// `POST /api/recordings/import` — append Schema 3 recordings from NDJSON body.
 pub async fn import_jsonl(State(state): State<AppState>, body: String) -> Response {
-    let mut count = 0usize;
-    for (idx, line) in body.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
+    match ReplaySet::load(&body, ReplayLimits::default()) {
+        Ok(set) => {
+            let count = set.recordings().len();
+            state
+                .imported
+                .lock()
+                .unwrap()
+                .extend(set.recordings().iter().cloned());
+            Json(json!({ "imported": count })).into_response()
         }
-        match serde_json::from_str::<Recording>(line) {
-            Ok(rec) => {
-                state.imported.lock().unwrap().push(rec);
-                count += 1;
-            }
-            Err(e) => {
-                let message = format!("import line {}: {e}", idx + 1);
-                let cause = Some(ErrorCause::source(&e));
-                return err_response(if e.classify() == serde_json::error::Category::Data {
-                    AiMuxError::InvalidArgument { message, cause }
-                } else {
-                    AiMuxError::JsonParse { message, cause }
-                });
-            }
-        }
+        Err(e) => err_response(AiMuxError::invalid_argument(e.to_string())),
     }
-    Json(json!({ "imported": count })).into_response()
 }

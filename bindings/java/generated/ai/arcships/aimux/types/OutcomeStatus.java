@@ -8,13 +8,11 @@ import java.math.BigDecimal;
 import java.util.*;
 
 /**
- * 调用终结状态。
+ * Terminal operation status persisted in Schema 3.
  */
 public enum OutcomeStatus {
     @JsonProperty("success")
     SUCCESS,
-    @JsonProperty("pending")
-    PENDING,
     @JsonProperty("error")
     ERROR,
     @JsonProperty("incomplete")

@@ -2068,10 +2068,12 @@ func (v *CancelResult) UnmarshalJSON(data []byte) error {
 	}
 }
 
+// Recording capture policy (RFC-0048 §3 / §7).
 type CapturePolicy string
 
 const (
-	CapturePolicyFull CapturePolicy = "full"
+	CapturePolicyMetadata CapturePolicy = "metadata"
+	CapturePolicyPayload  CapturePolicy = "payload"
 )
 
 func (v *CapturePolicy) UnmarshalJSON(data []byte) error {
@@ -2080,12 +2082,1143 @@ func (v *CapturePolicy) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch CapturePolicy(s) {
-	case CapturePolicyFull:
+	case CapturePolicyMetadata, CapturePolicyPayload:
 		*v = CapturePolicy(s)
 		return nil
 	default:
 		return fmt.Errorf("invalid CapturePolicy: %q", s)
 	}
+}
+
+type CapturePolicyInput string
+
+const (
+	CapturePolicyInputMetadata CapturePolicyInput = "metadata"
+	CapturePolicyInputPayload  CapturePolicyInput = "payload"
+)
+
+func (v *CapturePolicyInput) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch CapturePolicyInput(s) {
+	case CapturePolicyInputMetadata, CapturePolicyInputPayload:
+		*v = CapturePolicyInput(s)
+		return nil
+	default:
+		return fmt.Errorf("invalid CapturePolicyInput: %q", s)
+	}
+}
+
+type CapturedBase64Variant interface{ isCapturedBase64() }
+type CapturedBase64 struct {
+	Value CapturedBase64Variant
+}
+
+func (v CapturedBase64) MarshalJSON() ([]byte, error) {
+	return json.Marshal(v.Value)
+}
+
+func (v *CapturedBase64) UnmarshalJSON(data []byte) error {
+	var tag struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(data, &tag); err != nil {
+		return err
+	}
+	switch tag.Type {
+	case "captured":
+		var next CapturedBase64VariantCaptured
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "forbidden":
+		var next CapturedBase64VariantForbidden
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "missing":
+		var next CapturedBase64VariantMissing
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "not-applicable":
+		var next CapturedBase64VariantNotApplicable
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	}
+	return fmt.Errorf("CapturedBase64: unknown type tag %q", tag.Type)
+}
+
+type CapturedBase64VariantCaptured struct {
+	Value string `json:"value"`
+}
+
+func (v *CapturedBase64VariantCaptured) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedBase64VariantCaptured, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "value", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedBase64VariantCaptured", key)
+		}
+	}
+	for _, req := range []string{"value"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedBase64VariantCaptured", req)
+		}
+	}
+	for _, req := range []string{"value"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedBase64VariantCaptured must not be null", req)
+		}
+	}
+	type alias CapturedBase64VariantCaptured
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedBase64VariantCaptured(tmp)
+	return nil
+}
+
+func (CapturedBase64VariantCaptured) isCapturedBase64() {}
+
+func (v CapturedBase64VariantCaptured) MarshalJSON() ([]byte, error) {
+	type plain CapturedBase64VariantCaptured
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "captured", plain: plain(v)})
+}
+
+type CapturedBase64VariantForbidden struct {
+	Reason ForbiddenReason `json:"reason"`
+}
+
+func (v *CapturedBase64VariantForbidden) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedBase64VariantForbidden, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "reason", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedBase64VariantForbidden", key)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedBase64VariantForbidden", req)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedBase64VariantForbidden must not be null", req)
+		}
+	}
+	type alias CapturedBase64VariantForbidden
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedBase64VariantForbidden(tmp)
+	return nil
+}
+
+func (CapturedBase64VariantForbidden) isCapturedBase64() {}
+
+func (v CapturedBase64VariantForbidden) MarshalJSON() ([]byte, error) {
+	type plain CapturedBase64VariantForbidden
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "forbidden", plain: plain(v)})
+}
+
+type CapturedBase64VariantMissing struct {
+	Reason MissingReason `json:"reason"`
+}
+
+func (v *CapturedBase64VariantMissing) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedBase64VariantMissing, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "reason", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedBase64VariantMissing", key)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedBase64VariantMissing", req)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedBase64VariantMissing must not be null", req)
+		}
+	}
+	type alias CapturedBase64VariantMissing
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedBase64VariantMissing(tmp)
+	return nil
+}
+
+func (CapturedBase64VariantMissing) isCapturedBase64() {}
+
+func (v CapturedBase64VariantMissing) MarshalJSON() ([]byte, error) {
+	type plain CapturedBase64VariantMissing
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "missing", plain: plain(v)})
+}
+
+type CapturedBase64VariantNotApplicable struct{}
+
+func (v *CapturedBase64VariantNotApplicable) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedBase64VariantNotApplicable, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedBase64VariantNotApplicable", key)
+		}
+	}
+	return nil
+}
+
+func (CapturedBase64VariantNotApplicable) isCapturedBase64() {}
+
+func (v CapturedBase64VariantNotApplicable) MarshalJSON() ([]byte, error) {
+	type plain CapturedBase64VariantNotApplicable
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "not-applicable", plain: plain(v)})
+}
+
+type CapturedChunksVariant interface{ isCapturedChunks() }
+type CapturedChunks struct {
+	Value CapturedChunksVariant
+}
+
+func (v CapturedChunks) MarshalJSON() ([]byte, error) {
+	return json.Marshal(v.Value)
+}
+
+func (v *CapturedChunks) UnmarshalJSON(data []byte) error {
+	var tag struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(data, &tag); err != nil {
+		return err
+	}
+	switch tag.Type {
+	case "captured":
+		var next CapturedChunksVariantCaptured
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "forbidden":
+		var next CapturedChunksVariantForbidden
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "missing":
+		var next CapturedChunksVariantMissing
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "not-applicable":
+		var next CapturedChunksVariantNotApplicable
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	}
+	return fmt.Errorf("CapturedChunks: unknown type tag %q", tag.Type)
+}
+
+type CapturedChunksVariantCaptured struct {
+	Value []ResponseChunk `json:"value"`
+}
+
+func (v *CapturedChunksVariantCaptured) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedChunksVariantCaptured, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "value", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedChunksVariantCaptured", key)
+		}
+	}
+	for _, req := range []string{"value"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedChunksVariantCaptured", req)
+		}
+	}
+	for _, req := range []string{"value"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedChunksVariantCaptured must not be null", req)
+		}
+	}
+	type alias CapturedChunksVariantCaptured
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedChunksVariantCaptured(tmp)
+	return nil
+}
+
+func (CapturedChunksVariantCaptured) isCapturedChunks() {}
+
+func (v CapturedChunksVariantCaptured) MarshalJSON() ([]byte, error) {
+	type plain CapturedChunksVariantCaptured
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "captured", plain: plain(v)})
+}
+
+type CapturedChunksVariantForbidden struct {
+	Reason ForbiddenReason `json:"reason"`
+}
+
+func (v *CapturedChunksVariantForbidden) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedChunksVariantForbidden, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "reason", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedChunksVariantForbidden", key)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedChunksVariantForbidden", req)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedChunksVariantForbidden must not be null", req)
+		}
+	}
+	type alias CapturedChunksVariantForbidden
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedChunksVariantForbidden(tmp)
+	return nil
+}
+
+func (CapturedChunksVariantForbidden) isCapturedChunks() {}
+
+func (v CapturedChunksVariantForbidden) MarshalJSON() ([]byte, error) {
+	type plain CapturedChunksVariantForbidden
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "forbidden", plain: plain(v)})
+}
+
+type CapturedChunksVariantMissing struct {
+	Reason MissingReason `json:"reason"`
+}
+
+func (v *CapturedChunksVariantMissing) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedChunksVariantMissing, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "reason", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedChunksVariantMissing", key)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedChunksVariantMissing", req)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedChunksVariantMissing must not be null", req)
+		}
+	}
+	type alias CapturedChunksVariantMissing
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedChunksVariantMissing(tmp)
+	return nil
+}
+
+func (CapturedChunksVariantMissing) isCapturedChunks() {}
+
+func (v CapturedChunksVariantMissing) MarshalJSON() ([]byte, error) {
+	type plain CapturedChunksVariantMissing
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "missing", plain: plain(v)})
+}
+
+type CapturedChunksVariantNotApplicable struct{}
+
+func (v *CapturedChunksVariantNotApplicable) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedChunksVariantNotApplicable, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedChunksVariantNotApplicable", key)
+		}
+	}
+	return nil
+}
+
+func (CapturedChunksVariantNotApplicable) isCapturedChunks() {}
+
+func (v CapturedChunksVariantNotApplicable) MarshalJSON() ([]byte, error) {
+	type plain CapturedChunksVariantNotApplicable
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "not-applicable", plain: plain(v)})
+}
+
+type CapturedErrorDetailVariant interface{ isCapturedErrorDetail() }
+type CapturedErrorDetail struct {
+	Value CapturedErrorDetailVariant
+}
+
+func (v CapturedErrorDetail) MarshalJSON() ([]byte, error) {
+	return json.Marshal(v.Value)
+}
+
+func (v *CapturedErrorDetail) UnmarshalJSON(data []byte) error {
+	var tag struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(data, &tag); err != nil {
+		return err
+	}
+	switch tag.Type {
+	case "captured":
+		var next CapturedErrorDetailVariantCaptured
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "forbidden":
+		var next CapturedErrorDetailVariantForbidden
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "missing":
+		var next CapturedErrorDetailVariantMissing
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "not-applicable":
+		var next CapturedErrorDetailVariantNotApplicable
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	}
+	return fmt.Errorf("CapturedErrorDetail: unknown type tag %q", tag.Type)
+}
+
+type CapturedErrorDetailVariantCaptured struct {
+	Value ErrorDetail `json:"value"`
+}
+
+func (v *CapturedErrorDetailVariantCaptured) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedErrorDetailVariantCaptured, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "value", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedErrorDetailVariantCaptured", key)
+		}
+	}
+	for _, req := range []string{"value"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedErrorDetailVariantCaptured", req)
+		}
+	}
+	for _, req := range []string{"value"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedErrorDetailVariantCaptured must not be null", req)
+		}
+	}
+	type alias CapturedErrorDetailVariantCaptured
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedErrorDetailVariantCaptured(tmp)
+	return nil
+}
+
+func (CapturedErrorDetailVariantCaptured) isCapturedErrorDetail() {}
+
+func (v CapturedErrorDetailVariantCaptured) MarshalJSON() ([]byte, error) {
+	type plain CapturedErrorDetailVariantCaptured
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "captured", plain: plain(v)})
+}
+
+type CapturedErrorDetailVariantForbidden struct {
+	Reason ForbiddenReason `json:"reason"`
+}
+
+func (v *CapturedErrorDetailVariantForbidden) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedErrorDetailVariantForbidden, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "reason", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedErrorDetailVariantForbidden", key)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedErrorDetailVariantForbidden", req)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedErrorDetailVariantForbidden must not be null", req)
+		}
+	}
+	type alias CapturedErrorDetailVariantForbidden
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedErrorDetailVariantForbidden(tmp)
+	return nil
+}
+
+func (CapturedErrorDetailVariantForbidden) isCapturedErrorDetail() {}
+
+func (v CapturedErrorDetailVariantForbidden) MarshalJSON() ([]byte, error) {
+	type plain CapturedErrorDetailVariantForbidden
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "forbidden", plain: plain(v)})
+}
+
+type CapturedErrorDetailVariantMissing struct {
+	Reason MissingReason `json:"reason"`
+}
+
+func (v *CapturedErrorDetailVariantMissing) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedErrorDetailVariantMissing, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "reason", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedErrorDetailVariantMissing", key)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedErrorDetailVariantMissing", req)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedErrorDetailVariantMissing must not be null", req)
+		}
+	}
+	type alias CapturedErrorDetailVariantMissing
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedErrorDetailVariantMissing(tmp)
+	return nil
+}
+
+func (CapturedErrorDetailVariantMissing) isCapturedErrorDetail() {}
+
+func (v CapturedErrorDetailVariantMissing) MarshalJSON() ([]byte, error) {
+	type plain CapturedErrorDetailVariantMissing
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "missing", plain: plain(v)})
+}
+
+type CapturedErrorDetailVariantNotApplicable struct{}
+
+func (v *CapturedErrorDetailVariantNotApplicable) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedErrorDetailVariantNotApplicable, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedErrorDetailVariantNotApplicable", key)
+		}
+	}
+	return nil
+}
+
+func (CapturedErrorDetailVariantNotApplicable) isCapturedErrorDetail() {}
+
+func (v CapturedErrorDetailVariantNotApplicable) MarshalJSON() ([]byte, error) {
+	type plain CapturedErrorDetailVariantNotApplicable
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "not-applicable", plain: plain(v)})
+}
+
+type CapturedInputVariant interface{ isCapturedInput() }
+type CapturedInput struct {
+	Value CapturedInputVariant
+}
+
+func (v CapturedInput) MarshalJSON() ([]byte, error) {
+	return json.Marshal(v.Value)
+}
+
+func (v *CapturedInput) UnmarshalJSON(data []byte) error {
+	var tag struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(data, &tag); err != nil {
+		return err
+	}
+	switch tag.Type {
+	case "captured":
+		var next CapturedInputVariantCaptured
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "forbidden":
+		var next CapturedInputVariantForbidden
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "missing":
+		var next CapturedInputVariantMissing
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "not-applicable":
+		var next CapturedInputVariantNotApplicable
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	}
+	return fmt.Errorf("CapturedInput: unknown type tag %q", tag.Type)
+}
+
+type CapturedInputVariantCaptured struct {
+	Value InputRecord `json:"value"`
+}
+
+func (v *CapturedInputVariantCaptured) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedInputVariantCaptured, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "value", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedInputVariantCaptured", key)
+		}
+	}
+	for _, req := range []string{"value"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedInputVariantCaptured", req)
+		}
+	}
+	for _, req := range []string{"value"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedInputVariantCaptured must not be null", req)
+		}
+	}
+	type alias CapturedInputVariantCaptured
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedInputVariantCaptured(tmp)
+	return nil
+}
+
+func (CapturedInputVariantCaptured) isCapturedInput() {}
+
+func (v CapturedInputVariantCaptured) MarshalJSON() ([]byte, error) {
+	type plain CapturedInputVariantCaptured
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "captured", plain: plain(v)})
+}
+
+type CapturedInputVariantForbidden struct {
+	Reason ForbiddenReason `json:"reason"`
+}
+
+func (v *CapturedInputVariantForbidden) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedInputVariantForbidden, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "reason", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedInputVariantForbidden", key)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedInputVariantForbidden", req)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedInputVariantForbidden must not be null", req)
+		}
+	}
+	type alias CapturedInputVariantForbidden
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedInputVariantForbidden(tmp)
+	return nil
+}
+
+func (CapturedInputVariantForbidden) isCapturedInput() {}
+
+func (v CapturedInputVariantForbidden) MarshalJSON() ([]byte, error) {
+	type plain CapturedInputVariantForbidden
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "forbidden", plain: plain(v)})
+}
+
+type CapturedInputVariantMissing struct {
+	Reason MissingReason `json:"reason"`
+}
+
+func (v *CapturedInputVariantMissing) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedInputVariantMissing, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "reason", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedInputVariantMissing", key)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedInputVariantMissing", req)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedInputVariantMissing must not be null", req)
+		}
+	}
+	type alias CapturedInputVariantMissing
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedInputVariantMissing(tmp)
+	return nil
+}
+
+func (CapturedInputVariantMissing) isCapturedInput() {}
+
+func (v CapturedInputVariantMissing) MarshalJSON() ([]byte, error) {
+	type plain CapturedInputVariantMissing
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "missing", plain: plain(v)})
+}
+
+type CapturedInputVariantNotApplicable struct{}
+
+func (v *CapturedInputVariantNotApplicable) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedInputVariantNotApplicable, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedInputVariantNotApplicable", key)
+		}
+	}
+	return nil
+}
+
+func (CapturedInputVariantNotApplicable) isCapturedInput() {}
+
+func (v CapturedInputVariantNotApplicable) MarshalJSON() ([]byte, error) {
+	type plain CapturedInputVariantNotApplicable
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "not-applicable", plain: plain(v)})
+}
+
+type CapturedJsonValueVariant interface{ isCapturedJsonValue() }
+type CapturedJsonValue struct {
+	Value CapturedJsonValueVariant
+}
+
+func (v CapturedJsonValue) MarshalJSON() ([]byte, error) {
+	return json.Marshal(v.Value)
+}
+
+func (v *CapturedJsonValue) UnmarshalJSON(data []byte) error {
+	var tag struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(data, &tag); err != nil {
+		return err
+	}
+	switch tag.Type {
+	case "captured":
+		var next CapturedJsonValueVariantCaptured
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "forbidden":
+		var next CapturedJsonValueVariantForbidden
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "missing":
+		var next CapturedJsonValueVariantMissing
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "not-applicable":
+		var next CapturedJsonValueVariantNotApplicable
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	}
+	return fmt.Errorf("CapturedJsonValue: unknown type tag %q", tag.Type)
+}
+
+type CapturedJsonValueVariantCaptured struct {
+	Value json.RawMessage `json:"value"`
+}
+
+func (v *CapturedJsonValueVariantCaptured) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedJsonValueVariantCaptured, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "value", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedJsonValueVariantCaptured", key)
+		}
+	}
+	for _, req := range []string{"value"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedJsonValueVariantCaptured", req)
+		}
+	}
+	type alias CapturedJsonValueVariantCaptured
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedJsonValueVariantCaptured(tmp)
+	return nil
+}
+
+func (CapturedJsonValueVariantCaptured) isCapturedJsonValue() {}
+
+func (v CapturedJsonValueVariantCaptured) MarshalJSON() ([]byte, error) {
+	type plain CapturedJsonValueVariantCaptured
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "captured", plain: plain(v)})
+}
+
+type CapturedJsonValueVariantForbidden struct {
+	Reason ForbiddenReason `json:"reason"`
+}
+
+func (v *CapturedJsonValueVariantForbidden) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedJsonValueVariantForbidden, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "reason", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedJsonValueVariantForbidden", key)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedJsonValueVariantForbidden", req)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedJsonValueVariantForbidden must not be null", req)
+		}
+	}
+	type alias CapturedJsonValueVariantForbidden
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedJsonValueVariantForbidden(tmp)
+	return nil
+}
+
+func (CapturedJsonValueVariantForbidden) isCapturedJsonValue() {}
+
+func (v CapturedJsonValueVariantForbidden) MarshalJSON() ([]byte, error) {
+	type plain CapturedJsonValueVariantForbidden
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "forbidden", plain: plain(v)})
+}
+
+type CapturedJsonValueVariantMissing struct {
+	Reason MissingReason `json:"reason"`
+}
+
+func (v *CapturedJsonValueVariantMissing) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedJsonValueVariantMissing, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "reason", "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedJsonValueVariantMissing", key)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in CapturedJsonValueVariantMissing", req)
+		}
+	}
+	for _, req := range []string{"reason"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in CapturedJsonValueVariantMissing must not be null", req)
+		}
+	}
+	type alias CapturedJsonValueVariantMissing
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = CapturedJsonValueVariantMissing(tmp)
+	return nil
+}
+
+func (CapturedJsonValueVariantMissing) isCapturedJsonValue() {}
+
+func (v CapturedJsonValueVariantMissing) MarshalJSON() ([]byte, error) {
+	type plain CapturedJsonValueVariantMissing
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "missing", plain: plain(v)})
+}
+
+type CapturedJsonValueVariantNotApplicable struct{}
+
+func (v *CapturedJsonValueVariantNotApplicable) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for CapturedJsonValueVariantNotApplicable, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "type":
+		default:
+			return fmt.Errorf("unknown field %q in CapturedJsonValueVariantNotApplicable", key)
+		}
+	}
+	return nil
+}
+
+func (CapturedJsonValueVariantNotApplicable) isCapturedJsonValue() {}
+
+func (v CapturedJsonValueVariantNotApplicable) MarshalJSON() ([]byte, error) {
+	type plain CapturedJsonValueVariantNotApplicable
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "not-applicable", plain: plain(v)})
 }
 
 // In-memory catalogue: per-provider model specs, keyed by aimux provider
@@ -2413,6 +3546,30 @@ type CodexTokens struct {
 	// Rotated refresh token — **single use**; the caller must persist the
 	// new value (the library never persists credentials).
 	RefreshToken *string `json:"refresh_token"`
+}
+
+// How a completed HTTP exchange finished at the transport or protocol layer
+// (RFC-0051 §7.1, RFC-0048 §3).
+type CompletionReason string
+
+const (
+	CompletionReasonEof            CompletionReason = "eof"
+	CompletionReasonProtocolMarker CompletionReason = "protocol-marker"
+	CompletionReasonRedirect       CompletionReason = "redirect"
+)
+
+func (v *CompletionReason) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch CompletionReason(s) {
+	case CompletionReasonEof, CompletionReasonProtocolMarker, CompletionReasonRedirect:
+		*v = CompletionReason(s)
+		return nil
+	default:
+		return fmt.Errorf("invalid CompletionReason: %q", s)
+	}
 }
 
 type CompletionTokensDetails struct {
@@ -3126,8 +4283,8 @@ func (v ContentPartInputVariantToolApprovalResponse) MarshalJSON() ([]byte, erro
 }
 
 type CreateRecorderParams struct {
-	Backend       BackendConfig `json:"backend"`
-	CapturePolicy CapturePolicy `json:"capturePolicy"`
+	Backend       BackendConfig      `json:"backend"`
+	CapturePolicy CapturePolicyInput `json:"capturePolicy"`
 }
 
 func (v *CreateRecorderParams) UnmarshalJSON(data []byte) error {
@@ -3925,6 +5082,46 @@ func (v ErrorCauseInputBranchSourceError) MarshalJSON() ([]byte, error) {
 	return json.Marshal(v.Value)
 }
 
+// Provenance-verified error message and structured AI SDK error value.
+type ErrorDetail struct {
+	Message string          `json:"message"`
+	Value   json.RawMessage `json:"value"`
+}
+
+func (v *ErrorDetail) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for ErrorDetail, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "message", "value":
+		default:
+			return fmt.Errorf("unknown field %q in ErrorDetail", key)
+		}
+	}
+	for _, req := range []string{"message", "value"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in ErrorDetail", req)
+		}
+	}
+	for _, req := range []string{"message"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in ErrorDetail must not be null", req)
+		}
+	}
+	type alias ErrorDetail
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = ErrorDetail(tmp)
+	return nil
+}
+
 type ErrorDomain string
 
 const (
@@ -3955,6 +5152,357 @@ type ErrorEnvelope struct {
 	Error   json.RawMessage `json:"error"`
 	Kind    ErrorDomain     `json:"kind"`
 	Message string          `json:"message"`
+}
+
+// One transport-leaf HTTP exchange.
+type Exchange struct {
+	Boundary      ExchangeBoundary      `json:"boundary"`
+	Chunks        CapturedChunks        `json:"chunks"`
+	ExchangeID    string                `json:"exchangeId"`
+	ExchangeIndex uint32                `json:"exchangeIndex"`
+	ModelCall     ModelCallRef          `json:"modelCall"`
+	Phase         RecordedExchangePhase `json:"phase"`
+	Request       ExchangeRequest       `json:"request"`
+	Response      *ExchangeResponse     `json:"response,omitzero"`
+	Terminal      *ExchangeTerminal     `json:"terminal,omitzero"`
+	Timing        ExchangeTiming        `json:"timing"`
+	Truncated     *TruncationInfo       `json:"truncated,omitzero"`
+}
+
+func (v *Exchange) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for Exchange, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "boundary", "chunks", "exchangeId", "exchangeIndex", "modelCall", "phase", "request", "response", "terminal", "timing", "truncated":
+		default:
+			return fmt.Errorf("unknown field %q in Exchange", key)
+		}
+	}
+	for _, req := range []string{"boundary", "chunks", "exchangeId", "exchangeIndex", "modelCall", "phase", "request", "timing"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in Exchange", req)
+		}
+	}
+	for _, req := range []string{"boundary", "chunks", "exchangeId", "exchangeIndex", "modelCall", "phase", "request", "timing"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in Exchange must not be null", req)
+		}
+	}
+	type alias Exchange
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = Exchange(tmp)
+	return nil
+}
+
+// Fixed observation boundary marker for Schema 3 HTTP exchanges.
+type ExchangeBoundary string
+
+const (
+	ExchangeBoundaryTransportLeaf ExchangeBoundary = "transport-leaf"
+)
+
+func (v *ExchangeBoundary) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch ExchangeBoundary(s) {
+	case ExchangeBoundaryTransportLeaf:
+		*v = ExchangeBoundary(s)
+		return nil
+	default:
+		return fmt.Errorf("invalid ExchangeBoundary: %q", s)
+	}
+}
+
+// Observed transport-leaf HTTP request.
+type ExchangeRequest struct {
+	Body    CapturedBase64   `json:"body"`
+	Headers []RecordedHeader `json:"headers"`
+	Method  string           `json:"method"`
+	URL     string           `json:"url"`
+}
+
+func (v *ExchangeRequest) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for ExchangeRequest, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "body", "headers", "method", "url":
+		default:
+			return fmt.Errorf("unknown field %q in ExchangeRequest", key)
+		}
+	}
+	for _, req := range []string{"body", "headers", "method", "url"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in ExchangeRequest", req)
+		}
+	}
+	for _, req := range []string{"body", "headers", "method", "url"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in ExchangeRequest must not be null", req)
+		}
+	}
+	type alias ExchangeRequest
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = ExchangeRequest(tmp)
+	return nil
+}
+
+// Observed transport-leaf HTTP response head.
+type ExchangeResponse struct {
+	Headers []RecordedHeader `json:"headers"`
+	Status  uint16           `json:"status"`
+}
+
+func (v *ExchangeResponse) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for ExchangeResponse, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "headers", "status":
+		default:
+			return fmt.Errorf("unknown field %q in ExchangeResponse", key)
+		}
+	}
+	for _, req := range []string{"headers", "status"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in ExchangeResponse", req)
+		}
+	}
+	for _, req := range []string{"headers", "status"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in ExchangeResponse must not be null", req)
+		}
+	}
+	type alias ExchangeResponse
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = ExchangeResponse(tmp)
+	return nil
+}
+
+// Terminal state of one HTTP exchange.
+type ExchangeTerminalVariant interface{ isExchangeTerminal() }
+type ExchangeTerminal struct {
+	Value ExchangeTerminalVariant
+}
+
+func (v ExchangeTerminal) MarshalJSON() ([]byte, error) {
+	return json.Marshal(v.Value)
+}
+
+func (v *ExchangeTerminal) UnmarshalJSON(data []byte) error {
+	var tag struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(data, &tag); err != nil {
+		return err
+	}
+	switch tag.Type {
+	case "abandoned":
+		var next ExchangeTerminalVariantAbandoned
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "completed":
+		var next ExchangeTerminalVariantCompleted
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "error":
+		var next ExchangeTerminalVariantError
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	}
+	return fmt.Errorf("ExchangeTerminal: unknown type tag %q", tag.Type)
+}
+
+type ExchangeTerminalVariantCompleted struct {
+	By CompletionReason `json:"by"`
+}
+
+func (v *ExchangeTerminalVariantCompleted) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for ExchangeTerminalVariantCompleted, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "by", "type":
+		default:
+			return fmt.Errorf("unknown field %q in ExchangeTerminalVariantCompleted", key)
+		}
+	}
+	for _, req := range []string{"by"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in ExchangeTerminalVariantCompleted", req)
+		}
+	}
+	for _, req := range []string{"by"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in ExchangeTerminalVariantCompleted must not be null", req)
+		}
+	}
+	type alias ExchangeTerminalVariantCompleted
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = ExchangeTerminalVariantCompleted(tmp)
+	return nil
+}
+
+func (ExchangeTerminalVariantCompleted) isExchangeTerminal() {}
+
+func (v ExchangeTerminalVariantCompleted) MarshalJSON() ([]byte, error) {
+	type plain ExchangeTerminalVariantCompleted
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "completed", plain: plain(v)})
+}
+
+type ExchangeTerminalVariantError struct {
+	Kind TransportErrorKind `json:"kind"`
+}
+
+func (v *ExchangeTerminalVariantError) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for ExchangeTerminalVariantError, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "kind", "type":
+		default:
+			return fmt.Errorf("unknown field %q in ExchangeTerminalVariantError", key)
+		}
+	}
+	for _, req := range []string{"kind"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in ExchangeTerminalVariantError", req)
+		}
+	}
+	for _, req := range []string{"kind"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in ExchangeTerminalVariantError must not be null", req)
+		}
+	}
+	type alias ExchangeTerminalVariantError
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = ExchangeTerminalVariantError(tmp)
+	return nil
+}
+
+func (ExchangeTerminalVariantError) isExchangeTerminal() {}
+
+func (v ExchangeTerminalVariantError) MarshalJSON() ([]byte, error) {
+	type plain ExchangeTerminalVariantError
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "error", plain: plain(v)})
+}
+
+type ExchangeTerminalVariantAbandoned struct{}
+
+func (v *ExchangeTerminalVariantAbandoned) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for ExchangeTerminalVariantAbandoned, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "type":
+		default:
+			return fmt.Errorf("unknown field %q in ExchangeTerminalVariantAbandoned", key)
+		}
+	}
+	return nil
+}
+
+func (ExchangeTerminalVariantAbandoned) isExchangeTerminal() {}
+
+func (v ExchangeTerminalVariantAbandoned) MarshalJSON() ([]byte, error) {
+	type plain ExchangeTerminalVariantAbandoned
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "abandoned", plain: plain(v)})
+}
+
+// Relative microsecond timestamps measured from exchange start.
+type ExchangeTiming struct {
+	ResponseHeadOffsetUs *uint64 `json:"responseHeadOffsetUs,omitzero"`
+	TerminalOffsetUs     *uint64 `json:"terminalOffsetUs,omitzero"`
+}
+
+func (v *ExchangeTiming) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for ExchangeTiming, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "responseHeadOffsetUs", "terminalOffsetUs":
+		default:
+			return fmt.Errorf("unknown field %q in ExchangeTiming", key)
+		}
+	}
+	type alias ExchangeTiming
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = ExchangeTiming(tmp)
+	return nil
 }
 
 type Fallback string
@@ -4211,6 +5759,31 @@ func (v *FinishReasonUnified) UnmarshalJSON(data []byte) error {
 		return nil
 	default:
 		return fmt.Errorf("invalid FinishReasonUnified: %q", s)
+	}
+}
+
+// Reason a field value was withheld by capture or sensitivity policy.
+type ForbiddenReason string
+
+const (
+	ForbiddenReasonCapturePolicy  ForbiddenReason = "capture-policy"
+	ForbiddenReasonSensitiveField ForbiddenReason = "sensitive-field"
+	ForbiddenReasonUnknownMedia   ForbiddenReason = "unknown-media"
+	ForbiddenReasonUnparsed       ForbiddenReason = "unparsed"
+	ForbiddenReasonUnverifiedText ForbiddenReason = "unverified-text"
+)
+
+func (v *ForbiddenReason) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch ForbiddenReason(s) {
+	case ForbiddenReasonCapturePolicy, ForbiddenReasonSensitiveField, ForbiddenReasonUnknownMedia, ForbiddenReasonUnparsed, ForbiddenReasonUnverifiedText:
+		*v = ForbiddenReason(s)
+		return nil
+	default:
+		return fmt.Errorf("invalid ForbiddenReason: %q", s)
 	}
 }
 
@@ -4985,35 +6558,6 @@ type HandleResult struct {
 	Kind   HandleKind `json:"kind"`
 }
 
-// ③ HTTP 侧:单次 attempt 的 wire 交换。
-type HTTPExchange struct {
-	// Core operation attempt, starting at 1. Attempt numbers are unique
-	// across the whole call, including composite child steps, so
-	// `(attempt, exchange_index)` alone still identifies an exchange.
-	Attempt uint32  `json:"attempt"`
-	Error   *string `json:"error,omitzero"`
-	// HTTP exchange within the operation attempt, starting at 1.
-	ExchangeIndex uint32 `json:"exchangeIndex"`
-	// 流式:该 exchange 是否已终结(收到 response 补全)。非流式恒 true。
-	Finalized bool       `json:"finalized"`
-	Request   HTTPRecord `json:"request"`
-	// None = 请求失败未获响应。
-	Response *ResponseRecord `json:"response,omitzero"`
-	// Composite step this exchange belongs to (e.g. `router[0]:openai/gpt-4o`
-	// or `moa.ref[1]:...`). `None` for a plain, non-composite operation.
-	Step   *string      `json:"step,omitzero"`
-	Timing TimingRecord `json:"timing"`
-}
-
-type HTTPRecord struct {
-	// 明文(脱敏后);None = 无 body。
-	Body *string `json:"body,omitzero"`
-	// 敏感头(authorization/cookie/含 api-key/key/x-amz-security-token 等)已脱敏为 "\[REDACTED\]"。
-	Headers [][]string `json:"headers"`
-	Method  string     `json:"method"`
-	URL     string     `json:"url"`
-}
-
 // Options passed to [`ImageModel::do_generate`].
 //
 // Aligned with V4 `ImageModelV4CallOptions`.
@@ -5279,16 +6823,44 @@ func (v *InputAudioFormat) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// ① 输入侧:完整调用参数,足以重建 generate_text 调用。
+// Captured operation input payload.
 type InputRecord struct {
-	Operation *RecordingOperation `json:"operation,omitzero"`
-	// 序列化的 CallOptions(abort_signal 已 serde skip),
-	// 加上所在操作的 `max_retries` / `timeout` / `session_id`
-	// (`OperationSettings`);headers/provider_options 已递归脱敏。
-	Options json.RawMessage `json:"options"`
-	// 完整 prompt(消息数组,含 ContentPart::Image 等多模态)。Loads as
-	// empty when this version cannot read it ([`Self::unreadable_prompt`]).
-	Prompt []LanguageModelMessage `json:"prompt"`
+	Options json.RawMessage        `json:"options"`
+	Prompt  []LanguageModelMessage `json:"prompt"`
+}
+
+func (v *InputRecord) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for InputRecord, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "options", "prompt":
+		default:
+			return fmt.Errorf("unknown field %q in InputRecord", key)
+		}
+	}
+	for _, req := range []string{"options", "prompt"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in InputRecord", req)
+		}
+	}
+	for _, req := range []string{"prompt"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in InputRecord must not be null", req)
+		}
+	}
+	type alias InputRecord
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = InputRecord(tmp)
+	return nil
 }
 
 // `LanguageModelUsage.inputTokenDetails`.
@@ -6029,6 +7601,29 @@ func (v *MiddlewareParams) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// Reason an otherwise eligible field value is absent.
+type MissingReason string
+
+const (
+	MissingReasonSizeLimit   MissingReason = "size-limit"
+	MissingReasonDropped     MissingReason = "dropped"
+	MissingReasonNotObserved MissingReason = "not-observed"
+)
+
+func (v *MissingReason) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch MissingReason(s) {
+	case MissingReasonSizeLimit, MissingReasonDropped, MissingReasonNotObserved:
+		*v = MissingReason(s)
+		return nil
+	default:
+		return fmt.Errorf("invalid MissingReason: %q", s)
+	}
+}
+
 // Reference-failure policy.
 type MoaFailMode string
 
@@ -6160,6 +7755,89 @@ func (v *ModalityKind) UnmarshalJSON(data []byte) error {
 	default:
 		return fmt.Errorf("invalid ModalityKind: %q", s)
 	}
+}
+
+// One logical model-call attempt in the operation call tree.
+type ModelCallRecord struct {
+	Attempt   uint32        `json:"attempt"`
+	Model     RecordedModel `json:"model"`
+	Parent    *ModelCallRef `json:"parent,omitzero"`
+	Seq       uint64        `json:"seq"`
+	StepLabel *string       `json:"stepLabel,omitzero"`
+}
+
+func (v *ModelCallRecord) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for ModelCallRecord, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "attempt", "model", "parent", "seq", "stepLabel":
+		default:
+			return fmt.Errorf("unknown field %q in ModelCallRecord", key)
+		}
+	}
+	for _, req := range []string{"attempt", "model", "seq"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in ModelCallRecord", req)
+		}
+	}
+	for _, req := range []string{"attempt", "model", "seq"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in ModelCallRecord must not be null", req)
+		}
+	}
+	type alias ModelCallRecord
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = ModelCallRecord(tmp)
+	return nil
+}
+
+// Reference to one logical `(seq, attempt)` entry in `Recording.modelCalls`.
+type ModelCallRef struct {
+	Attempt uint32 `json:"attempt"`
+	Seq     uint64 `json:"seq"`
+}
+
+func (v *ModelCallRef) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for ModelCallRef, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "attempt", "seq":
+		default:
+			return fmt.Errorf("unknown field %q in ModelCallRef", key)
+		}
+	}
+	for _, req := range []string{"attempt", "seq"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in ModelCallRef", req)
+		}
+	}
+	for _, req := range []string{"attempt", "seq"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in ModelCallRef must not be null", req)
+		}
+	}
+	type alias ModelCallRef
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = ModelCallRef(tmp)
+	return nil
 }
 
 // Model-level capability flags (more precise than provider-level `supports_*`).
@@ -6940,27 +8618,55 @@ func (v *Outcome) UnmarshalJSON(data []byte) error {
 	}
 }
 
-// 最终结果摘要。
+// Operation outcome summary with payload-bearing fields wrapped in [`Captured`].
 type OutcomeRecord struct {
-	// The result `decide` returned (`DecideResult`), independent of a
-	// provider's wire format.
-	DecisionResult *json.RawMessage `json:"decisionResult,omitzero"`
-	Error          *string          `json:"error,omitzero"`
-	// Lossless structured domain error. In particular, `RetryError.errors`
-	// keeps the complete attempt history rather than only its display text.
-	ErrorValue   *json.RawMessage `json:"errorValue,omitzero"`
-	FinishReason *string          `json:"finishReason,omitzero"`
-	Status       OutcomeStatus    `json:"status"`
-	// 序列化的 Usage。
-	Usage *json.RawMessage `json:"usage,omitzero"`
+	DecisionResult CapturedJsonValue     `json:"decisionResult"`
+	Error          *RecordedOutcomeError `json:"error,omitzero"`
+	ErrorDetail    CapturedErrorDetail   `json:"errorDetail"`
+	FinishReason   *string               `json:"finishReason,omitzero"`
+	Status         OutcomeStatus         `json:"status"`
+	Usage          *json.RawMessage      `json:"usage,omitzero"`
 }
 
-// 调用终结状态。
+func (v *OutcomeRecord) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for OutcomeRecord, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "decisionResult", "error", "errorDetail", "finishReason", "status", "usage":
+		default:
+			return fmt.Errorf("unknown field %q in OutcomeRecord", key)
+		}
+	}
+	for _, req := range []string{"decisionResult", "errorDetail", "status"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in OutcomeRecord", req)
+		}
+	}
+	for _, req := range []string{"decisionResult", "errorDetail", "status"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in OutcomeRecord must not be null", req)
+		}
+	}
+	type alias OutcomeRecord
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = OutcomeRecord(tmp)
+	return nil
+}
+
+// Terminal operation status persisted in Schema 3.
 type OutcomeStatus string
 
 const (
 	OutcomeStatusSuccess    OutcomeStatus = "success"
-	OutcomeStatusPending    OutcomeStatus = "pending"
 	OutcomeStatusError      OutcomeStatus = "error"
 	OutcomeStatusIncomplete OutcomeStatus = "incomplete"
 	OutcomeStatusCancelled  OutcomeStatus = "cancelled"
@@ -6972,7 +8678,7 @@ func (v *OutcomeStatus) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch OutcomeStatus(s) {
-	case OutcomeStatusSuccess, OutcomeStatusPending, OutcomeStatusError, OutcomeStatusIncomplete, OutcomeStatusCancelled:
+	case OutcomeStatusSuccess, OutcomeStatusError, OutcomeStatusIncomplete, OutcomeStatusCancelled:
 		*v = OutcomeStatus(s)
 		return nil
 	default:
@@ -7636,21 +9342,6 @@ func (v *ProviderModelParams) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// ② 配置侧:provider 身份(请求回放重建用)。
-//
-// 只记身份,不记配置:回放时按 `provider_id` + `model_id` 重新构建 model,
-// 凭证与 base URL 只来自环境/registry(RFC-0036 §3.3)。
-type ProviderRecord struct {
-	// `model.model_id()`,如 "gpt-4o"。
-	ModelID string `json:"modelId"`
-	// `model.provider()`,如 "openai.chat"。
-	Provider string `json:"provider"`
-	// provider 名(registry 名),回放重建的查找键,如 "openai"、"deepseek"。
-	// Empty in a recording written by aimux 0.5 or earlier, which has none
-	// ([`Self::registry_id`]).
-	ProviderID string `json:"providerId"`
-}
-
 type ProviderSettings struct {
 	AccessKeyID                  *StringOrEnv       `json:"accessKeyId,omitzero"`
 	AccessToken                  *StringOrEnv       `json:"accessToken,omitzero"`
@@ -8018,6 +9709,190 @@ func (v *ReasoningVisibility) UnmarshalJSON(data []byte) error {
 	}
 }
 
+// Exchange phase relative to the enclosing operation.
+type RecordedExchangePhase string
+
+const (
+	RecordedExchangePhasePrepare   RecordedExchangePhase = "prepare"
+	RecordedExchangePhaseModel     RecordedExchangePhase = "model"
+	RecordedExchangePhaseAuxiliary RecordedExchangePhase = "auxiliary"
+)
+
+func (v *RecordedExchangePhase) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch RecordedExchangePhase(s) {
+	case RecordedExchangePhasePrepare, RecordedExchangePhaseModel, RecordedExchangePhaseAuxiliary:
+		*v = RecordedExchangePhase(s)
+		return nil
+	default:
+		return fmt.Errorf("invalid RecordedExchangePhase: %q", s)
+	}
+}
+
+// One ordered HTTP header entry; `value` is omitted when withheld by policy.
+type RecordedHeader struct {
+	Name  string  `json:"name"`
+	Value *string `json:"value,omitzero"`
+}
+
+func (v *RecordedHeader) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for RecordedHeader, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "name", "value":
+		default:
+			return fmt.Errorf("unknown field %q in RecordedHeader", key)
+		}
+	}
+	for _, req := range []string{"name"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in RecordedHeader", req)
+		}
+	}
+	for _, req := range []string{"name"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in RecordedHeader must not be null", req)
+		}
+	}
+	type alias RecordedHeader
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = RecordedHeader(tmp)
+	return nil
+}
+
+// Provider/model identity pair (`model.provider()`, `model.model_id()`).
+type RecordedModel struct {
+	ModelID  string `json:"modelId"`
+	Provider string `json:"provider"`
+}
+
+func (v *RecordedModel) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for RecordedModel, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "modelId", "provider":
+		default:
+			return fmt.Errorf("unknown field %q in RecordedModel", key)
+		}
+	}
+	for _, req := range []string{"modelId", "provider"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in RecordedModel", req)
+		}
+	}
+	for _, req := range []string{"modelId", "provider"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in RecordedModel must not be null", req)
+		}
+	}
+	type alias RecordedModel
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = RecordedModel(tmp)
+	return nil
+}
+
+// Structured registry model reference stored on `Recording.target.modelRef`.
+type RecordedModelRef struct {
+	Key       string `json:"key"`
+	Method    string `json:"method"`
+	ModelID   string `json:"modelId"`
+	Namespace string `json:"namespace"`
+}
+
+func (v *RecordedModelRef) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for RecordedModelRef, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "key", "method", "modelId", "namespace":
+		default:
+			return fmt.Errorf("unknown field %q in RecordedModelRef", key)
+		}
+	}
+	for _, req := range []string{"key", "method", "modelId", "namespace"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in RecordedModelRef", req)
+		}
+	}
+	for _, req := range []string{"key", "method", "modelId", "namespace"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in RecordedModelRef must not be null", req)
+		}
+	}
+	type alias RecordedModelRef
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = RecordedModelRef(tmp)
+	return nil
+}
+
+// Minimal structural error identity persisted under every capture policy.
+type RecordedOutcomeError struct {
+	Name string `json:"name"`
+}
+
+func (v *RecordedOutcomeError) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for RecordedOutcomeError, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "name":
+		default:
+			return fmt.Errorf("unknown field %q in RecordedOutcomeError", key)
+		}
+	}
+	for _, req := range []string{"name"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in RecordedOutcomeError", req)
+		}
+	}
+	for _, req := range []string{"name"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in RecordedOutcomeError must not be null", req)
+		}
+	}
+	type alias RecordedOutcomeError
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = RecordedOutcomeError(tmp)
+	return nil
+}
+
 type RecorderExport struct {
 	Jsonl string `json:"jsonl"`
 }
@@ -8096,43 +9971,60 @@ func (v RecorderStatsVariantJsonl) MarshalJSON() ([]byte, error) {
 	}{Type: "jsonl", plain: plain(v)})
 }
 
-// 一次完整调用的录制记录(三层 + call_id 关联)。
+// Complete Schema 3 recording envelope for one operation.
 type Recording struct {
-	// 暴露逻辑调用 ID,关联三层。
-	CallID string `json:"callId"`
-	// wire 是否完整(流式 body 未补全时为 false;由 writer 标记)。A call
-	// that lost an event (full queue, writer gone) or was marked
-	// inconsistent (duplicate attempt, unmatched update) is never complete.
-	Complete bool `json:"complete"`
-	// ③ HTTP 侧:实际 wire 交换(per-attempt 一条)。
-	Exchanges []HTTPExchange `json:"exchanges"`
-	// ① 输入侧:调用参数(prompt + options)。
-	Input InputRecord `json:"input"`
-	// 最终结果摘要(状态 + finish_reason + usage)。
-	Outcome OutcomeRecord `json:"outcome"`
-	// ② 配置侧:provider 身份与配置。
-	Provider ProviderRecord `json:"provider"`
-	// ISO 8601 时间戳。
-	RecordedAt string `json:"recordedAt"`
-	// 格式版本。Written as [`RECORDING_SCHEMA`]; schemas 1 and 2 are read.
-	// Recordings written by aimux 0.5 and earlier also carry a configuration
-	// snapshot under `provider` (base URL, key source, profile, provider
-	// options), which is ignored, and write the envelope's keys snake_case
-	// (`call_id`, `recorded_at`, ...), which are read as aliases of the
-	// camelCase keys this version writes.
-	Schema uint32 `json:"schema"`
-	// 会话归组(RFC-0024 P3):所在会话 id。None = 未归组(无 session_id 且
-	// 推断关闭)。由 `Recorder::record_session` 填充,写入 InputRecord 之前
-	// 或之后均可(writer 端按 call_id 合并)。
-	SessionID *string `json:"sessionId,omitzero"`
-	// 会话内步号(0 起,由 SessionStore 分配)。与 `session_id` 同生命周期。
-	Step *uint32 `json:"step,omitzero"`
-	// 传输层封闭信号:层 B 声明"不再有 exchange"(P1:层 A 收尾自动发;
-	// P2:由层 B 发送)。false = 仍可能来 exchange(记录暂不可定稿)。
-	TransportClosed bool `json:"transportClosed"`
+	CallID          string             `json:"callId"`
+	CapturePolicy   CapturePolicy      `json:"capturePolicy"`
+	Complete        bool               `json:"complete"`
+	Exchanges       []Exchange         `json:"exchanges"`
+	Input           CapturedInput      `json:"input"`
+	ModelCalls      []ModelCallRecord  `json:"modelCalls"`
+	Operation       RecordingOperation `json:"operation"`
+	Outcome         OutcomeRecord      `json:"outcome"`
+	RecordedAt      string             `json:"recordedAt"`
+	Replayability   Replayability      `json:"replayability"`
+	Schema          uint32             `json:"schema"`
+	SessionID       *string            `json:"sessionId,omitzero"`
+	SessionStep     *uint32            `json:"sessionStep,omitzero"`
+	Target          RecordingTarget    `json:"target"`
+	TransportClosed bool               `json:"transportClosed"`
 }
 
-// Operation stored in a unified recording. Older recordings are language calls.
+func (v *Recording) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for Recording, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "callId", "capturePolicy", "complete", "exchanges", "input", "modelCalls", "operation", "outcome", "recordedAt", "replayability", "schema", "sessionId", "sessionStep", "target", "transportClosed":
+		default:
+			return fmt.Errorf("unknown field %q in Recording", key)
+		}
+	}
+	for _, req := range []string{"callId", "capturePolicy", "complete", "exchanges", "input", "modelCalls", "operation", "outcome", "recordedAt", "replayability", "schema", "target", "transportClosed"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in Recording", req)
+		}
+	}
+	for _, req := range []string{"callId", "capturePolicy", "complete", "exchanges", "input", "modelCalls", "operation", "outcome", "recordedAt", "replayability", "schema", "target", "transportClosed"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in Recording must not be null", req)
+		}
+	}
+	type alias Recording
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = Recording(tmp)
+	return nil
+}
+
+// Recorded operation kind.
 type RecordingOperation string
 
 const (
@@ -8152,6 +10044,46 @@ func (v *RecordingOperation) UnmarshalJSON(data []byte) error {
 	default:
 		return fmt.Errorf("invalid RecordingOperation: %q", s)
 	}
+}
+
+// Operation target metadata.
+type RecordingTarget struct {
+	Model    RecordedModel     `json:"model"`
+	ModelRef *RecordedModelRef `json:"modelRef,omitzero"`
+}
+
+func (v *RecordingTarget) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for RecordingTarget, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "model", "modelRef":
+		default:
+			return fmt.Errorf("unknown field %q in RecordingTarget", key)
+		}
+	}
+	for _, req := range []string{"model"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in RecordingTarget", req)
+		}
+	}
+	for _, req := range []string{"model"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in RecordingTarget must not be null", req)
+		}
+	}
+	type alias RecordingTarget
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = RecordingTarget(tmp)
+	return nil
 }
 
 type RegistryCreateParams struct {
@@ -8525,21 +10457,66 @@ type ReplayPlannedCall struct {
 	CallID         string             `json:"callId"`
 	LiveSupported  bool               `json:"liveSupported"`
 	Operation      RecordingOperation `json:"operation"`
-	Provider       ProviderRecord     `json:"provider"`
+	Replayability  Replayability      `json:"replayability"`
 	RequiresTarget bool               `json:"requiresTarget"`
+	Target         RecordingTarget    `json:"target"`
 }
 
 type ReplayRecordingInfo struct {
 	CallID          string             `json:"callId"`
+	CapturePolicy   CapturePolicy      `json:"capturePolicy"`
 	Complete        bool               `json:"complete"`
+	ErrorCode       *int32             `json:"errorCode,omitzero"`
 	ExchangeCount   uint64             `json:"exchangeCount"`
 	Operation       RecordingOperation `json:"operation"`
-	Provider        ProviderRecord     `json:"provider"`
+	Replayability   Replayability      `json:"replayability"`
+	Target          RecordingTarget    `json:"target"`
 	TransportClosed bool               `json:"transportClosed"`
 }
 
 type ReplaySessionHandle struct {
 	Handle HandleID `json:"handle"`
+}
+
+// Computed replayability flags and machine-readable reason codes.
+type Replayability struct {
+	Live    bool     `json:"live"`
+	Mock    bool     `json:"mock"`
+	Reasons []string `json:"reasons"`
+}
+
+func (v *Replayability) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for Replayability, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "live", "mock", "reasons":
+		default:
+			return fmt.Errorf("unknown field %q in Replayability", key)
+		}
+	}
+	for _, req := range []string{"live", "mock", "reasons"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in Replayability", req)
+		}
+	}
+	for _, req := range []string{"live", "mock", "reasons"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in Replayability must not be null", req)
+		}
+	}
+	type alias Replayability
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = Replayability(tmp)
+	return nil
 }
 
 // Request-side cache hints (best-effort, e.g. Anthropic `cache_control`).
@@ -8715,6 +10692,46 @@ type RerankingResult struct {
 	Warnings []Warning `json:"warnings,omitzero"`
 }
 
+// One raw response body chunk with microsecond offset from exchange start.
+type ResponseChunk struct {
+	Data     string `json:"data"`
+	OffsetUs uint64 `json:"offsetUs"`
+}
+
+func (v *ResponseChunk) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for ResponseChunk, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "data", "offsetUs":
+		default:
+			return fmt.Errorf("unknown field %q in ResponseChunk", key)
+		}
+	}
+	for _, req := range []string{"data", "offsetUs"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in ResponseChunk", req)
+		}
+	}
+	for _, req := range []string{"data", "offsetUs"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in ResponseChunk must not be null", req)
+		}
+	}
+	type alias ResponseChunk
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = ResponseChunk(tmp)
+	return nil
+}
+
 // Response information for telemetry and debugging.
 //
 // Aligned with the `response` object that appears on most V4 model results.
@@ -8733,16 +10750,6 @@ type ResponseInfo struct {
 	ModelID *string `json:"modelId,omitzero"`
 	// Timestamp for the start of the generated response (`toISOString()` in the JSON).
 	Timestamp *Timestamp `json:"timestamp,omitzero"`
-}
-
-type ResponseRecord struct {
-	// 非流式:完整 JSON;流式:原始 SSE 拼接文本(上限截断)。
-	Body         *string    `json:"body,omitzero"`
-	Headers      [][]string `json:"headers"`
-	Status       uint16     `json:"status"`
-	StreamChunks *uint64    `json:"streamChunks,omitzero"`
-	// 首字节延迟(流式)。
-	TtfbMs *uint64 `json:"ttfbMs,omitzero"`
 }
 
 // Complete error history for a retried model operation.
@@ -10825,12 +12832,6 @@ func (v *TimeoutConfiguration) UnmarshalJSON(data []byte) error {
 // therefore gives `new Date(text).toISOString()`.
 type Timestamp = string
 
-type TimingRecord struct {
-	// ms 级延迟,TS 用 number(远小于 2^53,避免 bigint)。
-	LatencyMs uint64  `json:"latencyMs"`
-	TtfbMs    *uint64 `json:"ttfbMs,omitzero"`
-}
-
 // A tool that can be either a user-defined function tool or a
 // provider-defined tool. Mirrors the V4
 // `Array<LanguageModelV4FunctionTool | LanguageModelV4ProviderTool>`.
@@ -12767,6 +14768,31 @@ func (v *TranscriptionTimestampGranularity) UnmarshalJSON(data []byte) error {
 	}
 }
 
+// Coarse transport error classification recorded on failed exchanges.
+type TransportErrorKind string
+
+const (
+	TransportErrorKindConnect TransportErrorKind = "connect"
+	TransportErrorKindTimeout TransportErrorKind = "timeout"
+	TransportErrorKindAborted TransportErrorKind = "aborted"
+	TransportErrorKindIo      TransportErrorKind = "io"
+	TransportErrorKindOther   TransportErrorKind = "other"
+)
+
+func (v *TransportErrorKind) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch TransportErrorKind(s) {
+	case TransportErrorKindConnect, TransportErrorKindTimeout, TransportErrorKindAborted, TransportErrorKindIo, TransportErrorKindOther:
+		*v = TransportErrorKind(s)
+		return nil
+	default:
+		return fmt.Errorf("invalid TransportErrorKind: %q", s)
+	}
+}
+
 type TransportParamsVariant interface{ isTransportParams() }
 type TransportParams struct {
 	Value TransportParamsVariant
@@ -12955,6 +14981,46 @@ func (v *TransportProxy) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*v = TransportProxy(tmp)
+	return nil
+}
+
+// Byte counts recorded when body capture stops at `RECORDING_BODY_BUDGET`.
+type TruncationInfo struct {
+	CapturedBytes uint64 `json:"capturedBytes"`
+	OriginalBytes uint64 `json:"originalBytes"`
+}
+
+func (v *TruncationInfo) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("expected object for TruncationInfo, got null")
+	}
+	for key := range raw {
+		switch key {
+		case "capturedBytes", "originalBytes":
+		default:
+			return fmt.Errorf("unknown field %q in TruncationInfo", key)
+		}
+	}
+	for _, req := range []string{"capturedBytes", "originalBytes"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in TruncationInfo", req)
+		}
+	}
+	for _, req := range []string{"capturedBytes", "originalBytes"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in TruncationInfo must not be null", req)
+		}
+	}
+	type alias TruncationInfo
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = TruncationInfo(tmp)
 	return nil
 }
 
@@ -14117,6 +16183,18 @@ func NewDTO(name string) (any, error) {
 		return new(CancelResult), nil
 	case "CapturePolicy":
 		return new(CapturePolicy), nil
+	case "CapturePolicyInput":
+		return new(CapturePolicyInput), nil
+	case "CapturedBase64":
+		return new(CapturedBase64), nil
+	case "CapturedChunks":
+		return new(CapturedChunks), nil
+	case "CapturedErrorDetail":
+		return new(CapturedErrorDetail), nil
+	case "CapturedInput":
+		return new(CapturedInput), nil
+	case "CapturedJsonValue":
+		return new(CapturedJsonValue), nil
 	case "Catalogue":
 		return new(Catalogue), nil
 	case "CatalogueFetchRequest":
@@ -14151,6 +16229,8 @@ func NewDTO(name string) (any, error) {
 		return new(CodexRefreshRequest), nil
 	case "CodexTokens":
 		return new(CodexTokens), nil
+	case "CompletionReason":
+		return new(CompletionReason), nil
 	case "CompletionTokensDetails":
 		return new(CompletionTokensDetails), nil
 	case "ContentPart":
@@ -14199,10 +16279,24 @@ func NewDTO(name string) (any, error) {
 		return new(ErrorCause), nil
 	case "ErrorCauseInput":
 		return new(ErrorCauseInput), nil
+	case "ErrorDetail":
+		return new(ErrorDetail), nil
 	case "ErrorDomain":
 		return new(ErrorDomain), nil
 	case "ErrorEnvelope":
 		return new(ErrorEnvelope), nil
+	case "Exchange":
+		return new(Exchange), nil
+	case "ExchangeBoundary":
+		return new(ExchangeBoundary), nil
+	case "ExchangeRequest":
+		return new(ExchangeRequest), nil
+	case "ExchangeResponse":
+		return new(ExchangeResponse), nil
+	case "ExchangeTerminal":
+		return new(ExchangeTerminal), nil
+	case "ExchangeTiming":
+		return new(ExchangeTiming), nil
 	case "Fallback":
 		return new(Fallback), nil
 	case "FileBytes":
@@ -14217,6 +16311,8 @@ func NewDTO(name string) (any, error) {
 		return new(Fingerprint), nil
 	case "FinishReasonUnified":
 		return new(FinishReasonUnified), nil
+	case "ForbiddenReason":
+		return new(ForbiddenReason), nil
 	case "FunctionTool":
 		return new(FunctionTool), nil
 	case "FunctionToolInputExample":
@@ -14247,10 +16343,6 @@ func NewDTO(name string) (any, error) {
 		return new(HandleKind), nil
 	case "HandleResult":
 		return new(HandleResult), nil
-	case "HttpExchange":
-		return new(HTTPExchange), nil
-	case "HttpRecord":
-		return new(HTTPRecord), nil
 	case "ImageCallOptions":
 		return new(ImageCallOptions), nil
 	case "ImageFile":
@@ -14301,6 +16393,8 @@ func NewDTO(name string) (any, error) {
 		return new(MiddlewareAuditMode), nil
 	case "MiddlewareParams":
 		return new(MiddlewareParams), nil
+	case "MissingReason":
+		return new(MissingReason), nil
 	case "MoaFailMode":
 		return new(MoaFailMode), nil
 	case "MoaParams":
@@ -14309,6 +16403,10 @@ func NewDTO(name string) (any, error) {
 		return new(Modality), nil
 	case "ModalityKind":
 		return new(ModalityKind), nil
+	case "ModelCallRecord":
+		return new(ModelCallRecord), nil
+	case "ModelCallRef":
+		return new(ModelCallRef), nil
 	case "ModelCapabilities":
 		return new(ModelCapabilities), nil
 	case "ModelCost":
@@ -14397,8 +16495,6 @@ func NewDTO(name string) (any, error) {
 		return new(ProviderInvokeParams), nil
 	case "ProviderModelParams":
 		return new(ProviderModelParams), nil
-	case "ProviderRecord":
-		return new(ProviderRecord), nil
 	case "ProviderSettings":
 		return new(ProviderSettings), nil
 	case "ProviderTool":
@@ -14425,6 +16521,16 @@ func NewDTO(name string) (any, error) {
 		return new(ReasoningSpec), nil
 	case "ReasoningVisibility":
 		return new(ReasoningVisibility), nil
+	case "RecordedExchangePhase":
+		return new(RecordedExchangePhase), nil
+	case "RecordedHeader":
+		return new(RecordedHeader), nil
+	case "RecordedModel":
+		return new(RecordedModel), nil
+	case "RecordedModelRef":
+		return new(RecordedModelRef), nil
+	case "RecordedOutcomeError":
+		return new(RecordedOutcomeError), nil
 	case "RecorderExport":
 		return new(RecorderExport), nil
 	case "RecorderHandleResult":
@@ -14435,6 +16541,8 @@ func NewDTO(name string) (any, error) {
 		return new(Recording), nil
 	case "RecordingOperation":
 		return new(RecordingOperation), nil
+	case "RecordingTarget":
+		return new(RecordingTarget), nil
 	case "RegistryCreateParams":
 		return new(RegistryCreateParams), nil
 	case "RegistryEntry":
@@ -14469,6 +16577,8 @@ func NewDTO(name string) (any, error) {
 		return new(ReplayRecordingInfo), nil
 	case "ReplaySessionHandle":
 		return new(ReplaySessionHandle), nil
+	case "Replayability":
+		return new(Replayability), nil
 	case "RequestCacheHints":
 		return new(RequestCacheHints), nil
 	case "RequestInfo":
@@ -14483,10 +16593,10 @@ func NewDTO(name string) (any, error) {
 		return new(RerankingResponse), nil
 	case "RerankingResult":
 		return new(RerankingResult), nil
+	case "ResponseChunk":
+		return new(ResponseChunk), nil
 	case "ResponseInfo":
 		return new(ResponseInfo), nil
-	case "ResponseRecord":
-		return new(ResponseRecord), nil
 	case "RetryError":
 		return new(RetryError), nil
 	case "RetryErrorInput":
@@ -14587,8 +16697,6 @@ func NewDTO(name string) (any, error) {
 		return new(TimeoutConfiguration), nil
 	case "Timestamp":
 		return new(Timestamp), nil
-	case "TimingRecord":
-		return new(TimingRecord), nil
 	case "Tool":
 		return new(Tool), nil
 	case "ToolApprovalRequestOutput":
@@ -14675,10 +16783,14 @@ func NewDTO(name string) (any, error) {
 		return new(TranscriptionStreamPart), nil
 	case "TranscriptionTimestampGranularity":
 		return new(TranscriptionTimestampGranularity), nil
+	case "TransportErrorKind":
+		return new(TransportErrorKind), nil
 	case "TransportParams":
 		return new(TransportParams), nil
 	case "TransportProxy":
 		return new(TransportProxy), nil
+	case "TruncationInfo":
+		return new(TruncationInfo), nil
 	case "TypedSource":
 		return new(TypedSource), nil
 	case "TypedToolCall":

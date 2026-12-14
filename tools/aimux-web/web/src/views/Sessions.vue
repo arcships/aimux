@@ -31,7 +31,8 @@ async function open(id: string) {
 onMounted(load)
 
 function recLatency(r: Recording): number {
-  return r.exchanges?.reduce((s, e) => s + (e.timing?.latencyMs ?? 0), 0) ?? 0
+  const totalUs = r.exchanges?.reduce((s, e) => s + (e.timing?.terminalOffsetUs ?? 0), 0) ?? 0
+  return Math.round(totalUs / 1000)
 }
 
 function verdictBadge(r: Recording): string {
@@ -87,13 +88,13 @@ function verdictBadge(r: Recording): string {
         </div>
         <div class="space-y-2">
           <div
-            v-for="r in [...recordings].sort((a, b) => (a.step ?? 0) - (b.step ?? 0))"
+            v-for="r in [...recordings].sort((a, b) => (a.sessionStep ?? 0) - (b.sessionStep ?? 0))"
             :key="r.callId"
             class="flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 hover:bg-accent/40"
             @click="router.push({ path: '/traces', query: { call: r.callId } })"
           >
-            <span class="w-12 font-mono text-xs text-muted-foreground">step{{ r.step }}</span>
-            <span class="w-36 truncate font-mono text-xs">{{ r.provider?.provider }}/{{ r.provider?.modelId }}</span>
+            <span class="w-12 font-mono text-xs text-muted-foreground">step{{ r.sessionStep }}</span>
+            <span class="w-36 truncate font-mono text-xs">{{ r.target?.model?.provider }}/{{ r.target?.model?.modelId }}</span>
             <span class="text-xs text-muted-foreground">{{ recLatency(r) }}ms</span>
             <span class="ml-auto"><Badge :variant="verdictBadge(r) === 'error' ? 'destructive' : verdictBadge(r) === 'success' ? 'success' : 'secondary'">{{ r.outcome?.status }}</Badge></span>
           </div>

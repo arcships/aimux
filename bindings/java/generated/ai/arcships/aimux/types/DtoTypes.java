@@ -43,6 +43,18 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CancelResult.class));
             case "CapturePolicy":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CapturePolicy.class));
+            case "CapturePolicyInput":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CapturePolicyInput.class));
+            case "CapturedBase64":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CapturedBase64.class));
+            case "CapturedChunks":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CapturedChunks.class));
+            case "CapturedErrorDetail":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CapturedErrorDetail.class));
+            case "CapturedInput":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CapturedInput.class));
+            case "CapturedJsonValue":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CapturedJsonValue.class));
             case "Catalogue":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Catalogue.class));
             case "CatalogueFetchRequest":
@@ -77,6 +89,8 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CodexRefreshRequest.class));
             case "CodexTokens":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CodexTokens.class));
+            case "CompletionReason":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CompletionReason.class));
             case "CompletionTokensDetails":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CompletionTokensDetails.class));
             case "ContentPart":
@@ -125,10 +139,24 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ErrorCause.class));
             case "ErrorCauseInput":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ErrorCauseInput.class));
+            case "ErrorDetail":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ErrorDetail.class));
             case "ErrorDomain":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ErrorDomain.class));
             case "ErrorEnvelope":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ErrorEnvelope.class));
+            case "Exchange":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Exchange.class));
+            case "ExchangeBoundary":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ExchangeBoundary.class));
+            case "ExchangeRequest":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ExchangeRequest.class));
+            case "ExchangeResponse":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ExchangeResponse.class));
+            case "ExchangeTerminal":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ExchangeTerminal.class));
+            case "ExchangeTiming":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ExchangeTiming.class));
             case "Fallback":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Fallback.class));
             case "FileBytes":
@@ -143,6 +171,8 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Fingerprint.class));
             case "FinishReasonUnified":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, FinishReasonUnified.class));
+            case "ForbiddenReason":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ForbiddenReason.class));
             case "FunctionTool":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, FunctionTool.class));
             case "FunctionToolInputExample":
@@ -173,10 +203,6 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, HandleKind.class));
             case "HandleResult":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, HandleResult.class));
-            case "HttpExchange":
-                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, HttpExchange.class));
-            case "HttpRecord":
-                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, HttpRecord.class));
             case "ImageCallOptions":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ImageCallOptions.class));
             case "ImageFile":
@@ -227,6 +253,8 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, MiddlewareAuditMode.class));
             case "MiddlewareParams":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, MiddlewareParams.class));
+            case "MissingReason":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, MissingReason.class));
             case "MoaFailMode":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, MoaFailMode.class));
             case "MoaParams":
@@ -235,6 +263,10 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Modality.class));
             case "ModalityKind":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ModalityKind.class));
+            case "ModelCallRecord":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ModelCallRecord.class));
+            case "ModelCallRef":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ModelCallRef.class));
             case "ModelCapabilities":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ModelCapabilities.class));
             case "ModelCost":
@@ -323,8 +355,6 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ProviderInvokeParams.class));
             case "ProviderModelParams":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ProviderModelParams.class));
-            case "ProviderRecord":
-                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ProviderRecord.class));
             case "ProviderSettings":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ProviderSettings.class));
             case "ProviderTool":
@@ -351,6 +381,16 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReasoningSpec.class));
             case "ReasoningVisibility":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReasoningVisibility.class));
+            case "RecordedExchangePhase":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RecordedExchangePhase.class));
+            case "RecordedHeader":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RecordedHeader.class));
+            case "RecordedModel":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RecordedModel.class));
+            case "RecordedModelRef":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RecordedModelRef.class));
+            case "RecordedOutcomeError":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RecordedOutcomeError.class));
             case "RecorderExport":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RecorderExport.class));
             case "RecorderHandleResult":
@@ -361,6 +401,8 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Recording.class));
             case "RecordingOperation":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RecordingOperation.class));
+            case "RecordingTarget":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RecordingTarget.class));
             case "RegistryCreateParams":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RegistryCreateParams.class));
             case "RegistryEntry":
@@ -395,6 +437,8 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplayRecordingInfo.class));
             case "ReplaySessionHandle":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ReplaySessionHandle.class));
+            case "Replayability":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Replayability.class));
             case "RequestCacheHints":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RequestCacheHints.class));
             case "RequestInfo":
@@ -409,10 +453,10 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RerankingResponse.class));
             case "RerankingResult":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RerankingResult.class));
+            case "ResponseChunk":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ResponseChunk.class));
             case "ResponseInfo":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ResponseInfo.class));
-            case "ResponseRecord":
-                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, ResponseRecord.class));
             case "RetryError":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, RetryError.class));
             case "RetryErrorInput":
@@ -513,8 +557,6 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, TimeoutConfiguration.class));
             case "Timestamp":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Timestamp.class));
-            case "TimingRecord":
-                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, TimingRecord.class));
             case "Tool":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, Tool.class));
             case "ToolApprovalRequestOutput":
@@ -601,10 +643,14 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, TranscriptionStreamPart.class));
             case "TranscriptionTimestampGranularity":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, TranscriptionTimestampGranularity.class));
+            case "TransportErrorKind":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, TransportErrorKind.class));
             case "TransportParams":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, TransportParams.class));
             case "TransportProxy":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, TransportProxy.class));
+            case "TruncationInfo":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, TruncationInfo.class));
             case "TypedSource":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, TypedSource.class));
             case "TypedToolCall":

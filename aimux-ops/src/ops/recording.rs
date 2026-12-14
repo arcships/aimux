@@ -2,8 +2,8 @@
 //! and scopes recorder attachment per [`crate::handle::Owner`].
 //!
 //! Creation requires `{"backend":{"type":"ring","capacity":2048},
-//! "capturePolicy":"full"}` or a `jsonl` backend with `directory`.
-//! The full policy uses core recording redaction. There is no implicit policy.
+//! "capturePolicy":"payload"}` or `"metadata"`, or a `jsonl` backend with `directory`.
+//! There is no implicit policy.
 //! All other operations accept `{}`; export returns `{"jsonl":"..."}`.
 
 use std::cell::Cell;
@@ -12,10 +12,11 @@ use std::sync::Arc;
 
 use aimux_core::decide::DecideOptions;
 use aimux_devtools::recording::{
-    self, HttpExchange, JsonlRecorder, OutcomeRecord, ProviderRecord, Recorder, RecordingError,
-    ResponseRecord, RingRecorder,
+    self, Exchange, JsonlRecorder, ModelCallRecord, OutcomeRecord, Recorder, RecordingError,
+    RecordingOperation, RecordingTarget, RingRecorder,
 };
 use aimux_provider::options::CallOptions;
+use aimux_provider_utils::{ExchangePolicyLookup, baseline_exchange_policy};
 use serde::{Deserialize, Serialize};
 
 use crate::dispatch::serialize_result as result;
@@ -24,10 +25,20 @@ use crate::envelope::{BindingError, OpsError, ProtocolError};
 use crate::handle::{Entry, HandleId, HandleKind, HandleRegistry};
 use crate::op::{Cancellation, OpDescriptor, OpMode, RequestBytePolicy, Scope, TypeRef};
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
 enum CapturePolicy {
-    Full,
+    Metadata,
+    Payload,
+}
+
+impl From<CapturePolicy> for recording::CapturePolicy {
+    fn from(policy: CapturePolicy) -> Self {
+        match policy {
+            CapturePolicy::Metadata => Self::Metadata,
+            CapturePolicy::Payload => Self::Payload,
+        }
+    }
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -99,6 +110,33 @@ impl<T: Send + 'static> Drop for OffloadOnAsyncDrop<T> {
 }
 
 impl Recorder for OffloadOnAsyncDrop<JsonlRecorder> {
+    fn capture_policy(&self) -> recording::CapturePolicy {
+        self.get()
+            .map_or(recording::CapturePolicy::Payload, Recorder::capture_policy)
+    }
+
+    fn exchange_policy_lookup(&self) -> ExchangePolicyLookup {
+        self.get()
+            .map_or(baseline_exchange_policy, Recorder::exchange_policy_lookup)
+    }
+
+    fn record_call_started(
+        &self,
+        call_id: &str,
+        operation: RecordingOperation,
+        target: &RecordingTarget,
+    ) {
+        if let Some(inner) = self.get() {
+            inner.record_call_started(call_id, operation, target);
+        }
+    }
+
+    fn record_model_call(&self, call_id: &str, call: &ModelCallRecord) {
+        if let Some(inner) = self.get() {
+            inner.record_model_call(call_id, call);
+        }
+    }
+
     fn record_input(&self, id: &str, options: &CallOptions, provider: &str, model: &str) {
         if let Some(inner) = self.get() {
             inner.record_input(id, options, provider, model);
@@ -136,28 +174,9 @@ impl Recorder for OffloadOnAsyncDrop<JsonlRecorder> {
         }
     }
 
-    fn record_provider(&self, id: &str, provider: &ProviderRecord) {
-        if let Some(inner) = self.get() {
-            inner.record_provider(id, provider);
-        }
-    }
-
-    fn record_exchange(&self, id: &str, exchange: &HttpExchange) {
+    fn record_exchange(&self, id: &str, exchange: &Exchange) {
         if let Some(inner) = self.get() {
             inner.record_exchange(id, exchange);
-        }
-    }
-
-    fn record_exchange_update(
-        &self,
-        id: &str,
-        attempt: u32,
-        index: u32,
-        response: &ResponseRecord,
-        error: Option<String>,
-    ) {
-        if let Some(inner) = self.get() {
-            inner.record_exchange_update(id, attempt, index, response, error);
         }
     }
 
@@ -189,7 +208,7 @@ enum Backend {
     Jsonl(OffloadOnAsyncDrop<JsonlRecorder>),
 }
 
-/// Keeps backend diagnostics. Full capture uses core redaction of sensitive fields.
+/// Keeps backend diagnostics. Capture policies enforce Schema 3 sanitization.
 /// Creating a handle does not attach it; stopping does not flush it.
 struct RecorderHandle {
     backend: Backend,
@@ -199,7 +218,7 @@ impl RecorderHandle {
     fn validate(params: &CreateRecorderParams) -> Result<(), OpsError> {
         let CreateRecorderParams {
             backend,
-            capture_policy: CapturePolicy::Full,
+            capture_policy: CapturePolicy::Metadata | CapturePolicy::Payload,
         } = params;
         if let BackendConfig::Ring { capacity } = backend {
             let capacity = capacity.unwrap_or(recording::DEFAULT_RING_CAPACITY);
@@ -216,15 +235,21 @@ impl RecorderHandle {
         Self::validate(&params)?;
         let CreateRecorderParams {
             backend,
-            capture_policy: CapturePolicy::Full,
+            capture_policy,
         } = params;
+        let policy: recording::CapturePolicy = capture_policy.into();
         let backend = match backend {
             BackendConfig::Ring { capacity } => {
                 let capacity = capacity.unwrap_or(recording::DEFAULT_RING_CAPACITY);
-                Backend::Ring(RingRecorder::with_capacity(capacity))
+                Backend::Ring(RingRecorder::with_options(
+                    capacity,
+                    policy,
+                    baseline_exchange_policy,
+                ))
             }
             BackendConfig::Jsonl { directory } => Backend::Jsonl(OffloadOnAsyncDrop::new(
-                JsonlRecorder::try_new(directory).map_err(OpsError::Recording)?,
+                JsonlRecorder::try_new_with_options(directory, policy, baseline_exchange_policy)
+                    .map_err(OpsError::Recording)?,
             )),
         };
         Ok(Self { backend })
@@ -290,6 +315,28 @@ impl Recorder for RecorderHandle {
         Some(self)
     }
 
+    fn capture_policy(&self) -> recording::CapturePolicy {
+        self.recorder().capture_policy()
+    }
+
+    fn exchange_policy_lookup(&self) -> ExchangePolicyLookup {
+        self.recorder().exchange_policy_lookup()
+    }
+
+    fn record_call_started(
+        &self,
+        call_id: &str,
+        operation: RecordingOperation,
+        target: &RecordingTarget,
+    ) {
+        self.recorder()
+            .record_call_started(call_id, operation, target);
+    }
+
+    fn record_model_call(&self, call_id: &str, call: &ModelCallRecord) {
+        self.recorder().record_model_call(call_id, call);
+    }
+
     fn record_input(&self, id: &str, options: &CallOptions, provider: &str, model: &str) {
         self.recorder().record_input(id, options, provider, model);
     }
@@ -321,24 +368,8 @@ impl Recorder for RecorderHandle {
         self.recorder().record_session(id, session, step);
     }
 
-    fn record_provider(&self, id: &str, provider: &ProviderRecord) {
-        self.recorder().record_provider(id, provider);
-    }
-
-    fn record_exchange(&self, id: &str, exchange: &HttpExchange) {
+    fn record_exchange(&self, id: &str, exchange: &Exchange) {
         self.recorder().record_exchange(id, exchange);
-    }
-
-    fn record_exchange_update(
-        &self,
-        id: &str,
-        attempt: u32,
-        index: u32,
-        response: &ResponseRecord,
-        error: Option<String>,
-    ) {
-        self.recorder()
-            .record_exchange_update(id, attempt, index, response, error);
     }
 
     fn record_outcome(&self, id: &str, outcome: &OutcomeRecord) {
@@ -617,7 +648,7 @@ mod tests {
         Arc::new(
             RecorderHandle::new(
                 params(json!({
-                    "backend": {"type": "ring", "capacity": 2}, "capturePolicy": "full"
+                    "backend": {"type": "ring", "capacity": 2}, "capturePolicy": "payload"
                 }))
                 .unwrap(),
             )
@@ -645,9 +676,10 @@ mod tests {
     fn strict_controls_and_explicit_policy() {
         for value in [
             json!({"backend": {"type": "ring"}}),
-            json!({"backend": {"type": "ring", "unknown": 1}, "capturePolicy": "full"}),
+            json!({"backend": {"type": "ring"}, "capturePolicy": "full"}),
+            json!({"backend": {"type": "ring", "unknown": 1}, "capturePolicy": "payload"}),
             json!({"backend": {"type": "ring"}, "capturePolicy": "unknown"}),
-            json!({"backend": {"type": "ring"}, "capturePolicy": "full", "unknown": 1}),
+            json!({"backend": {"type": "ring"}, "capturePolicy": "payload", "unknown": 1}),
         ] {
             assert!(params::<CreateRecorderParams>(value).is_err());
         }
@@ -658,11 +690,18 @@ mod tests {
                     backend: BackendConfig::Ring {
                         capacity: Some(capacity)
                     },
-                    capture_policy: CapturePolicy::Full,
+                    capture_policy: CapturePolicy::Payload,
                 })
                 .is_err()
             );
         }
+        assert!(
+            RecorderHandle::new(CreateRecorderParams {
+                backend: BackendConfig::Ring { capacity: Some(2) },
+                capture_policy: CapturePolicy::Metadata,
+            })
+            .is_ok()
+        );
     }
 
     #[test]
@@ -692,19 +731,42 @@ mod tests {
     }
 
     #[test]
-    fn forwards_session_provider_and_stream_exchange_completion() {
+    fn forwards_session_target_and_stream_exchange_completion() {
         let recorder = ring();
-        let exchange: HttpExchange = serde_json::from_value(json!({
-            "attempt": 1, "exchangeIndex": 1,
-            "request": {"method": "POST", "url": "https://example.test", "headers": [], "body": "request"},
-            "timing": {"latencyMs": 1}, "finalized": false
-        })).unwrap();
-        recorder.record_session("stream", "session", 2);
-        recorder.record_provider(
+        let pending_exchange: Exchange = serde_json::from_value(json!({
+            "exchangeId": "0.1.1",
+            "phase": "model",
+            "modelCall": {"seq": 0, "attempt": 1},
+            "exchangeIndex": 1,
+            "boundary": "transport-leaf",
+            "request": {
+                "method": "POST",
+                "url": "https://example.test",
+                "headers": [],
+                "body": {"type": "not-applicable"}
+            },
+            "chunks": {"type": "not-applicable"},
+            "timing": {}
+        }))
+        .unwrap();
+        recorder.record_call_started(
             "stream",
-            &ProviderRecord::new("provider-id", "test", "model"),
+            RecordingOperation::LanguageModel,
+            &RecordingTarget {
+                model_ref: Some(recording::RecordedModelRef {
+                    namespace: "app".into(),
+                    key: "work".into(),
+                    method: "chat".into(),
+                    model_id: "model".into(),
+                }),
+                model: recording::RecordedModel {
+                    provider: "test".into(),
+                    model_id: "model".into(),
+                },
+            },
         );
-        recorder.record_exchange("stream", &exchange);
+        recorder.record_session("stream", "session", 2);
+        recorder.record_exchange("stream", &pending_exchange);
         record(&recorder, "stream");
         assert_eq!(
             parse_result(result(recorder.stats()).unwrap())["completed"],
@@ -714,24 +776,38 @@ mod tests {
             parse_result(result(recorder.stats()).unwrap())["pending"],
             1
         );
-        let response: ResponseRecord = serde_json::from_value(json!({
-            "status": 200, "headers": [], "body": "completed", "streamChunks": 2
+        let final_exchange: Exchange = serde_json::from_value(json!({
+            "exchangeId": "0.1.1",
+            "phase": "model",
+            "modelCall": {"seq": 0, "attempt": 1},
+            "exchangeIndex": 1,
+            "boundary": "transport-leaf",
+            "request": {
+                "method": "POST",
+                "url": "https://example.test",
+                "headers": [],
+                "body": {"type": "not-applicable"}
+            },
+            "response": {"status": 200, "headers": []},
+            "chunks": {"type": "captured", "value": [{"offsetUs": 1000, "data": "e30="}]},
+            "timing": {"responseHeadOffsetUs": 1000, "terminalOffsetUs": 2000},
+            "terminal": {"type": "completed", "by": "eof"}
         }))
         .unwrap();
-        recorder.record_exchange_update("stream", 1, 1, &response, None);
+        recorder.record_exchange("stream", &final_exchange);
         let saved: Recording = serde_json::from_str(recorder.export().unwrap().trim()).unwrap();
         assert!(saved.complete);
         assert_eq!(saved.session_id.as_deref(), Some("session"));
-        assert_eq!(saved.step, Some(2));
-        assert_eq!(saved.provider.provider_id, "provider-id");
+        assert_eq!(saved.session_step, Some(2));
         assert_eq!(
-            saved.exchanges[0]
-                .response
-                .as_ref()
-                .unwrap()
-                .body
-                .as_deref(),
-            Some("completed")
+            saved.target.model_ref.as_ref().map(|r| r.key.as_str()),
+            Some("work")
+        );
+        assert_eq!(
+            saved.exchanges[0].terminal,
+            Some(recording::ExchangeTerminal::Completed {
+                by: recording::CompletionReason::Eof,
+            })
         );
     }
 
@@ -751,7 +827,7 @@ mod tests {
             backend: BackendConfig::Jsonl {
                 directory: dir.clone(),
             },
-            capture_policy: CapturePolicy::Full,
+            capture_policy: CapturePolicy::Payload,
         })
         .unwrap();
         record(&recorder, "persisted");
@@ -778,7 +854,7 @@ mod tests {
                 backend: BackendConfig::Jsonl {
                     directory: blocked_file
                 },
-                capture_policy: CapturePolicy::Full,
+                capture_policy: CapturePolicy::Payload,
             }),
             Err(OpsError::Recording(RecordingError::OpenFile { .. }))
         ));
@@ -789,7 +865,7 @@ mod tests {
                 backend: BackendConfig::Jsonl {
                     directory: blocker.join("nested")
                 },
-                capture_policy: CapturePolicy::Full,
+                capture_policy: CapturePolicy::Payload,
             }),
             Err(OpsError::Recording(RecordingError::Init { .. }))
         ));
@@ -808,7 +884,7 @@ mod tests {
                 backend: BackendConfig::Jsonl {
                     directory: dir.clone(),
                 },
-                capture_policy: CapturePolicy::Full,
+                capture_policy: CapturePolicy::Payload,
             })
             .unwrap(),
         );
