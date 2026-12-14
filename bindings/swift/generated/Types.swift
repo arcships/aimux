@@ -2111,6 +2111,14 @@ public struct CodexTokens: Codable, Equatable, Sendable {
     }
 }
 
+/// How a completed HTTP exchange finished at the transport or protocol layer
+/// (RFC-0051 §7.1, RFC-0048 §3).
+public enum CompletionReason: String, Codable, Equatable, Sendable {
+    case eof = "eof"
+    case protocolMarker = "protocol-marker"
+    case redirect = "redirect"
+}
+
 public struct CompletionTokensDetails: Codable, Equatable, Sendable {
     public var reasoningTokens: UInt32?
 
@@ -3355,10 +3363,11 @@ public struct ExchangeResponse: Codable, Equatable, Sendable {
 
 /// Terminal state of one HTTP exchange.
 public indirect enum ExchangeTerminal: Codable, Equatable, Sendable {
-    case eof
+    case completed(by: CompletionReason)
     case error(kind: TransportErrorKind)
     case abandoned
     private enum CodingKeys: String, CodingKey {
+        case by = "by"
         case kind = "kind"
         case type = "type"
     }
@@ -3376,14 +3385,14 @@ public indirect enum ExchangeTerminal: Codable, Equatable, Sendable {
             }
             self = .abandoned
             return
-        case "eof":
-            let allowed: Set<String> = ["type"]
+        case "completed":
+            let allowed: Set<String> = ["by", "type"]
             for key in raw.allKeys {
                 if !allowed.contains(key.stringValue) {
                     throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [key], debugDescription: "Unknown field \(key.stringValue)"))
                 }
             }
-            self = .eof
+            self = .completed(by: try c.decode(CompletionReason.self, forKey: .by))
             return
         case "error":
             let allowed: Set<String> = ["kind", "type"]
@@ -3400,8 +3409,9 @@ public indirect enum ExchangeTerminal: Codable, Equatable, Sendable {
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         switch self {
-        case .eof:
-            try c.encode("eof", forKey: .type)
+        case .completed(let v0):
+            try c.encode("completed", forKey: .type)
+            try c.encode(v0, forKey: .by)
         case .error(let v0):
             try c.encode("error", forKey: .type)
             try c.encode(v0, forKey: .kind)

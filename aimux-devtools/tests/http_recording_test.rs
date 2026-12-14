@@ -8,8 +8,8 @@ use std::time::Duration;
 use aimux_core::observation::{CallObserver, CallScope};
 use aimux_devtools::devtools::Devtools;
 use aimux_devtools::recording::{
-    Captured, ExchangeTerminal, ForbiddenReason, JsonlRecorder, OutcomeRecord, OutcomeStatus,
-    Recorder, RecorderFetchObserver, Recording, TransportErrorKind,
+    Captured, CompletionReason, ExchangeTerminal, ForbiddenReason, JsonlRecorder, OutcomeRecord,
+    OutcomeStatus, Recorder, RecorderFetchObserver, Recording, TransportErrorKind,
 };
 use aimux_devtools::replay::{ReplayLimits, ReplaySet};
 use aimux_provider_utils::{
@@ -231,7 +231,12 @@ async fn one_helper_call_records_one_finalized_exchange() {
     let recording = read_recording(&directory);
     assert_eq!(recording.exchanges.len(), 1);
     let exchange = &recording.exchanges[0];
-    assert_eq!(exchange.terminal, Some(ExchangeTerminal::Eof));
+    assert_eq!(
+        exchange.terminal,
+        Some(ExchangeTerminal::Completed {
+            by: CompletionReason::Eof
+        })
+    );
     assert_eq!(exchange.model_call.attempt, 1);
     assert_eq!(exchange.exchange_index, 1);
     assert_eq!(
@@ -411,7 +416,12 @@ async fn failed_http_response_is_still_one_observed_exchange() {
         recording.exchanges[0].response.as_ref().unwrap().status,
         503
     );
-    assert_eq!(recording.exchanges[0].terminal, Some(ExchangeTerminal::Eof));
+    assert_eq!(
+        recording.exchanges[0].terminal,
+        Some(ExchangeTerminal::Completed {
+            by: CompletionReason::Eof
+        })
+    );
 
     let _ = std::fs::remove_dir_all(directory);
 }
@@ -452,7 +462,9 @@ async fn redirect_chain_records_each_hop_with_incrementing_exchange_index() {
     assert_eq!(recording.exchanges.len(), 2);
     assert_eq!(
         recording.exchanges[0].terminal,
-        Some(ExchangeTerminal::Abandoned)
+        Some(ExchangeTerminal::Completed {
+            by: CompletionReason::Redirect
+        })
     );
     assert_eq!(recording.exchanges[0].model_call.attempt, 1);
     assert_eq!(recording.exchanges[0].exchange_index, 1);
@@ -460,7 +472,12 @@ async fn redirect_chain_records_each_hop_with_incrementing_exchange_index() {
         recording.exchanges[0].response.as_ref().unwrap().status,
         302
     );
-    assert_eq!(recording.exchanges[1].terminal, Some(ExchangeTerminal::Eof));
+    assert_eq!(
+        recording.exchanges[1].terminal,
+        Some(ExchangeTerminal::Completed {
+            by: CompletionReason::Eof
+        })
+    );
     assert_eq!(recording.exchanges[1].model_call.attempt, 1);
     assert_eq!(recording.exchanges[1].exchange_index, 2);
     assert_eq!(
@@ -665,7 +682,9 @@ async fn dropped_stream_after_head_records_abandoned_terminal_and_replayable_chu
     assert_eq!(recorded.exchanges.len(), 1);
     assert_eq!(
         recorded.exchanges[0].terminal,
-        Some(ExchangeTerminal::Abandoned)
+        Some(ExchangeTerminal::Completed {
+            by: CompletionReason::ProtocolMarker
+        })
     );
     let Captured::Captured { value: chunks } = &recorded.exchanges[0].chunks else {
         panic!(
@@ -1089,7 +1108,9 @@ async fn completed_sse_stream_dropped_after_done_marker_is_mock_replayable() {
     assert_eq!(recorded.exchanges.len(), 1);
     assert_eq!(
         recorded.exchanges[0].terminal,
-        Some(ExchangeTerminal::Abandoned)
+        Some(ExchangeTerminal::Completed {
+            by: CompletionReason::ProtocolMarker
+        })
     );
     let Captured::Captured { value: chunks } = &recorded.exchanges[0].chunks else {
         panic!("expected captured SSE chunks");

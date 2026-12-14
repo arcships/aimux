@@ -9,12 +9,12 @@ use std::time::Duration;
 use aimux_core::generate::{GenerateTextOptions, generate_text};
 use aimux_devtools::devtools::Devtools;
 use aimux_devtools::recording::{
-    CapturePolicy, Captured, ErrorDetail, Exchange, ExchangeBoundary, ExchangeRequest,
-    ExchangeResponse, ExchangeTerminal, ExchangeTiming, ForbiddenReason, InputRecord,
-    JsonlRecorder, MissingReason, ModelCallRecord, ModelCallRef, OutcomeRecord, OutcomeStatus,
-    RECORDING_BODY_BUDGET, RECORDING_LINE_LIMIT, RECORDING_SCHEMA, RecordedExchangePhase,
-    RecordedHeader, RecordedModel, RecordedModelRef, RecordedOutcomeError, Recorder,
-    RecorderFetchObserver, Recording, RecordingOperation, RecordingTarget, Replayability,
+    CapturePolicy, Captured, CompletionReason, ErrorDetail, Exchange, ExchangeBoundary,
+    ExchangeRequest, ExchangeResponse, ExchangeTerminal, ExchangeTiming, ForbiddenReason,
+    InputRecord, JsonlRecorder, MissingReason, ModelCallRecord, ModelCallRef, OutcomeRecord,
+    OutcomeStatus, RECORDING_BODY_BUDGET, RECORDING_LINE_LIMIT, RECORDING_SCHEMA,
+    RecordedExchangePhase, RecordedHeader, RecordedModel, RecordedModelRef, RecordedOutcomeError,
+    Recorder, RecorderFetchObserver, Recording, RecordingOperation, RecordingTarget, Replayability,
     ResponseChunk, RingRecorder, TransportErrorKind,
 };
 use aimux_devtools::replay::{ReplayError, ReplayLimits, ReplaySet, Similarity};
@@ -120,7 +120,9 @@ fn valid_schema3_recording(call_id: &str, prompt_text: &str) -> Recording {
                 response_head_offset_us: Some(500),
                 terminal_offset_us: Some(1500),
             },
-            terminal: Some(ExchangeTerminal::Eof),
+            terminal: Some(ExchangeTerminal::Completed {
+                by: CompletionReason::Eof,
+            }),
             truncated: None,
         }],
         outcome: OutcomeRecord {
@@ -990,6 +992,173 @@ async fn composite_router_records_model_calls_tree_and_target_ref() {
     );
     ReplaySet::load(
         &serde_json::to_string(&recs[0]).unwrap(),
+        ReplayLimits::default(),
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+async fn terminal_classification_implements_rfc_0051_matrix() {
+    use aimux_provider_utils::{
+        ExchangeMeta, ExchangePhase, FetchExchangeTerminal, ModelCallAttempt, ObservedRequest,
+        ObservedResponseHead,
+    };
+
+    let make_meta = |call_id: &str| ExchangeMeta {
+        call_id: Arc::from(call_id),
+        parent_call_id: None,
+        operation: None,
+        phase: ExchangePhase::Model,
+        model_call: ModelCallAttempt { seq: 0, attempt: 1 },
+        parent: None,
+        step_label: None,
+        model: None,
+        exchange_index: 1,
+    };
+
+    // 1. Reader accepts completed{by: eof|protocol-marker|redirect} and rejects completed without response.
+    for by in ["eof", "protocol-marker", "redirect"] {
+        let mut v = serde_json::to_value(valid_schema3_recording("c-term", "hi")).unwrap();
+        v["exchanges"][0]["terminal"] = serde_json::json!({ "type": "completed", "by": by });
+        let loaded = load_value(&v).unwrap_or_else(|e| panic!("by={by} should load: {e}"));
+        assert_eq!(loaded.recordings().len(), 1);
+    }
+    let mut bad = serde_json::to_value(valid_schema3_recording("c-bad", "hi")).unwrap();
+    bad["exchanges"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("response");
+    bad["exchanges"][0]["chunks"] = serde_json::json!({ "type": "not-applicable" });
+    bad["exchanges"][0]["terminal"] = serde_json::json!({ "type": "completed", "by": "eof" });
+    bad["exchanges"][0]["timing"] = serde_json::json!({ "terminalOffsetUs": 1500 });
+    assert!(matches!(
+        load_value(&bad),
+        Err(ReplayError::InvalidFixture { .. })
+    ));
+
+    // 2. Protocol-marker completion works across providers and under CapturePolicy::Metadata.
+    let marker_streams = [
+        ("done", "data: {\"delta\":\"hi\"}\n\ndata: [DONE]\n\n"),
+        ("anthropic", "data: {\"type\":\"message_stop\"}\n\n"),
+        ("responses", "data: {\"type\":\"response.completed\"}\n\n"),
+        ("cohere", "data: {\"type\":\"message-end\"}\n\n"),
+        (
+            "gemini",
+            "data: {\"candidates\":[{\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":1}}\n\n",
+        ),
+    ];
+    for (label, body) in marker_streams {
+        let recorder = Arc::new(RingRecorder::with_options(
+            16,
+            CapturePolicy::Metadata,
+            baseline_exchange_policy,
+        ));
+        let obs = RecorderFetchObserver::new(recorder.clone());
+        let call_id = format!("call-{label}");
+        let meta = make_meta(&call_id);
+        let url = url::Url::parse("https://api.example.test/v1/stream").unwrap();
+        let req_headers = HeaderMap::new();
+        let req_body = Bytes::from_static(b"{}");
+        obs.on_request_started(
+            &meta,
+            ObservedRequest {
+                method: &Method::POST,
+                url: &url,
+                headers: &req_headers,
+                body: &req_body,
+            },
+        );
+        let mut resp_headers = HeaderMap::new();
+        resp_headers.insert(
+            http::header::CONTENT_TYPE,
+            HeaderValue::from_static("text/event-stream"),
+        );
+        obs.on_response_head(
+            &meta,
+            ObservedResponseHead {
+                status: StatusCode::OK,
+                headers: &resp_headers,
+                url: &url,
+                head_offset: Duration::from_millis(5),
+            },
+        );
+        obs.on_response_chunk(&meta, Duration::from_millis(10), &Bytes::from(body));
+        obs.on_exchange_finished(
+            &meta,
+            Duration::from_millis(15),
+            &FetchExchangeTerminal::Abandoned,
+        );
+        recorder.record_input(
+            &call_id,
+            &CallOptions::new(vec![LanguageModelMessage::user_text("hi")]),
+            "openai.chat",
+            "gpt-4o",
+        );
+        recorder.record_outcome(
+            &call_id,
+            &OutcomeRecord {
+                status: OutcomeStatus::Success,
+                finish_reason: Some("stop".into()),
+                ..Default::default()
+            },
+        );
+        let rec = recorder.get(&call_id).expect("marker recording completed");
+        assert_eq!(
+            rec.exchanges[0].terminal,
+            Some(ExchangeTerminal::Completed {
+                by: CompletionReason::ProtocolMarker,
+            }),
+            "label={label}"
+        );
+    }
+
+    // 3. Synthetic pre-response Eof normalizes to Error { kind: Other } (RFC-0051 §7.1 note).
+    let recorder = Arc::new(RingRecorder::new());
+    let obs = RecorderFetchObserver::new(recorder.clone());
+    let meta = make_meta("call-pre-eof");
+    let url = url::Url::parse("https://api.example.test/v1/chat").unwrap();
+    let headers = HeaderMap::new();
+    let empty_body = Bytes::new();
+    obs.on_request_started(
+        &meta,
+        ObservedRequest {
+            method: &Method::POST,
+            url: &url,
+            headers: &headers,
+            body: &empty_body,
+        },
+    );
+    obs.on_exchange_finished(&meta, Duration::from_millis(5), &FetchExchangeTerminal::Eof);
+    recorder.record_input(
+        "call-pre-eof",
+        &CallOptions::new(vec![LanguageModelMessage::user_text("hi")]),
+        "openai.chat",
+        "gpt-4o",
+    );
+    recorder.record_outcome(
+        "call-pre-eof",
+        &OutcomeRecord {
+            status: OutcomeStatus::Error,
+            error: Some(RecordedOutcomeError {
+                name: "AI_Error".into(),
+            }),
+            error_detail: Captured::Forbidden {
+                reason: ForbiddenReason::UnverifiedText,
+            },
+            ..Default::default()
+        },
+    );
+    let rec = recorder
+        .get("call-pre-eof")
+        .expect("pre-response eof recorded");
+    assert_eq!(
+        rec.exchanges[0].terminal,
+        Some(ExchangeTerminal::Error {
+            kind: TransportErrorKind::Other,
+        })
+    );
+    ReplaySet::load(
+        &serde_json::to_string(&rec).unwrap(),
         ReplayLimits::default(),
     )
     .unwrap();

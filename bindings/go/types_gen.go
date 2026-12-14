@@ -3548,6 +3548,30 @@ type CodexTokens struct {
 	RefreshToken *string `json:"refresh_token"`
 }
 
+// How a completed HTTP exchange finished at the transport or protocol layer
+// (RFC-0051 §7.1, RFC-0048 §3).
+type CompletionReason string
+
+const (
+	CompletionReasonEof            CompletionReason = "eof"
+	CompletionReasonProtocolMarker CompletionReason = "protocol-marker"
+	CompletionReasonRedirect       CompletionReason = "redirect"
+)
+
+func (v *CompletionReason) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch CompletionReason(s) {
+	case CompletionReasonEof, CompletionReasonProtocolMarker, CompletionReasonRedirect:
+		*v = CompletionReason(s)
+		return nil
+	default:
+		return fmt.Errorf("invalid CompletionReason: %q", s)
+	}
+}
+
 type CompletionTokensDetails struct {
 	ReasoningTokens *uint32 `json:"reasoning_tokens,omitzero"`
 }
@@ -5307,8 +5331,8 @@ func (v *ExchangeTerminal) UnmarshalJSON(data []byte) error {
 		}
 		v.Value = next
 		return nil
-	case "eof":
-		var next ExchangeTerminalVariantEof
+	case "completed":
+		var next ExchangeTerminalVariantCompleted
 		if err := json.Unmarshal(data, &next); err != nil {
 			return err
 		}
@@ -5325,34 +5349,52 @@ func (v *ExchangeTerminal) UnmarshalJSON(data []byte) error {
 	return fmt.Errorf("ExchangeTerminal: unknown type tag %q", tag.Type)
 }
 
-type ExchangeTerminalVariantEof struct{}
+type ExchangeTerminalVariantCompleted struct {
+	By CompletionReason `json:"by"`
+}
 
-func (v *ExchangeTerminalVariantEof) UnmarshalJSON(data []byte) error {
+func (v *ExchangeTerminalVariantCompleted) UnmarshalJSON(data []byte) error {
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
 	if raw == nil {
-		return fmt.Errorf("expected object for ExchangeTerminalVariantEof, got null")
+		return fmt.Errorf("expected object for ExchangeTerminalVariantCompleted, got null")
 	}
 	for key := range raw {
 		switch key {
-		case "type":
+		case "by", "type":
 		default:
-			return fmt.Errorf("unknown field %q in ExchangeTerminalVariantEof", key)
+			return fmt.Errorf("unknown field %q in ExchangeTerminalVariantCompleted", key)
 		}
 	}
+	for _, req := range []string{"by"} {
+		if _, ok := raw[req]; !ok {
+			return fmt.Errorf("missing required field %q in ExchangeTerminalVariantCompleted", req)
+		}
+	}
+	for _, req := range []string{"by"} {
+		if bytes.Equal(bytes.TrimSpace(raw[req]), []byte("null")) {
+			return fmt.Errorf("required field %q in ExchangeTerminalVariantCompleted must not be null", req)
+		}
+	}
+	type alias ExchangeTerminalVariantCompleted
+	var tmp alias
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*v = ExchangeTerminalVariantCompleted(tmp)
 	return nil
 }
 
-func (ExchangeTerminalVariantEof) isExchangeTerminal() {}
+func (ExchangeTerminalVariantCompleted) isExchangeTerminal() {}
 
-func (v ExchangeTerminalVariantEof) MarshalJSON() ([]byte, error) {
-	type plain ExchangeTerminalVariantEof
+func (v ExchangeTerminalVariantCompleted) MarshalJSON() ([]byte, error) {
+	type plain ExchangeTerminalVariantCompleted
 	return json.Marshal(struct {
 		Type string `json:"type"`
 		plain
-	}{Type: "eof", plain: plain(v)})
+	}{Type: "completed", plain: plain(v)})
 }
 
 type ExchangeTerminalVariantError struct {
@@ -16187,6 +16229,8 @@ func NewDTO(name string) (any, error) {
 		return new(CodexRefreshRequest), nil
 	case "CodexTokens":
 		return new(CodexTokens), nil
+	case "CompletionReason":
+		return new(CompletionReason), nil
 	case "CompletionTokensDetails":
 		return new(CompletionTokensDetails), nil
 	case "ContentPart":

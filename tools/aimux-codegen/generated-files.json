@@ -49,6 +49,7 @@
     "bindings/java/generated/ai/arcships/aimux/types/CodexModeSpec.java",
     "bindings/java/generated/ai/arcships/aimux/types/CodexRefreshRequest.java",
     "bindings/java/generated/ai/arcships/aimux/types/CodexTokens.java",
+    "bindings/java/generated/ai/arcships/aimux/types/CompletionReason.java",
     "bindings/java/generated/ai/arcships/aimux/types/CompletionTokensDetails.java",
     "bindings/java/generated/ai/arcships/aimux/types/ContentPart.java",
     "bindings/java/generated/ai/arcships/aimux/types/ContentPartInput.java",
@@ -412,6 +413,7 @@
     "schema/types/CodexModeSpec.json",
     "schema/types/CodexRefreshRequest.json",
     "schema/types/CodexTokens.json",
+    "schema/types/CompletionReason.json",
     "schema/types/CompletionTokensDetails.json",
     "schema/types/ContentPart.json",
     "schema/types/ContentPartInput.json",
@@ -729,5 +731,5 @@
     "tools/aimux-web/web/src/types/generated/WireOptions.ts",
     "tools/aimux-web/web/src/types/generated/WireTool.ts"
   ],
-  "manifestDigest": "9192176dfe73c41273863ff2259515a86c80ba1a925b82208273e1d4c825b1d2"
+  "manifestDigest": "dd087f75d98d29d88d73c98dd5764a8cc9142bd6cca1456aaa7120465e9d0903"
 }

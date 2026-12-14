@@ -1057,6 +1057,12 @@ export interface CodexTokens {
   refresh_token: string | null
 }
 
+/**
+ * How a completed HTTP exchange finished at the transport or protocol layer
+ * (RFC-0051 §7.1, RFC-0048 §3).
+ */
+export type CompletionReason = "eof" | "protocol-marker" | "redirect"
+
 export interface CompletionTokensDetails {
   reasoning_tokens?: number | null
 }
@@ -1753,7 +1759,8 @@ export interface ExchangeResponse {
  */
 export type ExchangeTerminal =
   | {
-    type: "eof"
+    type: "completed"
+    by: CompletionReason
   }
   | {
     type: "error"

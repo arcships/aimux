@@ -1,6 +1,6 @@
 {
   "abiVersion": 65536,
-  "digest": "9192176dfe73c41273863ff2259515a86c80ba1a925b82208273e1d4c825b1d2",
+  "digest": "dd087f75d98d29d88d73c98dd5764a8cc9142bd6cca1456aaa7120465e9d0903",
   "errorCodes": [
     {
       "aliases": [],
@@ -337,7 +337,7 @@
     "SessionStore",
     "ReplaySession"
   ],
-  "inputHash": "9192176dfe73c41273863ff2259515a86c80ba1a925b82208273e1d4c825b1d2",
+  "inputHash": "dd087f75d98d29d88d73c98dd5764a8cc9142bd6cca1456aaa7120465e9d0903",
   "manifestRevision": "1",
   "ops": [
     {
@@ -12256,6 +12256,15 @@
         ],
         "type": "object"
       },
+      "CompletionReason": {
+        "description": "How a completed HTTP exchange finished at the transport or protocol layer\n(RFC-0051 §7.1, RFC-0048 §3).",
+        "enum": [
+          "eof",
+          "protocol-marker",
+          "redirect"
+        ],
+        "type": "string"
+      },
       "CompletionTokensDetails": {
         "properties": {
           "reasoning_tokens": {
@@ -13024,13 +13033,17 @@
           {
             "additionalProperties": false,
             "properties": {
+              "by": {
+                "$ref": "#/typeDefs/output/CompletionReason"
+              },
               "type": {
-                "const": "eof",
+                "const": "completed",
                 "type": "string"
               }
             },
             "required": [
-              "type"
+              "type",
+              "by"
             ],
             "type": "object"
           },
@@ -20903,7 +20916,7 @@
       "output": "Recording",
       "revision": "1",
       "rustPath": "aimux_devtools::recording::schema::Recording",
-      "schemaHash": "9bc7ff973a8d7e7662f08a3e2b474a9b4164d1a95f37543a302dfabb7e78b148"
+      "schemaHash": "217d5e0376941b202a8103cd0723beac3de608cac179526ed34f688f98f966ed"
     },
     {
       "id": "aimux_devtools::trace::record::TraceRecord",

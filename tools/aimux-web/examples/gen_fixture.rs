@@ -4,10 +4,10 @@
 //! Usage: `cargo run -p aimux-web --example gen_fixture [out.jsonl]`
 
 use aimux_devtools::recording::{
-    CapturePolicy, Captured, Exchange, ExchangeBoundary, ExchangeRequest, ExchangeResponse,
-    ExchangeTerminal, ExchangeTiming, InputRecord, ModelCallRecord, ModelCallRef, OutcomeRecord,
-    OutcomeStatus, RECORDING_SCHEMA, RecordedExchangePhase, RecordedHeader, RecordedModel,
-    Recording, RecordingOperation, RecordingTarget, Replayability, ResponseChunk,
+    CapturePolicy, Captured, CompletionReason, Exchange, ExchangeBoundary, ExchangeRequest,
+    ExchangeResponse, ExchangeTerminal, ExchangeTiming, InputRecord, ModelCallRecord, ModelCallRef,
+    OutcomeRecord, OutcomeStatus, RECORDING_SCHEMA, RecordedExchangePhase, RecordedHeader,
+    RecordedModel, Recording, RecordingOperation, RecordingTarget, Replayability, ResponseChunk,
 };
 use aimux_provider::language_model_message::LanguageModelMessage;
 use aimux_provider::options::CallOptions;
@@ -101,7 +101,9 @@ fn main() {
                 response_head_offset_us: Some(320_000),
                 terminal_offset_us: Some(320_000),
             },
-            terminal: Some(ExchangeTerminal::Eof),
+            terminal: Some(ExchangeTerminal::Completed {
+                by: CompletionReason::Eof,
+            }),
             truncated: None,
         }],
         outcome: OutcomeRecord {

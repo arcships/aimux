@@ -1122,6 +1122,10 @@ class CodexTokens(_Wire):
     refresh_token: Optional[str] = Field(alias="refresh_token")
 
 
+#: How a completed HTTP exchange finished at the transport or protocol layer
+#: (RFC-0051 §7.1, RFC-0048 §3).
+CompletionReason = TypeAliasType("CompletionReason", Literal["eof", "protocol-marker", "redirect"])
+
 class CompletionTokensDetails(_Wire):
     reasoning_tokens: Optional[U32] = Field(default=None, alias="reasoning_tokens")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["reasoning_tokens"])
@@ -1729,9 +1733,10 @@ class ExchangeResponse(_Wire):
     status: U16 = Field(alias="status")
 
 
-class ExchangeTerminalEof(_Wire):
+class ExchangeTerminalCompleted(_Wire):
     model_config = ConfigDict(extra="forbid")
-    type: Literal["eof"] = Field(default="eof", alias="type")
+    type: Literal["completed"] = Field(default="completed", alias="type")
+    by: "_dto.CompletionReason" = Field(alias="by")
 
 
 class ExchangeTerminalError(_Wire):
@@ -1746,7 +1751,7 @@ class ExchangeTerminalAbandoned(_Wire):
 
 
 #: Terminal state of one HTTP exchange.
-ExchangeTerminal = TypeAliasType("ExchangeTerminal", Annotated[Union["ExchangeTerminalEof", "ExchangeTerminalError", "ExchangeTerminalAbandoned"], Field(discriminator="type")])
+ExchangeTerminal = TypeAliasType("ExchangeTerminal", Annotated[Union["ExchangeTerminalCompleted", "ExchangeTerminalError", "ExchangeTerminalAbandoned"], Field(discriminator="type")])
 
 #: Relative microsecond timestamps measured from exchange start.
 class ExchangeTiming(_Wire):
@@ -6004,7 +6009,7 @@ ErrorEnvelope.model_rebuild(_types_namespace=globals())
 Exchange.model_rebuild(_types_namespace=globals())
 ExchangeRequest.model_rebuild(_types_namespace=globals())
 ExchangeResponse.model_rebuild(_types_namespace=globals())
-ExchangeTerminalEof.model_rebuild(_types_namespace=globals())
+ExchangeTerminalCompleted.model_rebuild(_types_namespace=globals())
 ExchangeTerminalError.model_rebuild(_types_namespace=globals())
 ExchangeTerminalAbandoned.model_rebuild(_types_namespace=globals())
 ExchangeTiming.model_rebuild(_types_namespace=globals())
@@ -6378,6 +6383,7 @@ DTO_TYPES = {
     "CodexModeSpec": CodexModeSpec,
     "CodexRefreshRequest": CodexRefreshRequest,
     "CodexTokens": CodexTokens,
+    "CompletionReason": CompletionReason,
     "CompletionTokensDetails": CompletionTokensDetails,
     "ContentPart": ContentPart,
     "ContentPartInput": ContentPartInput,
@@ -6812,6 +6818,7 @@ __all__ = [
     "CodexModeSpecChatGptAccount",
     "CodexRefreshRequest",
     "CodexTokens",
+    "CompletionReason",
     "CompletionTokensDetails",
     "ContentPart",
     "ContentPartText",
@@ -6877,7 +6884,7 @@ __all__ = [
     "ExchangeRequest",
     "ExchangeResponse",
     "ExchangeTerminal",
-    "ExchangeTerminalEof",
+    "ExchangeTerminalCompleted",
     "ExchangeTerminalError",
     "ExchangeTerminalAbandoned",
     "ExchangeTiming",

@@ -3676,6 +3676,20 @@ final class CodexTokens {
       };
 }
 
+/// How a completed HTTP exchange finished at the transport or protocol layer
+/// (RFC-0051 §7.1, RFC-0048 §3).
+enum CompletionReason {
+  eof('eof'),
+  protocolMarker('protocol-marker'),
+  redirect('redirect');
+
+  const CompletionReason(this.wireValue);
+  final String wireValue;
+  static CompletionReason fromJson(Object? value) =>
+      values.firstWhere((item) => item.wireValue == value);
+  String toJson() => wireValue;
+}
+
 final class CompletionTokensDetails {
   final int? reasoningTokens;
   const CompletionTokensDetails({
@@ -5884,8 +5898,8 @@ sealed class ExchangeTerminal {
   String get type;
   factory ExchangeTerminal.fromJson(Map<String, dynamic> json) {
     switch (json['type']) {
-      case 'eof':
-        return ExchangeTerminalEof.fromJson(json);
+      case 'completed':
+        return ExchangeTerminalCompleted.fromJson(json);
       case 'error':
         return ExchangeTerminalError.fromJson(json);
       case 'abandoned':
@@ -5898,22 +5912,28 @@ sealed class ExchangeTerminal {
   Map<String, dynamic> toJson();
 }
 
-final class ExchangeTerminalEof extends ExchangeTerminal {
-  const ExchangeTerminalEof();
+final class ExchangeTerminalCompleted extends ExchangeTerminal {
+  final CompletionReason by;
+  const ExchangeTerminalCompleted({
+    required this.by,
+  });
   @override
-  String get type => 'eof';
-  factory ExchangeTerminalEof.fromJson(Map<String, dynamic> json) {
-    const allowedKeys = <String>{'type'};
+  String get type => 'completed';
+  factory ExchangeTerminalCompleted.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = <String>{'by', 'type'};
     for (final key in json.keys) {
       if (!allowedKeys.contains(key)) {
-        throw FormatException('Unknown field $key for ExchangeTerminalEof');
+        throw FormatException('Unknown field $key for ExchangeTerminalCompleted');
       }
     }
-    return ExchangeTerminalEof();
+    return ExchangeTerminalCompleted(
+      by: CompletionReason.fromJson(json['by']),
+    );
   }
 
   Map<String, dynamic> toJson() => {
-        'type': 'eof',
+        'type': 'completed',
+        'by': by.toJson(),
       };
 }
 

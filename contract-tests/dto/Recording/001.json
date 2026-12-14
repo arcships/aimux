@@ -107,7 +107,8 @@
         "terminalOffsetUs": 250000
       },
       "terminal": {
-        "type": "eof"
+        "type": "completed",
+        "by": "eof"
       }
     }
   ],

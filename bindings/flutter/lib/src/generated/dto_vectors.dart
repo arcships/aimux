@@ -93,6 +93,8 @@ Object? roundTripDto(String type, Object? value) {
           .toJson();
     case 'CodexTokens':
       return CodexTokens.fromJson(value as Map<String, dynamic>).toJson();
+    case 'CompletionReason':
+      return CompletionReason.fromJson(value).toJson();
     case 'CompletionTokensDetails':
       return CompletionTokensDetails.fromJson(value as Map<String, dynamic>)
           .toJson();

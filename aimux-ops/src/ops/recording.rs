@@ -791,7 +791,7 @@ mod tests {
             "response": {"status": 200, "headers": []},
             "chunks": {"type": "captured", "value": [{"offsetUs": 1000, "data": "e30="}]},
             "timing": {"responseHeadOffsetUs": 1000, "terminalOffsetUs": 2000},
-            "terminal": {"type": "eof"}
+            "terminal": {"type": "completed", "by": "eof"}
         }))
         .unwrap();
         recorder.record_exchange("stream", &final_exchange);
@@ -805,7 +805,9 @@ mod tests {
         );
         assert_eq!(
             saved.exchanges[0].terminal,
-            Some(recording::ExchangeTerminal::Eof)
+            Some(recording::ExchangeTerminal::Completed {
+                by: recording::CompletionReason::Eof,
+            })
         );
     }
 

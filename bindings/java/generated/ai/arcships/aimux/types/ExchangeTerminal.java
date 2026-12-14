@@ -13,7 +13,7 @@ import java.util.*;
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "type")
 // clang-format off
 @JsonSubTypes({
-    @JsonSubTypes.Type(value = ExchangeTerminal.Eof.class, name = "eof"),
+    @JsonSubTypes.Type(value = ExchangeTerminal.Completed.class, name = "completed"),
     @JsonSubTypes.Type(value = ExchangeTerminal.Error.class, name = "error"),
     @JsonSubTypes.Type(value = ExchangeTerminal.Abandoned.class, name = "abandoned")
 })
@@ -24,9 +24,10 @@ public abstract class ExchangeTerminal {
 
     @JsonProperty("type")
     public abstract String getType();
+    public CompletionReason getBy() { return null; }
     public TransportErrorKind getKind() { return null; }
     public final boolean isAbandoned() { return "abandoned".equals(getType()); }
-    public final boolean isEof() { return "eof".equals(getType()); }
+    public final boolean isCompleted() { return "completed".equals(getType()); }
     public final boolean isError() { return "error".equals(getType()); }
 
     @JsonIgnoreProperties(ignoreUnknown = false)
@@ -34,20 +35,32 @@ public abstract class ExchangeTerminal {
     @JsonAutoDetect(getterVisibility = JsonAutoDetect.Visibility.NONE, isGetterVisibility = JsonAutoDetect.Visibility.NONE)
     @JsonTypeInfo(use = JsonTypeInfo.Id.NONE)
     @JsonDeserialize(using = JsonDeserializer.None.class)
-    public static final class Eof extends ExchangeTerminal {
+    public static final class Completed extends ExchangeTerminal {
+        @JsonProperty("by")
+        private final CompletionReason by;
 
         @JsonCreator
-        public Eof() {}
+        public Completed(
+            @JsonProperty(value = "by", required = true) CompletionReason by) {
+            this.by = by;
+        }
 
         public static Builder builder() { return new Builder(); }
 
         @Override
         @JsonProperty("type")
-        public String getType() { return "eof"; }
+        public String getType() { return "completed"; }
+        public CompletionReason getBy() { return by; }
 
         public static final class Builder {
+            private CompletionReason by;
 
-            public Eof build() { return new Eof(); }
+            public Builder by(CompletionReason value) {
+                this.by = value;
+                return this;
+            }
+
+            public Completed build() { return new Completed(by); }
         }
     }
 

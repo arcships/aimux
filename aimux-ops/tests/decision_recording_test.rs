@@ -10,8 +10,8 @@ mod common;
 use aimux_core::decide::{DecideOptions, decide};
 use aimux_devtools::devtools::Devtools;
 use aimux_devtools::recording::{
-    Captured, ExchangeTerminal, ForbiddenReason, JsonlRecorder, OutcomeStatus, Recording,
-    RecordingOperation, RingRecorder,
+    Captured, CompletionReason, ExchangeTerminal, ForbiddenReason, JsonlRecorder, OutcomeStatus,
+    Recording, RecordingOperation, RingRecorder,
 };
 use aimux_devtools::replay::{ReplayLimits, ReplaySet, replay_decision_with_model};
 use aimux_provider::Provider;
@@ -92,7 +92,9 @@ async fn ring_records_one_complete_call_and_forbids_sensitive_input_without_leak
     assert_eq!(records[0].exchanges[0].exchange_index, 1);
     assert_eq!(
         records[0].exchanges[0].terminal,
-        Some(ExchangeTerminal::Eof)
+        Some(ExchangeTerminal::Completed {
+            by: CompletionReason::Eof
+        })
     );
     assert_eq!(
         records[0].exchanges[0]

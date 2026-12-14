@@ -89,6 +89,8 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CodexRefreshRequest.class));
             case "CodexTokens":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CodexTokens.class));
+            case "CompletionReason":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CompletionReason.class));
             case "CompletionTokensDetails":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, CompletionTokensDetails.class));
             case "ContentPart":

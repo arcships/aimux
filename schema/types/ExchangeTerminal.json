@@ -7,13 +7,17 @@
     {
       "additionalProperties": false,
       "properties": {
+        "by": {
+          "$ref": "CompletionReason.json"
+        },
         "type": {
-          "const": "eof",
+          "const": "completed",
           "type": "string"
         }
       },
       "required": [
-        "type"
+        "type",
+        "by"
       ],
       "type": "object"
     },

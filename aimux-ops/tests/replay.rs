@@ -6,11 +6,11 @@ use std::sync::Arc;
 
 use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
 use aimux_devtools::recording::{
-    CapturePolicy, Captured, Exchange, ExchangeBoundary, ExchangeRequest, ExchangeResponse,
-    ExchangeTerminal, ExchangeTiming, ForbiddenReason, InputRecord, ModelCallRecord, ModelCallRef,
-    OutcomeRecord, OutcomeStatus, RECORDING_SCHEMA, RecordedExchangePhase, RecordedHeader,
-    RecordedModel, RecordedModelRef, RecordedOutcomeError, Recording, RecordingOperation,
-    RecordingTarget, Replayability, ResponseChunk,
+    CapturePolicy, Captured, CompletionReason, Exchange, ExchangeBoundary, ExchangeRequest,
+    ExchangeResponse, ExchangeTerminal, ExchangeTiming, ForbiddenReason, InputRecord,
+    ModelCallRecord, ModelCallRef, OutcomeRecord, OutcomeStatus, RECORDING_SCHEMA,
+    RecordedExchangePhase, RecordedHeader, RecordedModel, RecordedModelRef, RecordedOutcomeError,
+    Recording, RecordingOperation, RecordingTarget, Replayability, ResponseChunk,
 };
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::OpsError;
@@ -228,7 +228,9 @@ fn fixture(model_ref: Option<RecordedModelRef>) -> Recording {
                 response_head_offset_us: Some(1000),
                 terminal_offset_us: Some(2000),
             },
-            terminal: Some(ExchangeTerminal::Eof),
+            terminal: Some(ExchangeTerminal::Completed {
+                by: CompletionReason::Eof,
+            }),
             truncated: None,
         }],
         outcome: OutcomeRecord {

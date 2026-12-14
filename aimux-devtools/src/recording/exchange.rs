@@ -101,11 +101,21 @@ impl From<FetchErrorKind> for TransportErrorKind {
     }
 }
 
+/// How a completed HTTP exchange finished at the transport or protocol layer
+/// (RFC-0051 §7.1, RFC-0048 §3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum CompletionReason {
+    Eof,
+    ProtocolMarker,
+    Redirect,
+}
+
 /// Terminal state of one HTTP exchange.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ExchangeTerminal {
-    Eof,
+    Completed { by: CompletionReason },
     Error { kind: TransportErrorKind },
     Abandoned,
 }

@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use aimux_devtools::recording::{
-    Captured, ExchangeTerminal, JsonlRecorder, OutcomeRecord, OutcomeStatus, Recorder,
-    RecorderFetchObserver, Recording,
+    Captured, CompletionReason, ExchangeTerminal, JsonlRecorder, OutcomeRecord, OutcomeStatus,
+    Recorder, RecorderFetchObserver, Recording,
 };
 use aimux_provider::LanguageModel;
 use aimux_provider::error::AiMuxError;
@@ -271,7 +271,12 @@ async fn new_records_a_direct_model_exchange() {
     assert!(recordings[0].complete);
     assert_eq!(recordings[0].exchanges.len(), 1);
     let exchange = &recordings[0].exchanges[0];
-    assert_eq!(exchange.terminal, Some(ExchangeTerminal::Eof));
+    assert_eq!(
+        exchange.terminal,
+        Some(ExchangeTerminal::Completed {
+            by: CompletionReason::Eof
+        })
+    );
     assert!(exchange.request.url.ends_with("/direct"));
     assert_eq!(exchange.response.as_ref().unwrap().status, 200);
     assert_eq!(server.served_paths(), ["/direct".to_owned()]);
@@ -653,7 +658,9 @@ async fn scope_over_do_stream_records_one_complete_streaming_call() {
     let exchange = &recorded.exchanges[0];
     assert!(matches!(
         exchange.terminal,
-        Some(ExchangeTerminal::Eof | ExchangeTerminal::Abandoned)
+        Some(ExchangeTerminal::Completed {
+            by: CompletionReason::Eof | CompletionReason::ProtocolMarker
+        })
     ));
     assert!(exchange.request.url.ends_with("/stream"));
     let response = exchange.response.as_ref().unwrap();
@@ -740,7 +747,9 @@ async fn scope_stream_records_a_request_started_while_the_stream_is_polled() {
     assert_eq!(recorded.exchanges.len(), 1);
     assert!(matches!(
         recorded.exchanges[0].terminal,
-        Some(ExchangeTerminal::Eof | ExchangeTerminal::Abandoned)
+        Some(ExchangeTerminal::Completed {
+            by: CompletionReason::Eof | CompletionReason::ProtocolMarker
+        })
     ));
     assert_eq!(recorded.exchanges[0].response.as_ref().unwrap().status, 200);
 

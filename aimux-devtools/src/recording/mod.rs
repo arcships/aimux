@@ -10,6 +10,7 @@ mod observer;
 mod ring;
 mod sanitize;
 mod schema;
+mod sse_completion;
 mod validate;
 
 use std::path::PathBuf;
@@ -23,9 +24,9 @@ pub(crate) use error_provenance::{
     ai_mux_error_name, classify_decision_result, classify_error_detail,
 };
 pub use exchange::{
-    Exchange, ExchangeBoundary, ExchangeRequest, ExchangeResponse, ExchangeTerminal,
-    ExchangeTiming, RecordedExchangePhase, RecordedHeader, ResponseChunk, TransportErrorKind,
-    TruncationInfo,
+    CompletionReason, Exchange, ExchangeBoundary, ExchangeRequest, ExchangeResponse,
+    ExchangeTerminal, ExchangeTiming, RecordedExchangePhase, RecordedHeader, ResponseChunk,
+    TransportErrorKind, TruncationInfo,
 };
 pub use jsonl::JsonlRecorder;
 pub use observer::RecorderFetchObserver;

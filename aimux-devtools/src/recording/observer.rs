@@ -12,8 +12,8 @@ use bytes::Bytes;
 
 use crate::recording::Recorder;
 use crate::recording::exchange::{
-    Exchange, ExchangeBoundary, ExchangeRequest, ExchangeResponse, ExchangeTerminal,
-    ExchangeTiming, RecordedExchangePhase, RecordedHeader, TransportErrorKind, TruncationInfo,
+    Exchange, ExchangeBoundary, ExchangeRequest, ExchangeResponse, ExchangeTiming,
+    RecordedExchangePhase, RecordedHeader, TruncationInfo,
 };
 use crate::recording::sanitize::{
     base64_encoded_len, classify_request_body, classify_response_chunks, record_headers,
@@ -21,6 +21,9 @@ use crate::recording::sanitize::{
 use crate::recording::schema::{
     CapturePolicy, Captured, ModelCallRecord, ModelCallRef, RECORDING_BODY_BUDGET,
     RECORDING_IN_FLIGHT_LIMIT, RecordedModel,
+};
+use crate::recording::sse_completion::{
+    SseCompletionTracker, classify_exchange_terminal, is_sse_candidate,
 };
 
 /// Sanitized exchange provenance snapshot retained until `on_transport_closed`
@@ -171,6 +174,7 @@ struct ActiveExchange {
     request_truncated: Option<TruncationInfo>,
     response: Option<ExchangeResponse>,
     raw_response_headers: http::HeaderMap,
+    sse_completion: Option<SseCompletionTracker>,
     head_offset_us: Option<u64>,
     last_chunk_offset_us: u64,
     raw_chunks: Vec<(u64, Bytes)>,
@@ -262,6 +266,7 @@ impl FetchObserver for RecorderFetchObserver {
                 request_truncated: truncated,
                 response: None,
                 raw_response_headers: http::HeaderMap::new(),
+                sse_completion: None,
                 head_offset_us: None,
                 last_chunk_offset_us: 0,
                 raw_chunks: Vec::new(),
@@ -303,11 +308,15 @@ impl FetchObserver for RecorderFetchObserver {
         let Some(active) = state.in_flight.get_mut(&key) else {
             return;
         };
+        let status = response.status.as_u16();
         let policy = (self.recorder.exchange_policy_lookup())(&active.model_provider);
         active.response = Some(ExchangeResponse {
-            status: response.status.as_u16(),
+            status,
             headers: record_headers(response.headers, &policy),
         });
+        active.sse_completion = ((200..300).contains(&status)
+            && is_sse_candidate(response.headers))
+        .then(SseCompletionTracker::new);
         active.raw_response_headers = response.headers.clone();
         active.head_offset_us = Some(head_us);
         active.last_chunk_offset_us = active.last_chunk_offset_us.max(head_us);
@@ -340,6 +349,9 @@ impl FetchObserver for RecorderFetchObserver {
             active.original_response_bytes = active
                 .original_response_bytes
                 .saturating_add(chunk.len() as u64);
+            if let Some(tracker) = &mut active.sse_completion {
+                tracker.push(chunk);
+            }
 
             if capture_policy == CapturePolicy::Metadata || active.response_truncated {
                 return;
@@ -402,18 +414,14 @@ impl FetchObserver for RecorderFetchObserver {
         let terminal_offset_us = duration_to_us(offset)
             .max(active.head_offset_us.unwrap_or(0))
             .max(active.last_chunk_offset_us);
-        // Normalize pre-response Abandoned to Error { kind: Aborted } so writer output
-        // always satisfies RFC-0048 §3's strict no-response terminal invariant.
-        let recorded_terminal = match (active.response.is_some(), terminal) {
-            (false, FetchExchangeTerminal::Abandoned) => ExchangeTerminal::Error {
-                kind: TransportErrorKind::Aborted,
-            },
-            (_, FetchExchangeTerminal::Eof) => ExchangeTerminal::Eof,
-            (_, FetchExchangeTerminal::Error { kind, .. }) => ExchangeTerminal::Error {
-                kind: (*kind).into(),
-            },
-            (true, FetchExchangeTerminal::Abandoned) => ExchangeTerminal::Abandoned,
-        };
+        let recorded_terminal = classify_exchange_terminal(
+            active.response.as_ref().map(|r| r.status),
+            active
+                .sse_completion
+                .as_ref()
+                .is_some_and(SseCompletionTracker::is_complete),
+            terminal,
+        );
 
         let chunks = if active.response.is_some() {
             classify_response_chunks(

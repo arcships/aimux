@@ -305,11 +305,11 @@ fn dto_vectors_round_trip_through_rust() {
 fn business_vectors_match_rust_serialization() {
     use aimux_core::generate::GenerateTextResult;
     use aimux_devtools::recording::{
-        CapturePolicy, Captured, Exchange, ExchangeBoundary, ExchangeRequest, ExchangeResponse,
-        ExchangeTerminal, ExchangeTiming, InputRecord, ModelCallRecord, ModelCallRef,
-        OutcomeRecord, RECORDING_SCHEMA, RecordedExchangePhase, RecordedHeader, RecordedModel,
-        RecordedModelRef, Recording, RecordingOperation, RecordingTarget, Replayability,
-        ResponseChunk,
+        CapturePolicy, Captured, CompletionReason, Exchange, ExchangeBoundary, ExchangeRequest,
+        ExchangeResponse, ExchangeTerminal, ExchangeTiming, InputRecord, ModelCallRecord,
+        ModelCallRef, OutcomeRecord, RECORDING_SCHEMA, RecordedExchangePhase, RecordedHeader,
+        RecordedModel, RecordedModelRef, Recording, RecordingOperation, RecordingTarget,
+        Replayability, ResponseChunk,
     };
     use aimux_devtools::trace::TraceRecord;
     use aimux_provider::options::CallOptions;
@@ -418,7 +418,9 @@ fn business_vectors_match_rust_serialization() {
                 response_head_offset_us: Some(125_000),
                 terminal_offset_us: Some(250_000),
             },
-            terminal: Some(ExchangeTerminal::Eof),
+            terminal: Some(ExchangeTerminal::Completed {
+                by: CompletionReason::Eof,
+            }),
             truncated: None,
         }],
         outcome: OutcomeRecord::success(result.finish_reason(), result.usage()),

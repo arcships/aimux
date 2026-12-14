@@ -44,6 +44,7 @@ enum DtoVectorTypes {
         case "CodexModeSpec": return try encoder.encode(decoder.decode(CodexModeSpec.self, from: data))
         case "CodexRefreshRequest": return try encoder.encode(decoder.decode(CodexRefreshRequest.self, from: data))
         case "CodexTokens": return try encoder.encode(decoder.decode(CodexTokens.self, from: data))
+        case "CompletionReason": return try encoder.encode(decoder.decode(CompletionReason.self, from: data))
         case "CompletionTokensDetails": return try encoder.encode(decoder.decode(CompletionTokensDetails.self, from: data))
         case "ContentPart": return try encoder.encode(decoder.decode(ContentPart.self, from: data))
         case "ContentPartInput": return try encoder.encode(decoder.decode(ContentPartInput.self, from: data))
