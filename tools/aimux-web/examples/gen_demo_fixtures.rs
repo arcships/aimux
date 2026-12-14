@@ -5,10 +5,10 @@
 
 use aimux_devtools::recording::{
     CapturePolicy, Captured, Exchange, ExchangeBoundary, ExchangeRequest, ExchangeResponse,
-    ExchangeTerminal, ExchangeTiming, InputRecord, ModelCallRecord, ModelCallRef, OutcomeRecord,
-    OutcomeStatus, RECORDING_SCHEMA, RecordedExchangePhase, RecordedHeader, RecordedModel,
-    RecordedOutcomeError, Recording, RecordingOperation, RecordingTarget, Replayability,
-    ResponseChunk,
+    ExchangeTerminal, ExchangeTiming, ForbiddenReason, InputRecord, ModelCallRecord, ModelCallRef,
+    OutcomeRecord, OutcomeStatus, RECORDING_SCHEMA, RecordedExchangePhase, RecordedHeader,
+    RecordedModel, RecordedOutcomeError, Recording, RecordingOperation, RecordingTarget,
+    Replayability, ResponseChunk,
 };
 use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage, TextPart};
 use aimux_provider::options::CallOptions;
@@ -129,7 +129,13 @@ fn recording(
             } else {
                 None
             },
-            error_detail: Captured::NotApplicable,
+            error_detail: if status == OutcomeStatus::Error {
+                Captured::Forbidden {
+                    reason: ForbiddenReason::UnverifiedText,
+                }
+            } else {
+                Captured::NotApplicable
+            },
             decision_result: Captured::NotApplicable,
         },
         complete: true,

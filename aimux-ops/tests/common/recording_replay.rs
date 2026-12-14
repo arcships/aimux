@@ -54,9 +54,17 @@ pub async fn mount_recording(server: &MockServer, recording: &Recording) {
                     );
                 }
             }
-            let mut template = ResponseTemplate::new(response.status).set_body_bytes(body_bytes);
+            let content_type = response
+                .headers
+                .iter()
+                .find(|header| header.name.eq_ignore_ascii_case("content-type"))
+                .and_then(|header| header.value.as_deref())
+                .unwrap_or("application/json");
+            let mut template =
+                ResponseTemplate::new(response.status).set_body_raw(body_bytes, content_type);
             for header in &response.headers {
                 if let Some(value) = &header.value
+                    && !header.name.eq_ignore_ascii_case("content-type")
                     && !header.name.eq_ignore_ascii_case("content-length")
                     && !header.name.eq_ignore_ascii_case("connection")
                 {

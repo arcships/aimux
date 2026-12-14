@@ -384,6 +384,9 @@ async fn creation_inspection_and_planning_recompute_replayability_and_map_error_
     rec_b.outcome.error = Some(RecordedOutcomeError {
         name: "AI_APICallError".into(),
     });
+    rec_b.outcome.error_detail = Captured::Forbidden {
+        reason: ForbiddenReason::UnverifiedText,
+    };
     rec_b.outcome.decision_result = Captured::NotApplicable;
 
     let id = h.create(&[rec_a, rec_b]).await;
