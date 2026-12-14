@@ -158,9 +158,7 @@ macro_rules! __optional_model {
     };
 }
 
-pub mod replay;
 pub use preset::{AuthMode, PresetDescriptor, PresetEntry, PresetSettings};
-pub use replay::{rebuild_decision_provider, rebuild_provider};
 
 pub mod catalogue;
 pub use catalogue::{Catalogue, get_model_specs};
@@ -232,10 +230,6 @@ pub mod minimax;
 
 // Generic Responses API wrapper.
 pub mod open_responses;
-
-// Unified logging entry point (RFC-0014) — re-export from provider-utils so
-// Rust consumers and the FFI layer share one implementation.
-pub use aimux_provider_utils::logging::init_logging;
 
 pub use anthropic::{
     AnthropicMessagesModel, AnthropicProvider, AnthropicProviderSettings, create_anthropic,

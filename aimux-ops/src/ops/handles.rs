@@ -196,21 +196,22 @@ fn middleware_create(ctx: Ctx, _target: Target, value: Params<'_>) -> CallFuture
         let mode = request
             .audit_mode
             .map(|mode| match mode {
-                AuditMode::Disabled => aimux_core::trace::TraceAuditMode::Off,
-                AuditMode::Shared => aimux_core::trace::TraceAuditMode::Shared,
-                AuditMode::Strict => aimux_core::trace::TraceAuditMode::Strict,
+                AuditMode::Disabled => aimux_devtools::trace::TraceAuditMode::Off,
+                AuditMode::Shared => aimux_devtools::trace::TraceAuditMode::Shared,
+                AuditMode::Strict => aimux_devtools::trace::TraceAuditMode::Strict,
             })
             .unwrap_or_else(|| store.audit_mode());
         let reservation = HandleRegistry::global().reserve()?;
         let active_sessions = HandleRegistry::global().owner_active_sessions(ctx.owner);
-        let middleware = aimux_core::trace::TraceMiddleware::new(aimux_core::trace::TraceOptions {
-            store,
-            scope_name: request.scope_name,
-            audit_mode: mode,
-            default_session: None,
-            audit_family: None,
-        })
-        .with_active_sessions(active_sessions);
+        let middleware =
+            aimux_devtools::trace::TraceMiddleware::new(aimux_devtools::trace::TraceOptions {
+                store,
+                scope_name: request.scope_name,
+                audit_mode: mode,
+                default_session: None,
+                audit_family: None,
+            })
+            .with_active_sessions(active_sessions);
         let handle = HandleRegistry::global().commit(
             ctx.owner,
             reservation,
@@ -333,7 +334,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         result_ownership: "owned",
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "none",
-        source_symbols: &["aimux_core::trace::TraceMiddleware::new"],
+        source_symbols: &["aimux_devtools::trace::TraceMiddleware::new"],
     },
     OpDescriptor {
         name: crate::dispatch::HANDLE_DROP,

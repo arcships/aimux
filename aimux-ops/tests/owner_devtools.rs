@@ -8,8 +8,8 @@ use futures::{StreamExt, stream};
 use serde_json::{Value, json};
 
 use aimux_core::observation::{CallObserver, CallScope, CallStartEvent, CallTargetRef};
-use aimux_core::recording::{OutcomeStatus, Recording, RecordingOperation};
-use aimux_core::trace::{RingTraceStore, TraceRecord};
+use aimux_devtools::recording::{OutcomeStatus, Recording, RecordingOperation};
+use aimux_devtools::trace::{RingTraceStore, TraceRecord};
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
 use aimux_provider::decision_model::{

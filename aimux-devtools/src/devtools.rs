@@ -9,15 +9,15 @@ use aimux_provider::language_model_message::LanguageModelPrompt;
 use aimux_provider::language_model_middleware::LanguageModelMiddleware;
 use aimux_provider_utils::{FetchObserver, redact_json};
 
-use crate::observation::{
-    CallFinishEvent, CallInput, CallInputEvent, CallObserver, CallOutcome, CallScope,
-    CallStartEvent, OperationKind,
-};
 use crate::recording::{
     OutcomeRecord, OutcomeStatus, ProviderRecord, Recorder, RecorderFetchObserver, RecordingError,
 };
 use crate::session::{SessionCall, SessionInferer, SessionSource, SessionStore};
 use crate::trace::{TraceMiddleware, TraceOptions};
+use aimux_core::observation::{
+    CallFinishEvent, CallInput, CallInputEvent, CallObserver, CallOutcome, CallScope,
+    CallStartEvent, OperationKind,
+};
 
 /// Concurrency-safe map of in-flight `call_id -> resolved_session_id`.
 ///

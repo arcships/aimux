@@ -198,7 +198,6 @@ async fn send_and_prepare_success(
     is_streaming: bool,
     uses_lazy_request_body: bool,
 ) -> Result<PreparedSuccessExchange, AiMuxError> {
-    crate::logging::auto_init_from_env();
     let url = request.sanitized_url();
     let response = crate::http::send_request_once(&request)
         .await

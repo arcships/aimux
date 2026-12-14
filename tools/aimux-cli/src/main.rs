@@ -105,6 +105,7 @@ pub(crate) enum Format {
 }
 
 fn main() -> anyhow::Result<()> {
+    aimux_devtools::logging::auto_init_from_env();
     let cli = Cli::parse();
     match cli.command {
         Command::CacheProbe(args) => match args.sub {

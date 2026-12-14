@@ -23,6 +23,7 @@ runtime-manifest = []
 schemars = { workspace = true }
 aimux-provider = { workspace = true }
 aimux-core = { workspace = true }
+aimux-devtools = { workspace = true }
 aimux-providers = { workspace = true }
 aimux-provider-utils = { workspace = true, features = ["ws"] }
 miniz_oxide = { workspace = true }
@@ -40,4 +41,8 @@ required-features = ["runtime-manifest"]
 workspace = true
 
 [dev-dependencies]
+indexmap = { workspace = true }
 jsonschema = { workspace = true }
+serial_test = { workspace = true }
+url = { workspace = true }
+wiremock = "0.6"

@@ -15,7 +15,6 @@ test-support = []
 [dependencies]
 aimux-provider = { workspace = true }
 aimux-provider-utils = { workspace = true }
-bytes = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -34,11 +33,11 @@ jsonschema = { workspace = true }
 
 [dev-dependencies]
 aimux-core = { path = ".", features = ["test-support"] }
+bytes = { workspace = true }
 http = "1"
 regex = "1"
 serial_test = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
-wiremock = "0.6"
 
 [lints]
 workspace = true

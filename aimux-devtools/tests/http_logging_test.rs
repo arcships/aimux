@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use aimux_provider_utils::logging::CaptureWriter;
+use aimux_devtools::logging::CaptureWriter;
 use aimux_provider_utils::{
     HttpRequest, ProviderErrorParts, create_json_error_response_handler,
     create_json_response_handler, post_json_to_api,

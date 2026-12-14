@@ -238,14 +238,14 @@ impl InputRecord {
     ///
     /// The retry count, the timeout and the session id are operation
     /// settings, not call options. They are taken from the operation the
-    /// call runs in ([`crate::operation::OperationSettings::current`]) and
+    /// call runs in ([`aimux_core::operation::OperationSettings::current`]) and
     /// written under the keys they had as call options, so the record still
     /// rebuilds the whole `generate_text` call.
     #[must_use]
     pub fn from_call_options(options: &CallOptions) -> Self {
         Self::from_call_options_with_settings(
             options,
-            &crate::operation::OperationSettings::current().unwrap_or_default(),
+            &aimux_core::operation::OperationSettings::current().unwrap_or_default(),
         )
     }
 
@@ -254,7 +254,7 @@ impl InputRecord {
     #[must_use]
     pub fn from_call_options_with_settings(
         options: &CallOptions,
-        settings: &crate::operation::OperationSettings,
+        settings: &aimux_core::operation::OperationSettings,
     ) -> Self {
         let mut value = serde_json::to_value(options).unwrap_or(serde_json::Value::Null);
         if let (serde_json::Value::Object(map), Ok(serde_json::Value::Object(settings_map))) =
@@ -275,7 +275,7 @@ impl InputRecord {
     /// `@ai-sdk/provider@4.0.22 src/decision-model/v4/decision-model-v4.ts:11`),
     /// so no capability snapshot is recorded.
     #[must_use]
-    pub fn from_decision_options(options: &crate::decide::DecideOptions) -> Self {
+    pub fn from_decision_options(options: &aimux_core::decide::DecideOptions) -> Self {
         Self {
             operation: RecordingOperation::Decision,
             prompt: Vec::new(),
@@ -499,7 +499,7 @@ impl OutcomeRecord {
     #[must_use]
     pub fn success(
         finish_reason: aimux_provider::types::FinishReasonUnified,
-        usage: &crate::generate_text::LanguageModelUsage,
+        usage: &aimux_core::generate_text::LanguageModelUsage,
     ) -> Self {
         Self {
             status: OutcomeStatus::Success,
@@ -576,13 +576,13 @@ pub trait Recorder: Send + Sync {
 
     /// 录制输入侧 + 配置侧最小信息(层 A 入口调用)。
     fn record_input(&self, call_id: &str, options: &CallOptions, provider: &str, model_id: &str);
-    /// Record input using explicit [`crate::operation::OperationSettings`] supplied by
+    /// Record input using explicit [`aimux_core::operation::OperationSettings`] supplied by
     /// `CallObserver::on_call_input`, without reading the task-local operation settings.
     fn record_input_with_settings(
         &self,
         call_id: &str,
         options: &CallOptions,
-        _settings: &crate::operation::OperationSettings,
+        _settings: &aimux_core::operation::OperationSettings,
         provider: &str,
         model_id: &str,
     ) {
@@ -593,7 +593,7 @@ pub trait Recorder: Send + Sync {
     fn record_decision_input(
         &self,
         _call_id: &str,
-        _options: &crate::decide::DecideOptions,
+        _options: &aimux_core::decide::DecideOptions,
         _provider: &str,
         _model_id: &str,
     ) {
@@ -904,7 +904,7 @@ impl Recorder for JsonlRecorder {
     fn record_decision_input(
         &self,
         call_id: &str,
-        options: &crate::decide::DecideOptions,
+        options: &aimux_core::decide::DecideOptions,
         provider: &str,
         model_id: &str,
     ) {
@@ -926,7 +926,7 @@ impl Recorder for JsonlRecorder {
         &self,
         call_id: &str,
         options: &CallOptions,
-        settings: &crate::operation::OperationSettings,
+        settings: &aimux_core::operation::OperationSettings,
         provider: &str,
         model_id: &str,
     ) {
@@ -1954,7 +1954,7 @@ impl Recorder for RingRecorder {
     fn record_decision_input(
         &self,
         call_id: &str,
-        options: &crate::decide::DecideOptions,
+        options: &aimux_core::decide::DecideOptions,
         provider: &str,
         model_id: &str,
     ) {
@@ -1986,7 +1986,7 @@ impl Recorder for RingRecorder {
         &self,
         call_id: &str,
         options: &CallOptions,
-        settings: &crate::operation::OperationSettings,
+        settings: &aimux_core::operation::OperationSettings,
         provider: &str,
         model_id: &str,
     ) {
@@ -2112,7 +2112,7 @@ impl Recorder for RingRecorder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generate::GenerateTextOptions;
+    use aimux_core::generate::GenerateTextOptions;
     use aimux_provider_utils::{DiagnosticScope, FetchObserver as _};
 
     fn sample_options() -> CallOptions {
@@ -2121,7 +2121,7 @@ mod tests {
             ..Default::default()
         }
         .into_call_options(
-            crate::prompt::convert_to_language_model_prompt(
+            aimux_core::prompt::convert_to_language_model_prompt(
                 &[aimux_provider_utils::ModelMessage::user("ping")],
                 None,
                 None,
@@ -2412,7 +2412,7 @@ mod tests {
             .map(|_| JsonlRecorder::try_new(&dir).unwrap())
             .collect();
         let options = CallOptions::new(
-            crate::prompt::convert_to_language_model_prompt(
+            aimux_core::prompt::convert_to_language_model_prompt(
                 &[aimux_provider_utils::ModelMessage::user("x".repeat(16_384))],
                 None,
                 None,
