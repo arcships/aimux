@@ -159,14 +159,14 @@ assert manifest == aimux.verify_contract()
             with self.assertRaises(aimux.RecordingError) as error:
                 aimux.Client().call(ops.OP_RECORDER_CREATE, {
                     'backend': {'type': 'jsonl', 'directory': str(path / 'child')},
-                    'capturePolicy': 'full',
+                    'capturePolicy': 'payload',
                 })
         self.assertEqual(error.exception.kind, 'recording')
 
     def test_recorder_round_trip(self):
         client = aimux.Client()
         with client.adopt(client.call(ops.OP_RECORDER_CREATE, {
-            'backend': {'type': 'ring', 'capacity': 4}, 'capturePolicy': 'full',
+            'backend': {'type': 'ring', 'capacity': 4}, 'capturePolicy': 'payload',
         })['handle']) as recorder:
             self.assertIsInstance(recorder.call(ops.OP_RECORDER_STATS), dict)
             recorder.call(ops.OP_RECORDER_FLUSH)

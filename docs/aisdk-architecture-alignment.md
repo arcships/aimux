@@ -225,7 +225,7 @@ AI SDK 确实具有模型序列化机制。`AI:@ai-sdk/provider-utils/src/serial
 | I2：default_registry 依赖方向冲突 | **blocker 成立** | 草稿同时把 registry 定义在 `aimux`、把创建函数放在禁止依赖 `aimux` 的 providers。改为 `default_providers()` |
 | I3：`Arc<Any + Sync>` 无法承载 stream | 成立 | `AX:aimux-core/src/result.rs:234` 的 stream 只要求 `Send`。§3.5 使用可按值取出的 `Box<dyn Any + Send>` |
 | I4：audit 表无注入路径 | 成立 | 当前审计实现使用子串分支；新分层没有隐式访问厂商 descriptor 的通路。§3.6 增加显式 resolver |
-| I5：会话 registry 无法产生 model_ref | 成立 | 草稿只有全局默认 provider 解析字符串。§3.4 的会话调用用显式 registry 解析字符串模型 ID，命名方法经注册条目的扩展取得（2026-10-13 修订：模型引用与上游一致，不另设结构化引用类型） |
+| I5：会话 registry 无法产生 model_ref | 成立 | 草稿只有全局默认 provider 解析字符串。§3.4 的会话调用用显式 registry 解析模型，经结构化 ops `ModelRef`（`namespace` / `key` / `method` / `modelId`）记录可恢复引用（RFC-0048 §3 / §9 修订，因分隔符可配置、拼接字符串不可无损反解） |
 | I6：telemetry 开关影响功能性上下文 | 成立 | 与 C7 同一根因，统一修复 |
 | I7：离线回放遗漏鉴权和下载 | 成立 | `AI:ai/src/util/download/download.ts:39` 没有使用 provider 的 fetch。§3.4、§4.3 提供 operation 下载注入 |
 | I8：FFI 擦除 registry 和厂商方法 | 成立 | `Arc<dyn Provider>` 无法访问 registry 的固有方法。§6 保留 registry 句柄变体和完整注册条目 |
@@ -814,9 +814,7 @@ Recording {
     attempt,
     parent?: { seq, attempt },
     step_label?,
-    model: { provider, model_id, modality },
-    started_at,
-    outcome
+    model: { provider, model_id }
   }],
 
   exchanges: [{
@@ -855,7 +853,7 @@ Recording {
 
 不保存 provider settings、key 来源或可重建 config。
 
-`target.model_ref` 是操作收到的字符串模型 ID（如 `work:gpt-4o`）；操作收到的是模型实例时缺省。录制不保存结构化 registry 引用或元数据 sidecar（2026-10-13 修订）。
+`target.model_ref` 是结构化 ops `ModelRef`（`{ namespace, key, method, modelId }`）；直接传入模型实例或组合多源句柄时缺省（RFC-0048 §3 / §9 修订：registry 分隔符可配置，拼接字符串无法无损还原；`modelCalls` 仅保留 `model: { provider, modelId }`，耗时与结果由各 `exchange.timing`/`terminal` 与操作 `outcome` 表达）。
 
 **完成屏障：**
 
@@ -948,9 +946,9 @@ pub async fn replay_live(
 
 `ReplayLiveTarget` 明确接收宿主 registry 或显式模型目标：
 
-- 用宿主 registry 解析 `recording.target.model_ref`（字符串模型 ID）得到原 operation 的目标；
+- 用宿主 registry 按结构化 `recording.target.model_ref`（校验 `namespace` 相等，按 `key`、`method`、`modelId` 精确解析）得到原 operation 的目标；
 - 不使用 `model_calls[0]` 猜目标；
-- 录制没有字符串 ID 时（直接传入模型实例，包括经命名方法取得的模型），要求调用方指定目标，因此 chat 不会被换成 Responses；
+- 录制没有 `target.model_ref` 时（直接传入模型实例或组合句柄），要求调用方指定显式模型目标，因此 chat 不会被换成 Responses；
 - composite 从宿主提供的组合定义解析，不从 child 列表反向恢复完整路由策略；
 - 使用新的 call ID，默认创建新的 replay session，保存来源 call ID 供比较；
 - 凭证只能来自当前宿主配置；

@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use aimux_devtools::recording::{
-    JsonlRecorder, OutcomeRecord, OutcomeStatus, Recorder, RecorderFetchObserver, Recording,
+    Captured, ExchangeTerminal, JsonlRecorder, OutcomeRecord, OutcomeStatus, Recorder,
+    RecorderFetchObserver, Recording,
 };
 use aimux_provider::LanguageModel;
 use aimux_provider::error::AiMuxError;
@@ -29,6 +30,7 @@ use aimux_provider_utils::{
     create_event_source_response_handler, create_json_error_response_handler,
     create_json_response_handler, post_json_to_api,
 };
+use base64::Engine;
 use futures::stream::{BoxStream, StreamExt, TryStreamExt};
 use serde::Deserialize;
 use serde_json::json;
@@ -77,10 +79,10 @@ fn finish_call(recorder: &dyn Recorder, call_id: &str) {
         &OutcomeRecord {
             status: OutcomeStatus::Success,
             finish_reason: Some("stop".into()),
-            error: None,
-            error_value: None,
-            decision_result: None,
             usage: None,
+            error: None,
+            error_detail: Captured::NotApplicable,
+            decision_result: Captured::NotApplicable,
         },
     );
     recorder.record_transport_closed(call_id);
@@ -269,7 +271,7 @@ async fn new_records_a_direct_model_exchange() {
     assert!(recordings[0].complete);
     assert_eq!(recordings[0].exchanges.len(), 1);
     let exchange = &recordings[0].exchanges[0];
-    assert!(exchange.finalized);
+    assert_eq!(exchange.terminal, Some(ExchangeTerminal::Eof));
     assert!(exchange.request.url.ends_with("/direct"));
     assert_eq!(exchange.response.as_ref().unwrap().status, 200);
     assert_eq!(server.served_paths(), ["/direct".to_owned()]);
@@ -643,25 +645,32 @@ async fn scope_over_do_stream_records_one_complete_streaming_call() {
     assert_eq!(recorded.call_id, call_id);
     assert!(recorded.complete);
     assert!(recorded.transport_closed);
-    assert_eq!(recorded.input.prompt.len(), 1);
+    assert_eq!(recorded.input.as_captured().unwrap().prompt.len(), 1);
     assert_eq!(recorded.outcome.status, OutcomeStatus::Success);
     assert_eq!(recorded.outcome.finish_reason.as_deref(), Some("stop"));
     assert_eq!(recorded.exchanges.len(), 1);
 
     let exchange = &recorded.exchanges[0];
-    assert!(exchange.finalized);
-    assert!(exchange.error.is_none());
+    assert!(matches!(
+        exchange.terminal,
+        Some(ExchangeTerminal::Eof | ExchangeTerminal::Abandoned)
+    ));
     assert!(exchange.request.url.ends_with("/stream"));
     let response = exchange.response.as_ref().unwrap();
     assert_eq!(response.status, 200);
-    assert!(response.stream_chunks.unwrap_or(0) > 0);
-    assert!(
-        response
-            .body
-            .as_deref()
-            .unwrap_or_default()
-            .contains("data: [DONE]")
-    );
+    let Captured::Captured { value: chunks } = &exchange.chunks else {
+        panic!("expected captured stream chunks");
+    };
+    assert!(!chunks.is_empty());
+    let raw: Vec<u8> = chunks
+        .iter()
+        .flat_map(|chunk| {
+            base64::engine::general_purpose::STANDARD
+                .decode(&chunk.data)
+                .unwrap()
+        })
+        .collect();
+    assert!(String::from_utf8(raw).unwrap().contains("data: [DONE]"));
     assert_eq!(server.served_paths(), ["/stream".to_owned()]);
 
     let _ = std::fs::remove_dir_all(directory);
@@ -729,8 +738,10 @@ async fn scope_stream_records_a_request_started_while_the_stream_is_polled() {
     assert!(recorded.transport_closed);
     assert_eq!(recorded.outcome.status, OutcomeStatus::Success);
     assert_eq!(recorded.exchanges.len(), 1);
-    assert!(recorded.exchanges[0].finalized);
-    assert!(recorded.exchanges[0].error.is_none());
+    assert!(matches!(
+        recorded.exchanges[0].terminal,
+        Some(ExchangeTerminal::Eof | ExchangeTerminal::Abandoned)
+    ));
     assert_eq!(recorded.exchanges[0].response.as_ref().unwrap().status, 200);
 
     assert_eq!(

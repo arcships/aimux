@@ -837,7 +837,135 @@ BreakKind = TypeAliasType("BreakKind", Literal["SystemChanged", "ToolsChanged", 
 
 CancelResult = TypeAliasType("CancelResult", Literal["first", "alreadyRequested", "alreadyTerminal"])
 
-CapturePolicy = TypeAliasType("CapturePolicy", Literal["full"])
+#: Recording capture policy (RFC-0048 §3 / §7).
+CapturePolicy = TypeAliasType("CapturePolicy", Literal["metadata", "payload"])
+
+CapturePolicyInput = TypeAliasType("CapturePolicyInput", Literal["metadata", "payload"])
+
+class CapturedBase64Captured(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["captured"] = Field(default="captured", alias="type")
+    value: str = Field(alias="value")
+
+
+class CapturedBase64Forbidden(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["forbidden"] = Field(default="forbidden", alias="type")
+    reason: "_dto.ForbiddenReason" = Field(alias="reason")
+
+
+class CapturedBase64Missing(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["missing"] = Field(default="missing", alias="type")
+    reason: "_dto.MissingReason" = Field(alias="reason")
+
+
+class CapturedBase64NotApplicable(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["not-applicable"] = Field(default="not-applicable", alias="type")
+
+
+CapturedBase64 = TypeAliasType("CapturedBase64", Annotated[Union["CapturedBase64Captured", "CapturedBase64Forbidden", "CapturedBase64Missing", "CapturedBase64NotApplicable"], Field(discriminator="type")])
+
+class CapturedChunksCaptured(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["captured"] = Field(default="captured", alias="type")
+    value: List["_dto.ResponseChunk"] = Field(alias="value")
+
+
+class CapturedChunksForbidden(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["forbidden"] = Field(default="forbidden", alias="type")
+    reason: "_dto.ForbiddenReason" = Field(alias="reason")
+
+
+class CapturedChunksMissing(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["missing"] = Field(default="missing", alias="type")
+    reason: "_dto.MissingReason" = Field(alias="reason")
+
+
+class CapturedChunksNotApplicable(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["not-applicable"] = Field(default="not-applicable", alias="type")
+
+
+CapturedChunks = TypeAliasType("CapturedChunks", Annotated[Union["CapturedChunksCaptured", "CapturedChunksForbidden", "CapturedChunksMissing", "CapturedChunksNotApplicable"], Field(discriminator="type")])
+
+class CapturedErrorDetailCaptured(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["captured"] = Field(default="captured", alias="type")
+    value: "_dto.ErrorDetail" = Field(alias="value")
+
+
+class CapturedErrorDetailForbidden(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["forbidden"] = Field(default="forbidden", alias="type")
+    reason: "_dto.ForbiddenReason" = Field(alias="reason")
+
+
+class CapturedErrorDetailMissing(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["missing"] = Field(default="missing", alias="type")
+    reason: "_dto.MissingReason" = Field(alias="reason")
+
+
+class CapturedErrorDetailNotApplicable(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["not-applicable"] = Field(default="not-applicable", alias="type")
+
+
+CapturedErrorDetail = TypeAliasType("CapturedErrorDetail", Annotated[Union["CapturedErrorDetailCaptured", "CapturedErrorDetailForbidden", "CapturedErrorDetailMissing", "CapturedErrorDetailNotApplicable"], Field(discriminator="type")])
+
+class CapturedInputCaptured(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["captured"] = Field(default="captured", alias="type")
+    value: "_dto.InputRecord" = Field(alias="value")
+
+
+class CapturedInputForbidden(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["forbidden"] = Field(default="forbidden", alias="type")
+    reason: "_dto.ForbiddenReason" = Field(alias="reason")
+
+
+class CapturedInputMissing(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["missing"] = Field(default="missing", alias="type")
+    reason: "_dto.MissingReason" = Field(alias="reason")
+
+
+class CapturedInputNotApplicable(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["not-applicable"] = Field(default="not-applicable", alias="type")
+
+
+CapturedInput = TypeAliasType("CapturedInput", Annotated[Union["CapturedInputCaptured", "CapturedInputForbidden", "CapturedInputMissing", "CapturedInputNotApplicable"], Field(discriminator="type")])
+
+class CapturedJsonValueCaptured(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["captured"] = Field(default="captured", alias="type")
+    value: Any = Field(alias="value")
+
+
+class CapturedJsonValueForbidden(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["forbidden"] = Field(default="forbidden", alias="type")
+    reason: "_dto.ForbiddenReason" = Field(alias="reason")
+
+
+class CapturedJsonValueMissing(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["missing"] = Field(default="missing", alias="type")
+    reason: "_dto.MissingReason" = Field(alias="reason")
+
+
+class CapturedJsonValueNotApplicable(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["not-applicable"] = Field(default="not-applicable", alias="type")
+
+
+CapturedJsonValue = TypeAliasType("CapturedJsonValue", Annotated[Union["CapturedJsonValueCaptured", "CapturedJsonValueForbidden", "CapturedJsonValueMissing", "CapturedJsonValueNotApplicable"], Field(discriminator="type")])
 
 #: In-memory catalogue: per-provider model specs, keyed by aimux provider
 #: name then model id.
@@ -1290,7 +1418,7 @@ ContentPartInput = TypeAliasType("ContentPartInput", Annotated[Union[Annotated["
 class CreateRecorderParams(_Wire):
     model_config = ConfigDict(extra="forbid")
     backend: "_dto.BackendConfig" = Field(alias="backend")
-    capture_policy: "_dto.CapturePolicy" = Field(alias="capturePolicy")
+    capture_policy: "_dto.CapturePolicyInput" = Field(alias="capturePolicy")
 
 
 class CredentialParams(_Wire):
@@ -1547,6 +1675,13 @@ ErrorCause = TypeAliasType("ErrorCause", Annotated[Union["_dto.AiMuxError", "_dt
 #: nested error itself: a `name`-tagged aimux error, or `{ message, cause }`.
 ErrorCauseInput = TypeAliasType("ErrorCauseInput", Annotated[Union["_dto.AiMuxErrorInput", "_dto.SourceError"], Field(union_mode="left_to_right")])
 
+#: Provenance-verified error message and structured AI SDK error value.
+class ErrorDetail(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(alias="message")
+    value: Any = Field(alias="value")
+
+
 ErrorDomain = TypeAliasType("ErrorDomain", Literal["aimux", "recording", "binding", "protocol"])
 
 #: Keep the payload open so newer error variants, provider data, and explicit
@@ -1556,6 +1691,69 @@ class ErrorEnvelope(_Wire):
     error: Any = Field(alias="error")
     kind: "_dto.ErrorDomain" = Field(alias="kind")
     message: str = Field(alias="message")
+
+
+#: One transport-leaf HTTP exchange.
+class Exchange(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    boundary: "_dto.ExchangeBoundary" = Field(alias="boundary")
+    chunks: "_dto.CapturedChunks" = Field(alias="chunks")
+    exchange_id: str = Field(alias="exchangeId")
+    exchange_index: U32 = Field(alias="exchangeIndex")
+    model_call: "_dto.ModelCallRef" = Field(alias="modelCall")
+    phase: "_dto.RecordedExchangePhase" = Field(alias="phase")
+    request: "_dto.ExchangeRequest" = Field(alias="request")
+    response: Optional["_dto.ExchangeResponse"] = Field(default=None, alias="response")
+    terminal: Optional["_dto.ExchangeTerminal"] = Field(default=None, alias="terminal")
+    timing: "_dto.ExchangeTiming" = Field(alias="timing")
+    truncated: Optional["_dto.TruncationInfo"] = Field(default=None, alias="truncated")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["response", "terminal", "truncated"])
+
+
+#: Fixed observation boundary marker for Schema 3 HTTP exchanges.
+ExchangeBoundary = TypeAliasType("ExchangeBoundary", Literal["transport-leaf"])
+
+#: Observed transport-leaf HTTP request.
+class ExchangeRequest(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    body: "_dto.CapturedBase64" = Field(alias="body")
+    headers: List["_dto.RecordedHeader"] = Field(alias="headers")
+    method: str = Field(alias="method")
+    url: str = Field(alias="url")
+
+
+#: Observed transport-leaf HTTP response head.
+class ExchangeResponse(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    headers: List["_dto.RecordedHeader"] = Field(alias="headers")
+    status: U16 = Field(alias="status")
+
+
+class ExchangeTerminalEof(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["eof"] = Field(default="eof", alias="type")
+
+
+class ExchangeTerminalError(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["error"] = Field(default="error", alias="type")
+    kind: "_dto.TransportErrorKind" = Field(alias="kind")
+
+
+class ExchangeTerminalAbandoned(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["abandoned"] = Field(default="abandoned", alias="type")
+
+
+#: Terminal state of one HTTP exchange.
+ExchangeTerminal = TypeAliasType("ExchangeTerminal", Annotated[Union["ExchangeTerminalEof", "ExchangeTerminalError", "ExchangeTerminalAbandoned"], Field(discriminator="type")])
+
+#: Relative microsecond timestamps measured from exchange start.
+class ExchangeTiming(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    response_head_offset_us: Optional[U64] = Field(default=None, alias="responseHeadOffsetUs")
+    terminal_offset_us: Optional[U64] = Field(default=None, alias="terminalOffsetUs")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["response_head_offset_us", "terminal_offset_us"])
 
 
 Fallback = TypeAliasType("Fallback", Literal["on-error", "none"])
@@ -1633,6 +1831,9 @@ class Fingerprint(_Wire):
 
 #: Unified finish reason enum (aligned with V4 `LanguageModelV4FinishReason`).
 FinishReasonUnified = TypeAliasType("FinishReasonUnified", Literal["stop", "length", "content-filter", "tool-calls", "error", "other", "interrupted"])
+
+#: Reason a field value was withheld by capture or sensitivity policy.
+ForbiddenReason = TypeAliasType("ForbiddenReason", Literal["capture-policy", "sensitive-field", "unknown-media", "unparsed", "unverified-text"])
 
 #: A tool definition passed to the model in `CallOptions.tools`.
 class FunctionTool(_Wire):
@@ -2046,37 +2247,6 @@ class HandleResult(_Wire):
     kind: "_dto.HandleKind" = Field(alias="kind")
 
 
-#: ③ HTTP 侧:单次 attempt 的 wire 交换。
-class HttpExchange(_Wire):
-    #: Core operation attempt, starting at 1. Attempt numbers are unique
-    #: across the whole call, including composite child steps, so
-    #: `(attempt, exchange_index)` alone still identifies an exchange.
-    attempt: U32 = Field(alias="attempt")
-    error: Optional[str] = Field(default=None, alias="error")
-    #: HTTP exchange within the operation attempt, starting at 1.
-    exchange_index: U32 = Field(alias="exchangeIndex")
-    #: 流式:该 exchange 是否已终结(收到 response 补全)。非流式恒 true。
-    finalized: bool = Field(alias="finalized")
-    request: "_dto.HttpRecord" = Field(alias="request")
-    #: None = 请求失败未获响应。
-    response: Optional["_dto.ResponseRecord"] = Field(default=None, alias="response")
-    #: Composite step this exchange belongs to (e.g. `router[0]:openai/gpt-4o`
-    #: or `moa.ref[1]:...`). `None` for a plain, non-composite operation.
-    step: Optional[str] = Field(default=None, alias="step")
-    timing: "_dto.TimingRecord" = Field(alias="timing")
-    _omit_null: ClassVar[frozenset[str]] = frozenset(["error", "response", "step"])
-
-
-class HttpRecord(_Wire):
-    #: 明文(脱敏后);None = 无 body。
-    body: Optional[str] = Field(default=None, alias="body")
-    #: 敏感头(authorization/cookie/含 api-key/key/x-amz-security-token 等)已脱敏为 "\[REDACTED\]"。
-    headers: List[List[str]] = Field(alias="headers")
-    method: str = Field(alias="method")
-    url: str = Field(alias="url")
-    _omit_null: ClassVar[frozenset[str]] = frozenset(["body"])
-
-
 #: Options passed to [`ImageModel::do_generate`].
 #:
 #: Aligned with V4 `ImageModelV4CallOptions`.
@@ -2208,17 +2378,11 @@ class InputAudioFormat(_Wire):
     _omit_null: ClassVar[frozenset[str]] = frozenset(["rate"])
 
 
-#: ① 输入侧:完整调用参数,足以重建 generate_text 调用。
+#: Captured operation input payload.
 class InputRecord(_Wire):
-    operation: Optional["_dto.RecordingOperation"] = Field(default=None, alias="operation")
-    #: 序列化的 CallOptions(abort_signal 已 serde skip),
-    #: 加上所在操作的 `max_retries` / `timeout` / `session_id`
-    #: (`OperationSettings`);headers/provider_options 已递归脱敏。
+    model_config = ConfigDict(extra="forbid")
     options: Any = Field(alias="options")
-    #: 完整 prompt(消息数组,含 ContentPart::Image 等多模态)。Loads as
-    #: empty when this version cannot read it ([`Self::unreadable_prompt`]).
     prompt: List["_dto.LanguageModelMessage"] = Field(alias="prompt")
-    _omit_null: ClassVar[frozenset[str]] = frozenset(["operation"])
 
 
 #: `LanguageModelUsage.inputTokenDetails`.
@@ -2451,6 +2615,9 @@ class MiddlewareParams(_Wire):
     _omit_null: ClassVar[frozenset[str]] = frozenset(["audit_mode", "scope_name", "trace_store"])
 
 
+#: Reason an otherwise eligible field value is absent.
+MissingReason = TypeAliasType("MissingReason", Literal["size-limit", "dropped", "not-observed"])
+
 #: Reference-failure policy.
 MoaFailMode = TypeAliasType("MoaFailMode", Literal["best-effort", "fail-fast"])
 
@@ -2481,6 +2648,24 @@ Modality = TypeAliasType("Modality", Literal["Text", "Image", "Audio", "Video", 
 
 #: Model modality supported by a provider package or registry resolution call.
 ModalityKind = TypeAliasType("ModalityKind", Literal["languageModel", "embeddingModel", "imageModel", "speechModel", "transcriptionModel", "rerankingModel", "videoModel", "searchModel", "decision"])
+
+#: One logical model-call attempt in the operation call tree.
+class ModelCallRecord(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    attempt: U32 = Field(alias="attempt")
+    model: "_dto.RecordedModel" = Field(alias="model")
+    parent: Optional["_dto.ModelCallRef"] = Field(default=None, alias="parent")
+    seq: U64 = Field(alias="seq")
+    step_label: Optional[str] = Field(default=None, alias="stepLabel")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["parent", "step_label"])
+
+
+#: Reference to one logical `(seq, attempt)` entry in `Recording.modelCalls`.
+class ModelCallRef(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    attempt: U32 = Field(alias="attempt")
+    seq: U64 = Field(alias="seq")
+
 
 #: Model-level capability flags (more precise than provider-level `supports_*`).
 class ModelCapabilities(_Wire):
@@ -2743,24 +2928,26 @@ class Options(_Wire):
 
 Outcome = TypeAliasType("Outcome", Literal["success", "error", "cancelled"])
 
-#: 最终结果摘要。
+#: Minimal structural error identity persisted under every capture policy.
+class OutcomeError(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(alias="name")
+
+
+#: Operation outcome summary with payload-bearing fields wrapped in [`Captured`].
 class OutcomeRecord(_Wire):
-    #: The result `decide` returned (`DecideResult`), independent of a
-    #: provider's wire format.
-    decision_result: Optional[Any] = Field(default=None, alias="decisionResult")
-    error: Optional[str] = Field(default=None, alias="error")
-    #: Lossless structured domain error. In particular, `RetryError.errors`
-    #: keeps the complete attempt history rather than only its display text.
-    error_value: Optional[Any] = Field(default=None, alias="errorValue")
+    model_config = ConfigDict(extra="forbid")
+    decision_result: "_dto.CapturedJsonValue" = Field(alias="decisionResult")
+    error: Optional["_dto.OutcomeError"] = Field(default=None, alias="error")
+    error_detail: "_dto.CapturedErrorDetail" = Field(alias="errorDetail")
     finish_reason: Optional[str] = Field(default=None, alias="finishReason")
     status: "_dto.OutcomeStatus" = Field(alias="status")
-    #: 序列化的 Usage。
     usage: Optional[Any] = Field(default=None, alias="usage")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["error", "finish_reason"])
 
 
-#: 调用终结状态。
-OutcomeStatus = TypeAliasType("OutcomeStatus", Literal["success", "pending", "error", "incomplete", "cancelled"])
+#: Terminal operation status persisted in Schema 3.
+OutcomeStatus = TypeAliasType("OutcomeStatus", Literal["success", "error", "incomplete", "cancelled"])
 
 class OutputText(_Wire):
     type: Literal["text"] = Field(default="text", alias="type")
@@ -2984,21 +3171,6 @@ class ProviderModelParams(_Wire):
     _omit_null: ClassVar[frozenset[str]] = frozenset(["method"])
 
 
-#: ② 配置侧:provider 身份(请求回放重建用)。
-#:
-#: 只记身份,不记配置:回放时按 `provider_id` + `model_id` 重新构建 model,
-#: 凭证与 base URL 只来自环境/registry(RFC-0036 §3.3)。
-class ProviderRecord(_Wire):
-    #: `model.model_id()`,如 "gpt-4o"。
-    model_id: str = Field(alias="modelId")
-    #: `model.provider()`,如 "openai.chat"。
-    provider: str = Field(alias="provider")
-    #: provider 名(registry 名),回放重建的查找键,如 "openai"、"deepseek"。
-    #: Empty in a recording written by aimux 0.5 or earlier, which has none
-    #: ([`Self::registry_id`]).
-    provider_id: str = Field(alias="providerId")
-
-
 class ProviderSettings(_Wire):
     model_config = ConfigDict(extra="forbid")
     access_key_id: Optional["_dto.StringOrEnv"] = Field(default=None, alias="accessKeyId")
@@ -3165,6 +3337,33 @@ class ReasoningSpec(_Wire):
 #: Visibility of reasoning output to the caller.
 ReasoningVisibility = TypeAliasType("ReasoningVisibility", Literal["Hidden", "Summary", "Full", "Mixed", "Omitted", "Other"])
 
+#: Exchange phase relative to the enclosing operation.
+RecordedExchangePhase = TypeAliasType("RecordedExchangePhase", Literal["prepare", "model", "auxiliary"])
+
+#: One ordered HTTP header entry; `value` is omitted when withheld by policy.
+class RecordedHeader(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(alias="name")
+    value: Optional[str] = Field(default=None, alias="value")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["value"])
+
+
+#: Provider/model identity pair (`model.provider()`, `model.model_id()`).
+class RecordedModel(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    model_id: str = Field(alias="modelId")
+    provider: str = Field(alias="provider")
+
+
+#: Structured registry model reference stored on `Recording.target.modelRef`.
+class RecordedModelRef(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(alias="key")
+    method: str = Field(alias="method")
+    model_id: str = Field(alias="modelId")
+    namespace: str = Field(alias="namespace")
+
+
 class RecorderExport(_Wire):
     jsonl: str = Field(alias="jsonl")
 
@@ -3192,45 +3391,37 @@ class RecorderStatsJsonl(_Wire):
 
 RecorderStats = TypeAliasType("RecorderStats", Annotated[Union["RecorderStatsRing", "RecorderStatsJsonl"], Field(discriminator="type")])
 
-#: 一次完整调用的录制记录(三层 + call_id 关联)。
+#: Complete Schema 3 recording envelope for one operation.
 class Recording(_Wire):
-    #: 暴露逻辑调用 ID,关联三层。
+    model_config = ConfigDict(extra="forbid")
     call_id: str = Field(alias="callId")
-    #: wire 是否完整(流式 body 未补全时为 false;由 writer 标记)。A call
-    #: that lost an event (full queue, writer gone) or was marked
-    #: inconsistent (duplicate attempt, unmatched update) is never complete.
+    capture_policy: "_dto.CapturePolicy" = Field(alias="capturePolicy")
     complete: bool = Field(alias="complete")
-    #: ③ HTTP 侧:实际 wire 交换(per-attempt 一条)。
-    exchanges: List["_dto.HttpExchange"] = Field(alias="exchanges")
-    #: ① 输入侧:调用参数(prompt + options)。
-    input: "_dto.InputRecord" = Field(alias="input")
-    #: 最终结果摘要(状态 + finish_reason + usage)。
+    exchanges: List["_dto.Exchange"] = Field(alias="exchanges")
+    input: "_dto.CapturedInput" = Field(alias="input")
+    model_calls: List["_dto.ModelCallRecord"] = Field(alias="modelCalls")
+    operation: "_dto.RecordingOperation" = Field(alias="operation")
     outcome: "_dto.OutcomeRecord" = Field(alias="outcome")
-    #: ② 配置侧:provider 身份与配置。
-    provider: "_dto.ProviderRecord" = Field(alias="provider")
-    #: ISO 8601 时间戳。
     recorded_at: str = Field(alias="recordedAt")
-    #: 格式版本。Written as [`RECORDING_SCHEMA`]; schemas 1 and 2 are read.
-    #: Recordings written by aimux 0.5 and earlier also carry a configuration
-    #: snapshot under `provider` (base URL, key source, profile, provider
-    #: options), which is ignored, and write the envelope's keys snake_case
-    #: (`call_id`, `recorded_at`, ...), which are read as aliases of the
-    #: camelCase keys this version writes.
+    replayability: "_dto.Replayability" = Field(alias="replayability")
     schema_: U32 = Field(alias="schema")
-    #: 会话归组(RFC-0024 P3):所在会话 id。None = 未归组(无 session_id 且
-    #: 推断关闭)。由 `Recorder::record_session` 填充,写入 InputRecord 之前
-    #: 或之后均可(writer 端按 call_id 合并)。
     session_id: Optional[str] = Field(default=None, alias="sessionId")
-    #: 会话内步号(0 起,由 SessionStore 分配)。与 `session_id` 同生命周期。
-    step: Optional[U32] = Field(default=None, alias="step")
-    #: 传输层封闭信号:层 B 声明"不再有 exchange"(P1:层 A 收尾自动发;
-    #: P2:由层 B 发送)。false = 仍可能来 exchange(记录暂不可定稿)。
+    session_step: Optional[U32] = Field(default=None, alias="sessionStep")
+    target: "_dto.RecordingTarget" = Field(alias="target")
     transport_closed: bool = Field(alias="transportClosed")
-    _omit_null: ClassVar[frozenset[str]] = frozenset(["session_id", "step"])
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["session_id", "session_step"])
 
 
-#: Operation stored in a unified recording. Older recordings are language calls.
+#: Recorded operation kind.
 RecordingOperation = TypeAliasType("RecordingOperation", Literal["language-model", "decision"])
+
+#: Operation target metadata.
+class RecordingTarget(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    model: "_dto.RecordedModel" = Field(alias="model")
+    model_ref: Optional["_dto.RecordedModelRef"] = Field(default=None, alias="modelRef")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["model_ref"])
+
 
 class RegistryCreateParams(_Wire):
     model_config = ConfigDict(extra="forbid")
@@ -3334,21 +3525,34 @@ class ReplayPlannedCall(_Wire):
     call_id: str = Field(alias="callId")
     live_supported: bool = Field(alias="liveSupported")
     operation: "_dto.RecordingOperation" = Field(alias="operation")
-    provider: "_dto.ProviderRecord" = Field(alias="provider")
+    replayability: "_dto.Replayability" = Field(alias="replayability")
     requires_target: bool = Field(alias="requiresTarget")
+    target: "_dto.RecordingTarget" = Field(alias="target")
 
 
 class ReplayRecordingInfo(_Wire):
     call_id: str = Field(alias="callId")
+    capture_policy: "_dto.CapturePolicy" = Field(alias="capturePolicy")
     complete: bool = Field(alias="complete")
+    error_code: Optional[I32] = Field(default=None, alias="errorCode")
     exchange_count: U64 = Field(alias="exchangeCount")
     operation: "_dto.RecordingOperation" = Field(alias="operation")
-    provider: "_dto.ProviderRecord" = Field(alias="provider")
+    replayability: "_dto.Replayability" = Field(alias="replayability")
+    target: "_dto.RecordingTarget" = Field(alias="target")
     transport_closed: bool = Field(alias="transportClosed")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["error_code"])
 
 
 class ReplaySessionHandle(_Wire):
     handle: "_dto.HandleId" = Field(alias="handle")
+
+
+#: Computed replayability flags and machine-readable reason codes.
+class Replayability(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    live: bool = Field(alias="live")
+    mock: bool = Field(alias="mock")
+    reasons: List[str] = Field(alias="reasons")
 
 
 #: Request-side cache hints (best-effort, e.g. Anthropic `cache_control`).
@@ -3443,6 +3647,13 @@ class RerankingResult(_Wire):
     _omit_null: ClassVar[frozenset[str]] = frozenset(["provider_metadata", "response", "warnings"])
 
 
+#: One raw response body chunk with microsecond offset from exchange start.
+class ResponseChunk(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    data: str = Field(alias="data")
+    offset_us: U64 = Field(alias="offsetUs")
+
+
 #: Response information for telemetry and debugging.
 #:
 #: Aligned with the `response` object that appears on most V4 model results.
@@ -3462,17 +3673,6 @@ class ResponseInfo(_Wire):
     #: Timestamp for the start of the generated response (`toISOString()` in the JSON).
     timestamp: Optional["_dto.Timestamp"] = Field(default=None, alias="timestamp")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["headers", "id", "model_id", "timestamp"])
-
-
-class ResponseRecord(_Wire):
-    #: 非流式:完整 JSON;流式:原始 SSE 拼接文本(上限截断)。
-    body: Optional[str] = Field(default=None, alias="body")
-    headers: List[List[str]] = Field(alias="headers")
-    status: U16 = Field(alias="status")
-    stream_chunks: Optional[U64] = Field(default=None, alias="streamChunks")
-    #: 首字节延迟(流式)。
-    ttfb_ms: Optional[U64] = Field(default=None, alias="ttfbMs")
-    _omit_null: ClassVar[frozenset[str]] = frozenset(["body", "stream_chunks", "ttfb_ms"])
 
 
 #: Complete error history for a retried model operation.
@@ -4390,13 +4590,6 @@ class TimeoutConfiguration(_Wire):
 #: therefore gives `new Date(text).toISOString()`.
 Timestamp = TypeAliasType("Timestamp", Annotated[str, BeforeValidator(timestamp)])
 
-class TimingRecord(_Wire):
-    #: ms 级延迟,TS 用 number(远小于 2^53,避免 bigint)。
-    latency_ms: U64 = Field(alias="latencyMs")
-    ttfb_ms: Optional[U64] = Field(default=None, alias="ttfbMs")
-    _omit_null: ClassVar[frozenset[str]] = frozenset(["ttfb_ms"])
-
-
 class ToolFunction(_Wire):
     type: Literal["function"] = Field(default="function", alias="type")
     #: Human-readable description.
@@ -5161,6 +5354,9 @@ TranscriptionStreamPart = TypeAliasType("TranscriptionStreamPart", Annotated[Uni
 #: highlighting, `segment` for caption-sized phrases).
 TranscriptionTimestampGranularity = TypeAliasType("TranscriptionTimestampGranularity", Literal["word", "segment"])
 
+#: Coarse transport error classification recorded on failed exchanges.
+TransportErrorKind = TypeAliasType("TransportErrorKind", Literal["connect", "timeout", "aborted", "io", "other"])
+
 class TransportParamsFetch(_Wire):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["fetch"] = Field(default="fetch", alias="kind")
@@ -5195,6 +5391,13 @@ class TransportProxy(_Wire):
     https_url: Optional[str] = Field(default=None, alias="https_url")
     no_proxy: Optional[str] = Field(default=None, alias="no_proxy")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["all_url", "http_url", "https_url", "no_proxy"])
+
+
+#: Byte counts recorded when body capture stops at `RECORDING_BODY_BUDGET`.
+class TruncationInfo(_Wire):
+    model_config = ConfigDict(extra="forbid")
+    captured_bytes: U64 = Field(alias="capturedBytes")
+    original_bytes: U64 = Field(alias="originalBytes")
 
 
 class TypedSourceUrl(_Wire):
@@ -5709,6 +5912,26 @@ AssistantPartToolCall.model_rebuild(_types_namespace=globals())
 AssistantPartToolResult.model_rebuild(_types_namespace=globals())
 BackendConfigRing.model_rebuild(_types_namespace=globals())
 BackendConfigJsonl.model_rebuild(_types_namespace=globals())
+CapturedBase64Captured.model_rebuild(_types_namespace=globals())
+CapturedBase64Forbidden.model_rebuild(_types_namespace=globals())
+CapturedBase64Missing.model_rebuild(_types_namespace=globals())
+CapturedBase64NotApplicable.model_rebuild(_types_namespace=globals())
+CapturedChunksCaptured.model_rebuild(_types_namespace=globals())
+CapturedChunksForbidden.model_rebuild(_types_namespace=globals())
+CapturedChunksMissing.model_rebuild(_types_namespace=globals())
+CapturedChunksNotApplicable.model_rebuild(_types_namespace=globals())
+CapturedErrorDetailCaptured.model_rebuild(_types_namespace=globals())
+CapturedErrorDetailForbidden.model_rebuild(_types_namespace=globals())
+CapturedErrorDetailMissing.model_rebuild(_types_namespace=globals())
+CapturedErrorDetailNotApplicable.model_rebuild(_types_namespace=globals())
+CapturedInputCaptured.model_rebuild(_types_namespace=globals())
+CapturedInputForbidden.model_rebuild(_types_namespace=globals())
+CapturedInputMissing.model_rebuild(_types_namespace=globals())
+CapturedInputNotApplicable.model_rebuild(_types_namespace=globals())
+CapturedJsonValueCaptured.model_rebuild(_types_namespace=globals())
+CapturedJsonValueForbidden.model_rebuild(_types_namespace=globals())
+CapturedJsonValueMissing.model_rebuild(_types_namespace=globals())
+CapturedJsonValueNotApplicable.model_rebuild(_types_namespace=globals())
 Catalogue.model_rebuild(_types_namespace=globals())
 CatalogueFetchRequest.model_rebuild(_types_namespace=globals())
 ChatCompletion.model_rebuild(_types_namespace=globals())
@@ -5776,7 +5999,15 @@ EmbeddingResult.model_rebuild(_types_namespace=globals())
 EmbeddingUsage.model_rebuild(_types_namespace=globals())
 EmptyParams.model_rebuild(_types_namespace=globals())
 EnvVarRef.model_rebuild(_types_namespace=globals())
+ErrorDetail.model_rebuild(_types_namespace=globals())
 ErrorEnvelope.model_rebuild(_types_namespace=globals())
+Exchange.model_rebuild(_types_namespace=globals())
+ExchangeRequest.model_rebuild(_types_namespace=globals())
+ExchangeResponse.model_rebuild(_types_namespace=globals())
+ExchangeTerminalEof.model_rebuild(_types_namespace=globals())
+ExchangeTerminalError.model_rebuild(_types_namespace=globals())
+ExchangeTerminalAbandoned.model_rebuild(_types_namespace=globals())
+ExchangeTiming.model_rebuild(_types_namespace=globals())
 FileDataData.model_rebuild(_types_namespace=globals())
 FileDataUrl.model_rebuild(_types_namespace=globals())
 FileDataReference.model_rebuild(_types_namespace=globals())
@@ -5805,8 +6036,6 @@ GeneratedFileDataData.model_rebuild(_types_namespace=globals())
 GeneratedFileDataUrl.model_rebuild(_types_namespace=globals())
 GeneratedFileOutput.model_rebuild(_types_namespace=globals())
 HandleResult.model_rebuild(_types_namespace=globals())
-HttpExchange.model_rebuild(_types_namespace=globals())
-HttpRecord.model_rebuild(_types_namespace=globals())
 ImageCallOptions.model_rebuild(_types_namespace=globals())
 ImageFileFile.model_rebuild(_types_namespace=globals())
 ImageFileUrl.model_rebuild(_types_namespace=globals())
@@ -5841,6 +6070,8 @@ LiveTargetRegistry.model_rebuild(_types_namespace=globals())
 LoggingConfig.model_rebuild(_types_namespace=globals())
 MiddlewareParams.model_rebuild(_types_namespace=globals())
 MoaParams.model_rebuild(_types_namespace=globals())
+ModelCallRecord.model_rebuild(_types_namespace=globals())
+ModelCallRef.model_rebuild(_types_namespace=globals())
 ModelCapabilities.model_rebuild(_types_namespace=globals())
 ModelCost.model_rebuild(_types_namespace=globals())
 ModelInfo.model_rebuild(_types_namespace=globals())
@@ -5864,6 +6095,7 @@ OperationPollResultEnded.model_rebuild(_types_namespace=globals())
 OperationPollResultTimeout.model_rebuild(_types_namespace=globals())
 OperationStatus.model_rebuild(_types_namespace=globals())
 Options.model_rebuild(_types_namespace=globals())
+OutcomeError.model_rebuild(_types_namespace=globals())
 OutcomeRecord.model_rebuild(_types_namespace=globals())
 OutputText.model_rebuild(_types_namespace=globals())
 OutputObject.model_rebuild(_types_namespace=globals())
@@ -5884,7 +6116,6 @@ ProviderDescriptorsParams.model_rebuild(_types_namespace=globals())
 ProviderEntrySpec.model_rebuild(_types_namespace=globals())
 ProviderInvokeParams.model_rebuild(_types_namespace=globals())
 ProviderModelParams.model_rebuild(_types_namespace=globals())
-ProviderRecord.model_rebuild(_types_namespace=globals())
 ProviderSettings.model_rebuild(_types_namespace=globals())
 ProviderTool.model_rebuild(_types_namespace=globals())
 ProviderWrapParams.model_rebuild(_types_namespace=globals())
@@ -5895,11 +6126,15 @@ ReasoningOutput.model_rebuild(_types_namespace=globals())
 ReasoningPartReasoning.model_rebuild(_types_namespace=globals())
 ReasoningPartReasoningFile.model_rebuild(_types_namespace=globals())
 ReasoningSpec.model_rebuild(_types_namespace=globals())
+RecordedHeader.model_rebuild(_types_namespace=globals())
+RecordedModel.model_rebuild(_types_namespace=globals())
+RecordedModelRef.model_rebuild(_types_namespace=globals())
 RecorderExport.model_rebuild(_types_namespace=globals())
 RecorderHandleResult.model_rebuild(_types_namespace=globals())
 RecorderStatsRing.model_rebuild(_types_namespace=globals())
 RecorderStatsJsonl.model_rebuild(_types_namespace=globals())
 Recording.model_rebuild(_types_namespace=globals())
+RecordingTarget.model_rebuild(_types_namespace=globals())
 RegistryCreateParams.model_rebuild(_types_namespace=globals())
 RegistryEntry.model_rebuild(_types_namespace=globals())
 RegistryFromConfigParams.model_rebuild(_types_namespace=globals())
@@ -5916,6 +6151,7 @@ ReplayPlan.model_rebuild(_types_namespace=globals())
 ReplayPlannedCall.model_rebuild(_types_namespace=globals())
 ReplayRecordingInfo.model_rebuild(_types_namespace=globals())
 ReplaySessionHandle.model_rebuild(_types_namespace=globals())
+Replayability.model_rebuild(_types_namespace=globals())
 RequestCacheHints.model_rebuild(_types_namespace=globals())
 RequestInfo.model_rebuild(_types_namespace=globals())
 RerankingCallOptions.model_rebuild(_types_namespace=globals())
@@ -5924,8 +6160,8 @@ RerankingDocumentsObject.model_rebuild(_types_namespace=globals())
 RerankingRank.model_rebuild(_types_namespace=globals())
 RerankingResponse.model_rebuild(_types_namespace=globals())
 RerankingResult.model_rebuild(_types_namespace=globals())
+ResponseChunk.model_rebuild(_types_namespace=globals())
 ResponseInfo.model_rebuild(_types_namespace=globals())
-ResponseRecord.model_rebuild(_types_namespace=globals())
 RetryError.model_rebuild(_types_namespace=globals())
 RetryErrorInput.model_rebuild(_types_namespace=globals())
 RouterParams.model_rebuild(_types_namespace=globals())
@@ -5998,7 +6234,6 @@ TextStreamPartAbort.model_rebuild(_types_namespace=globals())
 TextStreamPartError.model_rebuild(_types_namespace=globals())
 TextStreamPartRaw.model_rebuild(_types_namespace=globals())
 TimeoutConfiguration.model_rebuild(_types_namespace=globals())
-TimingRecord.model_rebuild(_types_namespace=globals())
 ToolFunction.model_rebuild(_types_namespace=globals())
 ToolProvider.model_rebuild(_types_namespace=globals())
 ToolApprovalRequestOutput.model_rebuild(_types_namespace=globals())
@@ -6069,6 +6304,7 @@ TransportParamsFetch.model_rebuild(_types_namespace=globals())
 TransportParamsWs.model_rebuild(_types_namespace=globals())
 TransportParamsDownload.model_rebuild(_types_namespace=globals())
 TransportProxy.model_rebuild(_types_namespace=globals())
+TruncationInfo.model_rebuild(_types_namespace=globals())
 TypedSourceUrl.model_rebuild(_types_namespace=globals())
 TypedSourceDocument.model_rebuild(_types_namespace=globals())
 TypedToolCall.model_rebuild(_types_namespace=globals())
@@ -6119,6 +6355,12 @@ DTO_TYPES = {
     "BreakKind": BreakKind,
     "CancelResult": CancelResult,
     "CapturePolicy": CapturePolicy,
+    "CapturePolicyInput": CapturePolicyInput,
+    "CapturedBase64": CapturedBase64,
+    "CapturedChunks": CapturedChunks,
+    "CapturedErrorDetail": CapturedErrorDetail,
+    "CapturedInput": CapturedInput,
+    "CapturedJsonValue": CapturedJsonValue,
     "Catalogue": Catalogue,
     "CatalogueFetchRequest": CatalogueFetchRequest,
     "CatalogueSource": CatalogueSource,
@@ -6160,8 +6402,15 @@ DTO_TYPES = {
     "EnvVarRef": EnvVarRef,
     "ErrorCause": ErrorCause,
     "ErrorCauseInput": ErrorCauseInput,
+    "ErrorDetail": ErrorDetail,
     "ErrorDomain": ErrorDomain,
     "ErrorEnvelope": ErrorEnvelope,
+    "Exchange": Exchange,
+    "ExchangeBoundary": ExchangeBoundary,
+    "ExchangeRequest": ExchangeRequest,
+    "ExchangeResponse": ExchangeResponse,
+    "ExchangeTerminal": ExchangeTerminal,
+    "ExchangeTiming": ExchangeTiming,
     "Fallback": Fallback,
     "FileBytes": FileBytes,
     "FileData": FileData,
@@ -6169,6 +6418,7 @@ DTO_TYPES = {
     "FilePartData": FilePartData,
     "Fingerprint": Fingerprint,
     "FinishReasonUnified": FinishReasonUnified,
+    "ForbiddenReason": ForbiddenReason,
     "FunctionTool": FunctionTool,
     "FunctionToolInputExample": FunctionToolInputExample,
     "GenerateContent": GenerateContent,
@@ -6184,8 +6434,6 @@ DTO_TYPES = {
     "HandleIdInput": HandleIdInput,
     "HandleKind": HandleKind,
     "HandleResult": HandleResult,
-    "HttpExchange": HttpExchange,
-    "HttpRecord": HttpRecord,
     "ImageCallOptions": ImageCallOptions,
     "ImageFile": ImageFile,
     "ImageFileData": ImageFileData,
@@ -6211,10 +6459,13 @@ DTO_TYPES = {
     "LoggingConfig": LoggingConfig,
     "MiddlewareAuditMode": MiddlewareAuditMode,
     "MiddlewareParams": MiddlewareParams,
+    "MissingReason": MissingReason,
     "MoaFailMode": MoaFailMode,
     "MoaParams": MoaParams,
     "Modality": Modality,
     "ModalityKind": ModalityKind,
+    "ModelCallRecord": ModelCallRecord,
+    "ModelCallRef": ModelCallRef,
     "ModelCapabilities": ModelCapabilities,
     "ModelCost": ModelCost,
     "ModelInfo": ModelInfo,
@@ -6240,6 +6491,7 @@ DTO_TYPES = {
     "OperationStatus": OperationStatus,
     "Options": Options,
     "Outcome": Outcome,
+    "OutcomeError": OutcomeError,
     "OutcomeRecord": OutcomeRecord,
     "OutcomeStatus": OutcomeStatus,
     "Output": Output,
@@ -6259,7 +6511,6 @@ DTO_TYPES = {
     "ProviderEntrySpec": ProviderEntrySpec,
     "ProviderInvokeParams": ProviderInvokeParams,
     "ProviderModelParams": ProviderModelParams,
-    "ProviderRecord": ProviderRecord,
     "ProviderSettings": ProviderSettings,
     "ProviderTool": ProviderTool,
     "ProviderWrapParams": ProviderWrapParams,
@@ -6273,11 +6524,16 @@ DTO_TYPES = {
     "ReasoningPart": ReasoningPart,
     "ReasoningSpec": ReasoningSpec,
     "ReasoningVisibility": ReasoningVisibility,
+    "RecordedExchangePhase": RecordedExchangePhase,
+    "RecordedHeader": RecordedHeader,
+    "RecordedModel": RecordedModel,
+    "RecordedModelRef": RecordedModelRef,
     "RecorderExport": RecorderExport,
     "RecorderHandleResult": RecorderHandleResult,
     "RecorderStats": RecorderStats,
     "Recording": Recording,
     "RecordingOperation": RecordingOperation,
+    "RecordingTarget": RecordingTarget,
     "RegistryCreateParams": RegistryCreateParams,
     "RegistryEntry": RegistryEntry,
     "RegistryFromConfigParams": RegistryFromConfigParams,
@@ -6295,6 +6551,7 @@ DTO_TYPES = {
     "ReplayPlannedCall": ReplayPlannedCall,
     "ReplayRecordingInfo": ReplayRecordingInfo,
     "ReplaySessionHandle": ReplaySessionHandle,
+    "Replayability": Replayability,
     "RequestCacheHints": RequestCacheHints,
     "RequestInfo": RequestInfo,
     "RerankingCallOptions": RerankingCallOptions,
@@ -6302,8 +6559,8 @@ DTO_TYPES = {
     "RerankingRank": RerankingRank,
     "RerankingResponse": RerankingResponse,
     "RerankingResult": RerankingResult,
+    "ResponseChunk": ResponseChunk,
     "ResponseInfo": ResponseInfo,
-    "ResponseRecord": ResponseRecord,
     "RetryError": RetryError,
     "RetryErrorInput": RetryErrorInput,
     "RetryErrorReason": RetryErrorReason,
@@ -6354,7 +6611,6 @@ DTO_TYPES = {
     "TextStreamPart": TextStreamPart,
     "TimeoutConfiguration": TimeoutConfiguration,
     "Timestamp": Timestamp,
-    "TimingRecord": TimingRecord,
     "Tool": Tool,
     "ToolApprovalRequestOutput": ToolApprovalRequestOutput,
     "ToolApprovalRequestOutputInput": ToolApprovalRequestOutputInput,
@@ -6398,8 +6654,10 @@ DTO_TYPES = {
     "TranscriptionStartParams": TranscriptionStartParams,
     "TranscriptionStreamPart": TranscriptionStreamPart,
     "TranscriptionTimestampGranularity": TranscriptionTimestampGranularity,
+    "TransportErrorKind": TransportErrorKind,
     "TransportParams": TransportParams,
     "TransportProxy": TransportProxy,
+    "TruncationInfo": TruncationInfo,
     "TypedSource": TypedSource,
     "TypedToolCall": TypedToolCall,
     "TypedToolCallInput": TypedToolCallInput,
@@ -6509,6 +6767,32 @@ __all__ = [
     "BreakKind",
     "CancelResult",
     "CapturePolicy",
+    "CapturePolicyInput",
+    "CapturedBase64",
+    "CapturedBase64Captured",
+    "CapturedBase64Forbidden",
+    "CapturedBase64Missing",
+    "CapturedBase64NotApplicable",
+    "CapturedChunks",
+    "CapturedChunksCaptured",
+    "CapturedChunksForbidden",
+    "CapturedChunksMissing",
+    "CapturedChunksNotApplicable",
+    "CapturedErrorDetail",
+    "CapturedErrorDetailCaptured",
+    "CapturedErrorDetailForbidden",
+    "CapturedErrorDetailMissing",
+    "CapturedErrorDetailNotApplicable",
+    "CapturedInput",
+    "CapturedInputCaptured",
+    "CapturedInputForbidden",
+    "CapturedInputMissing",
+    "CapturedInputNotApplicable",
+    "CapturedJsonValue",
+    "CapturedJsonValueCaptured",
+    "CapturedJsonValueForbidden",
+    "CapturedJsonValueMissing",
+    "CapturedJsonValueNotApplicable",
     "Catalogue",
     "CatalogueFetchRequest",
     "CatalogueSource",
@@ -6585,8 +6869,18 @@ __all__ = [
     "EnvVarRef",
     "ErrorCause",
     "ErrorCauseInput",
+    "ErrorDetail",
     "ErrorDomain",
     "ErrorEnvelope",
+    "Exchange",
+    "ExchangeBoundary",
+    "ExchangeRequest",
+    "ExchangeResponse",
+    "ExchangeTerminal",
+    "ExchangeTerminalEof",
+    "ExchangeTerminalError",
+    "ExchangeTerminalAbandoned",
+    "ExchangeTiming",
     "Fallback",
     "FileBytes",
     "FileData",
@@ -6598,6 +6892,7 @@ __all__ = [
     "FilePartData",
     "Fingerprint",
     "FinishReasonUnified",
+    "ForbiddenReason",
     "FunctionTool",
     "FunctionToolInputExample",
     "GenerateContent",
@@ -6625,8 +6920,6 @@ __all__ = [
     "HandleIdInput",
     "HandleKind",
     "HandleResult",
-    "HttpExchange",
-    "HttpRecord",
     "ImageCallOptions",
     "ImageFile",
     "ImageFileFile",
@@ -6670,10 +6963,13 @@ __all__ = [
     "LoggingConfig",
     "MiddlewareAuditMode",
     "MiddlewareParams",
+    "MissingReason",
     "MoaFailMode",
     "MoaParams",
     "Modality",
     "ModalityKind",
+    "ModelCallRecord",
+    "ModelCallRef",
     "ModelCapabilities",
     "ModelCost",
     "ModelInfo",
@@ -6706,6 +7002,7 @@ __all__ = [
     "OperationStatus",
     "Options",
     "Outcome",
+    "OutcomeError",
     "OutcomeRecord",
     "OutcomeStatus",
     "Output",
@@ -6730,7 +7027,6 @@ __all__ = [
     "ProviderEntrySpec",
     "ProviderInvokeParams",
     "ProviderModelParams",
-    "ProviderRecord",
     "ProviderSettings",
     "ProviderTool",
     "ProviderWrapParams",
@@ -6746,6 +7042,10 @@ __all__ = [
     "ReasoningPartReasoningFile",
     "ReasoningSpec",
     "ReasoningVisibility",
+    "RecordedExchangePhase",
+    "RecordedHeader",
+    "RecordedModel",
+    "RecordedModelRef",
     "RecorderExport",
     "RecorderHandleResult",
     "RecorderStats",
@@ -6753,6 +7053,7 @@ __all__ = [
     "RecorderStatsJsonl",
     "Recording",
     "RecordingOperation",
+    "RecordingTarget",
     "RegistryCreateParams",
     "RegistryEntry",
     "RegistryFromConfigParams",
@@ -6770,6 +7071,7 @@ __all__ = [
     "ReplayPlannedCall",
     "ReplayRecordingInfo",
     "ReplaySessionHandle",
+    "Replayability",
     "RequestCacheHints",
     "RequestInfo",
     "RerankingCallOptions",
@@ -6779,8 +7081,8 @@ __all__ = [
     "RerankingRank",
     "RerankingResponse",
     "RerankingResult",
+    "ResponseChunk",
     "ResponseInfo",
-    "ResponseRecord",
     "RetryError",
     "RetryErrorInput",
     "RetryErrorReason",
@@ -6864,7 +7166,6 @@ __all__ = [
     "TextStreamPartRaw",
     "TimeoutConfiguration",
     "Timestamp",
-    "TimingRecord",
     "Tool",
     "ToolFunction",
     "ToolProvider",
@@ -6945,11 +7246,13 @@ __all__ = [
     "TranscriptionStreamPartRaw",
     "TranscriptionStreamPartError",
     "TranscriptionTimestampGranularity",
+    "TransportErrorKind",
     "TransportParams",
     "TransportParamsFetch",
     "TransportParamsWs",
     "TransportParamsDownload",
     "TransportProxy",
+    "TruncationInfo",
     "TypedSource",
     "TypedSourceUrl",
     "TypedSourceDocument",

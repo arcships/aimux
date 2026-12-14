@@ -12,17 +12,21 @@
     "operation": {
       "$ref": "RecordingOperation.json"
     },
-    "provider": {
-      "$ref": "ProviderRecord.json"
+    "replayability": {
+      "$ref": "Replayability.json"
     },
     "requiresTarget": {
       "type": "boolean"
+    },
+    "target": {
+      "$ref": "RecordingTarget.json"
     }
   },
   "required": [
     "callId",
-    "provider",
+    "target",
     "operation",
+    "replayability",
     "liveSupported",
     "requiresTarget"
   ],

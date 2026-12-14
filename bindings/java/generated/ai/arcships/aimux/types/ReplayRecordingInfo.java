@@ -13,47 +13,65 @@ import java.util.*;
 public final class ReplayRecordingInfo {
     @JsonProperty("callId")
     private final String callId;
+    @JsonProperty("capturePolicy")
+    private final CapturePolicy capturePolicy;
     @JsonProperty("complete")
     private final Boolean complete;
+    @JsonProperty("errorCode")
+    private final Integer errorCode;
     @JsonProperty("exchangeCount")
     private final Long exchangeCount;
     @JsonProperty("operation")
     private final RecordingOperation operation;
-    @JsonProperty("provider")
-    private final ProviderRecord provider;
+    @JsonProperty("replayability")
+    private final Replayability replayability;
+    @JsonProperty("target")
+    private final RecordingTarget target;
     @JsonProperty("transportClosed")
     private final Boolean transportClosed;
 
     @JsonCreator
     public ReplayRecordingInfo(
         @JsonProperty(value = "callId", required = true) String callId,
+        @JsonProperty(value = "capturePolicy", required = true) CapturePolicy capturePolicy,
         @JsonProperty(value = "complete", required = true) Boolean complete,
+        @JsonProperty(value = "errorCode") Integer errorCode,
         @JsonProperty(value = "exchangeCount", required = true) Long exchangeCount,
         @JsonProperty(value = "operation", required = true) RecordingOperation operation,
-        @JsonProperty(value = "provider", required = true) ProviderRecord provider,
+        @JsonProperty(value = "replayability", required = true) Replayability replayability,
+        @JsonProperty(value = "target", required = true) RecordingTarget target,
         @JsonProperty(value = "transportClosed", required = true) Boolean transportClosed) {
         this.callId = callId;
+        this.capturePolicy = capturePolicy;
         this.complete = complete;
+        this.errorCode = errorCode;
         this.exchangeCount = exchangeCount;
         this.operation = operation;
-        this.provider = provider;
+        this.replayability = replayability;
+        this.target = target;
         this.transportClosed = transportClosed;
     }
 
     public static Builder builder() { return new Builder(); }
     public String getCallId() { return callId; }
+    public CapturePolicy getCapturePolicy() { return capturePolicy; }
     public Boolean getComplete() { return complete; }
+    public Integer getErrorCode() { return errorCode; }
     public Long getExchangeCount() { return exchangeCount; }
     public RecordingOperation getOperation() { return operation; }
-    public ProviderRecord getProvider() { return provider; }
+    public Replayability getReplayability() { return replayability; }
+    public RecordingTarget getTarget() { return target; }
     public Boolean getTransportClosed() { return transportClosed; }
 
     public static final class Builder {
         private String callId;
+        private CapturePolicy capturePolicy;
         private Boolean complete;
+        private Integer errorCode;
         private Long exchangeCount;
         private RecordingOperation operation;
-        private ProviderRecord provider;
+        private Replayability replayability;
+        private RecordingTarget target;
         private Boolean transportClosed;
 
         public Builder callId(String value) {
@@ -61,8 +79,18 @@ public final class ReplayRecordingInfo {
             return this;
         }
 
+        public Builder capturePolicy(CapturePolicy value) {
+            this.capturePolicy = value;
+            return this;
+        }
+
         public Builder complete(Boolean value) {
             this.complete = value;
+            return this;
+        }
+
+        public Builder errorCode(Integer value) {
+            this.errorCode = value;
             return this;
         }
 
@@ -76,8 +104,13 @@ public final class ReplayRecordingInfo {
             return this;
         }
 
-        public Builder provider(ProviderRecord value) {
-            this.provider = value;
+        public Builder replayability(Replayability value) {
+            this.replayability = value;
+            return this;
+        }
+
+        public Builder target(RecordingTarget value) {
+            this.target = value;
             return this;
         }
 
@@ -86,6 +119,6 @@ public final class ReplayRecordingInfo {
             return this;
         }
 
-        public ReplayRecordingInfo build() { return new ReplayRecordingInfo(callId, complete, exchangeCount, operation, provider, transportClosed); }
+        public ReplayRecordingInfo build() { return new ReplayRecordingInfo(callId, capturePolicy, complete, errorCode, exchangeCount, operation, replayability, target, transportClosed); }
     }
 }

@@ -8,12 +8,15 @@ use std::time::Duration;
 use aimux_core::observation::{CallObserver, CallScope};
 use aimux_devtools::devtools::Devtools;
 use aimux_devtools::recording::{
-    JsonlRecorder, OutcomeRecord, OutcomeStatus, Recorder, RecorderFetchObserver, Recording,
+    Captured, ExchangeTerminal, ForbiddenReason, JsonlRecorder, OutcomeRecord, OutcomeStatus,
+    Recorder, RecorderFetchObserver, Recording, TransportErrorKind,
 };
+use aimux_devtools::replay::{ReplayLimits, ReplaySet};
 use aimux_provider_utils::{
-    DiagnosticScope, FetchObserver, HttpRequest, ProviderErrorParts,
+    DiagnosticScope, FetchObserver, HttpRequest, ProviderErrorParts, baseline_exchange_policy,
     create_json_error_response_handler, create_json_response_handler, post_json_to_api,
 };
+use base64::Engine;
 use serde::Deserialize;
 use serde_json::json;
 use wiremock::matchers::{method, path};
@@ -80,10 +83,10 @@ fn finish_call(recorder: &dyn Recorder, call_id: &str) {
         &OutcomeRecord {
             status: OutcomeStatus::Success,
             finish_reason: Some("stop".into()),
-            error: None,
-            error_value: None,
-            decision_result: None,
             usage: None,
+            error: None,
+            error_detail: Captured::NotApplicable,
+            decision_result: Captured::NotApplicable,
         },
     );
     recorder.record_transport_closed(call_id);
@@ -165,30 +168,35 @@ async fn records_layered_headers_with_transport_precedence_and_redaction() {
     assert_eq!(
         headers
             .iter()
-            .find(|(k, _)| k == "authorization")
-            .map(|(_, v)| v.as_str()),
-        Some("[REDACTED]")
+            .find(|header| header.name == "authorization")
+            .map(|header| header.value.as_deref()),
+        Some(None)
     );
     assert_eq!(
         headers
             .iter()
-            .find(|(k, _)| k == "x-test")
-            .map(|(_, v)| v.as_str()),
-        Some("latest")
+            .find(|header| header.name == "x-test")
+            .map(|header| header.value.as_deref()),
+        Some(None)
     );
-    assert!(headers.iter().all(|(k, _)| k != "x-deleted"));
+    assert!(headers.iter().all(|header| header.name != "x-deleted"));
     assert_eq!(
         headers
             .iter()
-            .find(|(k, _)| k == "content-type")
-            .map(|(_, v)| v.as_str()),
+            .find(|header| header.name == "content-type")
+            .and_then(|header| header.value.as_deref()),
         Some("application/json")
     );
-    assert!(
-        headers
-            .iter()
-            .any(|(k, v)| k == "user-agent" && v.contains("ai-sdk-provider-utils/"))
-    );
+    assert!(headers.iter().any(|header| {
+        header.name == "user-agent"
+            && header
+                .value
+                .as_deref()
+                .is_some_and(|value| value.contains("ai-sdk-provider-utils/"))
+    }));
+    let stored = std::fs::read_to_string(directory.join("recordings.jsonl")).unwrap();
+    assert!(!stored.contains("sentinel"), "{stored}");
+    assert!(!stored.contains("latest"), "{stored}");
     let _ = std::fs::remove_dir_all(directory);
 }
 
@@ -223,29 +231,47 @@ async fn one_helper_call_records_one_finalized_exchange() {
     let recording = read_recording(&directory);
     assert_eq!(recording.exchanges.len(), 1);
     let exchange = &recording.exchanges[0];
-    assert!(exchange.finalized);
-    assert_eq!(exchange.attempt, 1);
+    assert_eq!(exchange.terminal, Some(ExchangeTerminal::Eof));
+    assert_eq!(exchange.model_call.attempt, 1);
+    assert_eq!(exchange.exchange_index, 1);
     assert_eq!(
         exchange
             .request
             .headers
             .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case("authorization"))
+            .find(|header| header.name.eq_ignore_ascii_case("authorization"))
             .unwrap()
-            .1,
-        "[REDACTED]"
+            .value,
+        None
+    );
+    assert_eq!(
+        exchange.request.body,
+        Captured::Forbidden {
+            reason: ForbiddenReason::SensitiveField
+        }
     );
     let response = exchange.response.as_ref().unwrap();
     assert_eq!(response.status, 200);
-    assert!(response.body.as_deref().unwrap().contains("true"));
+    let Captured::Captured { value: chunks } = &exchange.chunks else {
+        panic!("expected captured response chunks: {:?}", exchange.chunks);
+    };
+    let body_bytes: Vec<u8> = chunks
+        .iter()
+        .flat_map(|chunk| {
+            base64::engine::general_purpose::STANDARD
+                .decode(&chunk.data)
+                .unwrap()
+        })
+        .collect();
+    assert!(String::from_utf8(body_bytes).unwrap().contains("true"));
     assert_eq!(
         response
             .headers
             .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case("set-cookie"))
+            .find(|header| header.name.eq_ignore_ascii_case("set-cookie"))
             .unwrap()
-            .1,
-        "[REDACTED]"
+            .value,
+        None
     );
 
     let _ = std::fs::remove_dir_all(directory);
@@ -285,11 +311,11 @@ async fn provider_auth_headers_are_recorded_redacted() {
     let recording = read_recording(&directory);
     let headers = &recording.exchanges[0].request.headers;
     for name in ["X-Prodia-Key", "Ocp-Apim-Subscription-Key"] {
-        let (_, value) = headers
+        let header = headers
             .iter()
-            .find(|(header, _)| header.eq_ignore_ascii_case(name))
+            .find(|header| header.name.eq_ignore_ascii_case(name))
             .unwrap_or_else(|| panic!("{name} missing from the recording"));
-        assert_eq!(value, "[REDACTED]", "{name}");
+        assert_eq!(header.value, None, "{name}");
     }
     let stored = std::fs::read_to_string(directory.join("recordings.jsonl")).unwrap();
     assert!(!stored.contains("prodia-secret"), "{stored}");
@@ -340,11 +366,16 @@ async fn cancelled_exchange_is_recorded_as_finalized_failure() {
     let recording = read_recording(&directory);
     assert_eq!(recording.exchanges.len(), 1);
     let exchange = &recording.exchanges[0];
-    assert!(exchange.finalized);
-    assert_eq!(exchange.attempt, 1);
+    assert_eq!(
+        exchange.terminal,
+        Some(ExchangeTerminal::Error {
+            kind: TransportErrorKind::Aborted
+        })
+    );
+    assert_eq!(exchange.model_call.attempt, 1);
     assert_eq!(exchange.exchange_index, 1);
     assert!(exchange.response.is_none());
-    assert!(exchange.error.is_some());
+    assert_eq!(exchange.chunks, Captured::NotApplicable);
 
     let _ = std::fs::remove_dir_all(directory);
 }
@@ -380,7 +411,7 @@ async fn failed_http_response_is_still_one_observed_exchange() {
         recording.exchanges[0].response.as_ref().unwrap().status,
         503
     );
-    assert!(recording.exchanges[0].finalized);
+    assert_eq!(recording.exchanges[0].terminal, Some(ExchangeTerminal::Eof));
 
     let _ = std::fs::remove_dir_all(directory);
 }
@@ -419,17 +450,15 @@ async fn redirect_chain_records_each_hop_with_incrementing_exchange_index() {
 
     let recording = read_recording(&directory);
     assert_eq!(recording.exchanges.len(), 2);
-    assert!(recording.exchanges[0].finalized);
-    assert_eq!(recording.exchanges[0].error, None);
-    assert_eq!(recording.exchanges[0].attempt, 1);
+    assert_eq!(recording.exchanges[0].terminal, Some(ExchangeTerminal::Eof));
+    assert_eq!(recording.exchanges[0].model_call.attempt, 1);
     assert_eq!(recording.exchanges[0].exchange_index, 1);
     assert_eq!(
         recording.exchanges[0].response.as_ref().unwrap().status,
         302
     );
-    assert!(recording.exchanges[1].finalized);
-    assert_eq!(recording.exchanges[1].error, None);
-    assert_eq!(recording.exchanges[1].attempt, 1);
+    assert_eq!(recording.exchanges[1].terminal, Some(ExchangeTerminal::Eof));
+    assert_eq!(recording.exchanges[1].model_call.attempt, 1);
     assert_eq!(recording.exchanges[1].exchange_index, 2);
     assert_eq!(
         recording.exchanges[1].response.as_ref().unwrap().status,
@@ -588,11 +617,8 @@ async fn nested_operation_links_parent_call_id_and_avoids_duplicate_recording() 
 }
 
 #[tokio::test]
-async fn dropped_stream_after_head_is_recorded_error_free_and_mock_replayable() {
+async fn dropped_stream_after_head_records_abandoned_terminal_and_replayable_chunks() {
     use aimux_devtools::recording::RingRecorder;
-    use aimux_devtools::replay::MockReplayModel;
-    use aimux_provider::language_model::LanguageModel;
-    use aimux_provider::options::CallOptions;
     use aimux_provider_utils::{FetchRequest, default_fetch};
     use futures::StreamExt;
 
@@ -637,37 +663,78 @@ async fn dropped_stream_after_head_is_recorded_error_free_and_mock_replayable() 
         .expect("stream call recorded");
     assert!(recorded.complete);
     assert_eq!(recorded.exchanges.len(), 1);
-    assert!(recorded.exchanges[0].finalized);
-    assert_eq!(recorded.exchanges[0].error, None);
-
-    // Mock replay requires an error-free finalized 2xx exchange.
-    let mock = MockReplayModel::new("openai", "gpt-test", vec![recorded]);
-    let replayed = mock
-        .do_stream(&CallOptions::new(vec![
-            aimux_provider::language_model_message::LanguageModelMessage::user_text("hi"),
-        ]))
-        .await;
-    if let Err(err) = replayed {
-        panic!("dropped-after-head stream must remain mock-replayable: {err}");
-    }
+    assert_eq!(
+        recorded.exchanges[0].terminal,
+        Some(ExchangeTerminal::Abandoned)
+    );
+    let Captured::Captured { value: chunks } = &recorded.exchanges[0].chunks else {
+        panic!(
+            "expected captured SSE chunks: {:?}",
+            recorded.exchanges[0].chunks
+        );
+    };
+    let decoded: Vec<u8> = chunks
+        .iter()
+        .flat_map(|c| {
+            base64::engine::general_purpose::STANDARD
+                .decode(&c.data)
+                .unwrap()
+        })
+        .collect();
+    assert!(
+        String::from_utf8(decoded)
+            .unwrap()
+            .contains("data: [DONE]\n\n")
+    );
+    assert!(recorded.replayability(baseline_exchange_policy).mock);
+    let jsonl = serde_json::to_string(&recorded).unwrap();
+    ReplaySet::load(&jsonl, ReplayLimits::default()).expect("Schema 3 recording loads cleanly");
 }
 
 #[tokio::test]
-async fn long_json_request_body_is_not_truncated_to_error_context_placeholder() {
+async fn long_json_request_body_is_preserved_when_clean_and_forbidden_when_sensitive() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/v1/long"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"ok": true})))
-        .expect(1)
+        .expect(2)
         .mount(&server)
         .await;
 
-    let (recorder, directory) = recorder("long-body");
+    let (clean_rec, clean_dir) = recorder("long-body-clean");
     let long_prompt = "a".repeat(6_000);
     DiagnosticScope::scope(
-        Some(scope_for("call-long", recorder.clone())),
+        Some(scope_for("call-long-clean", clean_rec.clone())),
         post_json_to_api(
-            request(format!("{}/v1/long", server.uri()), "call-long"),
+            request(format!("{}/v1/long", server.uri()), "call-long-clean"),
+            json!({"prompt": long_prompt}),
+            create_json_response_handler::<Reply>(),
+            failed(),
+        ),
+    )
+    .await
+    .unwrap();
+    finish_call(clean_rec.as_ref(), "call-long-clean");
+
+    let recorded_clean = read_recording(&clean_dir);
+    let Captured::Captured { value: encoded } = &recorded_clean.exchanges[0].request.body else {
+        panic!("expected clean long request body to be captured");
+    };
+    let body = String::from_utf8(
+        base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(!body.contains("[STRING "), "{body}");
+    assert!(body.contains(&"a".repeat(6_000)));
+    let _ = std::fs::remove_dir_all(clean_dir);
+
+    let (secret_rec, secret_dir) = recorder("long-body-secret");
+    DiagnosticScope::scope(
+        Some(scope_for("call-long-secret", secret_rec.clone())),
+        post_json_to_api(
+            request(format!("{}/v1/long", server.uri()), "call-long-secret"),
             json!({"prompt": long_prompt, "api_key": "secret-value"}),
             create_json_response_handler::<Reply>(),
             failed(),
@@ -675,19 +742,18 @@ async fn long_json_request_body_is_not_truncated_to_error_context_placeholder() 
     )
     .await
     .unwrap();
-    finish_call(recorder.as_ref(), "call-long");
+    finish_call(secret_rec.as_ref(), "call-long-secret");
 
-    let recorded = read_recording(&directory);
-    let body = recorded.exchanges[0]
-        .request
-        .body
-        .as_deref()
-        .expect("request body recorded");
-    assert!(!body.contains("[STRING "), "{body}");
-    assert!(!body.contains("secret-value"), "{body}");
-    assert!(body.contains(&"a".repeat(6_000)));
-
-    let _ = std::fs::remove_dir_all(directory);
+    let recorded_secret = read_recording(&secret_dir);
+    assert_eq!(
+        recorded_secret.exchanges[0].request.body,
+        Captured::Forbidden {
+            reason: ForbiddenReason::SensitiveField
+        }
+    );
+    let stored = std::fs::read_to_string(secret_dir.join("recordings.jsonl")).unwrap();
+    assert!(!stored.contains("secret-value"), "{stored}");
+    let _ = std::fs::remove_dir_all(secret_dir);
 }
 
 #[tokio::test]
@@ -837,10 +903,8 @@ async fn completed_sse_stream_dropped_after_done_marker_is_mock_replayable() {
     use aimux_core::generate::{GenerateTextOptions, stream_text};
     use aimux_core::generate_text::TextStreamPart;
     use aimux_devtools::recording::RingRecorder;
-    use aimux_devtools::replay::MockReplayModel;
     use aimux_provider::error::AiMuxError;
     use aimux_provider::language_model::LanguageModel;
-    use aimux_provider::language_model_message::LanguageModelMessage;
     use aimux_provider::options::CallOptions;
     use aimux_provider::result::{GenerateResult, StreamResult};
     use aimux_provider::stream_part::StreamPart;
@@ -1021,44 +1085,45 @@ async fn completed_sse_stream_dropped_after_done_marker_is_mock_replayable() {
     assert_eq!(completed.len(), 1);
     let recorded = completed.into_iter().next().expect("stream call recorded");
     assert!(recorded.complete);
+    assert_eq!(recorded.outcome.status, OutcomeStatus::Success);
     assert_eq!(recorded.exchanges.len(), 1);
-    assert!(recorded.exchanges[0].finalized);
-    assert_eq!(recorded.exchanges[0].error, None);
-
-    let mock = MockReplayModel::new("openai", "gpt-test", vec![recorded]);
-    let replayed = mock
-        .do_stream(&CallOptions::new(vec![LanguageModelMessage::user_text(
-            "hi",
-        )]))
-        .await
-        .expect("completed SSE stream must remain mock-replayable");
-    let parts: Vec<StreamPart> = replayed
-        .stream
-        .collect::<Vec<_>>()
-        .await
-        .into_iter()
-        .map(|item| item.expect("replayed part ok"))
-        .collect();
-    assert!(parts.iter().any(|part| matches!(
-        part,
-        StreamPart::TextDelta { delta, .. } if delta == "hi"
-    )));
-    assert!(parts.iter().any(|part| matches!(
-        part,
-        StreamPart::Finish { finish_reason, .. }
-            if finish_reason.unified == FinishReasonUnified::Stop
-    )));
+    assert_eq!(
+        recorded.exchanges[0].terminal,
+        Some(ExchangeTerminal::Abandoned)
+    );
+    let Captured::Captured { value: chunks } = &recorded.exchanges[0].chunks else {
+        panic!("expected captured SSE chunks");
+    };
+    assert_eq!(chunks.len(), 3);
+    let mut raw = Vec::new();
+    for chunk in chunks {
+        raw.extend_from_slice(
+            &base64::engine::general_purpose::STANDARD
+                .decode(&chunk.data)
+                .unwrap(),
+        );
+    }
+    let text_wire = String::from_utf8(raw).unwrap();
+    assert!(text_wire.contains("\"content\":\"hi\""));
+    assert!(text_wire.contains("data: [DONE]\n\n"));
+    assert!(recorded.replayability(baseline_exchange_policy).mock);
+    let mut exported = Vec::new();
+    ring.export_jsonl(&mut exported).unwrap();
+    ReplaySet::load(
+        &String::from_utf8(exported).unwrap(),
+        ReplayLimits::default(),
+    )
+    .expect("exported SSE recording loads cleanly");
 }
 
 #[tokio::test]
-async fn stalled_sse_stream_dropped_on_core_chunk_timeout_is_not_mock_replayable() {
+async fn stalled_sse_stream_dropped_on_core_chunk_timeout_records_error_outcome_and_abandoned_exchange()
+ {
     use aimux_core::generate::{GenerateTextOptions, stream_text};
     use aimux_core::generate_text::TextStreamPart;
     use aimux_devtools::recording::RingRecorder;
-    use aimux_devtools::replay::MockReplayModel;
     use aimux_provider::error::AiMuxError;
     use aimux_provider::language_model::LanguageModel;
-    use aimux_provider::language_model_message::LanguageModelMessage;
     use aimux_provider::options::{CallOptions, TimeoutConfiguration};
     use aimux_provider::result::{GenerateResult, StreamResult};
     use aimux_provider::stream_part::StreamPart;
@@ -1221,223 +1286,23 @@ async fn stalled_sse_stream_dropped_on_core_chunk_timeout_is_not_mock_replayable
         .next()
         .expect("stalled stream call recorded");
     assert_eq!(recorded.exchanges.len(), 1);
-    assert!(recorded.exchanges[0].finalized);
-    assert!(
-        recorded.exchanges[0].error.is_some(),
-        "stalled incomplete stream dropped on chunk timeout must record an exchange error"
+    assert_eq!(
+        recorded.exchanges[0].terminal,
+        Some(ExchangeTerminal::Abandoned)
     );
-
-    let mock = MockReplayModel::new("openai", "gpt-test", vec![recorded]);
-    let replay_result = mock
-        .do_stream(&CallOptions::new(vec![LanguageModelMessage::user_text(
-            "hi",
-        )]))
-        .await;
-    assert!(
-        replay_result.is_err(),
-        "stalled stream recording must not replay as a successful Stop"
-    );
-}
-
-#[tokio::test]
-async fn sse_completion_detection_handles_protocol_markers_and_rejects_incomplete_drops() {
-    use aimux_devtools::recording::RingRecorder;
-    use aimux_provider_utils::{Fetch, FetchError, FetchRequest, FetchResponse, observe_fetch};
-    use bytes::Bytes;
-    use futures::StreamExt;
-
-    struct ChunkedSseFetch {
-        chunks: Vec<Bytes>,
-    }
-    #[async_trait::async_trait]
-    impl Fetch for ChunkedSseFetch {
-        async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
-            let mut headers = http::HeaderMap::new();
-            headers.insert(
-                http::header::CONTENT_TYPE,
-                http::HeaderValue::from_static("text/event-stream; charset=utf-8"),
-            );
-            let body = futures::stream::iter(self.chunks.clone().into_iter().map(Ok))
-                .chain(futures::stream::pending())
-                .boxed();
-            Ok(FetchResponse {
-                status: http::StatusCode::OK,
-                headers,
-                url: request.url,
-                body,
-            })
-        }
-    }
-
-    async fn run_abandoned_sse(call_id: &str, chunks: Vec<Bytes>) -> Option<String> {
-        let ring = Arc::new(RingRecorder::new());
-        let fetch = observe_fetch(Arc::new(ChunkedSseFetch {
-            chunks: chunks.clone(),
-        }));
-        let response = DiagnosticScope::scope(
-            Some(scope_for(call_id, ring.clone())),
-            fetch.fetch(FetchRequest::new(
-                http::Method::POST,
-                "https://api.example.test/v1/stream".parse().unwrap(),
-            )),
-        )
-        .await
-        .unwrap();
-        let mut body = response.bytes_stream();
-        for _ in 0..chunks.len() {
-            body.next().await.expect("chunk").expect("chunk ok");
-        }
-        drop(body);
-        finish_call(ring.as_ref(), call_id);
-        ring.get(call_id).expect("recorded").exchanges[0]
+    assert_eq!(recorded.outcome.status, OutcomeStatus::Error);
+    assert_eq!(
+        recorded
+            .outcome
             .error
-            .clone()
-    }
-
-    // Confirmed protocol completion markers stay error-free on post-head drop:
-    assert_eq!(
-        run_abandoned_sse(
-            "sse-split-done-bom-crlf",
-            vec![
-                Bytes::from_static(b"\xef\xbb\xbfdata: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\r\n\r\ndata: [DO"),
-                Bytes::from_static(b"NE]\r"),
-                Bytes::from_static(b"\n\r\n"),
-            ],
-        )
-        .await,
-        None,
-        "split-chunk BOM+CRLF [DONE] must be recognized as complete"
+            .as_ref()
+            .map(|error| error.name.as_str()),
+        Some("TimeoutError")
     );
-    assert_eq!(
-        run_abandoned_sse(
-            "sse-oversized-then-done",
-            vec![
-                Bytes::from(format!(
-                    "data: {{\"choices\":[{{\"delta\":{{\"content\":\"{}\"}}}}]}}\n\n",
-                    "x".repeat(260_000)
-                )),
-                Bytes::from_static(b"data:[DONE]\n\n"),
-            ],
-        )
-        .await,
-        None,
-        "oversized delta followed by [DONE] must still be recognized as complete"
-    );
-    assert_eq!(
-        run_abandoned_sse(
-            "sse-anthropic-message-stop",
-            vec![Bytes::from_static(
-                b"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
-            )],
-        )
-        .await,
-        None,
-        "Anthropic message_stop must be recognized as complete"
-    );
-    assert_eq!(
-        run_abandoned_sse(
-            "sse-responses-completed",
-            vec![Bytes::from_static(
-                b"data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n",
-            )],
-        )
-        .await,
-        None,
-        "Responses response.completed must be recognized as complete"
-    );
-    assert_eq!(
-        run_abandoned_sse(
-            "sse-responses-incomplete",
-            vec![Bytes::from_static(
-                b"data: {\"type\":\"response.incomplete\",\"response\":{\"status\":\"incomplete\"}}\n\n",
-            )],
-        )
-        .await,
-        None,
-        "Responses response.incomplete must be recognized as complete"
-    );
-    assert_eq!(
-        run_abandoned_sse(
-            "sse-cohere-message-end",
-            vec![Bytes::from_static(
-                b"data: {\"type\":\"message-end\",\"delta\":{\"finish_reason\":\"COMPLETE\"}}\n\n",
-            )],
-        )
-        .await,
-        None,
-        "Cohere message-end must be recognized as complete"
-    );
-    assert_eq!(
-        run_abandoned_sse(
-            "sse-google-finish-and-usage",
-            vec![
-                Bytes::from_static(
-                    b"data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n",
-                ),
-                Bytes::from_static(
-                    b"data: {\"usageMetadata\":{\"promptTokenCount\":1,\"candidatesTokenCount\":2}}\n\n",
-                ),
-            ],
-        )
-        .await,
-        None,
-        "Google finishReason + usageMetadata must be recognized as complete"
-    );
-
-    // Incomplete / non-terminal drops must record an exchange error:
-    assert!(
-        run_abandoned_sse(
-            "sse-literal-done-inside-content",
-            vec![Bytes::from_static(
-                b"data: {\"choices\":[{\"delta\":{\"content\":\"data: [DONE]\\n\\n{\\\"type\\\":\\\"message_stop\\\"}\"},\"finish_reason\":null}]}\n\n",
-            )],
-        )
-        .await
-        .is_some(),
-        "literal [DONE] / message_stop inside text delta must not spoof completion"
-    );
-    assert!(
-        run_abandoned_sse(
-            "sse-unterminated-done-frame",
-            vec![Bytes::from_static(b"data: [DONE]")],
-        )
-        .await
-        .is_some(),
-        "unterminated [DONE] frame without blank line must not count as complete"
-    );
-    assert!(
-        run_abandoned_sse(
-            "sse-responses-failed",
-            vec![Bytes::from_static(
-                b"data: {\"type\":\"response.failed\",\"response\":{\"status\":\"failed\"}}\n\n",
-            )],
-        )
-        .await
-        .is_some(),
-        "response.failed dropped before EOF must not count as successful completion"
-    );
-    assert!(
-        run_abandoned_sse(
-            "sse-google-finish-without-usage",
-            vec![Bytes::from_static(
-                b"data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n",
-            )],
-        )
-        .await
-        .is_some(),
-        "Google finishReason without usageMetadata must not count as complete before EOF"
-    );
-    assert!(
-        run_abandoned_sse(
-            "sse-google-candidate-1-only-and-blocked-unspecified",
-            vec![Bytes::from_static(
-                b"data: {\"candidates\":[{},{\"finishReason\":\"STOP\"}],\"promptFeedback\":{\"blockReason\":\"BLOCKED_REASON_UNSPECIFIED\"},\"usageMetadata\":{\"promptTokenCount\":1}}\n\n",
-            )],
-        )
-        .await
-        .is_some(),
-        "Google non-primary candidate finishReason and BLOCKED_REASON_UNSPECIFIED must not mark turn complete"
-    );
+    assert!(matches!(
+        recorded.exchanges[0].chunks,
+        Captured::Captured { value: ref chunks } if chunks.len() == 1
+    ));
 }
 
 #[tokio::test]
@@ -1489,7 +1354,7 @@ async fn signed_redirect_location_is_sanitized_in_recorded_and_exported_jsonl() 
         Some(scope),
         get_from_api(
             HttpRequest {
-                url: format!("{}/start?initial=INIT_SECRET", server.uri()),
+                url: format!("{}/start?token=INIT_SECRET", server.uri()),
                 validate_url: true,
                 trusted_origin: Some(server.uri()),
                 ..Default::default()
@@ -1542,11 +1407,11 @@ async fn signed_redirect_location_is_sanitized_in_recorded_and_exported_jsonl() 
         }
         assert!(
             serialized.contains(&format!("{}/hop2.bin", server.uri())),
-            "{label} should retain sanitized absolute Location path"
+            "{label} should retain sanitized absolute hop URL"
         );
         assert!(
-            serialized.contains("\"/final.bin\""),
-            "{label} should retain sanitized relative Location path"
+            serialized.contains(&format!("{}/final.bin", server.uri())),
+            "{label} should retain sanitized final hop URL"
         );
     }
 }

@@ -8,7 +8,7 @@
       "$ref": "BackendConfig.json"
     },
     "capturePolicy": {
-      "$ref": "CapturePolicy.json"
+      "$ref": "CapturePolicyInput.json"
     }
   },
   "required": [

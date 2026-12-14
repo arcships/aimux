@@ -41,6 +41,7 @@ required-features = ["runtime-manifest"]
 [dev-dependencies]
 aimux-providers = { workspace = true, features = ["test-support"] }
 async-trait = { workspace = true }
+base64 = "0.22"
 bytes = { workspace = true }
 http = "1"
 indexmap = { workspace = true }

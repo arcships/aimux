@@ -34,6 +34,19 @@ Object? roundTripDto(String type, Object? value) {
       return CancelResult.fromJson(value).toJson();
     case 'CapturePolicy':
       return CapturePolicy.fromJson(value).toJson();
+    case 'CapturePolicyInput':
+      return CapturePolicyInput.fromJson(value).toJson();
+    case 'CapturedBase64':
+      return CapturedBase64.fromJson(value as Map<String, dynamic>).toJson();
+    case 'CapturedChunks':
+      return CapturedChunks.fromJson(value as Map<String, dynamic>).toJson();
+    case 'CapturedErrorDetail':
+      return CapturedErrorDetail.fromJson(value as Map<String, dynamic>)
+          .toJson();
+    case 'CapturedInput':
+      return CapturedInput.fromJson(value as Map<String, dynamic>).toJson();
+    case 'CapturedJsonValue':
+      return CapturedJsonValue.fromJson(value as Map<String, dynamic>).toJson();
     case 'Catalogue':
       return Catalogue.fromJson(value as Map<String, dynamic>).toJson();
     case 'CatalogueFetchRequest':
@@ -133,10 +146,24 @@ Object? roundTripDto(String type, Object? value) {
       return ErrorCause.fromJson(value).toJson();
     case 'ErrorCauseInput':
       return ErrorCauseInput.fromJson(value).toJson();
+    case 'ErrorDetail':
+      return ErrorDetail.fromJson(value as Map<String, dynamic>).toJson();
     case 'ErrorDomain':
       return ErrorDomain.fromJson(value).toJson();
     case 'ErrorEnvelope':
       return ErrorEnvelope.fromJson(value as Map<String, dynamic>).toJson();
+    case 'Exchange':
+      return Exchange.fromJson(value as Map<String, dynamic>).toJson();
+    case 'ExchangeBoundary':
+      return ExchangeBoundary.fromJson(value).toJson();
+    case 'ExchangeRequest':
+      return ExchangeRequest.fromJson(value as Map<String, dynamic>).toJson();
+    case 'ExchangeResponse':
+      return ExchangeResponse.fromJson(value as Map<String, dynamic>).toJson();
+    case 'ExchangeTerminal':
+      return ExchangeTerminal.fromJson(value as Map<String, dynamic>).toJson();
+    case 'ExchangeTiming':
+      return ExchangeTiming.fromJson(value as Map<String, dynamic>).toJson();
     case 'Fallback':
       return Fallback.fromJson(value).toJson();
     case 'FileBytes':
@@ -151,6 +178,8 @@ Object? roundTripDto(String type, Object? value) {
       return Fingerprint.fromJson(value as Map<String, dynamic>).toJson();
     case 'FinishReasonUnified':
       return FinishReasonUnified.fromJson(value).toJson();
+    case 'ForbiddenReason':
+      return ForbiddenReason.fromJson(value).toJson();
     case 'FunctionTool':
       return FunctionTool.fromJson(value as Map<String, dynamic>).toJson();
     case 'FunctionToolInputExample':
@@ -188,10 +217,6 @@ Object? roundTripDto(String type, Object? value) {
       return HandleKind.fromJson(value).toJson();
     case 'HandleResult':
       return HandleResult.fromJson(value as Map<String, dynamic>).toJson();
-    case 'HttpExchange':
-      return HttpExchange.fromJson(value as Map<String, dynamic>).toJson();
-    case 'HttpRecord':
-      return HttpRecord.fromJson(value as Map<String, dynamic>).toJson();
     case 'ImageCallOptions':
       return ImageCallOptions.fromJson(value as Map<String, dynamic>).toJson();
     case 'ImageFile':
@@ -250,6 +275,8 @@ Object? roundTripDto(String type, Object? value) {
       return MiddlewareAuditMode.fromJson(value).toJson();
     case 'MiddlewareParams':
       return MiddlewareParams.fromJson(value as Map<String, dynamic>).toJson();
+    case 'MissingReason':
+      return MissingReason.fromJson(value).toJson();
     case 'MoaFailMode':
       return MoaFailMode.fromJson(value).toJson();
     case 'MoaParams':
@@ -258,6 +285,10 @@ Object? roundTripDto(String type, Object? value) {
       return Modality.fromJson(value).toJson();
     case 'ModalityKind':
       return ModalityKind.fromJson(value).toJson();
+    case 'ModelCallRecord':
+      return ModelCallRecord.fromJson(value as Map<String, dynamic>).toJson();
+    case 'ModelCallRef':
+      return ModelCallRef.fromJson(value as Map<String, dynamic>).toJson();
     case 'ModelCapabilities':
       return ModelCapabilities.fromJson(value as Map<String, dynamic>).toJson();
     case 'ModelCost':
@@ -313,6 +344,8 @@ Object? roundTripDto(String type, Object? value) {
       return Options.fromJson(value as Map<String, dynamic>).toJson();
     case 'Outcome':
       return Outcome.fromJson(value).toJson();
+    case 'OutcomeError':
+      return OutcomeError.fromJson(value as Map<String, dynamic>).toJson();
     case 'OutcomeRecord':
       return OutcomeRecord.fromJson(value as Map<String, dynamic>).toJson();
     case 'OutcomeStatus':
@@ -362,8 +395,6 @@ Object? roundTripDto(String type, Object? value) {
     case 'ProviderModelParams':
       return ProviderModelParams.fromJson(value as Map<String, dynamic>)
           .toJson();
-    case 'ProviderRecord':
-      return ProviderRecord.fromJson(value as Map<String, dynamic>).toJson();
     case 'ProviderSettings':
       return ProviderSettings.fromJson(value as Map<String, dynamic>).toJson();
     case 'ProviderTool':
@@ -392,6 +423,14 @@ Object? roundTripDto(String type, Object? value) {
       return ReasoningSpec.fromJson(value as Map<String, dynamic>).toJson();
     case 'ReasoningVisibility':
       return ReasoningVisibility.fromJson(value).toJson();
+    case 'RecordedExchangePhase':
+      return RecordedExchangePhase.fromJson(value).toJson();
+    case 'RecordedHeader':
+      return RecordedHeader.fromJson(value as Map<String, dynamic>).toJson();
+    case 'RecordedModel':
+      return RecordedModel.fromJson(value as Map<String, dynamic>).toJson();
+    case 'RecordedModelRef':
+      return RecordedModelRef.fromJson(value as Map<String, dynamic>).toJson();
     case 'RecorderExport':
       return RecorderExport.fromJson(value as Map<String, dynamic>).toJson();
     case 'RecorderHandleResult':
@@ -403,6 +442,8 @@ Object? roundTripDto(String type, Object? value) {
       return Recording.fromJson(value as Map<String, dynamic>).toJson();
     case 'RecordingOperation':
       return RecordingOperation.fromJson(value).toJson();
+    case 'RecordingTarget':
+      return RecordingTarget.fromJson(value as Map<String, dynamic>).toJson();
     case 'RegistryCreateParams':
       return RegistryCreateParams.fromJson(value as Map<String, dynamic>)
           .toJson();
@@ -447,6 +488,8 @@ Object? roundTripDto(String type, Object? value) {
     case 'ReplaySessionHandle':
       return ReplaySessionHandle.fromJson(value as Map<String, dynamic>)
           .toJson();
+    case 'Replayability':
+      return Replayability.fromJson(value as Map<String, dynamic>).toJson();
     case 'RequestCacheHints':
       return RequestCacheHints.fromJson(value as Map<String, dynamic>).toJson();
     case 'RequestInfo':
@@ -463,10 +506,10 @@ Object? roundTripDto(String type, Object? value) {
       return RerankingResponse.fromJson(value as Map<String, dynamic>).toJson();
     case 'RerankingResult':
       return RerankingResult.fromJson(value as Map<String, dynamic>).toJson();
+    case 'ResponseChunk':
+      return ResponseChunk.fromJson(value as Map<String, dynamic>).toJson();
     case 'ResponseInfo':
       return ResponseInfo.fromJson(value as Map<String, dynamic>).toJson();
-    case 'ResponseRecord':
-      return ResponseRecord.fromJson(value as Map<String, dynamic>).toJson();
     case 'RetryError':
       return RetryError.fromJson(value as Map<String, dynamic>).toJson();
     case 'RetryErrorInput':
@@ -577,8 +620,6 @@ Object? roundTripDto(String type, Object? value) {
           .toJson();
     case 'Timestamp':
       return Timestamp.fromJson(value).toJson();
-    case 'TimingRecord':
-      return TimingRecord.fromJson(value as Map<String, dynamic>).toJson();
     case 'Tool':
       return Tool.fromJson(value as Map<String, dynamic>).toJson();
     case 'ToolApprovalRequestOutput':
@@ -690,10 +731,14 @@ Object? roundTripDto(String type, Object? value) {
           .toJson();
     case 'TranscriptionTimestampGranularity':
       return TranscriptionTimestampGranularity.fromJson(value).toJson();
+    case 'TransportErrorKind':
+      return TransportErrorKind.fromJson(value).toJson();
     case 'TransportParams':
       return TransportParams.fromJson(value as Map<String, dynamic>).toJson();
     case 'TransportProxy':
       return TransportProxy.fromJson(value as Map<String, dynamic>).toJson();
+    case 'TruncationInfo':
+      return TruncationInfo.fromJson(value as Map<String, dynamic>).toJson();
     case 'TypedSource':
       return TypedSource.fromJson(value as Map<String, dynamic>).toJson();
     case 'TypedToolCall':

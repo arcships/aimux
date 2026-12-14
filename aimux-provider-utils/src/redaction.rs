@@ -63,6 +63,22 @@ pub fn redact_json(mut value: serde_json::Value) -> serde_json::Value {
     value
 }
 
+/// Returns `true` when [`redact_json`] would modify `value`.
+#[must_use]
+pub fn json_would_redact(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Object(map) => map.iter().any(|(k, v)| {
+            if is_sensitive_key(k) {
+                v.as_str() != Some("[REDACTED]")
+            } else {
+                json_would_redact(v)
+            }
+        }),
+        serde_json::Value::Array(items) => items.iter().any(json_would_redact),
+        _ => false,
+    }
+}
+
 fn redact_json_in_place(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(map) => {

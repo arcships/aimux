@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 import java.util.*;
 
 /**
- * Operation stored in a unified recording. Older recordings are language calls.
+ * Recorded operation kind.
  */
 public enum RecordingOperation {
     @JsonProperty("language-model")

@@ -394,25 +394,34 @@ async fn concurrent_devtools_scopes_are_isolated_and_clean_active_sessions() {
 
     let recs_a = ring_a.completed();
     assert_eq!(recs_a.len(), 1);
-    assert_eq!(recs_a[0].provider.model_id, "m-a");
+    assert_eq!(recs_a[0].target.model.model_id, "m-a");
     assert_eq!(recs_a[0].session_id.as_deref(), Some("explicit-a"));
-    assert_eq!(recs_a[0].step, Some(0));
-    assert_eq!(recs_a[0].input.options["sessionId"], "explicit-a");
+    assert_eq!(recs_a[0].session_step, Some(0));
+    assert_eq!(
+        recs_a[0].input.as_captured().unwrap().options["sessionId"],
+        "explicit-a"
+    );
     assert_eq!(recs_a[0].exchanges.len(), 1);
 
     let recs_b = ring_b.completed();
     assert_eq!(recs_b.len(), 2);
-    assert_eq!(recs_b[0].provider.model_id, "m-b");
+    assert_eq!(recs_b[0].target.model.model_id, "m-b");
     let auto_sid = recs_b[0]
         .session_id
         .as_deref()
         .expect("inferred session id");
     assert!(auto_sid.starts_with("auto-"), "got {auto_sid}");
     assert_eq!(recs_b[1].session_id.as_deref(), Some(auto_sid));
-    assert_eq!(recs_b[0].step, Some(0));
-    assert_eq!(recs_b[1].step, Some(1));
+    assert_eq!(recs_b[0].session_step, Some(0));
+    assert_eq!(recs_b[1].session_step, Some(1));
     assert!(
-        recs_b[0].input.options.get("sessionId").is_none(),
+        recs_b[0]
+            .input
+            .as_captured()
+            .unwrap()
+            .options
+            .get("sessionId")
+            .is_none(),
         "inferred session id must not pollute InputRecord.options.sessionId"
     );
 
@@ -711,7 +720,7 @@ async fn non_recorded_modality_under_devtools_leaves_recorder_clean() {
         .unwrap();
     let recs = ring.completed();
     assert_eq!(recs.len(), 1);
-    assert_eq!(recs[0].input.operation, RecordingOperation::Decision);
+    assert_eq!(recs[0].operation, RecordingOperation::Decision);
     assert_eq!(recs[0].exchanges.len(), 1);
     assert_eq!(recs[0].outcome.status, OutcomeStatus::Success);
 }

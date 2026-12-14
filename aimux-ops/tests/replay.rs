@@ -1,18 +1,31 @@
-//! Replay through the real dispatcher, registry, manifest and core replay paths.
+//! Replay through the real dispatcher, registry, manifest, and Schema 3 `ReplaySet` paths.
+
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use aimux_core::custom_provider::{CustomProviderOptions, custom_provider};
 use aimux_devtools::recording::{
-    HttpExchange, HttpRecord, InputRecord, OutcomeStatus, ProviderRecord, Recording,
-    RecordingOperation, ResponseRecord, TimingRecord,
+    CapturePolicy, Captured, Exchange, ExchangeBoundary, ExchangeRequest, ExchangeResponse,
+    ExchangeTerminal, ExchangeTiming, ForbiddenReason, InputRecord, ModelCallRecord, ModelCallRef,
+    OutcomeError, OutcomeRecord, OutcomeStatus, RECORDING_SCHEMA, RecordedExchangePhase,
+    RecordedHeader, RecordedModel, RecordedModelRef, Recording, RecordingOperation,
+    RecordingTarget, Replayability, ResponseChunk,
 };
-use aimux_devtools::replay::{MockDecisionReplayModel, MockReplayModel};
 use aimux_ops::dispatch::{self, Ctx};
 use aimux_ops::envelope::OpsError;
 use aimux_ops::handle::{Entry, HandleId, HandleRegistry, Owner};
 use aimux_ops::op::{Cancellation, Scope};
+use aimux_provider::decision_model::{
+    DecisionCallOptions, DecisionModel, DecisionQuestionType, DecisionResult,
+};
+use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
 use aimux_provider::options::CallOptions;
+use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
+use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage};
+use aimux_provider_utils::baseline_exchange_policy;
+use base64::Engine;
 use serde_json::{Value, json};
 
 struct Harness(Owner);
@@ -42,7 +55,7 @@ impl Harness {
             .call(
                 HandleId(0),
                 "replay.create",
-                json!({"recordingsJsonl":jsonl}),
+                json!({"recordingsJsonl": jsonl}),
             )
             .await
             .unwrap();
@@ -55,73 +68,246 @@ impl Drop for Harness {
     }
 }
 
-fn fixture() -> Recording {
+struct StubLanguageModel;
+impl LanguageModel for StubLanguageModel {
+    fn provider(&self) -> &str {
+        "openai.chat"
+    }
+    fn model_id(&self) -> &str {
+        "gpt-4o"
+    }
+    fn do_generate<'a, 'b, 'f>(
+        &'a self,
+        _: &'b CallOptions,
+    ) -> Pin<Box<dyn Future<Output = Result<GenerateResult, AiMuxError>> + Send + 'f>>
+    where
+        'a: 'f,
+        'b: 'f,
+        Self: 'f,
+    {
+        Box::pin(async {
+            Ok(GenerateResult {
+                content: vec![GenerateContent::Text {
+                    text: "Hello! How can I assist you today?".into(),
+                    provider_metadata: None,
+                }],
+                finish_reason: FinishReason {
+                    unified: FinishReasonUnified::Stop,
+                    raw: Some("stop".into()),
+                },
+                usage: Usage::default(),
+                warnings: Vec::new(),
+                provider_metadata: None,
+                request: None,
+                response: None,
+                structured_output_text: None,
+            })
+        })
+    }
+    fn do_stream<'a, 'b, 'f>(
+        &'a self,
+        _: &'b CallOptions,
+    ) -> Pin<Box<dyn Future<Output = Result<StreamResult, AiMuxError>> + Send + 'f>>
+    where
+        'a: 'f,
+        'b: 'f,
+        Self: 'f,
+    {
+        Box::pin(async { Err(AiMuxError::UnsupportedFunctionality("unused".into())) })
+    }
+}
+
+struct StubDecisionModel;
+impl DecisionModel for StubDecisionModel {
+    fn provider(&self) -> &str {
+        "jev"
+    }
+    fn model_id(&self) -> &str {
+        "jev-model"
+    }
+    fn supported_question_types(&self) -> &[DecisionQuestionType] {
+        &[DecisionQuestionType::Boolean]
+    }
+    fn do_decide<'a, 'b, 'f>(
+        &'a self,
+        _: &'b DecisionCallOptions,
+    ) -> Pin<Box<dyn Future<Output = Result<DecisionResult, AiMuxError>> + Send + 'f>>
+    where
+        'a: 'f,
+        'b: 'f,
+        Self: 'f,
+    {
+        Box::pin(async {
+            Ok(serde_json::from_value(json!({
+                "answers": {"approve": {"type": "boolean", "probability": 0.75}},
+                "usage": {"inputTokens": 1, "outputTokens": 2, "totalTokens": 3},
+                "warnings": [],
+                "response": {"id": "recorded-decision", "timestamp": "2026-10-15T00:00:00Z", "modelId": "jev-model"}
+            }))
+            .unwrap())
+        })
+    }
+}
+
+fn fixture(model_ref: Option<RecordedModelRef>) -> Recording {
     let cassette: Value = serde_json::from_str(include_str!(
         "../../aimux-providers/tests/cassettes/openai/completions_api_agent_prompt.json"
     ))
     .unwrap();
     let options: CallOptions = serde_json::from_value(json!({
-        "prompt": [{"role":"user","content":[{"type":"text","text":"Hi"}]}]
+        "prompt": [{"role": "user", "content": [{"type": "text", "text": "Hi"}]}]
     }))
     .unwrap();
-    let mut rec = Recording::new(
-        "replay-test",
-        InputRecord::from_call_options(&options),
-        ProviderRecord::new("openai", "openai.chat", "gpt-4o"),
-    );
-    rec.complete = true;
-    rec.transport_closed = true;
-    rec.exchanges.push(HttpExchange {
-        step: None,
-        attempt: 1,
-        exchange_index: 1,
-        request: HttpRecord {
-            method: "POST".into(),
-            url: "https://api.openai.com/v1/chat/completions".into(),
-            headers: vec![("authorization".into(), "[REDACTED]".into())],
-            body: Some(serde_json::to_string(&cassette["request"]["body"]).unwrap()),
+    let mut rec = Recording {
+        schema: RECORDING_SCHEMA,
+        call_id: "replay-test".into(),
+        recorded_at: "2026-12-14T00:00:00.000Z".into(),
+        operation: RecordingOperation::LanguageModel,
+        target: RecordingTarget {
+            model_ref,
+            model: RecordedModel {
+                provider: "openai.chat".into(),
+                model_id: "gpt-4o".into(),
+            },
         },
-        response: Some(ResponseRecord {
-            status: 200,
-            headers: vec![("content-type".into(), "application/json".into())],
-            body: Some(cassette["response"]["body"].as_str().unwrap().into()),
-            stream_chunks: None,
-            ttfb_ms: None,
-        }),
-        timing: TimingRecord {
-            latency_ms: 0,
-            ttfb_ms: None,
+        session_id: None,
+        session_step: None,
+        capture_policy: CapturePolicy::Payload,
+        input: Captured::Captured {
+            value: InputRecord::from_call_options(&options),
         },
-        error: None,
-        finalized: true,
-    });
+        model_calls: vec![ModelCallRecord {
+            seq: 0,
+            attempt: 1,
+            parent: None,
+            step_label: None,
+            model: RecordedModel {
+                provider: "openai.chat".into(),
+                model_id: "gpt-4o".into(),
+            },
+        }],
+        exchanges: vec![Exchange {
+            exchange_id: "0.1.1".into(),
+            phase: RecordedExchangePhase::Model,
+            model_call: ModelCallRef { seq: 0, attempt: 1 },
+            exchange_index: 1,
+            boundary: ExchangeBoundary::TransportLeaf,
+            request: ExchangeRequest {
+                method: "POST".into(),
+                url: "https://api.openai.com/v1/chat/completions".into(),
+                headers: vec![
+                    RecordedHeader {
+                        name: "authorization".into(),
+                        value: None,
+                    },
+                    RecordedHeader {
+                        name: "content-type".into(),
+                        value: Some("application/json".into()),
+                    },
+                ],
+                body: Captured::Captured {
+                    value: base64::engine::general_purpose::STANDARD
+                        .encode(serde_json::to_vec(&cassette["request"]["body"]).unwrap()),
+                },
+            },
+            response: Some(ExchangeResponse {
+                status: 200,
+                headers: vec![RecordedHeader {
+                    name: "content-type".into(),
+                    value: Some("application/json".into()),
+                }],
+            }),
+            chunks: Captured::Captured {
+                value: vec![ResponseChunk {
+                    offset_us: 1000,
+                    data: base64::engine::general_purpose::STANDARD
+                        .encode(cassette["response"]["body"].as_str().unwrap().as_bytes()),
+                }],
+            },
+            timing: ExchangeTiming {
+                response_head_offset_us: Some(1000),
+                terminal_offset_us: Some(2000),
+            },
+            terminal: Some(ExchangeTerminal::Eof),
+            truncated: None,
+        }],
+        outcome: OutcomeRecord {
+            status: OutcomeStatus::Success,
+            finish_reason: Some("stop".into()),
+            ..Default::default()
+        },
+        complete: true,
+        transport_closed: true,
+        replayability: Replayability::default(),
+    };
+    rec.replayability = rec.replayability(baseline_exchange_policy);
     rec
 }
 
-fn decision_fixture() -> Recording {
-    let mut rec = fixture();
-    rec.call_id = "decision-test".into();
-    rec.provider = ProviderRecord::new("jev", "jev", "jev-model");
-    rec.input.operation = RecordingOperation::Decision;
-    rec.input.prompt.clear();
-    rec.input.options = json!({"state":"test", "questions":{
-        "approve":{"type":"boolean", "instructions":"approve?"}
-    }, "maxRetries":0});
-    rec.exchanges.clear();
-    rec.outcome.status = OutcomeStatus::Success;
-    rec.outcome.decision_result = Some(json!({
-        "answers":{"approve":{"type":"boolean", "probability":0.75}},
-        "usage":{"inputTokens":1,"outputTokens":2,"totalTokens":3}, "warnings":[],
-        "response":{"id":"recorded-decision","timestamp":"2026-10-15T00:00:00Z","modelId":"jev-model"}
-    }));
+fn decision_fixture(model_ref: Option<RecordedModelRef>) -> Recording {
+    let mut rec = Recording {
+        schema: RECORDING_SCHEMA,
+        call_id: "decision-test".into(),
+        recorded_at: "2026-12-14T00:00:00.000Z".into(),
+        operation: RecordingOperation::Decision,
+        target: RecordingTarget {
+            model_ref,
+            model: RecordedModel {
+                provider: "jev".into(),
+                model_id: "jev-model".into(),
+            },
+        },
+        session_id: None,
+        session_step: None,
+        capture_policy: CapturePolicy::Payload,
+        input: Captured::Captured {
+            value: InputRecord {
+                prompt: Vec::new(),
+                options: json!({
+                    "state": "test",
+                    "questions": {"approve": {"type": "boolean", "instructions": "approve?"}},
+                    "maxRetries": 0
+                }),
+            },
+        },
+        model_calls: vec![ModelCallRecord {
+            seq: 0,
+            attempt: 1,
+            parent: None,
+            step_label: None,
+            model: RecordedModel {
+                provider: "jev".into(),
+                model_id: "jev-model".into(),
+            },
+        }],
+        exchanges: Vec::new(),
+        outcome: OutcomeRecord {
+            status: OutcomeStatus::Success,
+            finish_reason: None,
+            usage: None,
+            error: None,
+            error_detail: Captured::NotApplicable,
+            decision_result: Captured::Captured {
+                value: json!({
+                    "answers": {"approve": {"type": "boolean", "probability": 0.75}},
+                    "usage": {"inputTokens": 1, "outputTokens": 2, "totalTokens": 3},
+                    "warnings": [],
+                    "response": {"id": "recorded-decision", "timestamp": "2026-10-15T00:00:00Z", "modelId": "jev-model"}
+                }),
+            },
+        },
+        complete: true,
+        transport_closed: true,
+        replayability: Replayability::default(),
+    };
+    rec.replayability = rec.replayability(baseline_exchange_policy);
     rec
 }
 
 fn target(kind: &str, handle: HandleId, call_id: &str) -> Value {
-    json!({"callId":call_id,"target":{"kind":kind,"handle":handle}})
+    json!({"callId": call_id, "target": {"kind": kind, "handle": handle}})
 }
 
-// Response IDs/timestamps and per-step call IDs/timings vary between calls.
 fn stable(mut value: Value) -> Value {
     for step in value["steps"].as_array_mut().into_iter().flatten() {
         let step = step.as_object_mut().unwrap();
@@ -179,33 +365,59 @@ fn metadata_keeps_transport_future_and_declares_nested_handles_and_cancellation(
 }
 
 #[tokio::test]
-async fn creation_inspection_and_planning_use_real_session_payloads() {
+async fn creation_inspection_and_planning_recompute_replayability_and_map_error_codes() {
     let h = Harness::new();
-    let id = h.create(&[fixture(), decision_fixture()]).await;
-    let Entry::ReplaySession(model) = HandleRegistry::global()
+    let mut rec_a = fixture(Some(RecordedModelRef {
+        namespace: "work".into(),
+        key: "primary".into(),
+        method: "languageModel".into(),
+        model_id: "gpt-4o".into(),
+    }));
+    // Tamper stored replayability to verify inspect/dryRun always recompute it.
+    rec_a.replayability = Replayability {
+        mock: false,
+        live: false,
+        reasons: vec!["stale".into()],
+    };
+    let mut rec_b = decision_fixture(None);
+    rec_b.outcome.status = OutcomeStatus::Error;
+    rec_b.outcome.error = Some(OutcomeError {
+        name: "AI_APICallError".into(),
+    });
+    rec_b.outcome.decision_result = Captured::NotApplicable;
+
+    let id = h.create(&[rec_a, rec_b]).await;
+    let Entry::ReplaySession(set) = HandleRegistry::global()
         .get(h.0, id, &[aimux_ops::HandleKind::ReplaySession])
         .unwrap()
     else {
         panic!()
     };
-    assert_eq!(model.recordings().len(), 2);
+    assert_eq!(set.recordings().len(), 2);
+
     let inspect = h.call(id, "replay.inspect", json!({})).await.unwrap();
     assert_eq!(inspect["recordings"][0]["callId"], "replay-test");
     assert_eq!(inspect["recordings"][0]["exchangeCount"], 1);
+    assert_eq!(inspect["recordings"][0]["capturePolicy"], "payload");
+    assert_eq!(inspect["recordings"][0]["replayability"]["mock"], true);
+    assert_eq!(inspect["recordings"][0]["replayability"]["live"], true);
+    assert!(inspect["recordings"][0].get("errorCode").is_none());
     assert_eq!(inspect["recordings"][1]["operation"], "decision");
+    assert_eq!(inspect["recordings"][1]["errorCode"], 11);
+
     let plan = h.call(id, "replay.dryRun", json!({})).await.unwrap();
     assert_eq!(plan["calls"].as_array().unwrap().len(), 2);
-    for call in plan["calls"].as_array().unwrap() {
-        assert_eq!(call["liveSupported"], true);
-        assert_eq!(call["requiresTarget"], true);
-    }
+    assert_eq!(plan["calls"][0]["liveSupported"], true);
+    assert_eq!(plan["calls"][0]["requiresTarget"], false);
+    assert_eq!(plan["calls"][1]["liveSupported"], true);
+    assert_eq!(plan["calls"][1]["requiresTarget"], true);
 }
 
 #[tokio::test]
 async fn future_capabilities_return_projected_unsupported_even_with_complete_http_data() {
     let h = Harness::new();
     for complete in [true, false] {
-        let mut rec = fixture();
+        let mut rec = fixture(None);
         rec.complete = complete;
         let id = h.create(&[rec]).await;
         let error = h
@@ -221,55 +433,52 @@ async fn future_capabilities_return_projected_unsupported_even_with_complete_htt
 }
 
 #[tokio::test]
-async fn invalid_jsonl_empty_duplicate_and_unknown_schemas_are_rejected() {
+async fn invalid_jsonl_empty_duplicate_and_non_schema3_are_rejected_with_recording_codes() {
     let h = Harness::new();
-    let raw = serde_json::to_value(fixture()).unwrap();
-    let mut future = raw.clone();
-    future["schema"] = json!(3);
+    let raw = serde_json::to_value(fixture(None)).unwrap();
+
+    for old_schema in [1_u32, 2, 4] {
+        let mut wrong = raw.clone();
+        wrong["schema"] = json!(old_schema);
+        let error = h
+            .call(
+                HandleId(0),
+                "replay.create",
+                json!({"recordingsJsonl": wrong.to_string()}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), 106, "schema {old_schema}");
+        assert_eq!(error.envelope().error["name"], "UnsupportedRecordingSchema");
+        assert_eq!(error.envelope().error["found"], old_schema);
+    }
+
     for jsonl in [
         String::new(),
         "\n  \n".into(),
         "{broken".into(),
         format!("{raw}\n{raw}"),
-        future.to_string(),
     ] {
         let error = h
             .call(
                 HandleId(0),
                 "replay.create",
-                json!({"recordingsJsonl":jsonl}),
+                json!({"recordingsJsonl": jsonl}),
             )
             .await
             .unwrap_err();
-        assert_eq!(error.code(), 301);
+        assert_eq!(error.code(), 107, "expected InvalidFixture for {jsonl}");
+        assert_eq!(error.envelope().error["name"], "InvalidFixture");
     }
-}
-
-#[tokio::test]
-async fn canonical_recording_reader_retains_registered_g_b_schema_support() {
-    let h = Harness::new();
-    let mut raw = serde_json::to_value(fixture()).unwrap();
-    raw["schema"] = json!(1);
-    let id = h
-        .call(
-            HandleId(0),
-            "replay.create",
-            json!({"recordingsJsonl":format!("\n{raw}\n\n")}),
-        )
-        .await
-        .unwrap();
-    let id = serde_json::from_value(id["handle"].clone()).unwrap();
-    let info = h.call(id, "replay.inspect", json!({})).await.unwrap();
-    assert_eq!(info["recordings"][0]["callId"], "replay-test");
 }
 
 #[tokio::test]
 async fn controls_are_strict_including_nested_target_fields_and_wire_ids() {
     let h = Harness::new();
-    let id = h.create(&[fixture()]).await;
+    let id = h.create(&[fixture(None)]).await;
     for op in ["replay.inspect", "replay.dryRun", "replay.capabilities"] {
         assert_eq!(
-            h.call(id, op, json!({"unknown":true}))
+            h.call(id, op, json!({"unknown": true}))
                 .await
                 .unwrap_err()
                 .code(),
@@ -280,27 +489,23 @@ async fn controls_are_strict_including_nested_target_fields_and_wire_ids() {
         h.call(
             HandleId(0),
             "replay.create",
-            json!({"recordingsJsonl":"", "settings":{}})
+            json!({"recordingsJsonl": "", "settings": {}})
         )
         .await
         .unwrap_err()
         .code(),
         301
     );
-    let model = h.insert(Entry::Language(Arc::new(MockReplayModel::new(
-        "openai.chat",
-        "gpt-4o",
-        vec![fixture()],
-    ))));
+    let model = h.insert(Entry::Language(Arc::new(StubLanguageModel)));
     for bad in [
-        json!({"callId":"replay-test"}),
-        json!({"call_id":"replay-test","target":{"kind":"model","handle":model}}),
-        json!({"callId":"replay-test","target":{"kind":"model","handle":model,"apiKey":"legacy"}}),
-        json!({"callId":"replay-test","target":{"kind":"unknown","handle":model}}),
-        json!({"callId":"replay-test","target":{"kind":"model","handle":model.0}}),
-        json!({"callId":"replay-test","target":{"kind":"model","handle":"+1"}}),
-        json!({"callId":"replay-test","target":{"kind":"model","handle":"18446744073709551616"}}),
-        json!({"callId":"replay-test","target":{"kind":"model","handle":model},"unknown":true}),
+        json!({"callId": "replay-test"}),
+        json!({"call_id": "replay-test", "target": {"kind": "model", "handle": model}}),
+        json!({"callId": "replay-test", "target": {"kind": "model", "handle": model, "apiKey": "legacy"}}),
+        json!({"callId": "replay-test", "target": {"kind": "unknown", "handle": model}}),
+        json!({"callId": "replay-test", "target": {"kind": "model", "handle": model.0}}),
+        json!({"callId": "replay-test", "target": {"kind": "model", "handle": "+1"}}),
+        json!({"callId": "replay-test", "target": {"kind": "model", "handle": "18446744073709551616"}}),
+        json!({"callId": "replay-test", "target": {"kind": "model", "handle": model}, "unknown": true}),
     ] {
         assert_eq!(
             h.call(id, "replay.live", bad).await.unwrap_err().code(),
@@ -312,13 +517,9 @@ async fn controls_are_strict_including_nested_target_fields_and_wire_ids() {
 #[tokio::test]
 async fn language_live_matches_the_existing_core_result_twice() {
     let h = Harness::new();
-    let rec = fixture();
+    let rec = fixture(None);
     let id = h.create(std::slice::from_ref(&rec)).await;
-    let model = Arc::new(MockReplayModel::new(
-        "openai.chat",
-        "gpt-4o",
-        vec![rec.clone()],
-    ));
+    let model = Arc::new(StubLanguageModel);
     let model_id = h.insert(Entry::Language(model.clone()));
     let expected = stable(
         serde_json::to_value(
@@ -341,27 +542,44 @@ async fn language_live_matches_the_existing_core_result_twice() {
 }
 
 #[tokio::test]
-async fn language_registry_live_reuses_the_explicit_registered_provider() {
+async fn registry_live_resolves_model_ref_with_namespace_and_rejects_missing_or_mismatched_ref() {
     let h = Harness::new();
-    let id = h.create(&[fixture()]).await;
-    let model: Arc<dyn LanguageModel> = Arc::new(MockReplayModel::new(
-        "openai.chat",
-        "gpt-4o",
-        vec![fixture()],
-    ));
-    let provider = custom_provider(CustomProviderOptions {
-        language_models: [("gpt-4o".into(), model)].into(),
-        ..Default::default()
-    });
-    let providers: std::collections::BTreeMap<String, Arc<dyn aimux_provider::provider::Provider>> =
-        [(
-            "openai".into(),
-            Arc::new(provider) as Arc<dyn aimux_provider::provider::Provider>,
-        )]
-        .into();
-    let registry = h.insert(Entry::Registry(Arc::new(
-        aimux_core::create_provider_registry(providers, Default::default()),
-    )));
+    let provider_handle = h.insert(Entry::Provider(Arc::new(custom_provider(
+        CustomProviderOptions {
+            language_models: [(
+                "gpt-4o".into(),
+                Arc::new(StubLanguageModel) as Arc<dyn LanguageModel>,
+            )]
+            .into(),
+            decision_models: [(
+                "jev-model".into(),
+                Arc::new(StubDecisionModel) as Arc<dyn DecisionModel>,
+            )]
+            .into(),
+            ..Default::default()
+        },
+    ))));
+    let reg_result = h
+        .call(
+            HandleId(0),
+            "registry.create",
+            json!({
+                "namespace": "work",
+                "entries": [{"key": "alias:with:colon", "provider": provider_handle.0.to_string()}]
+            }),
+        )
+        .await
+        .unwrap();
+    let registry: HandleId = serde_json::from_value(reg_result["handle"].clone()).unwrap();
+
+    // 1. Valid language modelRef resolves via aliased key and matching namespace.
+    let rec = fixture(Some(RecordedModelRef {
+        namespace: "work".into(),
+        key: "alias:with:colon".into(),
+        method: "languageModel".into(),
+        model_id: "gpt-4o".into(),
+    }));
+    let id = h.create(&[rec]).await;
     let actual = h
         .call(
             id,
@@ -372,55 +590,93 @@ async fn language_registry_live_reuses_the_explicit_registered_provider() {
         .unwrap();
     let decoded: aimux_core::generate::GenerateTextResult = serde_json::from_value(actual).unwrap();
     assert_eq!(decoded.text(), "Hello! How can I assist you today?");
+
+    // 2. Valid decision modelRef resolves via decision method.
+    let dec = decision_fixture(Some(RecordedModelRef {
+        namespace: "work".into(),
+        key: "alias:with:colon".into(),
+        method: "decision".into(),
+        model_id: "jev-model".into(),
+    }));
+    let dec_id = h.create(&[dec]).await;
+    let dec_actual = h
+        .call(
+            dec_id,
+            "replay.live",
+            target("registry", registry, "decision-test"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(dec_actual["answers"]["approve"]["probability"], 0.75);
+
+    // 3. Missing modelRef, wrong namespace, and unknown method all return InvalidParams (301).
+    for bad_ref in [
+        None,
+        Some(RecordedModelRef {
+            namespace: "other".into(),
+            key: "alias:with:colon".into(),
+            method: "languageModel".into(),
+            model_id: "gpt-4o".into(),
+        }),
+        Some(RecordedModelRef {
+            namespace: "work".into(),
+            key: "alias:with:colon".into(),
+            method: "notAMethod".into(),
+            model_id: "gpt-4o".into(),
+        }),
+        Some(RecordedModelRef {
+            namespace: "work".into(),
+            key: "alias:with:colon".into(),
+            method: "decision".into(),
+            model_id: "jev-model".into(),
+        }),
+    ] {
+        let bad_id = h.create(&[fixture(bad_ref)]).await;
+        assert_eq!(
+            h.call(
+                bad_id,
+                "replay.live",
+                target("registry", registry, "replay-test"),
+            )
+            .await
+            .unwrap_err()
+            .code(),
+            301
+        );
+    }
 }
 
 #[tokio::test]
-async fn decision_live_matches_existing_core_for_model_and_registry_targets() {
+async fn metadata_policy_recording_returns_replay_not_possible_on_live() {
     let h = Harness::new();
-    let rec = decision_fixture();
-    let id = h.create(std::slice::from_ref(&rec)).await;
-    let model =
-        Arc::new(MockDecisionReplayModel::new("jev", "jev-model", vec![rec.clone()]).unwrap());
-    let expected = serde_json::to_value(
-        aimux_devtools::replay::replay_decision_with_model(&rec, model.as_ref())
-            .await
-            .unwrap(),
-    )
-    .unwrap();
-    let model_id = h.insert(Entry::Decision(model.clone()));
-    let provider = custom_provider(CustomProviderOptions {
-        decision_models: [(
-            "jev-model".into(),
-            model as Arc<dyn aimux_provider::DecisionModel>,
-        )]
-        .into(),
-        ..Default::default()
-    });
-    let providers: std::collections::BTreeMap<String, Arc<dyn aimux_provider::provider::Provider>> =
-        [(
-            "jev".into(),
-            Arc::new(provider) as Arc<dyn aimux_provider::provider::Provider>,
-        )]
-        .into();
-    let registry = h.insert(Entry::Registry(Arc::new(
-        aimux_core::create_provider_registry(providers, Default::default()),
-    )));
-    for (kind, handle) in [("model", model_id), ("registry", registry)] {
-        assert_eq!(
-            h.call(id, "replay.live", target(kind, handle, "decision-test"))
-                .await
-                .unwrap(),
-            expected
-        );
-    }
+    let mut rec = fixture(None);
+    rec.capture_policy = CapturePolicy::Metadata;
+    rec.input = Captured::Forbidden {
+        reason: ForbiddenReason::CapturePolicy,
+    };
+    rec.exchanges[0].request.body = Captured::Forbidden {
+        reason: ForbiddenReason::CapturePolicy,
+    };
+    rec.exchanges[0].chunks = Captured::Forbidden {
+        reason: ForbiddenReason::CapturePolicy,
+    };
+    rec.replayability = rec.replayability(baseline_exchange_policy);
+    let id = h.create(&[rec]).await;
+    let model = h.insert(Entry::Language(Arc::new(StubLanguageModel)));
+    let error = h
+        .call(id, "replay.live", target("model", model, "replay-test"))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), 108);
+    assert_eq!(error.envelope().error["name"], "ReplayNotPossible");
 }
 
 #[tokio::test]
 async fn foreign_primary_and_secondary_handles_match_unknown_without_disclosure() {
     let h = Harness::new();
     let foreign = Harness::new();
-    let id = h.create(&[fixture()]).await;
-    let foreign_id = foreign.create(&[fixture()]).await;
+    let id = h.create(&[fixture(None)]).await;
+    let foreign_id = foreign.create(&[fixture(None)]).await;
     let unknown = HandleId(u64::MAX);
     for op in ["replay.inspect", "replay.capabilities", "replay.dryRun"] {
         let a = h.call(foreign_id, op, json!({})).await.unwrap_err();
@@ -430,11 +686,7 @@ async fn foreign_primary_and_secondary_handles_match_unknown_without_disclosure(
             serde_json::to_value(b.envelope()).unwrap()
         );
     }
-    let model = foreign.insert(Entry::Language(Arc::new(MockReplayModel::new(
-        "openai.chat",
-        "gpt-4o",
-        vec![fixture()],
-    ))));
+    let model = foreign.insert(Entry::Language(Arc::new(StubLanguageModel)));
     let a = h
         .call(id, "replay.live", target("model", model, "replay-test"))
         .await
@@ -453,18 +705,14 @@ async fn foreign_primary_and_secondary_handles_match_unknown_without_disclosure(
 #[tokio::test]
 async fn unknown_call_and_target_kind_mismatches_do_not_replay() {
     let h = Harness::new();
-    let id = h.create(&[fixture()]).await;
-    let model = h.insert(Entry::Language(Arc::new(MockReplayModel::new(
-        "openai.chat",
-        "gpt-4o",
-        vec![fixture()],
-    ))));
+    let id = h.create(&[fixture(None)]).await;
+    let model = h.insert(Entry::Language(Arc::new(StubLanguageModel)));
     assert_eq!(
         h.call(id, "replay.live", target("model", model, "missing"))
             .await
             .unwrap_err()
             .code(),
-        301
+        110
     );
     assert_eq!(
         h.call(id, "replay.live", target("registry", model, "replay-test"))
@@ -486,12 +734,8 @@ async fn unknown_call_and_target_kind_mismatches_do_not_replay() {
 async fn live_accepts_context_and_owner_checked_wire_abort_signals() {
     let h = Harness::new();
     let foreign = Harness::new();
-    let id = h.create(&[fixture()]).await;
-    let model = h.insert(Entry::Language(Arc::new(MockReplayModel::new(
-        "openai.chat",
-        "gpt-4o",
-        vec![fixture()],
-    ))));
+    let id = h.create(&[fixture(None)]).await;
+    let model = h.insert(Entry::Language(Arc::new(StubLanguageModel)));
     let signal = aimux_provider::AbortSignal::new();
     signal.abort();
     let mut ctx = h.ctx();
@@ -527,33 +771,4 @@ async fn live_accepts_context_and_owner_checked_wire_abort_signals() {
         serde_json::to_value(foreign_error.envelope()).unwrap(),
         serde_json::to_value(unknown_error.envelope()).unwrap()
     );
-}
-
-#[test]
-fn rebuild_with_default_providers_rejects_empty_model_and_legacy_0_5_recordings() {
-    let registry = aimux_core::create_provider_registry(
-        aimux_providers::default_providers(),
-        Default::default(),
-    );
-    let err = aimux_ops::rebuild_provider(&ProviderRecord::new("groq", "groq.chat", ""), &registry)
-        .err()
-        .unwrap();
-    assert!(matches!(
-        err,
-        aimux_provider::error::AiMuxError::InvalidArgument { .. }
-    ));
-
-    let line = include_str!("../../aimux-devtools/tests/fixtures/master_language_recordings.jsonl")
-        .lines()
-        .next()
-        .unwrap();
-    let recording: Recording = serde_json::from_str(line).unwrap();
-    let err = aimux_ops::rebuild_provider(&recording.provider, &registry)
-        .err()
-        .unwrap();
-    assert!(err.to_string().contains("no provider_id"), "{err}");
-    let err = aimux_ops::rebuild_decision_provider(&recording.provider, &registry)
-        .err()
-        .unwrap();
-    assert!(err.to_string().contains("no provider_id"), "{err}");
 }

@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use aimux_devtools::recording::RecordingError;
+use aimux_devtools::replay::ReplayError;
 use aimux_ops::envelope::{BindingError, ErrorDomain, ErrorEnvelope, OpsError, ProtocolError};
 use aimux_ops::handle::HandleKind;
 use aimux_provider::error::{AiMuxError, ApiCallError, RetryError, RetryErrorReason};
@@ -73,6 +74,78 @@ fn recording_errors() -> Vec<(&'static str, OpsError)> {
         (
             "recording-write",
             RecordingError::Write("disk full".into()).into(),
+        ),
+        (
+            "recording-unsupported-recording-schema",
+            ReplayError::UnsupportedRecordingSchema { found: 2 }.into(),
+        ),
+        (
+            "recording-invalid-fixture",
+            ReplayError::InvalidFixture {
+                line: 1,
+                message: "missing field `schema`".into(),
+            }
+            .into(),
+        ),
+        (
+            "recording-replay-not-possible",
+            ReplayError::ReplayNotPossible {
+                reasons: vec!["exchange:0.1.1:truncated".into()],
+            }
+            .into(),
+        ),
+        (
+            "recording-offline-construction-unavailable",
+            ReplayError::OfflineConstructionUnavailable {
+                provider: "amazon_bedrock".into(),
+            }
+            .into(),
+        ),
+        (
+            "recording-replay-miss",
+            ReplayError::ReplayMiss {
+                summary: "POST /v1/chat/completions: body differs".into(),
+            }
+            .into(),
+        ),
+        (
+            "recording-replay-ambiguous",
+            ReplayError::ReplayAmbiguous {
+                exchange_ids: vec!["0.1.1".into(), "1.1.1".into()],
+            }
+            .into(),
+        ),
+        (
+            "recording-replay-out-of-order",
+            ReplayError::ReplayOutOfOrder {
+                exchange_id: "0.1.1".into(),
+            }
+            .into(),
+        ),
+        (
+            "recording-replay-unused-exchange",
+            ReplayError::ReplayUnusedExchange {
+                exchange_ids: vec!["0.1.2".into()],
+            }
+            .into(),
+        ),
+        (
+            "recording-replay-cancelled",
+            ReplayError::ReplayCancelled.into(),
+        ),
+        (
+            "recording-replay-resource-limit",
+            ReplayError::ReplayResourceLimit {
+                what: "line exceeded 8388608 bytes".into(),
+            }
+            .into(),
+        ),
+        (
+            "recording-replay-beyond-recording",
+            ReplayError::ReplayBeyondRecording {
+                exchange_id: "0.1.1".into(),
+            }
+            .into(),
         ),
     ]
 }
@@ -237,7 +310,7 @@ fn codes_preserve_existing_groups_and_have_disjoint_ranges() {
         ])
     );
     for (errors, range) in [
-        (recording_errors(), 100..=105),
+        (recording_errors(), 100..=116),
         (binding_errors(), 200..=206),
         (protocol_errors(), 300..=306),
     ] {

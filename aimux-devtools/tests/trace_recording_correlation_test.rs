@@ -152,7 +152,7 @@ async fn a_traced_call_carries_its_recording_id_and_the_recording_replays() {
         let recorded = ring
             .get(id)
             .unwrap_or_else(|| panic!("no recording for the traced call {id}"));
-        assert_eq!(recorded.input.prompt, call.prompt);
+        assert_eq!(recorded.input.as_captured().unwrap().prompt, call.prompt);
 
         // Request replay sends the recorded call again.
         let replayed = Echo::default();

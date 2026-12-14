@@ -28,7 +28,7 @@ async fn ring(owner: Owner) -> HandleId {
         HandleId(0),
         "recorder.create",
         json!({
-            "backend":{"type":"ring","capacity":2}, "capturePolicy":"full"
+            "backend":{"type":"ring","capacity":2}, "capturePolicy":"payload"
         }),
     )
     .await
@@ -162,11 +162,12 @@ async fn owner_resolution_and_strict_controls_precede_side_effects() {
     }
     for params in [
         json!({"backend":{"type":"ring"}}),
-        json!({"backend":{"type":"ring","unknown":true},"capturePolicy":"full"}),
+        json!({"backend":{"type":"ring"},"capturePolicy":"full"}),
+        json!({"backend":{"type":"ring","unknown":true},"capturePolicy":"payload"}),
         json!({"backend":{"type":"ring"},"capturePolicy":"unknown"}),
-        json!({"backend":{"type":"ring"},"capturePolicy":"full","unknown":true}),
-        json!({"backend":{"type":"ring","capacity":0},"capturePolicy":"full"}),
-        json!({"backend":{"type":"ring","capacity":u64::MAX},"capturePolicy":"full"}),
+        json!({"backend":{"type":"ring"},"capturePolicy":"payload","unknown":true}),
+        json!({"backend":{"type":"ring","capacity":0},"capturePolicy":"payload"}),
+        json!({"backend":{"type":"ring","capacity":u64::MAX},"capturePolicy":"payload"}),
     ] {
         assert_eq!(
             call(owner, HandleId(0), "recorder.create", params)
@@ -233,7 +234,7 @@ async fn jsonl_dispatch_exports_real_data_and_preserves_recording_errors() {
         HandleId(0),
         "recorder.create",
         json!({
-            "backend":{"type":"jsonl","directory":dir}, "capturePolicy":"full"
+            "backend":{"type":"jsonl","directory":dir}, "capturePolicy":"payload"
         }),
     )
     .await
@@ -276,7 +277,7 @@ async fn jsonl_dispatch_exports_real_data_and_preserves_recording_errors() {
         HandleId(0),
         "recorder.create",
         json!({
-            "backend":{"type":"jsonl","directory":blocker.join("nested")}, "capturePolicy":"full"
+            "backend":{"type":"jsonl","directory":blocker.join("nested")}, "capturePolicy":"payload"
         }),
     )
     .await
@@ -289,7 +290,7 @@ async fn jsonl_dispatch_exports_real_data_and_preserves_recording_errors() {
         HandleId(0),
         "recorder.create",
         json!({
-            "backend":{"type":"jsonl","directory":open}, "capturePolicy":"full"
+            "backend":{"type":"jsonl","directory":open}, "capturePolicy":"payload"
         }),
     )
     .await
@@ -305,17 +306,7 @@ struct StalledFlush {
 }
 impl Recorder for StalledFlush {
     fn record_input(&self, _: &str, _: &aimux_provider::options::CallOptions, _: &str, _: &str) {}
-    fn record_provider(&self, _: &str, _: &recording::ProviderRecord) {}
-    fn record_exchange(&self, _: &str, _: &recording::HttpExchange) {}
-    fn record_exchange_update(
-        &self,
-        _: &str,
-        _: u32,
-        _: u32,
-        _: &recording::ResponseRecord,
-        _: Option<String>,
-    ) {
-    }
+    fn record_exchange(&self, _: &str, _: &recording::Exchange) {}
     fn record_outcome(&self, _: &str, _: &recording::OutcomeRecord) {}
     fn flush(&self) {}
     fn try_flush(&self) -> Result<(), RecordingError> {
@@ -381,17 +372,7 @@ struct DropRecorder {
 }
 impl Recorder for DropRecorder {
     fn record_input(&self, _: &str, _: &aimux_provider::options::CallOptions, _: &str, _: &str) {}
-    fn record_provider(&self, _: &str, _: &recording::ProviderRecord) {}
-    fn record_exchange(&self, _: &str, _: &recording::HttpExchange) {}
-    fn record_exchange_update(
-        &self,
-        _: &str,
-        _: u32,
-        _: u32,
-        _: &recording::ResponseRecord,
-        _: Option<String>,
-    ) {
-    }
+    fn record_exchange(&self, _: &str, _: &recording::Exchange) {}
     fn record_outcome(&self, _: &str, _: &recording::OutcomeRecord) {}
     fn flush(&self) {}
 }

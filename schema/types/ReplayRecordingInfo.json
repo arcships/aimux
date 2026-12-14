@@ -6,8 +6,18 @@
     "callId": {
       "type": "string"
     },
+    "capturePolicy": {
+      "$ref": "CapturePolicy.json"
+    },
     "complete": {
       "type": "boolean"
+    },
+    "errorCode": {
+      "format": "int32",
+      "type": [
+        "integer",
+        "null"
+      ]
     },
     "exchangeCount": {
       "format": "uint",
@@ -17,8 +27,11 @@
     "operation": {
       "$ref": "RecordingOperation.json"
     },
-    "provider": {
-      "$ref": "ProviderRecord.json"
+    "replayability": {
+      "$ref": "Replayability.json"
+    },
+    "target": {
+      "$ref": "RecordingTarget.json"
     },
     "transportClosed": {
       "type": "boolean"
@@ -26,11 +39,13 @@
   },
   "required": [
     "callId",
-    "provider",
+    "target",
     "operation",
+    "capturePolicy",
     "complete",
     "transportClosed",
-    "exchangeCount"
+    "exchangeCount",
+    "replayability"
   ],
   "type": "object"
 }

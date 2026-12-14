@@ -305,11 +305,16 @@ fn dto_vectors_round_trip_through_rust() {
 fn business_vectors_match_rust_serialization() {
     use aimux_core::generate::GenerateTextResult;
     use aimux_devtools::recording::{
-        HttpExchange, HttpRecord, InputRecord, OutcomeRecord, ProviderRecord, Recording,
-        ResponseRecord, TimingRecord,
+        CapturePolicy, Captured, Exchange, ExchangeBoundary, ExchangeRequest, ExchangeResponse,
+        ExchangeTerminal, ExchangeTiming, InputRecord, ModelCallRecord, ModelCallRef,
+        OutcomeRecord, RECORDING_SCHEMA, RecordedExchangePhase, RecordedHeader, RecordedModel,
+        RecordedModelRef, Recording, RecordingOperation, RecordingTarget, Replayability,
+        ResponseChunk,
     };
     use aimux_devtools::trace::TraceRecord;
     use aimux_provider::options::CallOptions;
+    use aimux_provider_utils::baseline_exchange_policy;
+    use base64::Engine;
     use serde_json::json;
 
     let usage = json!({"inputTokens": 12, "outputTokens": 3, "totalTokens": 15,
@@ -338,41 +343,90 @@ fn business_vectors_match_rust_serialization() {
         "prompt": [{"role": "user", "content": [{"type": "text", "text": "Hi"}]}]
     }))
     .unwrap();
-    let mut recording = Recording::new(
-        "call-dto-1",
-        InputRecord::from_call_options(&options),
-        ProviderRecord::new("openai", "openai.chat", "gpt-4o"),
-    );
-    recording.recorded_at = "2026-01-01T00:00:00.000Z".into();
-    recording.session_id = Some("session-dto".into());
-    recording.step = Some(0);
-    recording.complete = true;
-    recording.transport_closed = true;
-    recording.outcome = OutcomeRecord::success(result.finish_reason(), result.usage());
-    recording.exchanges.push(HttpExchange {
-        step: Some("0".into()),
-        attempt: 1,
-        exchange_index: 1,
-        request: HttpRecord {
-            method: "POST".into(),
-            url: "https://api.openai.com/v1/chat/completions".into(),
-            headers: vec![("authorization".into(), "[REDACTED]".into())],
-            body: Some(serde_json::to_string(&cassette["request"]["body"]).unwrap()),
+    let mut recording = Recording {
+        schema: RECORDING_SCHEMA,
+        call_id: "call-dto-1".into(),
+        recorded_at: "2026-01-01T00:00:00.000Z".into(),
+        operation: RecordingOperation::LanguageModel,
+        target: RecordingTarget {
+            model_ref: Some(RecordedModelRef {
+                namespace: String::new(),
+                key: "openai".into(),
+                method: "chat".into(),
+                model_id: "gpt-4o".into(),
+            }),
+            model: RecordedModel {
+                provider: "openai.chat".into(),
+                model_id: "gpt-4o".into(),
+            },
         },
-        response: Some(ResponseRecord {
-            status: 200,
-            headers: vec![("content-type".into(), "application/json".into())],
-            body: Some(cassette["response"]["body"].as_str().unwrap().into()),
-            stream_chunks: None,
-            ttfb_ms: Some(125),
-        }),
-        timing: TimingRecord {
-            latency_ms: 250,
-            ttfb_ms: Some(125),
+        session_id: Some("session-dto".into()),
+        session_step: Some(0),
+        capture_policy: CapturePolicy::Payload,
+        input: Captured::Captured {
+            value: InputRecord::from_call_options(&options),
         },
-        error: None,
-        finalized: true,
-    });
+        model_calls: vec![ModelCallRecord {
+            seq: 0,
+            attempt: 1,
+            parent: None,
+            step_label: None,
+            model: RecordedModel {
+                provider: "openai.chat".into(),
+                model_id: "gpt-4o".into(),
+            },
+        }],
+        exchanges: vec![Exchange {
+            exchange_id: "0.1.1".into(),
+            phase: RecordedExchangePhase::Model,
+            model_call: ModelCallRef { seq: 0, attempt: 1 },
+            exchange_index: 1,
+            boundary: ExchangeBoundary::TransportLeaf,
+            request: ExchangeRequest {
+                method: "POST".into(),
+                url: "https://api.openai.com/v1/chat/completions".into(),
+                headers: vec![
+                    RecordedHeader {
+                        name: "authorization".into(),
+                        value: None,
+                    },
+                    RecordedHeader {
+                        name: "content-type".into(),
+                        value: Some("application/json".into()),
+                    },
+                ],
+                body: Captured::Captured {
+                    value: base64::engine::general_purpose::STANDARD
+                        .encode(serde_json::to_vec(&cassette["request"]["body"]).unwrap()),
+                },
+            },
+            response: Some(ExchangeResponse {
+                status: 200,
+                headers: vec![RecordedHeader {
+                    name: "content-type".into(),
+                    value: Some("application/json".into()),
+                }],
+            }),
+            chunks: Captured::Captured {
+                value: vec![ResponseChunk {
+                    offset_us: 125_000,
+                    data: base64::engine::general_purpose::STANDARD
+                        .encode(cassette["response"]["body"].as_str().unwrap().as_bytes()),
+                }],
+            },
+            timing: ExchangeTiming {
+                response_head_offset_us: Some(125_000),
+                terminal_offset_us: Some(250_000),
+            },
+            terminal: Some(ExchangeTerminal::Eof),
+            truncated: None,
+        }],
+        outcome: OutcomeRecord::success(result.finish_reason(), result.usage()),
+        complete: true,
+        transport_closed: true,
+        replayability: Replayability::default(),
+    };
+    recording.replayability = recording.replayability(baseline_exchange_policy);
     let trace: TraceRecord = serde_json::from_value(json!({
         "provider": "openai", "model": "gpt-4o", "callId": "call-dto-1",
         "requestId": "req-dto-1", "sessionId": "session-dto", "sentAtUnixMs": 1767225600000_i64,

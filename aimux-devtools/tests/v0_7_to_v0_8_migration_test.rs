@@ -229,7 +229,7 @@ async fn v0_7_to_v0_8_host_surface_works_end_to_end() {
     assert_eq!(recordings.len(), 3);
     assert_eq!(recordings[0].outcome.status, OutcomeStatus::Success);
     assert_eq!(recordings[1].outcome.status, OutcomeStatus::Success);
-    assert_eq!(recordings[2].input.operation, RecordingOperation::Decision);
+    assert_eq!(recordings[2].operation, RecordingOperation::Decision);
 
     let traces = exported_traces(&trace_store);
     assert_eq!(traces.len(), 2);

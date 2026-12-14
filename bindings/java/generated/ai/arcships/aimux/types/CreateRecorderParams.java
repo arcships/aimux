@@ -14,30 +14,30 @@ public final class CreateRecorderParams {
     @JsonProperty("backend")
     private final BackendConfig backend;
     @JsonProperty("capturePolicy")
-    private final CapturePolicy capturePolicy;
+    private final CapturePolicyInput capturePolicy;
 
     @JsonCreator
     public CreateRecorderParams(
         @JsonProperty(value = "backend", required = true) BackendConfig backend,
-        @JsonProperty(value = "capturePolicy", required = true) CapturePolicy capturePolicy) {
+        @JsonProperty(value = "capturePolicy", required = true) CapturePolicyInput capturePolicy) {
         this.backend = backend;
         this.capturePolicy = capturePolicy;
     }
 
     public static Builder builder() { return new Builder(); }
     public BackendConfig getBackend() { return backend; }
-    public CapturePolicy getCapturePolicy() { return capturePolicy; }
+    public CapturePolicyInput getCapturePolicy() { return capturePolicy; }
 
     public static final class Builder {
         private BackendConfig backend;
-        private CapturePolicy capturePolicy;
+        private CapturePolicyInput capturePolicy;
 
         public Builder backend(BackendConfig value) {
             this.backend = value;
             return this;
         }
 
-        public Builder capturePolicy(CapturePolicy value) {
+        public Builder capturePolicy(CapturePolicyInput value) {
             this.capturePolicy = value;
             return this;
         }

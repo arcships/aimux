@@ -8,132 +8,118 @@ import java.math.BigDecimal;
 import java.util.*;
 
 /**
- * 一次完整调用的录制记录(三层 + call_id 关联)。
+ * Complete Schema 3 recording envelope for one operation.
  */
-@JsonIgnoreProperties(ignoreUnknown = true)
+@JsonIgnoreProperties(ignoreUnknown = false)
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonAutoDetect(getterVisibility = JsonAutoDetect.Visibility.NONE, isGetterVisibility = JsonAutoDetect.Visibility.NONE)
 public final class Recording {
-    /**
-     * 暴露逻辑调用 ID,关联三层。
-     */
     @JsonProperty("callId")
     private final String callId;
-    /**
-     * wire 是否完整(流式 body 未补全时为 false;由 writer 标记)。A call
-     * that lost an event (full queue, writer gone) or was marked
-     * inconsistent (duplicate attempt, unmatched update) is never complete.
-     */
+    @JsonProperty("capturePolicy")
+    private final CapturePolicy capturePolicy;
     @JsonProperty("complete")
     private final Boolean complete;
-    /**
-     * ③ HTTP 侧:实际 wire 交换(per-attempt 一条)。
-     */
     @JsonProperty("exchanges")
-    private final List<HttpExchange> exchanges;
-    /**
-     * ① 输入侧:调用参数(prompt + options)。
-     */
+    private final List<Exchange> exchanges;
     @JsonProperty("input")
-    private final InputRecord input;
-    /**
-     * 最终结果摘要(状态 + finish_reason + usage)。
-     */
+    private final CapturedInput input;
+    @JsonProperty("modelCalls")
+    private final List<ModelCallRecord> modelCalls;
+    @JsonProperty("operation")
+    private final RecordingOperation operation;
     @JsonProperty("outcome")
     private final OutcomeRecord outcome;
-    /**
-     * ② 配置侧:provider 身份与配置。
-     */
-    @JsonProperty("provider")
-    private final ProviderRecord provider;
-    /**
-     * ISO 8601 时间戳。
-     */
     @JsonProperty("recordedAt")
     private final String recordedAt;
-    /**
-     * 格式版本。Written as [`RECORDING_SCHEMA`]; schemas 1 and 2 are read.
-     * Recordings written by aimux 0.5 and earlier also carry a configuration
-     * snapshot under `provider` (base URL, key source, profile, provider
-     * options), which is ignored, and write the envelope's keys snake_case
-     * (`call_id`, `recorded_at`, ...), which are read as aliases of the
-     * camelCase keys this version writes.
-     */
+    @JsonProperty("replayability")
+    private final Replayability replayability;
     @JsonProperty("schema")
     private final Long schema;
-    /**
-     * 会话归组(RFC-0024 P3):所在会话 id。None = 未归组(无 session_id 且
-     * 推断关闭)。由 `Recorder::record_session` 填充,写入 InputRecord 之前
-     * 或之后均可(writer 端按 call_id 合并)。
-     */
     @JsonProperty("sessionId")
     private final String sessionId;
-    /**
-     * 会话内步号(0 起,由 SessionStore 分配)。与 `session_id` 同生命周期。
-     */
-    @JsonProperty("step")
-    private final Long step;
-    /**
-     * 传输层封闭信号:层 B 声明"不再有 exchange"(P1:层 A 收尾自动发;
-     * P2:由层 B 发送)。false = 仍可能来 exchange(记录暂不可定稿)。
-     */
+    @JsonProperty("sessionStep")
+    private final Long sessionStep;
+    @JsonProperty("target")
+    private final RecordingTarget target;
     @JsonProperty("transportClosed")
     private final Boolean transportClosed;
 
     @JsonCreator
     public Recording(
         @JsonProperty(value = "callId", required = true) String callId,
+        @JsonProperty(value = "capturePolicy", required = true) CapturePolicy capturePolicy,
         @JsonProperty(value = "complete", required = true) Boolean complete,
-        @JsonProperty(value = "exchanges", required = true) List<HttpExchange> exchanges,
-        @JsonProperty(value = "input", required = true) InputRecord input,
+        @JsonProperty(value = "exchanges", required = true) List<Exchange> exchanges,
+        @JsonProperty(value = "input", required = true) CapturedInput input,
+        @JsonProperty(value = "modelCalls", required = true) List<ModelCallRecord> modelCalls,
+        @JsonProperty(value = "operation", required = true) RecordingOperation operation,
         @JsonProperty(value = "outcome", required = true) OutcomeRecord outcome,
-        @JsonProperty(value = "provider", required = true) ProviderRecord provider,
         @JsonProperty(value = "recordedAt", required = true) String recordedAt,
+        @JsonProperty(value = "replayability", required = true) Replayability replayability,
         @JsonProperty(value = "schema", required = true) Long schema,
         @JsonProperty(value = "sessionId") String sessionId,
-        @JsonProperty(value = "step") Long step,
+        @JsonProperty(value = "sessionStep") Long sessionStep,
+        @JsonProperty(value = "target", required = true) RecordingTarget target,
         @JsonProperty(value = "transportClosed", required = true) Boolean transportClosed) {
         this.callId = callId;
+        this.capturePolicy = capturePolicy;
         this.complete = complete;
         this.exchanges = exchanges == null ? null : Collections.unmodifiableList(new ArrayList<>(exchanges));
         this.input = input;
+        this.modelCalls = modelCalls == null ? null : Collections.unmodifiableList(new ArrayList<>(modelCalls));
+        this.operation = operation;
         this.outcome = outcome;
-        this.provider = provider;
         this.recordedAt = recordedAt;
+        this.replayability = replayability;
         this.schema = schema;
         this.sessionId = sessionId;
-        this.step = step;
+        this.sessionStep = sessionStep;
+        this.target = target;
         this.transportClosed = transportClosed;
     }
 
     public static Builder builder() { return new Builder(); }
     public String getCallId() { return callId; }
+    public CapturePolicy getCapturePolicy() { return capturePolicy; }
     public Boolean getComplete() { return complete; }
-    public List<HttpExchange> getExchanges() { return exchanges; }
-    public InputRecord getInput() { return input; }
+    public List<Exchange> getExchanges() { return exchanges; }
+    public CapturedInput getInput() { return input; }
+    public List<ModelCallRecord> getModelCalls() { return modelCalls; }
+    public RecordingOperation getOperation() { return operation; }
     public OutcomeRecord getOutcome() { return outcome; }
-    public ProviderRecord getProvider() { return provider; }
     public String getRecordedAt() { return recordedAt; }
+    public Replayability getReplayability() { return replayability; }
     public Long getSchema() { return schema; }
     public String getSessionId() { return sessionId; }
-    public Long getStep() { return step; }
+    public Long getSessionStep() { return sessionStep; }
+    public RecordingTarget getTarget() { return target; }
     public Boolean getTransportClosed() { return transportClosed; }
 
     public static final class Builder {
         private String callId;
+        private CapturePolicy capturePolicy;
         private Boolean complete;
-        private List<HttpExchange> exchanges;
-        private InputRecord input;
+        private List<Exchange> exchanges;
+        private CapturedInput input;
+        private List<ModelCallRecord> modelCalls;
+        private RecordingOperation operation;
         private OutcomeRecord outcome;
-        private ProviderRecord provider;
         private String recordedAt;
+        private Replayability replayability;
         private Long schema;
         private String sessionId;
-        private Long step;
+        private Long sessionStep;
+        private RecordingTarget target;
         private Boolean transportClosed;
 
         public Builder callId(String value) {
             this.callId = value;
+            return this;
+        }
+
+        public Builder capturePolicy(CapturePolicy value) {
+            this.capturePolicy = value;
             return this;
         }
 
@@ -142,13 +128,23 @@ public final class Recording {
             return this;
         }
 
-        public Builder exchanges(List<HttpExchange> value) {
+        public Builder exchanges(List<Exchange> value) {
             this.exchanges = value;
             return this;
         }
 
-        public Builder input(InputRecord value) {
+        public Builder input(CapturedInput value) {
             this.input = value;
+            return this;
+        }
+
+        public Builder modelCalls(List<ModelCallRecord> value) {
+            this.modelCalls = value;
+            return this;
+        }
+
+        public Builder operation(RecordingOperation value) {
+            this.operation = value;
             return this;
         }
 
@@ -157,13 +153,13 @@ public final class Recording {
             return this;
         }
 
-        public Builder provider(ProviderRecord value) {
-            this.provider = value;
+        public Builder recordedAt(String value) {
+            this.recordedAt = value;
             return this;
         }
 
-        public Builder recordedAt(String value) {
-            this.recordedAt = value;
+        public Builder replayability(Replayability value) {
+            this.replayability = value;
             return this;
         }
 
@@ -177,8 +173,13 @@ public final class Recording {
             return this;
         }
 
-        public Builder step(Long value) {
-            this.step = value;
+        public Builder sessionStep(Long value) {
+            this.sessionStep = value;
+            return this;
+        }
+
+        public Builder target(RecordingTarget value) {
+            this.target = value;
             return this;
         }
 
@@ -187,6 +188,6 @@ public final class Recording {
             return this;
         }
 
-        public Recording build() { return new Recording(callId, complete, exchanges, input, outcome, provider, recordedAt, schema, sessionId, step, transportClosed); }
+        public Recording build() { return new Recording(callId, capturePolicy, complete, exchanges, input, modelCalls, operation, outcome, recordedAt, replayability, schema, sessionId, sessionStep, target, transportClosed); }
     }
 }

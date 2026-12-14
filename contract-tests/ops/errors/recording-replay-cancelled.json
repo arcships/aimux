@@ -1,0 +1,8 @@
+{
+  "kind": "recording",
+  "code": 114,
+  "message": "replay cancelled",
+  "error": {
+    "name": "ReplayCancelled"
+  }
+}

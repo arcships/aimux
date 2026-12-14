@@ -805,7 +805,97 @@ export type BreakKind = "SystemChanged" | "ToolsChanged" | "ConversationReset" |
 
 export type CancelResult = "first" | "alreadyRequested" | "alreadyTerminal"
 
-export type CapturePolicy = "full"
+/**
+ * Recording capture policy (RFC-0048 §3 / §7).
+ */
+export type CapturePolicy = "metadata" | "payload"
+
+export type CapturePolicyInput = "metadata" | "payload"
+
+export type CapturedBase64 =
+  | {
+    type: "captured"
+    value: string
+  }
+  | {
+    type: "forbidden"
+    reason: ForbiddenReason
+  }
+  | {
+    type: "missing"
+    reason: MissingReason
+  }
+  | {
+    type: "not-applicable"
+  }
+
+export type CapturedChunks =
+  | {
+    type: "captured"
+    value: Array<ResponseChunk>
+  }
+  | {
+    type: "forbidden"
+    reason: ForbiddenReason
+  }
+  | {
+    type: "missing"
+    reason: MissingReason
+  }
+  | {
+    type: "not-applicable"
+  }
+
+export type CapturedErrorDetail =
+  | {
+    type: "captured"
+    value: ErrorDetail
+  }
+  | {
+    type: "forbidden"
+    reason: ForbiddenReason
+  }
+  | {
+    type: "missing"
+    reason: MissingReason
+  }
+  | {
+    type: "not-applicable"
+  }
+
+export type CapturedInput =
+  | {
+    type: "captured"
+    value: InputRecord
+  }
+  | {
+    type: "forbidden"
+    reason: ForbiddenReason
+  }
+  | {
+    type: "missing"
+    reason: MissingReason
+  }
+  | {
+    type: "not-applicable"
+  }
+
+export type CapturedJsonValue =
+  | {
+    type: "captured"
+    value: unknown
+  }
+  | {
+    type: "forbidden"
+    reason: ForbiddenReason
+  }
+  | {
+    type: "missing"
+    reason: MissingReason
+  }
+  | {
+    type: "not-applicable"
+  }
 
 /**
  * In-memory catalogue: per-provider model specs, keyed by aimux provider
@@ -1273,7 +1363,7 @@ export type ContentPartInput =
 
 export interface CreateRecorderParams {
   backend: BackendConfig
-  capturePolicy: CapturePolicy
+  capturePolicy: CapturePolicyInput
 }
 
 export interface CredentialParams {
@@ -1597,6 +1687,14 @@ export type ErrorCause = AiMuxError | SourceError
  */
 export type ErrorCauseInput = AiMuxErrorInput | SourceError
 
+/**
+ * Provenance-verified error message and structured AI SDK error value.
+ */
+export interface ErrorDetail {
+  message: string
+  value: unknown
+}
+
 export type ErrorDomain = "aimux" | "recording" | "binding" | "protocol"
 
 /**
@@ -1608,6 +1706,69 @@ export interface ErrorEnvelope {
   error: unknown
   kind: ErrorDomain
   message: string
+}
+
+/**
+ * One transport-leaf HTTP exchange.
+ */
+export interface Exchange {
+  boundary: ExchangeBoundary
+  chunks: CapturedChunks
+  exchangeId: string
+  exchangeIndex: number
+  modelCall: ModelCallRef
+  phase: RecordedExchangePhase
+  request: ExchangeRequest
+  response?: ExchangeResponse | null
+  terminal?: ExchangeTerminal | null
+  timing: ExchangeTiming
+  truncated?: TruncationInfo | null
+}
+
+/**
+ * Fixed observation boundary marker for Schema 3 HTTP exchanges.
+ */
+export type ExchangeBoundary = "transport-leaf"
+
+/**
+ * Observed transport-leaf HTTP request.
+ */
+export interface ExchangeRequest {
+  body: CapturedBase64
+  headers: Array<RecordedHeader>
+  method: string
+  url: string
+}
+
+/**
+ * Observed transport-leaf HTTP response head.
+ */
+export interface ExchangeResponse {
+  headers: Array<RecordedHeader>
+  status: number
+}
+
+/**
+ * Terminal state of one HTTP exchange.
+ */
+export type ExchangeTerminal =
+  | {
+    type: "eof"
+  }
+  | {
+    type: "error"
+    kind: TransportErrorKind
+  }
+  | {
+    type: "abandoned"
+  }
+
+/**
+ * Relative microsecond timestamps measured from exchange start.
+ */
+export interface ExchangeTiming {
+  responseHeadOffsetUs?: number | null
+  terminalOffsetUs?: number | null
 }
 
 export type Fallback = "on-error" | "none"
@@ -1697,6 +1858,11 @@ export interface Fingerprint {
  * Unified finish reason enum (aligned with V4 `LanguageModelV4FinishReason`).
  */
 export type FinishReasonUnified = "stop" | "length" | "content-filter" | "tool-calls" | "error" | "other" | "interrupted"
+
+/**
+ * Reason a field value was withheld by capture or sensitivity policy.
+ */
+export type ForbiddenReason = "capture-policy" | "sensitive-field" | "unknown-media" | "unparsed" | "unverified-text"
 
 /**
  * A tool definition passed to the model in `CallOptions.tools`.
@@ -2104,51 +2270,6 @@ export interface HandleResult {
 }
 
 /**
- * ③ HTTP 侧:单次 attempt 的 wire 交换。
- */
-export interface HttpExchange {
-  /**
-   * Core operation attempt, starting at 1. Attempt numbers are unique
-   * across the whole call, including composite child steps, so
-   * `(attempt, exchange_index)` alone still identifies an exchange.
-   */
-  attempt: number
-  error?: string | null
-  /**
-   * HTTP exchange within the operation attempt, starting at 1.
-   */
-  exchangeIndex: number
-  /**
-   * 流式:该 exchange 是否已终结(收到 response 补全)。非流式恒 true。
-   */
-  finalized: boolean
-  request: HttpRecord
-  /**
-   * None = 请求失败未获响应。
-   */
-  response?: ResponseRecord | null
-  /**
-   * Composite step this exchange belongs to (e.g. `router[0]:openai/gpt-4o`
-   * or `moa.ref[1]:...`). `None` for a plain, non-composite operation.
-   */
-  step?: string | null
-  timing: TimingRecord
-}
-
-export interface HttpRecord {
-  /**
-   * 明文(脱敏后);None = 无 body。
-   */
-  body?: string | null
-  /**
-   * 敏感头(authorization/cookie/含 api-key/key/x-amz-security-token 等)已脱敏为 "\[REDACTED\]"。
-   */
-  headers: Array<Array<string>>
-  method: string
-  url: string
-}
-
-/**
  * Options passed to [`ImageModel::do_generate`].
  *
  * Aligned with V4 `ImageModelV4CallOptions`.
@@ -2345,20 +2466,10 @@ export interface InputAudioFormat {
 }
 
 /**
- * ① 输入侧:完整调用参数,足以重建 generate_text 调用。
+ * Captured operation input payload.
  */
 export interface InputRecord {
-  operation?: RecordingOperation
-  /**
-   * 序列化的 CallOptions(abort_signal 已 serde skip),
-   * 加上所在操作的 `max_retries` / `timeout` / `session_id`
-   * (`OperationSettings`);headers/provider_options 已递归脱敏。
-   */
   options: unknown
-  /**
-   * 完整 prompt(消息数组,含 ContentPart::Image 等多模态)。Loads as
-   * empty when this version cannot read it ([`Self::unreadable_prompt`]).
-   */
   prompt: Array<LanguageModelMessage>
 }
 
@@ -2608,6 +2719,11 @@ export interface MiddlewareParams {
 }
 
 /**
+ * Reason an otherwise eligible field value is absent.
+ */
+export type MissingReason = "size-limit" | "dropped" | "not-observed"
+
+/**
  * Reference-failure policy.
  */
 export type MoaFailMode = "best-effort" | "fail-fast"
@@ -2653,6 +2769,25 @@ export type Modality = "Text" | "Image" | "Audio" | "Video" | "Pdf" | "Other" | 
  * Model modality supported by a provider package or registry resolution call.
  */
 export type ModalityKind = "languageModel" | "embeddingModel" | "imageModel" | "speechModel" | "transcriptionModel" | "rerankingModel" | "videoModel" | "searchModel" | "decision"
+
+/**
+ * One logical model-call attempt in the operation call tree.
+ */
+export interface ModelCallRecord {
+  attempt: number
+  model: RecordedModel
+  parent?: ModelCallRef | null
+  seq: number
+  stepLabel?: string | null
+}
+
+/**
+ * Reference to one logical `(seq, attempt)` entry in `Recording.modelCalls`.
+ */
+export interface ModelCallRef {
+  attempt: number
+  seq: number
+}
 
 /**
  * Model-level capability flags (more precise than provider-level `supports_*`).
@@ -2947,32 +3082,28 @@ export interface Options {
 export type Outcome = "success" | "error" | "cancelled"
 
 /**
- * 最终结果摘要。
+ * Minimal structural error identity persisted under every capture policy.
+ */
+export interface OutcomeError {
+  name: string
+}
+
+/**
+ * Operation outcome summary with payload-bearing fields wrapped in [`Captured`].
  */
 export interface OutcomeRecord {
-  /**
-   * The result `decide` returned (`DecideResult`), independent of a
-   * provider's wire format.
-   */
-  decisionResult?: unknown
-  error?: string | null
-  /**
-   * Lossless structured domain error. In particular, `RetryError.errors`
-   * keeps the complete attempt history rather than only its display text.
-   */
-  errorValue?: unknown
+  decisionResult: CapturedJsonValue
+  error?: OutcomeError | null
+  errorDetail: CapturedErrorDetail
   finishReason?: string | null
   status: OutcomeStatus
-  /**
-   * 序列化的 Usage。
-   */
   usage?: unknown
 }
 
 /**
- * 调用终结状态。
+ * Terminal operation status persisted in Schema 3.
  */
-export type OutcomeStatus = "success" | "pending" | "error" | "incomplete" | "cancelled"
+export type OutcomeStatus = "success" | "error" | "incomplete" | "cancelled"
 
 /**
  * What the final text of a generation is parsed into.
@@ -3195,29 +3326,6 @@ export interface ProviderModelParams {
   modelId: string
 }
 
-/**
- * ② 配置侧:provider 身份(请求回放重建用)。
- *
- * 只记身份,不记配置:回放时按 `provider_id` + `model_id` 重新构建 model,
- * 凭证与 base URL 只来自环境/registry(RFC-0036 §3.3)。
- */
-export interface ProviderRecord {
-  /**
-   * `model.model_id()`,如 "gpt-4o"。
-   */
-  modelId: string
-  /**
-   * `model.provider()`,如 "openai.chat"。
-   */
-  provider: string
-  /**
-   * provider 名(registry 名),回放重建的查找键,如 "openai"、"deepseek"。
-   * Empty in a recording written by aimux 0.5 or earlier, which has none
-   * ([`Self::registry_id`]).
-   */
-  providerId: string
-}
-
 export interface ProviderSettings {
   accessKeyId?: StringOrEnv | null
   accessToken?: StringOrEnv | null
@@ -3416,6 +3524,37 @@ export interface ReasoningSpec {
  */
 export type ReasoningVisibility = "Hidden" | "Summary" | "Full" | "Mixed" | "Omitted" | "Other"
 
+/**
+ * Exchange phase relative to the enclosing operation.
+ */
+export type RecordedExchangePhase = "prepare" | "model" | "auxiliary"
+
+/**
+ * One ordered HTTP header entry; `value` is omitted when withheld by policy.
+ */
+export interface RecordedHeader {
+  name: string
+  value?: string | null
+}
+
+/**
+ * Provider/model identity pair (`model.provider()`, `model.model_id()`).
+ */
+export interface RecordedModel {
+  modelId: string
+  provider: string
+}
+
+/**
+ * Structured registry model reference stored on `Recording.target.modelRef`.
+ */
+export interface RecordedModelRef {
+  key: string
+  method: string
+  modelId: string
+  namespace: string
+}
+
 export interface RecorderExport {
   jsonl: string
 }
@@ -3442,69 +3581,38 @@ export type RecorderStats =
   }
 
 /**
- * 一次完整调用的录制记录(三层 + call_id 关联)。
+ * Complete Schema 3 recording envelope for one operation.
  */
 export interface Recording {
-  /**
-   * 暴露逻辑调用 ID,关联三层。
-   */
   callId: string
-  /**
-   * wire 是否完整(流式 body 未补全时为 false;由 writer 标记)。A call
-   * that lost an event (full queue, writer gone) or was marked
-   * inconsistent (duplicate attempt, unmatched update) is never complete.
-   */
+  capturePolicy: CapturePolicy
   complete: boolean
-  /**
-   * ③ HTTP 侧:实际 wire 交换(per-attempt 一条)。
-   */
-  exchanges: Array<HttpExchange>
-  /**
-   * ① 输入侧:调用参数(prompt + options)。
-   */
-  input: InputRecord
-  /**
-   * 最终结果摘要(状态 + finish_reason + usage)。
-   */
+  exchanges: Array<Exchange>
+  input: CapturedInput
+  modelCalls: Array<ModelCallRecord>
+  operation: RecordingOperation
   outcome: OutcomeRecord
-  /**
-   * ② 配置侧:provider 身份与配置。
-   */
-  provider: ProviderRecord
-  /**
-   * ISO 8601 时间戳。
-   */
   recordedAt: string
-  /**
-   * 格式版本。Written as [`RECORDING_SCHEMA`]; schemas 1 and 2 are read.
-   * Recordings written by aimux 0.5 and earlier also carry a configuration
-   * snapshot under `provider` (base URL, key source, profile, provider
-   * options), which is ignored, and write the envelope's keys snake_case
-   * (`call_id`, `recorded_at`, ...), which are read as aliases of the
-   * camelCase keys this version writes.
-   */
+  replayability: Replayability
   schema: number
-  /**
-   * 会话归组(RFC-0024 P3):所在会话 id。None = 未归组(无 session_id 且
-   * 推断关闭)。由 `Recorder::record_session` 填充,写入 InputRecord 之前
-   * 或之后均可(writer 端按 call_id 合并)。
-   */
   sessionId?: string | null
-  /**
-   * 会话内步号(0 起,由 SessionStore 分配)。与 `session_id` 同生命周期。
-   */
-  step?: number | null
-  /**
-   * 传输层封闭信号:层 B 声明"不再有 exchange"(P1:层 A 收尾自动发;
-   * P2:由层 B 发送)。false = 仍可能来 exchange(记录暂不可定稿)。
-   */
+  sessionStep?: number | null
+  target: RecordingTarget
   transportClosed: boolean
 }
 
 /**
- * Operation stored in a unified recording. Older recordings are language calls.
+ * Recorded operation kind.
  */
 export type RecordingOperation = "language-model" | "decision"
+
+/**
+ * Operation target metadata.
+ */
+export interface RecordingTarget {
+  model: RecordedModel
+  modelRef?: RecordedModelRef | null
+}
 
 export interface RegistryCreateParams {
   entries: Array<RegistryEntry>
@@ -3602,21 +3710,34 @@ export interface ReplayPlannedCall {
   callId: string
   liveSupported: boolean
   operation: RecordingOperation
-  provider: ProviderRecord
+  replayability: Replayability
   requiresTarget: boolean
+  target: RecordingTarget
 }
 
 export interface ReplayRecordingInfo {
   callId: string
+  capturePolicy: CapturePolicy
   complete: boolean
+  errorCode?: number | null
   exchangeCount: number
   operation: RecordingOperation
-  provider: ProviderRecord
+  replayability: Replayability
+  target: RecordingTarget
   transportClosed: boolean
 }
 
 export interface ReplaySessionHandle {
   handle: HandleId
+}
+
+/**
+ * Computed replayability flags and machine-readable reason codes.
+ */
+export interface Replayability {
+  live: boolean
+  mock: boolean
+  reasons: Array<string>
 }
 
 /**
@@ -3760,6 +3881,14 @@ export interface RerankingResult {
 }
 
 /**
+ * One raw response body chunk with microsecond offset from exchange start.
+ */
+export interface ResponseChunk {
+  data: string
+  offsetUs: number
+}
+
+/**
  * Response information for telemetry and debugging.
  *
  * Aligned with the `response` object that appears on most V4 model results.
@@ -3789,20 +3918,6 @@ export interface ResponseInfo {
    * Timestamp for the start of the generated response (`toISOString()` in the JSON).
    */
   timestamp?: Timestamp | null
-}
-
-export interface ResponseRecord {
-  /**
-   * 非流式:完整 JSON;流式:原始 SSE 拼接文本(上限截断)。
-   */
-  body?: string | null
-  headers: Array<Array<string>>
-  status: number
-  streamChunks?: number | null
-  /**
-   * 首字节延迟(流式)。
-   */
-  ttfbMs?: number | null
 }
 
 /**
@@ -4966,14 +5081,6 @@ export interface TimeoutConfiguration {
  */
 export type Timestamp = string
 
-export interface TimingRecord {
-  /**
-   * ms 级延迟,TS 用 number(远小于 2^53,避免 bigint)。
-   */
-  latencyMs: number
-  ttfbMs?: number | null
-}
-
 /**
  * A tool that can be either a user-defined function tool or a
  * provider-defined tool. Mirrors the V4
@@ -5857,6 +5964,11 @@ export type TranscriptionStreamPart =
  */
 export type TranscriptionTimestampGranularity = "word" | "segment"
 
+/**
+ * Coarse transport error classification recorded on failed exchanges.
+ */
+export type TransportErrorKind = "connect" | "timeout" | "aborted" | "io" | "other"
+
 export type TransportParams =
   | {
     kind: "fetch"
@@ -5882,6 +5994,14 @@ export interface TransportProxy {
   http_url?: string | null
   https_url?: string | null
   no_proxy?: string | null
+}
+
+/**
+ * Byte counts recorded when body capture stops at `RECORDING_BODY_BUDGET`.
+ */
+export interface TruncationInfo {
+  capturedBytes: number
+  originalBytes: number
 }
 
 /**

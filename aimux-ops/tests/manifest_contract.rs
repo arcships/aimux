@@ -537,7 +537,7 @@ fn all_owned_types_publish_schemas_and_family_controls_are_strict() {
         ),
         (
             "recording::CreateRecorderParams",
-            serde_json::json!({"backend":{"type":"ring","capacity":1},"capturePolicy":"full"}),
+            serde_json::json!({"backend":{"type":"ring","capacity":1},"capturePolicy":"payload"}),
         ),
         (
             "replay::ReplayCreateParams",
@@ -610,7 +610,7 @@ fn all_owned_types_publish_schemas_and_family_controls_are_strict() {
         ),
         (
             "recording::CreateRecorderParams",
-            serde_json::json!({"backend":{"type":"ring","unknown":true},"capturePolicy":"full"}),
+            serde_json::json!({"backend":{"type":"ring","unknown":true},"capturePolicy":"payload"}),
         ),
         (
             "replay::ReplayLiveParams",

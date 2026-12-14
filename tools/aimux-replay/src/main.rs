@@ -1,132 +1,134 @@
-//! aimux-replay — RFC-0023 请求回放 CLI(层 2 消费端)。
+//! aimux-replay — Schema 3 recording inspection and live replay CLI (RFC-0048).
 //!
-//! 读录制 jsonl(每行一个 `Recording`,schema 1 或 2),按 `ProviderRecord` 的
-//! `provider_id` + `model_id` 重建 model,再用录制输入经 `replay_with_model`
-//! **重发真实 API**。用途:离线重跑线上流量、改 prompt 重发(A/B)、回归对比、CI 集成。
-//!
-//! 安全:
-//! - `--dry-run` 只打印录制的 provider/model/prompt,**不发请求、
-//!   不输出任何凭据**。
-//! - 重发会消耗真实 token/费用,文档(§3.6.1)已有警示。
-//! - `--mock` 离线回放语言或 decision 录制；真实回放只使用调用方配置，
-//!   不从录制恢复连接设置。语言与 decision 录制都从同一个 registry 重建
-//!   ([`replay_registry`]:全部内置 provider,`--api-key` 替换录制的那个);
-//!   Jev 不在内置集合里,录制指向它时加入,使用显式 key 或 TYPESAFE_API_KEY。
+//! Offline `--mock` transport replay is temporarily removed in Step 3 and restored
+//! in Step 4 using `ReplaySession` + `create_offline_provider`.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use clap::Parser;
 use tokio::runtime::Runtime;
 
 use aimux_core::provider_registry::ProviderRegistry;
-use aimux_devtools::recording::Recording;
-use aimux_devtools::replay::{ReplayOverrides, replay_with_model};
-use aimux_ops::{rebuild_decision_provider, rebuild_provider};
+use aimux_devtools::recording::{Recording, RecordingOperation};
+use aimux_devtools::replay::{
+    ReplayLimits, ReplayOverrides, ReplaySet, replay_decision_with_model, replay_with_model,
+};
 use aimux_provider::language_model_message::{AssistantPart, LanguageModelMessage, UserPart};
+use aimux_provider::provider::LanguageApi;
+use aimux_provider_utils::baseline_exchange_policy;
 
 #[derive(Parser)]
 #[command(
     name = "aimux-replay",
     version,
-    about = "RFC-0023 请求回放:读录制 jsonl,重建 provider 并重发真实 API"
+    about = "Schema 3 recording inspection and live replay CLI"
 )]
 struct Cli {
-    /// 录制 jsonl 文件(每行一个 Recording)。
+    /// Schema 3 recording JSONL file.
     file: PathBuf,
-    /// 仅回放该 call_id(默认全部)。
+    /// Replay only this call_id (default: all recordings in file).
     #[arg(long)]
     call_id: Option<String>,
-    /// 显式 api key;缺省时读 registry 条目的环境变量。
+    /// Explicit provider key for live replay (required when recording has no target.modelRef).
+    #[arg(long)]
+    provider: Option<String>,
+    /// Explicit API key; defaults to the provider's environment variable.
     #[arg(long)]
     api_key: Option<String>,
-    /// 覆盖 prompt(替换所有录制的 prompt;A/B 重发)。
+    /// Override prompt text for language-model live replay.
     #[arg(long)]
     prompt: Option<String>,
-    /// dry-run:打印录制的 provider/model/prompt,不发请求、不输出凭据。
+    /// Print target, recomputed replayability, and input summary without sending requests.
     #[arg(long)]
     dry_run: bool,
-    /// Replay recorded responses offline.
-    #[arg(long)]
-    mock: bool,
 }
 
 fn main() -> Result<()> {
     aimux_devtools::logging::auto_init_from_env();
     let cli = Cli::parse();
-    let recordings = load_recordings(&cli.file)?;
+    let set = load_recordings(&cli.file)?;
 
+    let mut matched = 0usize;
     let mut failures = 0usize;
-    for rec in &recordings {
+    for rec in set.recordings() {
         if let Some(want) = &cli.call_id
             && &rec.call_id != want
         {
             continue;
         }
+        matched += 1;
         let result = if cli.dry_run {
             run_dry(rec)
         } else {
-            run_replay(rec, cli.api_key.as_deref(), cli.prompt.as_deref(), cli.mock)
+            run_replay(
+                rec,
+                cli.provider.as_deref(),
+                cli.api_key.as_deref(),
+                cli.prompt.as_deref(),
+            )
         };
-        match result {
-            Ok(()) => {}
-            Err(e) => {
-                failures += 1;
-                eprintln!("[{}] error: {e:#}", rec.call_id);
-            }
+        if let Err(e) = result {
+            failures += 1;
+            eprintln!("[{}] error: {e:#}", rec.call_id);
         }
     }
 
-    if recordings.is_empty() {
-        bail!("no recordings in '{}'", cli.file.display());
+    if matched == 0 {
+        bail!("no matching recordings in '{}'", cli.file.display());
     }
     if failures > 0 {
-        bail!("{failures}/{} recordings failed", recordings.len());
+        bail!("{failures}/{matched} recordings failed");
     }
     Ok(())
 }
 
-/// 加载 jsonl(空行跳过);任意一行解析失败 → 报错带行号。
-fn load_recordings(path: &PathBuf) -> Result<Vec<Recording>> {
+fn load_recordings(path: &PathBuf) -> Result<ReplaySet> {
     let content = std::fs::read_to_string(path)
         .with_context(|| format!("read recording file '{}'", path.display()))?;
-    let mut out = Vec::new();
-    for (idx, line) in content.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let rec: Recording = serde_json::from_str(line)
-            .with_context(|| format!("parse recording line {}", idx + 1))?;
-        out.push(rec);
-    }
-    Ok(out)
+    ReplaySet::load(&content, ReplayLimits::default())
+        .with_context(|| format!("load Schema 3 recordings from '{}'", path.display()))
 }
 
-/// dry-run:打印将发什么(不含凭据),不重建不请求。
 fn run_dry(rec: &Recording) -> Result<()> {
+    let replayability = rec.replayability(baseline_exchange_policy);
     println!("call_id: {}", rec.call_id);
     println!(
-        "  provider_id: {} / provider: {} / model: {}",
-        rec.provider.provider_id, rec.provider.provider, rec.provider.model_id
+        "  operation: {:?} / provider: {} / model: {}",
+        rec.operation, rec.target.model.provider, rec.target.model.model_id
     );
-    if rec.input.operation == aimux_devtools::recording::RecordingOperation::Decision {
+    if let Some(model_ref) = &rec.target.model_ref {
         println!(
-            "  decision: {} question(s)",
-            rec.input.options["questions"]
-                .as_object()
-                .map_or(0, serde_json::Map::len)
+            "  model_ref: namespace={:?} key={} method={} model_id={}",
+            model_ref.namespace, model_ref.key, model_ref.method, model_ref.model_id
         );
     }
-    println!("  prompt: {} message(s)", rec.input.prompt.len());
-    if let Some(text) = rec.input.prompt.first().and_then(prompt_text) {
-        println!("  first message: {text:?}");
+    println!(
+        "  replayability: mock={} live={} reasons={:?}",
+        replayability.mock, replayability.live, replayability.reasons
+    );
+    match rec.input.as_captured() {
+        Some(input) => {
+            if rec.operation == RecordingOperation::Decision {
+                println!(
+                    "  decision: {} question(s)",
+                    input.options["questions"]
+                        .as_object()
+                        .map_or(0, serde_json::Map::len)
+                );
+            }
+            println!("  prompt: {} message(s)", input.prompt.len());
+            if let Some(text) = input.prompt.first().and_then(prompt_text) {
+                println!("  first message: {text:?}");
+            }
+        }
+        None => println!("  input: unavailable ({})", rec.input.reason_slug()),
     }
     println!("  (dry-run — no request sent)");
     Ok(())
 }
 
-/// 取消息首个文本内容(截断展示用)。
 fn prompt_text(m: &LanguageModelMessage) -> Option<String> {
     match m {
         LanguageModelMessage::System { content, .. } => Some(content.clone()),
@@ -142,37 +144,47 @@ fn prompt_text(m: &LanguageModelMessage) -> Option<String> {
     }
 }
 
-/// 真实回放:重建 provider → replay_with_model → 打印结果。
+fn resolve_target<'a>(
+    rec: &'a Recording,
+    provider_arg: Option<&'a str>,
+) -> Result<(&'a str, Option<&'a str>, &'a str)> {
+    if let Some(provider_id) = provider_arg.filter(|s| !s.trim().is_empty()) {
+        return Ok((provider_id, None, &rec.target.model.model_id));
+    }
+    if let Some(model_ref) = &rec.target.model_ref {
+        return Ok((&model_ref.key, Some(&model_ref.method), &model_ref.model_id));
+    }
+    bail!(
+        "recording '{}' has no target.modelRef; pass --provider <name> for live replay",
+        rec.call_id
+    )
+}
+
 fn run_replay(
     rec: &Recording,
+    provider_arg: Option<&str>,
     api_key: Option<&str>,
     prompt: Option<&str>,
-    mock: bool,
 ) -> Result<()> {
-    if rec.input.operation == aimux_devtools::recording::RecordingOperation::Decision {
+    let (provider_id, method, model_id) = resolve_target(rec, provider_arg)?;
+    let registry = replay_registry(provider_id, api_key)?;
+    let provider = registry
+        .provider(provider_id)
+        .with_context(|| format!("lookup provider '{provider_id}'"))?;
+
+    if rec.operation == RecordingOperation::Decision {
         if prompt.is_some() {
             bail!(
                 "--prompt applies to language recordings; decision replay preserves state/questions"
             );
         }
-        let model: std::sync::Arc<dyn aimux_provider::DecisionModel> = if mock {
-            std::sync::Arc::new(aimux_devtools::replay::MockDecisionReplayModel::new(
-                &rec.provider.provider,
-                &rec.provider.model_id,
-                vec![rec.clone()],
-            )?)
-        } else {
-            let registry = replay_registry(rec.provider.registry_id()?, api_key)?;
-            rebuild_decision_provider(&rec.provider, &registry).with_context(|| {
-                format!(
-                    "rebuild decision provider for '{}'",
-                    rec.provider.provider_id
-                )
+        let model: Arc<dyn aimux_provider::DecisionModel> = provider
+            .decision_model(model_id)
+            .ok_or_else(|| {
+                anyhow::anyhow!("provider '{provider_id}' does not offer decision models")
             })?
-        };
-        let result = Runtime::new()?.block_on(
-            aimux_devtools::replay::replay_decision_with_model(rec, model.as_ref()),
-        )?;
+            .with_context(|| format!("build decision model '{provider_id}/{model_id}'"))?;
+        let result = Runtime::new()?.block_on(replay_decision_with_model(rec, model.as_ref()))?;
         println!(
             "[{}] {} / {} → {}",
             rec.call_id,
@@ -186,16 +198,29 @@ fn run_replay(
         );
         return Ok(());
     }
-    let model: std::sync::Arc<dyn aimux_provider::LanguageModel> = if mock {
-        std::sync::Arc::new(aimux_devtools::replay::MockReplayModel::new(
-            &rec.provider.provider,
-            &rec.provider.model_id,
-            vec![rec.clone()],
-        ))
-    } else {
-        let registry = replay_registry(rec.provider.registry_id()?, api_key)?;
-        rebuild_provider(&rec.provider, &registry)
-            .with_context(|| format!("rebuild provider for '{}'", rec.provider.provider_id))?
+
+    let model: Arc<dyn aimux_provider::LanguageModel> = match method {
+        Some("chat") => provider
+            .language_model_with_api(LanguageApi::Chat, model_id)
+            .ok_or_else(|| anyhow::anyhow!("provider '{provider_id}' does not offer chat API"))??,
+        Some("responses") => provider
+            .language_model_with_api(LanguageApi::Responses, model_id)
+            .ok_or_else(|| {
+                anyhow::anyhow!("provider '{provider_id}' does not offer responses API")
+            })??,
+        Some("completion") => provider
+            .language_model_with_api(LanguageApi::Completion, model_id)
+            .ok_or_else(|| {
+                anyhow::anyhow!("provider '{provider_id}' does not offer completion API")
+            })??,
+        Some("messages") => provider
+            .language_model_with_api(LanguageApi::Messages, model_id)
+            .ok_or_else(|| {
+                anyhow::anyhow!("provider '{provider_id}' does not offer messages API")
+            })??,
+        _ => provider
+            .language_model(model_id)
+            .with_context(|| format!("build language model '{provider_id}/{model_id}'"))?,
     };
 
     let overrides = prompt.map(|text| ReplayOverrides {
@@ -210,8 +235,8 @@ fn run_replay(
     println!(
         "[{}] {} / {} → finish={:?}",
         rec.call_id,
-        rec.provider.provider,
-        rec.provider.model_id,
+        rec.target.model.provider,
+        rec.target.model.model_id,
         result.finish_reason()
     );
     let text = result.text();
@@ -221,11 +246,6 @@ fn run_replay(
     Ok(())
 }
 
-/// The providers live replay rebuilds a recorded model from, for language and
-/// decision recordings alike: every built-in provider with default settings
-/// (`default_providers()`), the recorded one created again with `api_key`
-/// when given. Jev, the decision provider outside the built-in set, is added
-/// when the recording names it, with `api_key` or `TYPESAFE_API_KEY`.
 fn replay_registry(provider_id: &str, api_key: Option<&str>) -> Result<ProviderRegistry> {
     let mut providers = aimux_providers::default_providers();
     if provider_id == "jev" {
@@ -235,7 +255,7 @@ fn replay_registry(provider_id: &str, api_key: Option<&str>) -> Result<ProviderR
         };
         providers.insert(
             provider_id.to_string(),
-            std::sync::Arc::new(aimux_providers::JevProvider::new(config)),
+            Arc::new(aimux_providers::JevProvider::new(config)),
         );
     } else if let Some(key) = api_key {
         providers.insert(
@@ -278,12 +298,9 @@ mod tests {
 
     use super::*;
 
-    /// The OpenAI Decisions contract fixture of the provider tests.
     const OPENAI_DECISIONS: &str =
         include_str!("../../../aimux-providers/tests/fixtures/openai_decisions.json");
 
-    /// An HTTP server on a thread that answers every request with `body` and
-    /// keeps each raw request.
     fn serve(body: String) -> (String, Arc<Mutex<Vec<String>>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/v1", listener.local_addr().unwrap());
@@ -325,9 +342,7 @@ mod tests {
         (url, seen)
     }
 
-    /// Sets an environment variable for the test and restores it on drop.
     struct EnvVar(&'static str, Option<std::ffi::OsString>);
-
     impl EnvVar {
         fn set(name: &'static str, value: &str) -> Self {
             let previous = std::env::var_os(name);
@@ -336,7 +351,6 @@ mod tests {
             Self(name, previous)
         }
     }
-
     impl Drop for EnvVar {
         fn drop(&mut self) {
             // SAFETY: as in `set`.
@@ -349,13 +363,8 @@ mod tests {
         }
     }
 
-    /// B17: a decision recording of a provider other than Jev replays live
-    /// through the registry the language path uses. The recorded OpenAI
-    /// decision is rebuilt from `default_providers()` with `--api-key` and
-    /// sent again (`OPENAI_BASE_URL` points the default provider at the
-    /// local server).
     #[test]
-    fn an_openai_decision_recording_replays_live() {
+    fn an_openai_decision_recording_replays_live_with_explicit_provider() {
         let fixture: Value = serde_json::from_str(OPENAI_DECISIONS).unwrap();
         let (base_url, seen) = serve(fixture["response"].to_string());
 
@@ -378,11 +387,12 @@ mod tests {
             .block_on(devtools.scope(decide(model.as_ref(), options)))
             .unwrap();
         let rec = recorder.completed().pop().expect("one recording");
-        assert_eq!(rec.input.operation, RecordingOperation::Decision);
-        assert_eq!(rec.provider.provider_id, "openai");
+        assert_eq!(rec.operation, RecordingOperation::Decision);
+        assert_eq!(rec.target.model.provider, "openai");
+        assert!(run_replay(&rec, None, Some("replay-key"), None).is_err());
 
         let _base_url = EnvVar::set("OPENAI_BASE_URL", &base_url);
-        run_replay(&rec, Some("replay-key"), None, false).unwrap();
+        run_replay(&rec, Some("openai"), Some("replay-key"), None).unwrap();
 
         let seen = seen.lock().unwrap();
         assert_eq!(seen.len(), 2, "the recorded call and its replay");
@@ -393,9 +403,6 @@ mod tests {
         );
     }
 
-    /// Every decision provider resolves in the replay registry: a built-in
-    /// one by its name, Jev when the recording names it; an unknown name is
-    /// reported.
     #[test]
     fn the_replay_registry_holds_every_decision_provider() {
         let registry = replay_registry("ollama", None).unwrap();
@@ -414,8 +421,7 @@ mod tests {
                 .decision_model("m")
                 .is_some_and(|model| model.is_ok())
         );
-        let record = aimux_devtools::recording::ProviderRecord::new("no-such", "no-such", "m");
         let registry = replay_registry("no-such", None).unwrap();
-        assert!(rebuild_decision_provider(&record, &registry).is_err());
+        assert!(registry.provider("no-such").is_err());
     }
 }

@@ -1,14 +1,19 @@
-//! Model-level replay using existing core recordings and caller-owned live targets.
-//! Transport replay is Future (G-c); recording schema migration remains G-b.
+//! Replay operations over validated Schema 3 [`ReplaySet`] collections
+//! (RFC-0048 §4.3 / §7). Transport offline replay ops land in Step 4.
 
 use std::sync::Arc;
 
-use aimux_devtools::recording::{Recording, RecordingOperation};
-use aimux_devtools::replay::{MockReplayModel, replay_decision_with_model, replay_with_model};
+use aimux_devtools::recording::{
+    CapturePolicy, RecordingOperation, RecordingTarget, Replayability,
+};
+use aimux_devtools::replay::{
+    ReplayError, ReplayLimits, ReplaySet, replay_decision_with_model, replay_with_model,
+};
+use aimux_provider_utils::baseline_exchange_policy;
 use serde::{Deserialize, Serialize};
 
 use crate::dispatch::{CallFuture, Ctx, Handler, Params, Target, decode};
-use crate::envelope::{OpsError, ProtocolError};
+use crate::envelope::{OpsError, ProtocolError, aimux_error_code_by_name};
 use crate::handle::{Entry, HandleId, HandleKind, HandleRegistry};
 use crate::op::{Cancellation, OpDescriptor, OpMode, RequestBytePolicy, Scope, TypeRef};
 use crate::ops::operation::EmptyParams;
@@ -31,7 +36,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         result_ownership: "owned",
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "none",
-        source_symbols: &["aimux_mock_replay_new"],
+        source_symbols: &["aimux_devtools::replay::ReplaySet::load"],
     },
     OpDescriptor {
         name: "replay.capabilities",
@@ -69,7 +74,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         result_ownership: "owned",
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "none",
-        source_symbols: &["aimux_devtools::replay::MockReplayModel::recordings"],
+        source_symbols: &["aimux_devtools::replay::ReplaySet::recordings"],
     },
     OpDescriptor {
         name: "replay.dryRun",
@@ -88,7 +93,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         result_ownership: "owned",
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "none",
-        source_symbols: &["aimux_devtools::recording::Recording"],
+        source_symbols: &["aimux_devtools::recording::Recording::replayability"],
     },
     OpDescriptor {
         name: "replay.live",
@@ -117,9 +122,13 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         result_ownership: "owned",
         request_byte_policy: RequestBytePolicy::Json,
         retry_owner: "core",
-        source_symbols: &["aimux_devtools::replay::replay_with_model"],
+        source_symbols: &[
+            "aimux_devtools::replay::replay_with_model",
+            "aimux_devtools::replay::replay_decision_with_model",
+        ],
     },
 ];
+
 pub(crate) fn register(r: &mut Vec<(&'static OpDescriptor, Handler)>) {
     for (op, handler) in OPS
         .iter()
@@ -166,11 +175,15 @@ pub struct ReplayInspection {
 #[serde(rename_all = "camelCase")]
 struct ReplayRecordingInfo {
     call_id: String,
-    provider: aimux_devtools::recording::ProviderRecord,
+    target: RecordingTarget,
     operation: RecordingOperation,
+    capture_policy: CapturePolicy,
     complete: bool,
     transport_closed: bool,
     exchange_count: usize,
+    replayability: Replayability,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error_code: Option<i32>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -182,8 +195,9 @@ pub struct ReplayPlan {
 #[serde(rename_all = "camelCase")]
 struct ReplayPlannedCall {
     call_id: String,
-    provider: aimux_devtools::recording::ProviderRecord,
+    target: RecordingTarget,
     operation: RecordingOperation,
+    replayability: Replayability,
     live_supported: bool,
     requires_target: bool,
 }
@@ -202,45 +216,20 @@ fn invalid(message: impl Into<String>) -> OpsError {
 
 use crate::dispatch::serialize_result as serialize;
 
-fn session(target: Target) -> Result<Arc<MockReplayModel>, OpsError> {
+fn session(target: Target) -> Result<Arc<ReplaySet>, OpsError> {
     match target {
         Target::Handle(Entry::ReplaySession(session)) => Ok(session),
         _ => Err(ProtocolError::InvalidState("expected replay session target".into()).into()),
     }
 }
 
-fn from_jsonl(jsonl: &str) -> Result<MockReplayModel, OpsError> {
-    let mut recordings: Vec<Recording> = Vec::new();
-    for (index, line) in jsonl.lines().enumerate() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        // Use the same canonical reader as aimux_mock_replay_new. G-b leaves
-        // the existing schema/alias handling in core until RFC-0041.
-        let recording: Recording = serde_json::from_str(line)
-            .map_err(|error| invalid(format!("recordingsJsonl line {}: {error}", index + 1)))?;
-        if recording.call_id.is_empty() || recordings.iter().any(|r| r.call_id == recording.call_id)
-        {
-            return Err(invalid("recording callId must be nonempty and unique"));
-        }
-        recordings.push(recording);
-    }
-    let first = recordings
-        .first()
-        .ok_or_else(|| invalid("recordingsJsonl: no recordings"))?;
-    Ok(MockReplayModel::new(
-        first.provider.provider.clone(),
-        first.provider.model_id.clone(),
-        recordings,
-    ))
-}
-
 fn create(ctx: Ctx, _target: Target, params: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let params: ReplayCreateParams = decode(params)?;
-        let session = from_jsonl(&params.recordings_jsonl)?;
+        let set = ReplaySet::load(&params.recordings_jsonl, ReplayLimits::default())
+            .map_err(OpsError::Replay)?;
         let handle =
-            HandleRegistry::global().insert(ctx.owner, Entry::ReplaySession(Arc::new(session)))?;
+            HandleRegistry::global().insert(ctx.owner, Entry::ReplaySession(Arc::new(set)))?;
         serialize(ReplaySessionHandle { handle })
     })
 }
@@ -266,11 +255,18 @@ fn inspect(_ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
                 .iter()
                 .map(|r| ReplayRecordingInfo {
                     call_id: r.call_id.clone(),
-                    provider: r.provider.clone(),
-                    operation: r.input.operation,
+                    target: r.target.clone(),
+                    operation: r.operation,
+                    capture_policy: r.capture_policy,
                     complete: r.complete,
                     transport_closed: r.transport_closed,
                     exchange_count: r.exchanges.len(),
+                    replayability: r.replayability(baseline_exchange_policy),
+                    error_code: r
+                        .outcome
+                        .error
+                        .as_ref()
+                        .and_then(|err| aimux_error_code_by_name(&err.name)),
                 })
                 .collect(),
         })
@@ -285,12 +281,16 @@ fn dry_run(_ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
             calls: session
                 .recordings()
                 .iter()
-                .map(|r| ReplayPlannedCall {
-                    call_id: r.call_id.clone(),
-                    provider: r.provider.clone(),
-                    operation: r.input.operation,
-                    live_supported: true,
-                    requires_target: true,
+                .map(|r| {
+                    let replayability = r.replayability(baseline_exchange_policy);
+                    ReplayPlannedCall {
+                        call_id: r.call_id.clone(),
+                        target: r.target.clone(),
+                        operation: r.operation,
+                        live_supported: replayability.live,
+                        requires_target: r.target.model_ref.is_none(),
+                        replayability,
+                    }
                 })
                 .collect(),
         })
@@ -301,46 +301,58 @@ fn live(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let params: ReplayLiveParams = decode(params)?;
         let session = session(target)?;
-        let recording = session
-            .recordings()
-            .iter()
-            .find(|r| r.call_id == params.call_id)
-            .ok_or_else(|| invalid("callId is not in this replay session"))?;
-        let model_kind = match recording.input.operation {
+        let recording = session.get(&params.call_id).map_err(OpsError::Replay)?;
+        let model_kind = match recording.operation {
             RecordingOperation::LanguageModel => HandleKind::Language,
             RecordingOperation::Decision => HandleKind::Decision,
         };
-        let (handle, kind) = match params.target {
-            LiveTarget::Model { handle } => (handle, model_kind),
-            LiveTarget::Registry { handle } => (handle, HandleKind::Registry),
+        let (resolved_entry, target_ref) = match params.target {
+            LiveTarget::Model { handle } => {
+                let entry = HandleRegistry::global().get(ctx.owner, handle, &[model_kind])?;
+                let target_ref = crate::ops::registry::single_target_ref(ctx.owner, &entry);
+                (entry, target_ref)
+            }
+            LiveTarget::Registry { handle } => {
+                let entry =
+                    HandleRegistry::global().get(ctx.owner, handle, &[HandleKind::Registry])?;
+                let model_ref = recording.target.model_ref.as_ref().ok_or_else(|| {
+                    invalid(
+                        "recording has no target.modelRef; pass an explicit model handle for replay.live",
+                    )
+                })?;
+                let resolved =
+                    crate::ops::registry::resolve_recorded_model(ctx.owner, &entry, model_ref)?;
+                if resolved.kind() != model_kind {
+                    return Err(invalid(format!(
+                        "target.modelRef method '{}' resolved {:?}, expected {:?}",
+                        model_ref.method,
+                        resolved.kind(),
+                        model_kind
+                    )));
+                }
+                let target_ref = Some(aimux_core::observation::CallTargetRef {
+                    namespace: Arc::from(model_ref.namespace.as_str()),
+                    key: Arc::from(model_ref.key.as_str()),
+                    method: Arc::from(model_ref.method.as_str()),
+                    model_id: Arc::from(model_ref.model_id.as_str()),
+                });
+                (resolved, target_ref)
+            }
         };
-        let entry = HandleRegistry::global().get(ctx.owner, handle, &[kind])?;
-        let target_ref = matches!(params.target, LiveTarget::Model { .. })
-            .then(|| crate::ops::registry::single_target_ref(ctx.owner, &entry))
-            .flatten();
+        let replayability = recording.replayability(baseline_exchange_policy);
+        if !replayability.live {
+            return Err(OpsError::Replay(ReplayError::ReplayNotPossible {
+                reasons: replayability.reasons,
+            }));
+        }
         let result = crate::owner_devtools::scope_owner_call(ctx.owner, target_ref, async {
-            match entry {
+            match resolved_entry {
                 Entry::Language(model) => Ok::<_, OpsError>(ReplayLiveResult::Language(
                     replay_with_model(recording, model.as_ref(), None).await?,
                 )),
                 Entry::Decision(model) => Ok(ReplayLiveResult::Decision(
                     replay_decision_with_model(recording, model.as_ref()).await?,
                 )),
-                Entry::Registry(registry) => match recording.input.operation {
-                    RecordingOperation::LanguageModel => {
-                        let model = crate::rebuild_provider(&recording.provider, &registry)?;
-                        Ok(ReplayLiveResult::Language(
-                            replay_with_model(recording, model.as_ref(), None).await?,
-                        ))
-                    }
-                    RecordingOperation::Decision => {
-                        let model =
-                            crate::rebuild_decision_provider(&recording.provider, &registry)?;
-                        Ok(ReplayLiveResult::Decision(
-                            replay_decision_with_model(recording, model.as_ref()).await?,
-                        ))
-                    }
-                },
                 _ => {
                     Err(ProtocolError::InvalidState("unexpected replay target kind".into()).into())
                 }

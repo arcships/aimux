@@ -1,6 +1,6 @@
 {
   "abiVersion": 65536,
-  "digest": "295712fdb686acad05b1632178140871526b35e4927bc3ef2c7a3a345458925c",
+  "digest": "f5ca261c700f29bbfad9d8d6092a4d81f573d87691f5e705907c0b32aaf10e09",
   "errorCodes": [
     {
       "aliases": [],
@@ -162,6 +162,72 @@
     },
     {
       "aliases": [],
+      "code": 106,
+      "kind": "recording",
+      "name": "UnsupportedRecordingSchema"
+    },
+    {
+      "aliases": [],
+      "code": 107,
+      "kind": "recording",
+      "name": "InvalidFixture"
+    },
+    {
+      "aliases": [],
+      "code": 108,
+      "kind": "recording",
+      "name": "ReplayNotPossible"
+    },
+    {
+      "aliases": [],
+      "code": 109,
+      "kind": "recording",
+      "name": "OfflineConstructionUnavailable"
+    },
+    {
+      "aliases": [],
+      "code": 110,
+      "kind": "recording",
+      "name": "ReplayMiss"
+    },
+    {
+      "aliases": [],
+      "code": 111,
+      "kind": "recording",
+      "name": "ReplayAmbiguous"
+    },
+    {
+      "aliases": [],
+      "code": 112,
+      "kind": "recording",
+      "name": "ReplayOutOfOrder"
+    },
+    {
+      "aliases": [],
+      "code": 113,
+      "kind": "recording",
+      "name": "ReplayUnusedExchange"
+    },
+    {
+      "aliases": [],
+      "code": 114,
+      "kind": "recording",
+      "name": "ReplayCancelled"
+    },
+    {
+      "aliases": [],
+      "code": 115,
+      "kind": "recording",
+      "name": "ReplayResourceLimit"
+    },
+    {
+      "aliases": [],
+      "code": 116,
+      "kind": "recording",
+      "name": "ReplayBeyondRecording"
+    },
+    {
+      "aliases": [],
       "code": 200,
       "kind": "binding",
       "name": "NullPointer"
@@ -271,7 +337,7 @@
     "SessionStore",
     "ReplaySession"
   ],
-  "inputHash": "295712fdb686acad05b1632178140871526b35e4927bc3ef2c7a3a345458925c",
+  "inputHash": "f5ca261c700f29bbfad9d8d6092a4d81f573d87691f5e705907c0b32aaf10e09",
   "manifestRevision": "1",
   "ops": [
     {
@@ -1526,7 +1592,7 @@
       "sideEffects": true,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_mock_replay_new"
+        "aimux_devtools::replay::ReplaySet::load"
       ],
       "terminalType": null
     },
@@ -1548,7 +1614,7 @@
       "sideEffects": false,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_devtools::recording::Recording"
+        "aimux_devtools::recording::Recording::replayability"
       ],
       "terminalType": null
     },
@@ -1570,7 +1636,7 @@
       "sideEffects": false,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_devtools::replay::MockReplayModel::recordings"
+        "aimux_devtools::replay::ReplaySet::recordings"
       ],
       "terminalType": null
     },
@@ -1607,7 +1673,8 @@
       "sideEffects": true,
       "sinceOpsVersion": "1.0",
       "sourceSymbolInventory": [
-        "aimux_devtools::replay::replay_with_model"
+        "aimux_devtools::replay::replay_with_model",
+        "aimux_devtools::replay::replay_decision_with_model"
       ],
       "terminalType": null
     },
@@ -3700,7 +3767,8 @@
       },
       "CapturePolicy": {
         "enum": [
-          "full"
+          "metadata",
+          "payload"
         ],
         "type": "string"
       },
@@ -11430,6 +11498,342 @@
         ],
         "type": "string"
       },
+      "CapturePolicy": {
+        "description": "Recording capture policy (RFC-0048 §3 / §7).",
+        "oneOf": [
+          {
+            "const": "metadata",
+            "description": "Captures structure, timing, headers allowlist, and status only; forbids payload values.",
+            "type": "string"
+          },
+          {
+            "const": "payload",
+            "description": "Captures eligible inputs, request bodies, response chunks, and verified error/decision payloads.",
+            "type": "string"
+          }
+        ]
+      },
+      "CapturedBase64": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "captured"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "$ref": "#/typeDefs/output/ForbiddenReason"
+              },
+              "type": {
+                "const": "forbidden"
+              }
+            },
+            "required": [
+              "type",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "$ref": "#/typeDefs/output/MissingReason"
+              },
+              "type": {
+                "const": "missing"
+              }
+            },
+            "required": [
+              "type",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "not-applicable"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "CapturedChunks": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "captured"
+              },
+              "value": {
+                "items": {
+                  "$ref": "#/typeDefs/output/ResponseChunk"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "$ref": "#/typeDefs/output/ForbiddenReason"
+              },
+              "type": {
+                "const": "forbidden"
+              }
+            },
+            "required": [
+              "type",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "$ref": "#/typeDefs/output/MissingReason"
+              },
+              "type": {
+                "const": "missing"
+              }
+            },
+            "required": [
+              "type",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "not-applicable"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "CapturedErrorDetail": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "captured"
+              },
+              "value": {
+                "$ref": "#/typeDefs/output/ErrorDetail"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "$ref": "#/typeDefs/output/ForbiddenReason"
+              },
+              "type": {
+                "const": "forbidden"
+              }
+            },
+            "required": [
+              "type",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "$ref": "#/typeDefs/output/MissingReason"
+              },
+              "type": {
+                "const": "missing"
+              }
+            },
+            "required": [
+              "type",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "not-applicable"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "CapturedInput": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "captured"
+              },
+              "value": {
+                "$ref": "#/typeDefs/output/InputRecord"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "$ref": "#/typeDefs/output/ForbiddenReason"
+              },
+              "type": {
+                "const": "forbidden"
+              }
+            },
+            "required": [
+              "type",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "$ref": "#/typeDefs/output/MissingReason"
+              },
+              "type": {
+                "const": "missing"
+              }
+            },
+            "required": [
+              "type",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "not-applicable"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "CapturedJsonValue": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "captured"
+              },
+              "value": true
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "$ref": "#/typeDefs/output/ForbiddenReason"
+              },
+              "type": {
+                "const": "forbidden"
+              }
+            },
+            "required": [
+              "type",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "$ref": "#/typeDefs/output/MissingReason"
+              },
+              "type": {
+                "const": "missing"
+              }
+            },
+            "required": [
+              "type",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "not-applicable"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Catalogue": {
         "description": "In-memory catalogue: per-provider model specs, keyed by aimux provider\nname then model id.",
         "properties": {
@@ -12435,6 +12839,21 @@
         "description": "The error another error was built from: the AI SDK's `cause`.\n\nAn aimux error stays whole, as the AI SDK nests a `JSONParseError` in an\n`APICallError`; any other error is a [`SourceError`]. The JSON form is the\nnested error itself: a `name`-tagged aimux error, or `{ message, cause }`.",
         "x-aimux-codec": "ordered-untagged"
       },
+      "ErrorDetail": {
+        "additionalProperties": false,
+        "description": "Provenance-verified error message and structured AI SDK error value.",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "value": true
+        },
+        "required": [
+          "message",
+          "value"
+        ],
+        "type": "object"
+      },
       "ErrorDomain": {
         "enum": [
           "aimux",
@@ -12466,6 +12885,208 @@
           "message",
           "error"
         ],
+        "type": "object"
+      },
+      "Exchange": {
+        "additionalProperties": false,
+        "description": "One transport-leaf HTTP exchange.",
+        "properties": {
+          "boundary": {
+            "$ref": "#/typeDefs/output/ExchangeBoundary"
+          },
+          "chunks": {
+            "$ref": "#/typeDefs/output/CapturedChunks"
+          },
+          "exchangeId": {
+            "type": "string"
+          },
+          "exchangeIndex": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "modelCall": {
+            "$ref": "#/typeDefs/output/ModelCallRef"
+          },
+          "phase": {
+            "$ref": "#/typeDefs/output/RecordedExchangePhase"
+          },
+          "request": {
+            "$ref": "#/typeDefs/output/ExchangeRequest"
+          },
+          "response": {
+            "anyOf": [
+              {
+                "$ref": "#/typeDefs/output/ExchangeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "terminal": {
+            "anyOf": [
+              {
+                "$ref": "#/typeDefs/output/ExchangeTerminal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timing": {
+            "$ref": "#/typeDefs/output/ExchangeTiming"
+          },
+          "truncated": {
+            "anyOf": [
+              {
+                "$ref": "#/typeDefs/output/TruncationInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "exchangeId",
+          "phase",
+          "modelCall",
+          "exchangeIndex",
+          "boundary",
+          "request",
+          "chunks",
+          "timing"
+        ],
+        "type": "object"
+      },
+      "ExchangeBoundary": {
+        "description": "Fixed observation boundary marker for Schema 3 HTTP exchanges.",
+        "enum": [
+          "transport-leaf"
+        ],
+        "type": "string"
+      },
+      "ExchangeRequest": {
+        "additionalProperties": false,
+        "description": "Observed transport-leaf HTTP request.",
+        "properties": {
+          "body": {
+            "$ref": "#/typeDefs/output/CapturedBase64"
+          },
+          "headers": {
+            "items": {
+              "$ref": "#/typeDefs/output/RecordedHeader"
+            },
+            "type": "array"
+          },
+          "method": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "url",
+          "headers",
+          "body"
+        ],
+        "type": "object"
+      },
+      "ExchangeResponse": {
+        "additionalProperties": false,
+        "description": "Observed transport-leaf HTTP response head.",
+        "properties": {
+          "headers": {
+            "items": {
+              "$ref": "#/typeDefs/output/RecordedHeader"
+            },
+            "type": "array"
+          },
+          "status": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "headers"
+        ],
+        "type": "object"
+      },
+      "ExchangeTerminal": {
+        "description": "Terminal state of one HTTP exchange.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "eof",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "$ref": "#/typeDefs/output/TransportErrorKind"
+              },
+              "type": {
+                "const": "error",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "abandoned",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ExchangeTiming": {
+        "additionalProperties": false,
+        "description": "Relative microsecond timestamps measured from exchange start.",
+        "properties": {
+          "responseHeadOffsetUs": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "terminalOffsetUs": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "FileBytes": {
@@ -12668,6 +13289,17 @@
             "type": "string"
           }
         ]
+      },
+      "ForbiddenReason": {
+        "description": "Reason a field value was withheld by capture or sensitivity policy.",
+        "enum": [
+          "capture-policy",
+          "sensitive-field",
+          "unknown-media",
+          "unparsed",
+          "unverified-text"
+        ],
+        "type": "string"
       },
       "FunctionTool": {
         "description": "A tool definition passed to the model in `CallOptions.tools`.",
@@ -13188,102 +13820,6 @@
         ],
         "type": "object"
       },
-      "HttpExchange": {
-        "description": "③ HTTP 侧:单次 attempt 的 wire 交换。",
-        "properties": {
-          "attempt": {
-            "description": "Core operation attempt, starting at 1. Attempt numbers are unique\nacross the whole call, including composite child steps, so\n`(attempt, exchange_index)` alone still identifies an exchange.",
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "error": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "exchangeIndex": {
-            "default": 0,
-            "description": "HTTP exchange within the operation attempt, starting at 1.",
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "finalized": {
-            "default": true,
-            "description": "流式:该 exchange 是否已终结(收到 response 补全)。非流式恒 true。",
-            "type": "boolean"
-          },
-          "request": {
-            "$ref": "#/typeDefs/output/HttpRecord"
-          },
-          "response": {
-            "anyOf": [
-              {
-                "$ref": "#/typeDefs/output/ResponseRecord"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "None = 请求失败未获响应。"
-          },
-          "step": {
-            "description": "Composite step this exchange belongs to (e.g. `router[0]:openai/gpt-4o`\nor `moa.ref[1]:...`). `None` for a plain, non-composite operation.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "timing": {
-            "$ref": "#/typeDefs/output/TimingRecord"
-          }
-        },
-        "required": [
-          "attempt",
-          "exchangeIndex",
-          "request",
-          "timing",
-          "finalized"
-        ],
-        "type": "object"
-      },
-      "HttpRecord": {
-        "properties": {
-          "body": {
-            "description": "明文(脱敏后);None = 无 body。",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "headers": {
-            "description": "敏感头(authorization/cookie/含 api-key/key/x-amz-security-token 等)已脱敏为 \"\\[REDACTED\\]\"。",
-            "items": {
-              "items": {
-                "type": "string"
-              },
-              "maxItems": 2,
-              "minItems": 2,
-              "type": "array"
-            },
-            "type": "array"
-          },
-          "method": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "method",
-          "url",
-          "headers"
-        ],
-        "type": "object"
-      },
       "ImageOutputs": {
         "description": "The generated images, returned as a homogeneous collection.\n\nThe TS result type is `Array<string> | Array<Uint8Array>` — i.e. either all\nbase64 strings or all binary blobs, never mixed. This enum models that\nunion. Providers should return data without unnecessary conversion: if the\nupstream API returns base64, return [`ImageOutputs::Base64`]; if binary,\nreturn [`ImageOutputs::Binary`].\n\nThe JSON is an array of base64 strings either way, as in the AI SDK's\nJSON; parsing yields `Base64`.",
         "items": {
@@ -13408,16 +13944,11 @@
         "type": "object"
       },
       "InputRecord": {
-        "description": "① 输入侧:完整调用参数,足以重建 generate_text 调用。",
+        "additionalProperties": false,
+        "description": "Captured operation input payload.",
         "properties": {
-          "operation": {
-            "$ref": "#/typeDefs/output/RecordingOperation"
-          },
-          "options": {
-            "description": "序列化的 CallOptions(abort_signal 已 serde skip),\n加上所在操作的 `max_retries` / `timeout` / `session_id`\n(`OperationSettings`);headers/provider_options 已递归脱敏。"
-          },
+          "options": true,
           "prompt": {
-            "description": "完整 prompt(消息数组,含 ContentPart::Image 等多模态)。Loads as\nempty when this version cannot read it ([`Self::unreadable_prompt`]).",
             "items": {
               "$ref": "#/typeDefs/output/LanguageModelMessage"
             },
@@ -13944,6 +14475,15 @@
           }
         ]
       },
+      "MissingReason": {
+        "description": "Reason an otherwise eligible field value is absent.",
+        "enum": [
+          "size-limit",
+          "dropped",
+          "not-observed"
+        ],
+        "type": "string"
+      },
       "Modality": {
         "description": "A single input or output modality.",
         "oneOf": [
@@ -13984,6 +14524,68 @@
           "decision"
         ],
         "type": "string"
+      },
+      "ModelCallRecord": {
+        "additionalProperties": false,
+        "description": "One logical model-call attempt in the operation call tree.",
+        "properties": {
+          "attempt": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "model": {
+            "$ref": "#/typeDefs/output/RecordedModel"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "$ref": "#/typeDefs/output/ModelCallRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stepLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "seq",
+          "attempt",
+          "model"
+        ],
+        "type": "object"
+      },
+      "ModelCallRef": {
+        "additionalProperties": false,
+        "description": "Reference to one logical `(seq, attempt)` entry in `Recording.modelCalls`.",
+        "properties": {
+          "attempt": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "attempt"
+        ],
+        "type": "object"
       },
       "ModelCapabilities": {
         "description": "Model-level capability flags (more precise than provider-level `supports_*`).",
@@ -14504,20 +15106,38 @@
         ],
         "type": "string"
       },
+      "OutcomeError": {
+        "additionalProperties": false,
+        "description": "Minimal structural error identity persisted under every capture policy.",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "OutcomeRecord": {
-        "description": "最终结果摘要。",
+        "additionalProperties": false,
+        "description": "Operation outcome summary with payload-bearing fields wrapped in [`Captured`].",
         "properties": {
           "decisionResult": {
-            "description": "The result `decide` returned (`DecideResult`), independent of a\nprovider's wire format."
+            "$ref": "#/typeDefs/output/CapturedJsonValue"
           },
           "error": {
-            "type": [
-              "string",
-              "null"
+            "anyOf": [
+              {
+                "$ref": "#/typeDefs/output/OutcomeError"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
-          "errorValue": {
-            "description": "Lossless structured domain error. In particular, `RetryError.errors`\nkeeps the complete attempt history rather than only its display text."
+          "errorDetail": {
+            "$ref": "#/typeDefs/output/CapturedErrorDetail"
           },
           "finishReason": {
             "type": [
@@ -14528,45 +15148,24 @@
           "status": {
             "$ref": "#/typeDefs/output/OutcomeStatus"
           },
-          "usage": {
-            "description": "序列化的 Usage。"
-          }
+          "usage": true
         },
         "required": [
-          "status"
+          "status",
+          "errorDetail",
+          "decisionResult"
         ],
         "type": "object"
       },
       "OutcomeStatus": {
-        "description": "调用终结状态。",
-        "oneOf": [
-          {
-            "enum": [
-              "success"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "pending",
-            "description": "未到(内部哨兵,不作为最终输出)。",
-            "type": "string"
-          },
-          {
-            "const": "error",
-            "description": "调用失败(非流式 err / 流式 Error part / item Err)。",
-            "type": "string"
-          },
-          {
-            "const": "incomplete",
-            "description": "流式:EOF 前未见 Finish(协议不完整)。",
-            "type": "string"
-          },
-          {
-            "const": "cancelled",
-            "description": "流式:消费方提前 drop。",
-            "type": "string"
-          }
-        ]
+        "description": "Terminal operation status persisted in Schema 3.",
+        "enum": [
+          "success",
+          "error",
+          "incomplete",
+          "cancelled"
+        ],
+        "type": "string"
       },
       "OutputChunkTimingStats": {
         "description": "Distribution of the gaps between output chunks of a streamed step\n(`OutputChunkTimingStats`, `step-result.ts:39-57`).",
@@ -14799,30 +15398,6 @@
         },
         "required": [
           "cached_tokens"
-        ],
-        "type": "object"
-      },
-      "ProviderRecord": {
-        "description": "② 配置侧:provider 身份(请求回放重建用)。\n\n只记身份,不记配置:回放时按 `provider_id` + `model_id` 重新构建 model,\n凭证与 base URL 只来自环境/registry(RFC-0036 §3.3)。",
-        "properties": {
-          "modelId": {
-            "description": "`model.model_id()`,如 \"gpt-4o\"。",
-            "type": "string"
-          },
-          "provider": {
-            "description": "`model.provider()`,如 \"openai.chat\"。",
-            "type": "string"
-          },
-          "providerId": {
-            "default": "",
-            "description": "provider 名(registry 名),回放重建的查找键,如 \"openai\"、\"deepseek\"。\nEmpty in a recording written by aimux 0.5 or earlier, which has none\n([`Self::registry_id`]).",
-            "type": "string"
-          }
-        },
-        "required": [
-          "providerId",
-          "provider",
-          "modelId"
         ],
         "type": "object"
       },
@@ -15142,6 +15717,76 @@
         ],
         "type": "string"
       },
+      "RecordedExchangePhase": {
+        "description": "Exchange phase relative to the enclosing operation.",
+        "enum": [
+          "prepare",
+          "model",
+          "auxiliary"
+        ],
+        "type": "string"
+      },
+      "RecordedHeader": {
+        "additionalProperties": false,
+        "description": "One ordered HTTP header entry; `value` is omitted when withheld by policy.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "RecordedModel": {
+        "additionalProperties": false,
+        "description": "Provider/model identity pair (`model.provider()`, `model.model_id()`).",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "modelId"
+        ],
+        "type": "object"
+      },
+      "RecordedModelRef": {
+        "additionalProperties": false,
+        "description": "Structured registry model reference stored on `Recording.target.modelRef`.",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "modelId": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "key",
+          "method",
+          "modelId"
+        ],
+        "type": "object"
+      },
       "RecorderExport": {
         "properties": {
           "jsonl": {
@@ -15248,55 +15893,57 @@
         ]
       },
       "Recording": {
-        "description": "一次完整调用的录制记录(三层 + call_id 关联)。",
+        "additionalProperties": false,
+        "description": "Complete Schema 3 recording envelope for one operation.",
         "properties": {
           "callId": {
-            "description": "暴露逻辑调用 ID,关联三层。",
             "type": "string"
           },
+          "capturePolicy": {
+            "$ref": "#/typeDefs/output/CapturePolicy"
+          },
           "complete": {
-            "default": false,
-            "description": "wire 是否完整(流式 body 未补全时为 false;由 writer 标记)。A call\nthat lost an event (full queue, writer gone) or was marked\ninconsistent (duplicate attempt, unmatched update) is never complete.",
             "type": "boolean"
           },
           "exchanges": {
-            "description": "③ HTTP 侧:实际 wire 交换(per-attempt 一条)。",
             "items": {
-              "$ref": "#/typeDefs/output/HttpExchange"
+              "$ref": "#/typeDefs/output/Exchange"
             },
             "type": "array"
           },
           "input": {
-            "$ref": "#/typeDefs/output/InputRecord",
-            "description": "① 输入侧:调用参数(prompt + options)。"
+            "$ref": "#/typeDefs/output/CapturedInput"
+          },
+          "modelCalls": {
+            "items": {
+              "$ref": "#/typeDefs/output/ModelCallRecord"
+            },
+            "type": "array"
+          },
+          "operation": {
+            "$ref": "#/typeDefs/output/RecordingOperation"
           },
           "outcome": {
-            "$ref": "#/typeDefs/output/OutcomeRecord",
-            "description": "最终结果摘要(状态 + finish_reason + usage)。"
-          },
-          "provider": {
-            "$ref": "#/typeDefs/output/ProviderRecord",
-            "description": "② 配置侧:provider 身份与配置。"
+            "$ref": "#/typeDefs/output/OutcomeRecord"
           },
           "recordedAt": {
-            "description": "ISO 8601 时间戳。",
             "type": "string"
           },
+          "replayability": {
+            "$ref": "#/typeDefs/output/Replayability"
+          },
           "schema": {
-            "description": "格式版本。Written as [`RECORDING_SCHEMA`]; schemas 1 and 2 are read.\nRecordings written by aimux 0.5 and earlier also carry a configuration\nsnapshot under `provider` (base URL, key source, profile, provider\noptions), which is ignored, and write the envelope's keys snake_case\n(`call_id`, `recorded_at`, ...), which are read as aliases of the\ncamelCase keys this version writes.",
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
           },
           "sessionId": {
-            "description": "会话归组(RFC-0024 P3):所在会话 id。None = 未归组(无 session_id 且\n推断关闭)。由 `Recorder::record_session` 填充,写入 InputRecord 之前\n或之后均可(writer 端按 call_id 合并)。",
             "type": [
               "string",
               "null"
             ]
           },
-          "step": {
-            "description": "会话内步号(0 起,由 SessionStore 分配)。与 `session_id` 同生命周期。",
+          "sessionStep": {
             "format": "uint32",
             "minimum": 0,
             "type": [
@@ -15304,9 +15951,10 @@
               "null"
             ]
           },
+          "target": {
+            "$ref": "#/typeDefs/output/RecordingTarget"
+          },
           "transportClosed": {
-            "default": false,
-            "description": "传输层封闭信号:层 B 声明\"不再有 exchange\"(P1:层 A 收尾自动发;\nP2:由层 B 发送)。false = 仍可能来 exchange(记录暂不可定稿)。",
             "type": "boolean"
           }
         },
@@ -15314,22 +15962,49 @@
           "schema",
           "callId",
           "recordedAt",
+          "operation",
+          "target",
+          "capturePolicy",
           "input",
-          "provider",
+          "modelCalls",
           "exchanges",
           "outcome",
           "complete",
-          "transportClosed"
+          "transportClosed",
+          "replayability"
         ],
         "type": "object"
       },
       "RecordingOperation": {
-        "description": "Operation stored in a unified recording. Older recordings are language calls.",
+        "description": "Recorded operation kind.",
         "enum": [
           "language-model",
           "decision"
         ],
         "type": "string"
+      },
+      "RecordingTarget": {
+        "additionalProperties": false,
+        "description": "Operation target metadata.",
+        "properties": {
+          "model": {
+            "$ref": "#/typeDefs/output/RecordedModel"
+          },
+          "modelRef": {
+            "anyOf": [
+              {
+                "$ref": "#/typeDefs/output/RecordedModelRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "type": "object"
       },
       "RegistryListResult": {
         "properties": {
@@ -15437,17 +16112,21 @@
           "operation": {
             "$ref": "#/typeDefs/output/RecordingOperation"
           },
-          "provider": {
-            "$ref": "#/typeDefs/output/ProviderRecord"
+          "replayability": {
+            "$ref": "#/typeDefs/output/Replayability"
           },
           "requiresTarget": {
             "type": "boolean"
+          },
+          "target": {
+            "$ref": "#/typeDefs/output/RecordingTarget"
           }
         },
         "required": [
           "callId",
-          "provider",
+          "target",
           "operation",
+          "replayability",
           "liveSupported",
           "requiresTarget"
         ],
@@ -15458,8 +16137,18 @@
           "callId": {
             "type": "string"
           },
+          "capturePolicy": {
+            "$ref": "#/typeDefs/output/CapturePolicy"
+          },
           "complete": {
             "type": "boolean"
+          },
+          "errorCode": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "exchangeCount": {
             "format": "uint",
@@ -15469,8 +16158,11 @@
           "operation": {
             "$ref": "#/typeDefs/output/RecordingOperation"
           },
-          "provider": {
-            "$ref": "#/typeDefs/output/ProviderRecord"
+          "replayability": {
+            "$ref": "#/typeDefs/output/Replayability"
+          },
+          "target": {
+            "$ref": "#/typeDefs/output/RecordingTarget"
           },
           "transportClosed": {
             "type": "boolean"
@@ -15478,11 +16170,13 @@
         },
         "required": [
           "callId",
-          "provider",
+          "target",
           "operation",
+          "capturePolicy",
           "complete",
           "transportClosed",
-          "exchangeCount"
+          "exchangeCount",
+          "replayability"
         ],
         "type": "object"
       },
@@ -15494,6 +16188,30 @@
         },
         "required": [
           "handle"
+        ],
+        "type": "object"
+      },
+      "Replayability": {
+        "additionalProperties": false,
+        "description": "Computed replayability flags and machine-readable reason codes.",
+        "properties": {
+          "live": {
+            "type": "boolean"
+          },
+          "mock": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mock",
+          "live",
+          "reasons"
         ],
         "type": "object"
       },
@@ -15634,6 +16352,25 @@
         ],
         "type": "object"
       },
+      "ResponseChunk": {
+        "additionalProperties": false,
+        "description": "One raw response body chunk with microsecond offset from exchange start.",
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "offsetUs": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offsetUs",
+          "data"
+        ],
+        "type": "object"
+      },
       "ResponseInfo": {
         "description": "Response information for telemetry and debugging.\n\nAligned with the `response` object that appears on most V4 model results.\nAll fields are optional because different providers populate different\nsubsets; traits whose TS spec marks `response` as required use\n`ResponseInfo` directly, while those that mark it optional use\n`Option<ResponseInfo>`.",
         "properties": {
@@ -15677,56 +16414,6 @@
             "description": "Timestamp for the start of the generated response (`toISOString()` in the JSON)."
           }
         },
-        "type": "object"
-      },
-      "ResponseRecord": {
-        "properties": {
-          "body": {
-            "description": "非流式:完整 JSON;流式:原始 SSE 拼接文本(上限截断)。",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "headers": {
-            "items": {
-              "items": {
-                "type": "string"
-              },
-              "maxItems": 2,
-              "minItems": 2,
-              "type": "array"
-            },
-            "type": "array"
-          },
-          "status": {
-            "format": "uint16",
-            "maximum": 65535,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "streamChunks": {
-            "format": "uint",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "ttfbMs": {
-            "description": "首字节延迟(流式)。",
-            "format": "uint64",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "status",
-          "headers"
-        ],
         "type": "object"
       },
       "RetryError": {
@@ -17445,28 +18132,6 @@
         "type": "string",
         "x-aimux-codec": "timestamp"
       },
-      "TimingRecord": {
-        "properties": {
-          "latencyMs": {
-            "description": "ms 级延迟,TS 用 number(远小于 2^53,避免 bigint)。",
-            "format": "uint64",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "ttfbMs": {
-            "format": "uint64",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "latencyMs"
-        ],
-        "type": "object"
-      },
       "Tool": {
         "description": "A tool that can be either a user-defined function tool or a\nprovider-defined tool. Mirrors the V4\n`Array<LanguageModelV4FunctionTool | LanguageModelV4ProviderTool>`.",
         "oneOf": [
@@ -19179,6 +19844,38 @@
           }
         ]
       },
+      "TransportErrorKind": {
+        "description": "Coarse transport error classification recorded on failed exchanges.",
+        "enum": [
+          "connect",
+          "timeout",
+          "aborted",
+          "io",
+          "other"
+        ],
+        "type": "string"
+      },
+      "TruncationInfo": {
+        "additionalProperties": false,
+        "description": "Byte counts recorded when body capture stops at `RECORDING_BODY_BUDGET`.",
+        "properties": {
+          "capturedBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "originalBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "originalBytes",
+          "capturedBytes"
+        ],
+        "type": "object"
+      },
       "TypedSource": {
         "allOf": [
           {
@@ -20202,11 +20899,11 @@
       "schemaHash": "b15bd0f02f12fa4e220a1b8e5d82ca24c7486557a04c550d30b90a297b372311"
     },
     {
-      "id": "aimux_devtools::recording::Recording",
+      "id": "aimux_devtools::recording::schema::Recording",
       "output": "Recording",
       "revision": "1",
-      "rustPath": "aimux_devtools::recording::Recording",
-      "schemaHash": "e9bab8db2d5b8604b25915e6925e7e23c77148bc11f1356643ec534e97cf8a91"
+      "rustPath": "aimux_devtools::recording::schema::Recording",
+      "schemaHash": "53fbf8c66d70c3784946cc041383313c341b764ca6181db2ecba6f526898f378"
     },
     {
       "id": "aimux_devtools::trace::record::TraceRecord",
@@ -20451,7 +21148,7 @@
       "input": "CreateRecorderParams",
       "revision": "1",
       "rustPath": "aimux_ops::ops::recording::CreateRecorderParams",
-      "schemaHash": "a951e5dde168e1621d21834415cac68c793244158e1fb0f5171dfda8b0bf71c5"
+      "schemaHash": "ca70285eac07e9ba99ff2bb636d81e2093c771c677355e783674b32ca3ee05f7"
     },
     {
       "id": "aimux_ops::ops::recording::EmptyParams",
@@ -20577,7 +21274,7 @@
       "output": "ReplayInspection",
       "revision": "1",
       "rustPath": "aimux_ops::ops::replay::ReplayInspection",
-      "schemaHash": "7ac2af62f3421f8c7c50867a838f0aff90f35b6a4f192f6c0d5347ab4699108c"
+      "schemaHash": "988d0a8673a73b43c697922311d80e0ef5158cce0a2956609890ead47d5ef5ba"
     },
     {
       "id": "aimux_ops::ops::replay::ReplayLiveParams",
@@ -20598,7 +21295,7 @@
       "output": "ReplayPlan",
       "revision": "1",
       "rustPath": "aimux_ops::ops::replay::ReplayPlan",
-      "schemaHash": "5cc6667b9fac6de173bf5b55c1a76a491255f89f0fa7a27c0fd33fd790259799"
+      "schemaHash": "abf8982b2f65a1d6971d9cd1aee3c3d8fba0f5cba2887996f8ce393069aa7cf3"
     },
     {
       "id": "aimux_ops::ops::replay::ReplaySessionHandle",

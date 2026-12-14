@@ -182,6 +182,7 @@ export const api = {
 
   replay(body: {
     callId: string
+    provider?: string | null
     apiKey?: string | null
     overrides?: { messages?: unknown[]; temperature?: number | null; maxOutputTokens?: number | null } | null
   }): Promise<WireCallResponse & { callId: string; toolCalls?: unknown }> {

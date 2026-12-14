@@ -1,0 +1,11 @@
+{
+  "kind": "recording",
+  "code": 113,
+  "message": "replay unused exchanges: 0.1.2",
+  "error": {
+    "name": "ReplayUnusedExchange",
+    "exchangeIds": [
+      "0.1.2"
+    ]
+  }
+}

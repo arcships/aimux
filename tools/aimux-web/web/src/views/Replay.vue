@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from 'vue'
+import { onMounted, ref, shallowRef, watch } from 'vue'
 import { api } from '../api/client'
 import type { Recording } from '@aimux/types'
 import Button from '../components/ui/Button.vue'
@@ -13,6 +13,7 @@ import DiffPane from '../components/DiffPane.vue'
 
 const traces = shallowRef<Recording[]>([])
 const callId = ref('')
+const provider = ref('')
 const apiKey = ref('')
 const temperature = ref<number | null>(null)
 const maxTokens = ref<number | null>(null)
@@ -29,18 +30,32 @@ interface ResultView {
 }
 const result = shallowRef<ResultView | null>(null)
 
+function defaultProvider(r: Recording): string {
+  return r.target?.modelRef?.key || r.target?.model?.provider?.split('.')[0] || ''
+}
+
+watch(callId, (id) => {
+  const rec = traces.value.find((t) => t.callId === id)
+  if (rec) provider.value = defaultProvider(rec)
+})
+
 async function load() {
   traces.value = await api.traces({ limit: 200 })
-  if (!callId.value && traces.value.length) callId.value = traces.value[0].callId
+  if (!callId.value && traces.value.length) {
+    callId.value = traces.value[0].callId
+    provider.value = defaultProvider(traces.value[0])
+  }
 }
 onMounted(load)
 
 function recLatency(r: Recording): number {
-  return r.exchanges?.reduce((s, e) => s + (e.timing?.latencyMs ?? 0), 0) ?? 0
+  const totalUs = r.exchanges?.reduce((s, e) => s + (e.timing?.terminalOffsetUs ?? 0), 0) ?? 0
+  return Math.round(totalUs / 1000)
 }
 
 function oldText(r: Recording): string {
-  const input = r.input as unknown as { prompt?: Array<{ role?: string; content?: Array<{ type?: string; text?: string }> }> }
+  if (r.input.type !== 'captured') return ''
+  const input = r.input.value as unknown as { prompt?: Array<{ role?: string; content?: Array<{ type?: string; text?: string }> }> }
   const parts: string[] = []
   for (const m of input.prompt ?? []) {
     const text = (m.content ?? [])
@@ -61,6 +76,7 @@ async function replay() {
     if (!old) throw new Error('recording not found')
     const res = await api.replay({
       callId: callId.value,
+      provider: provider.value || null,
       apiKey: apiKey.value || null,
       overrides: {
         temperature: temperature.value,
@@ -90,6 +106,10 @@ async function replay() {
       <div class="w-72">
         <Label>选择录制（请求回放，重发真实 API）</Label>
         <Combobox v-model="callId" :options="traces.map((t) => t.callId)" class="mt-1" placeholder="call_id…" />
+      </div>
+      <div class="w-36">
+        <Label>Provider</Label>
+        <Input v-model="provider" class="mt-1 font-mono" placeholder="openai…" />
       </div>
       <div class="w-44">
         <Label>API key（env，explicit 源需要）</Label>

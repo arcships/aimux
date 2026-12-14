@@ -8,80 +8,69 @@ import java.math.BigDecimal;
 import java.util.*;
 
 /**
- * 最终结果摘要。
+ * Operation outcome summary with payload-bearing fields wrapped in [`Captured`].
  */
-@JsonIgnoreProperties(ignoreUnknown = true)
+@JsonIgnoreProperties(ignoreUnknown = false)
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonAutoDetect(getterVisibility = JsonAutoDetect.Visibility.NONE, isGetterVisibility = JsonAutoDetect.Visibility.NONE)
 public final class OutcomeRecord {
-    /**
-     * The result `decide` returned (`DecideResult`), independent of a
-     * provider's wire format.
-     */
     @JsonProperty("decisionResult")
-    private final JsonNode decisionResult;
+    private final CapturedJsonValue decisionResult;
     @JsonProperty("error")
-    private final String error;
-    /**
-     * Lossless structured domain error. In particular, `RetryError.errors`
-     * keeps the complete attempt history rather than only its display text.
-     */
-    @JsonProperty("errorValue")
-    private final JsonNode errorValue;
+    private final OutcomeError error;
+    @JsonProperty("errorDetail")
+    private final CapturedErrorDetail errorDetail;
     @JsonProperty("finishReason")
     private final String finishReason;
     @JsonProperty("status")
     private final OutcomeStatus status;
-    /**
-     * 序列化的 Usage。
-     */
     @JsonProperty("usage")
     private final JsonNode usage;
 
     @JsonCreator
     public OutcomeRecord(
-        @JsonProperty(value = "decisionResult") JsonNode decisionResult,
-        @JsonProperty(value = "error") String error,
-        @JsonProperty(value = "errorValue") JsonNode errorValue,
+        @JsonProperty(value = "decisionResult", required = true) CapturedJsonValue decisionResult,
+        @JsonProperty(value = "error") OutcomeError error,
+        @JsonProperty(value = "errorDetail", required = true) CapturedErrorDetail errorDetail,
         @JsonProperty(value = "finishReason") String finishReason,
         @JsonProperty(value = "status", required = true) OutcomeStatus status,
         @JsonProperty(value = "usage") JsonNode usage) {
-        this.decisionResult = decisionResult == null || decisionResult.isNull() ? null : decisionResult.deepCopy();
+        this.decisionResult = decisionResult;
         this.error = error;
-        this.errorValue = errorValue == null || errorValue.isNull() ? null : errorValue.deepCopy();
+        this.errorDetail = errorDetail;
         this.finishReason = finishReason;
         this.status = status;
         this.usage = usage == null || usage.isNull() ? null : usage.deepCopy();
     }
 
     public static Builder builder() { return new Builder(); }
-    public JsonNode getDecisionResult() { return decisionResult == null ? null : decisionResult.deepCopy(); }
-    public String getError() { return error; }
-    public JsonNode getErrorValue() { return errorValue == null ? null : errorValue.deepCopy(); }
+    public CapturedJsonValue getDecisionResult() { return decisionResult; }
+    public OutcomeError getError() { return error; }
+    public CapturedErrorDetail getErrorDetail() { return errorDetail; }
     public String getFinishReason() { return finishReason; }
     public OutcomeStatus getStatus() { return status; }
     public JsonNode getUsage() { return usage == null ? null : usage.deepCopy(); }
 
     public static final class Builder {
-        private JsonNode decisionResult;
-        private String error;
-        private JsonNode errorValue;
+        private CapturedJsonValue decisionResult;
+        private OutcomeError error;
+        private CapturedErrorDetail errorDetail;
         private String finishReason;
         private OutcomeStatus status;
         private JsonNode usage;
 
-        public Builder decisionResult(JsonNode value) {
+        public Builder decisionResult(CapturedJsonValue value) {
             this.decisionResult = value;
             return this;
         }
 
-        public Builder error(String value) {
+        public Builder error(OutcomeError value) {
             this.error = value;
             return this;
         }
 
-        public Builder errorValue(JsonNode value) {
-            this.errorValue = value;
+        public Builder errorDetail(CapturedErrorDetail value) {
+            this.errorDetail = value;
             return this;
         }
 
@@ -100,6 +89,6 @@ public final class OutcomeRecord {
             return this;
         }
 
-        public OutcomeRecord build() { return new OutcomeRecord(decisionResult, error, errorValue, finishReason, status, usage); }
+        public OutcomeRecord build() { return new OutcomeRecord(decisionResult, error, errorDetail, finishReason, status, usage); }
     }
 }

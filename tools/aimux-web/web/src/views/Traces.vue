@@ -73,7 +73,13 @@ function statusVariant(s: string): 'default' | 'success' | 'destructive' | 'warn
 }
 
 function recLatency(r: Recording): number {
-  return r.exchanges?.reduce((s, e) => s + (e.timing?.latencyMs ?? 0), 0) ?? 0
+  const totalUs = r.exchanges?.reduce((s, e) => s + (e.timing?.terminalOffsetUs ?? 0), 0) ?? 0
+  return Math.round(totalUs / 1000)
+}
+
+function recTtfbMs(r: Recording): number | null {
+  const headUs = r.exchanges?.[0]?.timing?.responseHeadOffsetUs
+  return headUs != null ? Math.round(headUs / 1000) : null
 }
 
 function recTokens(r: Recording): number | null {
@@ -95,7 +101,7 @@ function timeLabel(r: Recording): string {
 }
 
 function providerLabel(r: Recording): string {
-  return `${r.provider?.provider ?? '?'}/${r.provider?.modelId ?? '?'}`
+  return `${r.target?.model?.provider ?? '?'}/${r.target?.model?.modelId ?? '?'}`
 }
 
 const sessionItems = computed<WaterfallItem[]>(() => {
@@ -104,10 +110,10 @@ const sessionItems = computed<WaterfallItem[]>(() => {
   return traces.value
     .filter((t) => t.sessionId === sid)
     .map((t) => ({
-      step: t.step ?? 0,
-      label: `${t.provider?.modelId ?? 'model'}`,
+      step: t.sessionStep ?? 0,
+      label: `${t.target?.model?.modelId ?? 'model'}`,
       ms: recLatency(t),
-      ttfb: t.exchanges?.[0]?.timing?.ttfbMs ?? null,
+      ttfb: recTtfbMs(t),
       status: String(t.outcome?.status ?? '').toLowerCase(),
     }))
 })
@@ -139,7 +145,7 @@ function traceMetaOf(r: Recording): WireMeta {
   return {
     callId: r.callId,
     sessionId: r.sessionId ?? undefined,
-    step: r.step ?? undefined,
+    step: r.sessionStep ?? undefined,
     outcome: String(r.outcome?.status ?? '').toLowerCase(),
   }
 }
@@ -187,7 +193,7 @@ function traceMetaOf(r: Recording): WireMeta {
                 <td class="px-3 py-2 font-mono text-xs text-muted-foreground">{{ timeLabel(r) }}</td>
                 <td class="px-3 py-2 font-mono text-xs">{{ providerLabel(r) }}</td>
                 <td class="px-3 py-2 font-mono text-xs text-muted-foreground">
-                  {{ r.sessionId ? `${r.sessionId.slice(0, 16)}…` : '—' }}<span v-if="r.step != null"> / {{ r.step }}</span>
+                  {{ r.sessionId ? `${r.sessionId.slice(0, 16)}…` : '—' }}<span v-if="r.sessionStep != null"> / {{ r.sessionStep }}</span>
                 </td>
                 <td class="px-3 py-2 text-right font-mono text-xs">{{ recLatency(r) }}ms</td>
                 <td class="px-3 py-2 text-right font-mono text-xs">{{ recTokens(r) ?? '—' }}</td>
@@ -214,7 +220,7 @@ function traceMetaOf(r: Recording): WireMeta {
 
       <div class="border-b p-3">
         <div class="mb-2 text-xs font-semibold text-muted-foreground">会话瀑布</div>
-        <Waterfall :items="sessionItems.length ? sessionItems : [{ step: selected.step ?? 0, label: providerLabel(selected), ms: recLatency(selected), ttfb: selected.exchanges?.[0]?.timing?.ttfbMs ?? null, status: String(selected.outcome?.status ?? '').toLowerCase() }]" />
+        <Waterfall :items="sessionItems.length ? sessionItems : [{ step: selected.sessionStep ?? 0, label: providerLabel(selected), ms: recLatency(selected), ttfb: recTtfbMs(selected), status: String(selected.outcome?.status ?? '').toLowerCase() }]" />
       </div>
 
       <div class="flex-1 overflow-auto p-3">
@@ -222,31 +228,31 @@ function traceMetaOf(r: Recording): WireMeta {
 
         <div v-if="detailTab === 'input'">
           <div class="mb-2 text-xs font-semibold text-muted-foreground">Prompt（消息）</div>
-          <Card class="p-2 mb-3"><JsonViewer :data="selected.input?.prompt" /></Card>
+          <Card class="p-2 mb-3"><JsonViewer :data="selected.input.type === 'captured' ? selected.input.value.prompt : selected.input" /></Card>
           <div class="mb-2 text-xs font-semibold text-muted-foreground">Options</div>
-          <Card class="p-2"><JsonViewer :data="selected.input?.options" /></Card>
+          <Card class="p-2"><JsonViewer :data="selected.input.type === 'captured' ? selected.input.value.options : selected.input" /></Card>
         </div>
 
         <div v-if="detailTab === 'provider'">
-          <Card class="p-2"><JsonViewer :data="selected.provider" /></Card>
+          <Card class="p-2"><JsonViewer :data="selected.target" /></Card>
         </div>
 
         <div v-if="detailTab === 'http'">
           <div v-if="!selected.exchanges?.length" class="text-xs text-muted-foreground">（无 HTTP 交换）</div>
           <div v-for="(ex, i) in selected.exchanges" :key="i" class="mb-3">
             <div class="mb-1 flex items-center gap-2 text-xs">
-              <Badge variant="secondary">attempt {{ ex.attempt }}</Badge>
+              <Badge variant="secondary">{{ ex.exchangeId }}</Badge>
               <span class="text-muted-foreground">{{ ex.request?.method }} {{ ex.request?.url }}</span>
               <span v-if="ex.response" class="text-muted-foreground">→ {{ ex.response.status }}</span>
-              <span class="ml-auto text-muted-foreground">{{ ex.timing?.latencyMs ?? '—' }}ms</span>
+              <span class="ml-auto text-muted-foreground">{{ ex.timing?.terminalOffsetUs != null ? Math.round(ex.timing.terminalOffsetUs / 1000) : '—' }}ms</span>
             </div>
             <Card class="p-2 mb-1">
               <div class="mb-1 text-[11px] text-muted-foreground">请求 body</div>
               <JsonViewer :data="ex.request?.body" />
             </Card>
             <Card class="p-2">
-              <div class="mb-1 text-[11px] text-muted-foreground">响应 body{{ ex.response?.streamChunks != null ? `（${ex.response.streamChunks} chunks）` : '' }}</div>
-              <JsonViewer :data="ex.response?.body" />
+              <div class="mb-1 text-[11px] text-muted-foreground">响应 chunks{{ ex.chunks?.type === 'captured' ? `（${ex.chunks.value.length} chunks）` : '' }}</div>
+              <JsonViewer :data="ex.chunks" />
             </Card>
           </div>
         </div>
