@@ -136,7 +136,7 @@ fn hello() -> CallOptions {
 #[test]
 fn every_registry_row_loads_and_creates_without_environment() {
     let entries: Vec<_> = preset::entries().collect();
-    assert_eq!(entries.len(), 283);
+    assert_eq!(entries.len(), 284);
     assert!(
         preset::names()
             .collect::<Vec<_>>()
@@ -162,6 +162,34 @@ fn every_registry_row_loads_and_creates_without_environment() {
         preset::create(&entry.descriptor.name, PresetSettings::default())
             .unwrap_or_else(|error| panic!("{}: {error}", entry.descriptor.name));
     }
+}
+
+#[tokio::test]
+#[serial]
+async fn kunavo_uses_its_default_chat_url_and_api_key_variable() {
+    let _key = EnvVar::set("KUNAVO_API_KEY", Some("test-key"));
+    // Reuse the shared Chat Completions recording with the preset's real URL.
+    let recording: serde_json::Value = serde_json::from_str(include_str!(
+        "cassettes/openai/completions_api_raw_response_text_matches_normalized_choice_text.json"
+    ))
+    .unwrap();
+    let body = recording["response"]["body"].as_str().unwrap();
+    let mock = MockFetch::new(vec![body.as_bytes().to_vec()]);
+    let provider = create_provider(
+        "kunavo",
+        PresetSettings {
+            fetch: Some(mock.transport()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let model = provider.language_model("claude-haiku-4-5").unwrap();
+    assert_eq!(model.provider(), "kunavo.chat");
+    model.do_generate(&hello()).await.unwrap();
+    let seen = mock.seen();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].url, "https://api.kunavo.com/v1/chat/completions");
+    assert_eq!(seen[0].headers["authorization"], "Bearer test-key");
 }
 
 #[tokio::test]

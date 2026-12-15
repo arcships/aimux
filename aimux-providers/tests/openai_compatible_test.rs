@@ -489,6 +489,7 @@ openai_compatible_tests!(baseten, "baseten", "deepseek-ai/DeepSeek-V3-0324");
 openai_compatible_tests!(alibaba, "alibaba", "qwen-max");
 openai_compatible_tests!(bytedance, "bytedance", "doubao-pro-32k");
 openai_compatible_tests!(vercel, "vercel", "v0-1.5-md");
+openai_compatible_tests!(kunavo, "kunavo", "claude-haiku-4-5");
 
 // P0 thin-wrapper providers (provider-research batch).
 openai_compatible_tests!(abacus, "abacus", "route-llm");
