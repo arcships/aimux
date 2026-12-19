@@ -902,6 +902,13 @@
     "profile": {}
   },
   {
+    "name": "kunavo",
+    "display": "Kunavo",
+    "base_url": "https://api.kunavo.com/v1",
+    "env_var": "KUNAVO_API_KEY",
+    "profile": {}
+  },
+  {
     "name": "lambda_ai",
     "display": "Lambda AI",
     "base_url": "https://api.lambda.ai/v1",

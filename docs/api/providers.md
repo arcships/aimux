@@ -9,7 +9,7 @@
 
 | category | count |
 |----------|-------|
-| Registry-backed OpenAI-compatible (`provider.create` + `provider.model`) | 283 |
+| Registry-backed OpenAI-compatible (`provider.create` + `provider.model`) | 284 |
 | Non-registry: Native protocol providers | 14 |
 | Non-registry: Speech-only providers (TTS) | 4 |
 | Non-registry: Transcription-only providers (STT) | 5 |
@@ -24,11 +24,11 @@
 | Non-registry: Stability image provider (image modality only) | 1 |
 | Non-registry: Video-only provider (runwayml) | 1 |
 | Non-registry: Search-only providers (web search modality) | 11 |
-| **Total providers** | **330** |
+| **Total providers** | **331** |
 
-**283 registry-backed OpenAI-compatible providers** (create presets by name via `provider.create` + `provider.model`) + **47 non-registry providers** (construct via the typed factories listed below).
+**284 registry-backed OpenAI-compatible providers** (create presets by name via `provider.create` + `provider.model`) + **47 non-registry providers** (construct via the typed factories listed below).
 
-## Registry-backed (OpenAI-compatible) — 283
+## Registry-backed (OpenAI-compatible) — 284
 
 | name | display | auth | env var | base_url |
 |------|---------|------|---------|----------|
@@ -154,6 +154,7 @@
 | `kluster_ai` | Kluster AI | api_key | `KLUSTER_API_KEY` | `https://api.kluster.ai/v1` |
 | `krutrim` | Krutrim | api_key | `KRUTRIM_API_KEY` | `https://api.krutrim.ai/v1` |
 | `kuae_cloud_coding_plan` | KUAE Cloud Coding Plan | api_key | `KUAE_API_KEY` | `https://coding-plan-endpoint.kuaecloud.net/v1` |
+| `kunavo` | Kunavo | api_key | `KUNAVO_API_KEY` | `https://api.kunavo.com/v1` |
 | `lambda_ai` | Lambda AI | api_key | `LAMBDA_API_KEY` | `https://api.lambda.ai/v1` |
 | `laya` | Laya | none | `LAYA_API_KEY` | `http://127.0.0.1:8000/v1` (URL from `LAYA_BASE_URL`) |
 | `lemonade` | Lemonade | api_key | `LEMONADE_API_KEY` | `http://localhost:13305/v1` |
