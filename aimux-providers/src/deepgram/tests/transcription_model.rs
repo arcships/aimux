@@ -286,6 +286,48 @@ mod do_generate {
             assert_eq!(query_param(seen, "replace").as_deref(), Some("[redacted]"));
         }
 
+        /// upstream: @ai-sdk/deepgram src/deepgram-transcription-model.test.ts › doGenerate › transcription › should send each redact entry as its own query parameter
+        #[tokio::test]
+        async fn should_send_each_redact_entry_as_its_own_query_parameter() {
+            let fetch = fixture_fetch();
+            generate(
+                &model(&fetch),
+                &call(Some(json!({ "deepgram": { "redact": ["pci", "pii"] } }))),
+            )
+            .await;
+
+            let seen = &fetch.seen()[0];
+            assert_eq!(query_values(seen, "redact"), vec!["pci", "pii"]);
+            assert!(
+                seen.url.contains("redact=pci&redact=pii"),
+                "expected repeated redact parameters, got {}",
+                seen.url
+            );
+        }
+
+        #[tokio::test]
+        async fn should_preserve_boolean_and_singleton_redact_query_parameter() {
+            let fetch_true = fixture_fetch();
+            generate(
+                &model(&fetch_true),
+                &call(Some(json!({ "deepgram": { "redact": true } }))),
+            )
+            .await;
+
+            let fetch_false = fixture_fetch();
+            generate(
+                &model(&fetch_false),
+                &call(Some(json!({ "deepgram": { "redact": false } }))),
+            )
+            .await;
+
+            assert_eq!(query_values(&fetch_true.seen()[0], "redact"), vec!["true"]);
+            assert_eq!(
+                query_values(&fetch_false.seen()[0], "redact"),
+                vec!["false"]
+            );
+        }
+
         /// upstream: @ai-sdk/deepgram src/deepgram-transcription-model.test.ts › doGenerate › transcription › should pass redactUsage %s as the redact_usage query parameter
         #[tokio::test]
         async fn should_pass_redact_usage_as_redact_usage_query_parameter() {

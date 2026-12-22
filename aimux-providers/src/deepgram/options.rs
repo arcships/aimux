@@ -86,20 +86,24 @@ impl Summarize {
     }
 }
 
-/// `redact`: `z.union([z.string(), z.array(z.string())])`.
+/// `redact`: boolean, singleton category string, or list of category strings.
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 enum Redact {
+    Bool(bool),
     One(String),
     Many(Vec<String>),
 }
 
 impl Redact {
-    /// `String(value)`: an array joins its items with commas.
-    fn to_query_value(&self) -> String {
+    /// Deepgram takes multiple redaction categories as repeated `redact`
+    /// query parameters (`redact=pci&redact=pii`), not a comma-joined value.
+    fn query_values(&self) -> Vec<&str> {
         match self {
-            Self::One(value) => value.clone(),
-            Self::Many(values) => values.join(","),
+            Self::Bool(true) => vec!["true"],
+            Self::Bool(false) => vec!["false"],
+            Self::One(value) => vec![value.as_str()],
+            Self::Many(values) => values.iter().map(String::as_str).collect(),
         }
     }
 }
@@ -168,7 +172,11 @@ pub(super) fn query_params(model_id: &str, dg: &DeepgramOptions) -> Vec<(&'stati
     push("language", dg.language.clone());
     push("paragraphs", flag(dg.paragraphs));
     push("punctuate", flag(dg.punctuate));
-    push("redact", dg.redact.as_ref().map(Redact::to_query_value));
+    if let Some(redact) = &dg.redact {
+        for entry in redact.query_values() {
+            push("redact", Some(entry.to_string()));
+        }
+    }
     push("redact_usage", flag(dg.redact_usage));
     push("replace", dg.replace.clone());
     push("search", dg.search.clone());

@@ -467,7 +467,8 @@ async fn should_send_every_schema_option_as_upstream_does() {
             ("language", "en"),
             ("paragraphs", "true"),
             ("punctuate", "true"),
-            ("redact", "pci,numbers"),
+            ("redact", "pci"),
+            ("redact", "numbers"),
             ("replace", "[redacted]"),
             ("search", "jupiter"),
             ("sentiment", "true"),
@@ -492,6 +493,14 @@ async fn should_send_every_schema_option_as_upstream_does() {
         ]
         .map(|(key, value)| (key.to_string(), value.to_string()))
         .to_vec()
+    );
+
+    let bool_query = query_with(json!({ "redact": true })).await;
+    assert_eq!(
+        bool_query,
+        [("model", "nova-3"), ("redact", "true")]
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .to_vec()
     );
 }
 

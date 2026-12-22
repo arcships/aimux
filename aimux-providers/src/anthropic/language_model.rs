@@ -1755,11 +1755,15 @@ impl AnthropicMessagesStream {
                 self.effective_usage = json!({});
             }
             if let Value::Object(effective) = &mut self.effective_usage {
-                for key in [
-                    "input_tokens",
-                    "cache_read_input_tokens",
-                    "cache_creation_input_tokens",
-                ] {
+                match usage.0.get("input_tokens").filter(|value| !value.is_null()) {
+                    Some(value) => {
+                        effective.insert("input_tokens".to_string(), value.clone());
+                    }
+                    None => {
+                        effective.remove("input_tokens");
+                    }
+                }
+                for key in ["cache_read_input_tokens", "cache_creation_input_tokens"] {
                     let value = usage.0.get(key).filter(|value| !value.is_null());
                     effective.insert(key.to_string(), value.cloned().unwrap_or(json!(0)));
                 }
