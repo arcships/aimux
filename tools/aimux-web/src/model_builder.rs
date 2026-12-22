@@ -44,16 +44,19 @@ pub fn is_custom_base_url(provider: &str, base_url: Option<&str>) -> bool {
 }
 
 /// Providers that read credentials from the server environment besides the
-/// `api_key` setting: AWS credentials (SigV4 signing, session token),
-/// the Vertex access token, the Codex sign-in, the DataForSEO login. An empty
-/// `api_key` does not stop them, so the console does not call them at a
-/// caller-chosen base URL.
-const AMBIENT_CREDENTIALS: [&str; 6] = [
+/// `api_key` setting: AWS credentials (SigV4 signing, session token), the Azure
+/// API key, resource name and Entra ID token, the Vertex access token, the
+/// Codex sign-in, the DataForSEO login, the Google PSE search-engine ID and
+/// key. An empty `api_key` does not stop them, so the console does not call
+/// them at a caller-chosen base URL.
+const AMBIENT_CREDENTIALS: [&str; 8] = [
     "amazon_bedrock",
     "anthropic_aws",
     "aws_polly",
+    "azure",
     "codex",
     "dataforseo",
+    "google_pse",
     "google_vertex",
 ];
 
@@ -65,7 +68,7 @@ pub fn reads_ambient_credentials(provider: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{AMBIENT_CREDENTIALS, is_custom_base_url};
+    use super::{AMBIENT_CREDENTIALS, is_custom_base_url, reads_ambient_credentials};
 
     #[test]
     fn only_the_providers_own_default_is_not_custom() {
@@ -111,5 +114,16 @@ mod tests {
         for name in AMBIENT_CREDENTIALS {
             assert!(names.contains(&name), "{name}");
         }
+    }
+
+    #[test]
+    fn azure_and_google_pse_read_ambient_credentials() {
+        assert!(reads_ambient_credentials("azure"));
+        assert!(reads_ambient_credentials("google_pse"));
+    }
+
+    #[test]
+    fn ambient_credentials_are_sorted() {
+        assert!(AMBIENT_CREDENTIALS.is_sorted());
     }
 }
