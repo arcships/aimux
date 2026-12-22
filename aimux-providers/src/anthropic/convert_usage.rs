@@ -5,7 +5,7 @@
 //! `packages/anthropic/src/convert-anthropic-usage.ts`.
 
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use aimux_provider::types::Usage;
 
@@ -17,9 +17,81 @@ pub struct AnthropicUsageIteration {
     #[serde(rename = "type")]
     pub itype: String,
     #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
     pub input_tokens: u64,
     #[serde(default)]
     pub output_tokens: u64,
+    #[serde(default)]
+    pub cache_creation_input_tokens: Option<u64>,
+    #[serde(default)]
+    pub cache_read_input_tokens: Option<u64>,
+    /// Provider cache-write breakdown (`cache_creation`), kept verbatim so a
+    /// malformed optional breakdown does not reject the response.
+    #[serde(default)]
+    pub cache_creation: Option<Value>,
+}
+
+/// Map one wire iteration to the camelCase `providerMetadata` shape, mirroring
+/// `mapAnthropicUsageIteration` in `map-anthropic-usage-iteration.ts`.
+#[must_use]
+pub(crate) fn map_anthropic_usage_iteration(iteration: &AnthropicUsageIteration) -> Value {
+    let mut mapped = json!({
+        "type": iteration.itype.as_str(),
+        "inputTokens": iteration.input_tokens,
+        "outputTokens": iteration.output_tokens,
+    });
+    if let Some(model) = iteration.model.as_deref() {
+        mapped["model"] = json!(model);
+    }
+    for (tokens, key) in [
+        (
+            iteration.cache_creation_input_tokens,
+            "cacheCreationInputTokens",
+        ),
+        (iteration.cache_read_input_tokens, "cacheReadInputTokens"),
+    ] {
+        if let Some(tokens) = tokens.filter(|tokens| *tokens != 0) {
+            mapped[key] = json!(tokens);
+        }
+    }
+    if let Some(cache_creation) = iteration
+        .cache_creation
+        .as_ref()
+        .and_then(map_cache_creation)
+    {
+        mapped["cacheCreation"] = cache_creation;
+    }
+    mapped
+}
+
+fn map_cache_creation(value: &Value) -> Option<Value> {
+    let object = value.as_object()?;
+    let tokens_5m = optional_token_count(object.get("ephemeral_5m_input_tokens"))?;
+    let tokens_1h = optional_token_count(object.get("ephemeral_1h_input_tokens"))?;
+    if tokens_5m.unwrap_or(0) == 0 && tokens_1h.unwrap_or(0) == 0 {
+        return None;
+    }
+    let mut mapped = serde_json::Map::new();
+    if let Some(tokens) = tokens_5m {
+        mapped.insert("ephemeral5mInputTokens".to_string(), json!(tokens));
+    }
+    if let Some(tokens) = tokens_1h {
+        mapped.insert("ephemeral1hInputTokens".to_string(), json!(tokens));
+    }
+    Some(Value::Object(mapped))
+}
+
+/// `null`/absent -> `Some(None)`; a safe integer >= 0 -> `Some(Some(n))`;
+/// anything else (negative, fractional, wrong type) -> `None`.
+fn optional_token_count(value: Option<&Value>) -> Option<Option<u64>> {
+    match value {
+        None | Some(Value::Null) => Some(None),
+        Some(value) => value
+            .as_u64()
+            .filter(|tokens| *tokens <= (1u64 << 53) - 1)
+            .map(Some),
+    }
 }
 
 #[derive(Debug, Deserialize)]
