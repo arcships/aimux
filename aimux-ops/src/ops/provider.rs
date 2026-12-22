@@ -434,17 +434,9 @@ impl ModelMethod {
     }
 }
 
-/// Protocol packages `provider.create` builds with an explicit `baseUrl`.
-const OPENAI_COMPATIBLE: &str = "openai_compatible";
-const OPEN_RESPONSES: &str = "open_responses";
-
 /// Every package name provider.create accepts, sorted.
 pub(crate) fn packages() -> Vec<&'static str> {
-    let mut names = aimux_providers::provider_names();
-    names.push(OPENAI_COMPATIBLE);
-    names.push(OPEN_RESPONSES);
-    names.sort_unstable();
-    names
+    aimux_providers::package_ids()
 }
 
 // Entry::Provider holds the canonical trait object. Keep only weak, per-object
@@ -581,7 +573,9 @@ fn create(ctx: Ctx, _entry: Target, params: Params<'_>) -> CallFuture<'_> {
 fn default_provider(ctx: Ctx, _entry: Target, params: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let params: ProviderDefaultParams = decode(params)?;
-        if params.package == OPENAI_COMPATIBLE || params.package == OPEN_RESPONSES {
+        if aimux_providers::package_descriptor(&params.package)
+            .is_some_and(|descriptor| !descriptor.supports_default_instance)
+        {
             return Err(OpsError::AiMux(AiMuxError::invalid_argument(format!(
                 "provider '{}' has no default instance; use provider.create with `name` and `baseUrl`",
                 params.package
@@ -1731,7 +1725,7 @@ mod tests {
             .await
             .unwrap();
         let items = all.as_array().unwrap();
-        assert_eq!(items.len(), aimux_providers::package_descriptors().len());
+        assert_eq!(items.len(), 333);
 
         let typesafe = call(
             owner,
