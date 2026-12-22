@@ -330,6 +330,14 @@ mod stream {
                 ws.close().await;
             }
         }
+
+        async fn close_if_aborted(&mut self, error: &AiMuxError) {
+            if let Some(ws) = self.0.as_mut()
+                && ws.close_if_aborted(error).await
+            {
+                self.0 = None;
+            }
+        }
     }
 
     impl std::ops::Deref for Socket {
@@ -526,9 +534,7 @@ mod stream {
                             }
                         };
                         if let Err(e) = sent {
-                            if matches!(&e, AiMuxError::Aborted(_)) {
-                                ws.close().await;
-                            }
+                            ws.close_if_aborted(&e).await;
                             yield Err(e);
                             break;
                         }
@@ -540,9 +546,7 @@ mod stream {
                             None => break,
                             Some(Err(error)) if peer_close(&error).is_some() => break,
                             Some(Err(error)) => {
-                                if matches!(&error, AiMuxError::Aborted(_)) {
-                                    ws.close().await;
-                                }
+                                ws.close_if_aborted(&error).await;
                                 yield Err(error);
                                 break;
                             }

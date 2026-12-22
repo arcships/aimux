@@ -461,7 +461,7 @@ pub(crate) fn live_stream(
             }
         }
         if let Some(error) = aborted {
-            socket.close().await;
+            socket.close_if_aborted(&error).await;
             yield Err(error);
         } else {
             if complete {
