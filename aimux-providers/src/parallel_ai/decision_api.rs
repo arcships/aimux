@@ -47,16 +47,6 @@ impl<'de> Deserialize<'de> for ZeroOutputTokens {
     }
 }
 
-/// `string.nullish()`: `None` when the key is absent, `Some(None)` when it is
-/// `null`, `Some(Some(value))` when it is a string.
-fn present<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
-where
-    D: Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    Option::<T>::deserialize(deserializer).map(Some)
-}
-
 /// A shared evidence citation (`parallelDecisionResponseSchema.citations`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ParallelCitation {
@@ -65,7 +55,7 @@ pub struct ParallelCitation {
     /// stays `null`.
     #[serde(
         default,
-        deserialize_with = "present",
+        deserialize_with = "aimux_provider::wire::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub title: Option<Option<String>>,
