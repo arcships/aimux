@@ -232,9 +232,7 @@ pub fn offline_provider_name(model_provider: &str) -> Option<&'static str> {
     if let Some(native) = native_model_provider_package(model_provider) {
         return Some(native);
     }
-    if crate::decision::runtime::supported(model_provider)
-        && let Some(entry) = preset::lookup(model_provider)
-    {
+    if let Some(entry) = preset::lookup(model_provider) {
         return Some(entry.descriptor.name.as_str());
     }
     if let Some((prefix, suffix)) = model_provider.split_once('.')
@@ -347,7 +345,8 @@ fn native_model_provider_package(model_provider: &str) -> Option<&'static str> {
         | "amazon-bedrock.converse"
         | "amazon-bedrock.chat" => Some("amazon_bedrock"),
         "amazon-polly" | "amazon-polly.speech" => Some("aws_polly"),
-        "azure.chat"
+        "azure"
+        | "azure.chat"
         | "azure.responses"
         | "azure.completion"
         | "azure.embedding"

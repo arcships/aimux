@@ -352,15 +352,13 @@ impl Provider for OpenAICompatibleProvider {
         Some(Ok(Arc::new(self.video(model_id))))
     }
 
-    /// Native decisions of the official runtimes (Ollama, llama.cpp, LocalAI,
-    /// Laya, vLLM, SGLang, Cloudflare); any other preset offers none.
+    /// Native decisions over `/v1/systemone` (default) or `/v1/decisions`
+    /// (`protocol: "decisions"`), using runtime-specific profiles for known
+    /// servers and the generic OpenAI-compatible profile for all others.
     fn decision_model(
         &self,
         model_id: &str,
     ) -> Option<Result<Arc<dyn aimux_provider::DecisionModel>, AiMuxError>> {
-        if !crate::decision::runtime::supported(&self.name) {
-            return None;
-        }
         Some(
             crate::decision::runtime::RuntimeDecisionModel::new(
                 &self.name,

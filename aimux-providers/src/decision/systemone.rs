@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::decision::support::{
     DecisionProbabilitySource, invalid, provider_metadata, response_info,
+    unsupported_native_call_warnings,
 };
 
 pub(crate) struct ResponseProfile<'a> {
@@ -21,35 +22,72 @@ pub(crate) struct ResponseProfile<'a> {
     pub probability_source: DecisionProbabilitySource,
 }
 
-pub(crate) fn request_body(model_id: &str, state: &Value, options: &DecisionCallOptions) -> Value {
+fn insert_instructions(
+    body: &mut Map<String, Value>,
+    instructions: &Option<DecisionInput>,
+) -> Result<(), AiMuxError> {
+    if let Some(instructions) = instructions {
+        body.insert("instructions".into(), serde_json::to_value(instructions)?);
+    }
+    Ok(())
+}
+
+pub(crate) fn request_body(
+    model_id: &str,
+    state: &Value,
+    options: &DecisionCallOptions,
+) -> Result<Value, AiMuxError> {
     let mut questions = Map::new();
     for (id, question) in &options.questions {
-        let body = match question {
+        let mut body = Map::new();
+        match question {
             DecisionQuestion::Boolean {
                 instructions,
                 criteria,
             } => {
-                let mut body = json!({"type": "noul", "instructions": instructions});
-                if let Some(criteria) = criteria {
-                    body["criteria"] = json!(criteria);
+                let has_criteria_description = criteria.as_ref().is_some_and(|criteria| {
+                    matches!(criteria.true_, Some(Some(_)))
+                        || matches!(criteria.false_, Some(Some(_)))
+                });
+                if instructions.is_none() && !has_criteria_description {
+                    return Err(AiMuxError::invalid_argument(format!(
+                        "SystemOne boolean question {id:?} requires instructions or at least one non-null criteria description"
+                    )));
                 }
-                body
+                body.insert("type".into(), json!("noul"));
+                insert_instructions(&mut body, instructions)?;
+                if let Some(criteria) = criteria {
+                    body.insert("criteria".into(), serde_json::to_value(criteria)?);
+                }
             }
             DecisionQuestion::Choice {
                 instructions,
                 criteria,
-            } => json!({"type": "choice", "instructions": instructions, "criteria": criteria}),
+            } => {
+                body.insert("type".into(), json!("choice"));
+                insert_instructions(&mut body, instructions)?;
+                body.insert("criteria".into(), serde_json::to_value(criteria)?);
+            }
             DecisionQuestion::Score {
                 instructions,
                 criteria,
-            } => json!({"type": "score", "instructions": instructions, "criteria": criteria}),
-            DecisionQuestion::Box { instructions } => {
-                json!({"type": "box", "instructions": instructions})
+            } => {
+                body.insert("type".into(), json!("score"));
+                insert_instructions(&mut body, instructions)?;
+                body.insert("criteria".into(), serde_json::to_value(criteria)?);
             }
-        };
-        questions.insert(id.clone(), body);
+            DecisionQuestion::Box { instructions } => {
+                body.insert("type".into(), json!("box"));
+                insert_instructions(&mut body, instructions)?;
+            }
+        }
+        questions.insert(id.clone(), Value::Object(body));
     }
-    json!({"model": model_id, "state": state, "questions": questions})
+    Ok(json!({
+        "model": model_id,
+        "state": state,
+        "questions": questions,
+    }))
 }
 
 #[derive(Deserialize)]
@@ -68,6 +106,11 @@ enum WireAnswer {
         score: f64,
         legend: IndexMap<String, Option<DecisionInput>>,
         probabilities: IndexMap<String, f64>,
+        confidence: f64,
+    },
+    Box {
+        #[serde(rename = "box")]
+        box_: DecisionBox,
         confidence: f64,
     },
 }
@@ -101,6 +144,8 @@ pub(crate) fn convert_response(
     let mut wire = data.answers;
     let mut answers = IndexMap::new();
     let mut extras = Map::new();
+    let mut confidences = Map::new();
+    let mut legends = Map::new();
     for (id, question) in &request.questions {
         let answer = wire
             .shift_remove(id)
@@ -119,6 +164,7 @@ pub(crate) fn convert_response(
                 },
             ) => {
                 extras.insert(id.clone(), json!({"confidence": confidence}));
+                confidences.insert(id.clone(), json!(confidence));
                 DecisionAnswer::Choice {
                     choice,
                     probabilities: Some(probabilities),
@@ -146,10 +192,17 @@ pub(crate) fn convert_response(
                     )));
                 }
                 extras.insert(id.clone(), json!({"confidence": confidence}));
+                confidences.insert(id.clone(), json!(confidence));
+                legends.insert(id.clone(), serde_json::to_value(&legend)?);
                 DecisionAnswer::Score {
                     score,
                     probabilities: Some(probabilities),
                 }
+            }
+            (DecisionQuestion::Box { .. }, WireAnswer::Box { box_, confidence }) => {
+                extras.insert(id.clone(), json!({"confidence": confidence}));
+                confidences.insert(id.clone(), json!(confidence));
+                DecisionAnswer::Box { box_ }
             }
             _ => {
                 return Err(invalid(format!(
@@ -167,6 +220,15 @@ pub(crate) fn convert_response(
     // Checked here as well as in `decide`, so a wrong answer keeps the
     // exchange's HTTP context.
     validate_decision_answers(&request.questions, &answers, profile.rounding)?;
+    let mut metadata = provider_metadata(provider, profile.probability_source, extras);
+    if let Some(provider_meta) = metadata.get_mut(provider) {
+        if !confidences.is_empty() {
+            provider_meta.insert("confidence".into(), Value::Object(confidences));
+        }
+        if !legends.is_empty() {
+            provider_meta.insert("legend".into(), Value::Object(legends));
+        }
+    }
     Ok(DecisionResult {
         answers,
         rounding: profile.rounding,
@@ -174,12 +236,8 @@ pub(crate) fn convert_response(
             input_tokens: data.usage.input_tokens,
             output_tokens: data.usage.output_tokens,
         }),
-        warnings: Vec::new(),
-        provider_metadata: Some(provider_metadata(
-            provider,
-            profile.probability_source,
-            extras,
-        )),
+        warnings: unsupported_native_call_warnings(request, provider),
+        provider_metadata: Some(metadata),
         response: Some(response_info(Some(&data.model), headers, raw)),
     })
 }

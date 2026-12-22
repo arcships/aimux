@@ -1602,7 +1602,7 @@ mod tests {
         .unwrap();
         let prov_id: HandleId = serde_json::from_value(prov["handle"].clone()).unwrap();
 
-        for method in ["responses", "messages", "speechModel", "decision"] {
+        for method in ["responses", "messages", "speechModel", "searchModel"] {
             let resolve_err = crate::dispatch::call(
                 ctx(owner),
                 reg_id,
@@ -1627,6 +1627,16 @@ mod tests {
                 "method {method}"
             );
         }
+
+        let resolved_decision = crate::dispatch::call(
+            ctx(owner),
+            reg_id,
+            "model.resolve",
+            reference("cfg", "gw", "decision", "m1"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(resolved_decision["kind"], "Decision");
 
         HandleRegistry::global().release_owner(owner);
     }

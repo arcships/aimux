@@ -4,6 +4,7 @@ use aimux_provider::SourceError;
 use std::sync::{Arc, OnceLock};
 
 use aimux_provider::ErrorCause;
+use aimux_provider::decision_model::DecisionModel;
 use aimux_provider::embedding_model::EmbeddingModel;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::image_model::ImageModel;
@@ -511,6 +512,18 @@ impl Provider for AzureOpenAIProvider {
 
     fn speech_model(&self, model_id: &str) -> Option<Result<Arc<dyn SpeechModel>, AiMuxError>> {
         Some(Ok(Arc::new(self.speech(model_id))))
+    }
+
+    fn decision_model(&self, model_id: &str) -> Option<Result<Arc<dyn DecisionModel>, AiMuxError>> {
+        Some(
+            crate::decision::openai_decisions::OpenAIDecisionsModel::new(
+                options::NAMESPACE,
+                options::NAMESPACE,
+                model_id,
+                Arc::new(self.model_config(options::NAMESPACE, model_id)),
+            )
+            .map(|model| Arc::new(model) as Arc<dyn DecisionModel>),
+        )
     }
 }
 

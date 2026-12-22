@@ -9,7 +9,6 @@ use aimux_provider_utils::{
 
 use crate::{
     anthropic, assemblyai, azure, bedrock, black_forest_labs, cartesia, cohere, dataforseo,
-    decision::runtime as runtime_decision,
     deepgram, deepseek, elevenlabs, exa_ai, fal, firecrawl, gladia, google, google_pse, groq,
     huggingface, hume, jina_ai, klingai, linkup, lmnt, luma, mistral, openai, parallel_ai,
     preset::{self, AuthMode},
@@ -420,6 +419,7 @@ const AZURE_MODALITIES: &[ModalityKind] = &[
     ModalityKind::ImageModel,
     ModalityKind::SpeechModel,
     ModalityKind::TranscriptionModel,
+    ModalityKind::Decision,
 ];
 const CARTESIA_ELEVEN_MODALITIES: &[ModalityKind] =
     &[ModalityKind::SpeechModel, ModalityKind::TranscriptionModel];
@@ -1168,6 +1168,7 @@ fn build_openai_compatible_descriptor() -> PackageDescriptor {
             ModalityKind::LanguageModel,
             ModalityKind::EmbeddingModel,
             ModalityKind::ImageModel,
+            ModalityKind::Decision,
         ],
         language_apis: vec![LanguageApi::Chat, LanguageApi::Completion],
         supports_discovery: true,
@@ -1291,14 +1292,12 @@ fn build_preset_descriptor(entry: preset::PresetEntry) -> PackageDescriptor {
         AuthMode::ApiKey => PackageAuthKind::Bearer,
         AuthMode::None => PackageAuthKind::None,
     };
-    let mut modalities = vec![
+    let modalities = vec![
         ModalityKind::LanguageModel,
         ModalityKind::EmbeddingModel,
         ModalityKind::ImageModel,
+        ModalityKind::Decision,
     ];
-    if runtime_decision::supported(&raw.name) {
-        modalities.push(ModalityKind::Decision);
-    }
     let template_params: Vec<TemplateParamDescriptor> = raw
         .params
         .iter()
