@@ -8,7 +8,7 @@ use aimux_provider::decision_model::*;
 use aimux_provider_utils::HttpRequest;
 
 use super::provider::JevConfig;
-use super::systemone::{ResponseProfile, WireResponse, convert_response, request_body};
+use crate::decision::systemone::{ResponseProfile, WireResponse, convert_response, request_body};
 
 /// Failed-response handler of the Jev endpoint: `message`, and `type`
 /// else `code` as the provider code, from the body's `error` object, or from
@@ -80,7 +80,7 @@ impl DecisionModel for JevDecisionModel {
                 "Jev decisions do not accept file state parts".into(),
             ));
         }
-        let body = request_body(&self.model_id, &wire_state, options);
+        let body = request_body(&self.model_id, &wire_state, options)?;
         let mut headers = self.config.headers.clone();
         if !self.config.api_key.is_empty() {
             headers.insert(

@@ -10,7 +10,7 @@ use aimux_provider::decision_model::{
     DecisionCallOptions, DecisionModelV4StatePart, DecisionQuestion,
 };
 use aimux_provider::language_model_message::FilePart;
-use aimux_provider::shared::{FileBytes, FileData, ResponseInfo, SharedProviderMetadata};
+use aimux_provider::shared::{FileBytes, FileData, ResponseInfo, SharedProviderMetadata, Warning};
 use aimux_provider_utils::HttpRequest;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -197,6 +197,108 @@ pub(crate) fn extract_state_wire_and_images(
     Ok((wire_state, images))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ImageWireFormat {
+    Unsupported,
+    RawBase64,
+    DataUrl,
+    UrlObjectWithDetail,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ImageRestriction {
+    None,
+    LocalAi,
+    Cloudflare,
+}
+
+/// Encode inline images onto a SystemOne or SGLang decision request body.
+pub(crate) fn encode_images(
+    provider: &str,
+    wire_format: ImageWireFormat,
+    restriction: ImageRestriction,
+    images: &[DecisionImage],
+    body: &mut Value,
+) -> Result<(), AiMuxError> {
+    if images.is_empty() {
+        return Ok(());
+    }
+    let mut wire = Vec::with_capacity(images.len());
+    let mut total = 0;
+    let mut encoded_total = 0;
+    for image in images {
+        let inline = inline_image(image)?;
+        total += inline.decoded_len;
+        encoded_total += inline.data_url.len();
+        match restriction {
+            ImageRestriction::None => {}
+            ImageRestriction::LocalAi => {
+                if !matches!(image.media_type.as_str(), "image/png" | "image/jpeg") {
+                    return Err(AiMuxError::invalid_argument(format!(
+                        "{provider} unsupported image format or image exceeds 4 MiB"
+                    )));
+                }
+            }
+            ImageRestriction::Cloudflare => {
+                let allowed = matches!(
+                    image.media_type.as_str(),
+                    "image/png" | "image/jpeg" | "image/webp"
+                );
+                if !allowed || inline.decoded_len > 4 * 1024 * 1024 {
+                    return Err(AiMuxError::invalid_argument(format!(
+                        "{provider} unsupported image format or image exceeds 4 MiB"
+                    )));
+                }
+            }
+        }
+        if wire_format != ImageWireFormat::UrlObjectWithDetail && image.detail.is_some() {
+            return Err(AiMuxError::UnsupportedFunctionality(format!(
+                "{provider} does not support image detail"
+            )));
+        }
+        wire.push(match wire_format {
+            ImageWireFormat::RawBase64 => json!(inline.base64),
+            ImageWireFormat::UrlObjectWithDetail => {
+                let mut value = json!({"url": inline.data_url});
+                if let Some(detail) = &image.detail {
+                    value["detail"] = json!(detail);
+                }
+                value
+            }
+            ImageWireFormat::DataUrl | ImageWireFormat::Unsupported => json!(inline.data_url),
+        });
+    }
+    if restriction != ImageRestriction::None && total > 8 * 1024 * 1024 {
+        return Err(AiMuxError::invalid_argument(format!(
+            "{provider} images exceed 8 MiB decoded"
+        )));
+    }
+    if restriction == ImageRestriction::LocalAi && encoded_total > 12 * 1024 * 1024 {
+        return Err(AiMuxError::invalid_argument(
+            "LocalAI image URLs exceed 12 MiB",
+        ));
+    }
+    body["images"] = json!(wire);
+    Ok(())
+}
+
+/// Forward only allowlisted passthrough keys from provider options into `body`.
+pub(crate) fn copy_options(
+    body: &mut Value,
+    options: Map<String, Value>,
+    allowed: &[&str],
+) -> Result<(), AiMuxError> {
+    for (key, value) in options {
+        if !allowed.contains(&key.as_str()) {
+            return Err(AiMuxError::invalid_argument(format!(
+                "unsupported decision option {key}"
+            )));
+        }
+        body[key] = value;
+    }
+    Ok(())
+}
+
 pub(crate) async fn post<T>(
     config: &DecisionConfig,
     options: &DecisionCallOptions,
@@ -264,6 +366,32 @@ pub(crate) fn provider_metadata(
         metadata.insert("answers".into(), Value::Object(answers));
     }
     SharedProviderMetadata::from([(provider.into(), metadata)])
+}
+
+/// Emit `Warning::Unsupported` entries when V4 language-model-only call options
+/// (`maxOutputTokens`, `reasoning`) are passed to a native decision endpoint.
+pub(crate) fn unsupported_native_call_warnings(
+    options: &DecisionCallOptions,
+    provider: &str,
+) -> Vec<Warning> {
+    let mut warnings = Vec::new();
+    if options.max_output_tokens.is_some() {
+        warnings.push(Warning::Unsupported {
+            feature: "maxOutputTokens".into(),
+            details: Some(format!(
+                "{provider} native decision endpoint does not support maxOutputTokens"
+            )),
+        });
+    }
+    if options.reasoning.is_some() {
+        warnings.push(Warning::Unsupported {
+            feature: "reasoning".into(),
+            details: Some(format!(
+                "{provider} native decision endpoint does not support reasoning"
+            )),
+        });
+    }
+    warnings
 }
 
 /// The V4 response information of a native exchange: the model the server

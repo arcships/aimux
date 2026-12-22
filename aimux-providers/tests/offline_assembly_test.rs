@@ -261,12 +261,15 @@ fn offline_provider_name_and_exchange_policy_tables_cover_packages_and_presets()
         ("xai.responses", Some("xai")),
         ("jev", Some("jev")),
         ("openrouter.chat", Some("openrouter")),
+        ("openrouter", Some("openrouter")),
         ("openrouter.completion", Some("openrouter")),
+        ("hosted_vllm", Some("hosted_vllm")),
         ("ollama.chat", Some("ollama")),
         ("ollama", Some("ollama")),
         ("vllm", Some("vllm")),
         ("bedrock_mantle.chat", Some("bedrock_mantle")),
         ("bedrock.converse", Some("amazon_bedrock")),
+        ("azure", Some("azure")),
         ("azure.chat", Some("azure")),
         ("anthropic-aws.messages", Some("anthropic_aws")),
         ("google.vertex", Some("google_vertex")),
@@ -322,6 +325,10 @@ fn offline_provider_name_and_exchange_policy_tables_cover_packages_and_presets()
     let azure = exchange_policy("azure.chat");
     assert_eq!(
         azure.classify_header("api-key"),
+        HeaderClass::Authentication
+    );
+    assert_eq!(
+        exchange_policy("azure").classify_header("api-key"),
         HeaderClass::Authentication
     );
     assert_eq!(
