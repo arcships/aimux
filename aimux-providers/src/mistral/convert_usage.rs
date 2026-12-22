@@ -55,6 +55,8 @@ pub struct CompletionTokensDetails {
 /// - `input.noCache = prompt_tokens - cache_read_tokens`
 /// - `input.cacheRead = cache_read_tokens` (or undefined when 0)
 /// - `output.total = completion_tokens`
+/// - `output.text = completion_tokens - reasoning_tokens`, clamped at 0
+/// - `output.reasoning = completion_tokens_details.reasoning_tokens`
 pub(super) fn convert_usage(usage: &UsageResponse) -> Usage {
     let raw = usage.raw.clone();
     let usage = &usage.fields;
@@ -79,6 +81,16 @@ pub(super) fn convert_usage(usage: &UsageResponse) -> Usage {
 
     let no_cache = prompt_tokens - cache_read;
 
+    let reasoning_tokens = usage
+        .completion_tokens_details
+        .as_ref()
+        .and_then(|details| details.reasoning_tokens)
+        .map(|tokens| tokens.max(0.0) as u32);
+    let text_tokens = match reasoning_tokens {
+        Some(reasoning) => completion_tokens.saturating_sub(reasoning),
+        None => completion_tokens,
+    };
+
     Usage {
         input_tokens: aimux_provider::types::InputTokenUsage {
             total: Some(prompt_tokens),
@@ -92,8 +104,8 @@ pub(super) fn convert_usage(usage: &UsageResponse) -> Usage {
         },
         output_tokens: aimux_provider::types::OutputTokenUsage {
             total: Some(completion_tokens),
-            text: Some(completion_tokens),
-            ..Default::default()
+            text: Some(text_tokens),
+            reasoning: reasoning_tokens,
         },
         // RFC-0015 P0-3: keep the raw provider usage payload.
         raw: raw.as_object().cloned(),

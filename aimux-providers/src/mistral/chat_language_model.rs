@@ -679,7 +679,12 @@ fn resolve_reasoning_effort(
 fn supports_low_high_max(model_id: &str) -> bool {
     matches!(
         model_id,
-        "zai-glm-5" | "zai-glm-5-3" | "zai-glm-5-3-flash" | "zai-glm-latest"
+        "mistral-5-flash"
+            | "mistral-5-nano"
+            | "zai-glm-5"
+            | "zai-glm-5-3"
+            | "zai-glm-5-3-flash"
+            | "zai-glm-latest"
     )
 }
 
@@ -691,6 +696,8 @@ fn supports_reasoning_effort(model_id: &str) -> bool {
             | "labs-leanstral-1-5-1"
             | "magistral-medium-latest"
             | "magistral-small-latest"
+            | "mistral-5-flash"
+            | "mistral-5-nano"
             | "mistral-medium"
             | "mistral-medium-2604"
             | "mistral-medium-3"
