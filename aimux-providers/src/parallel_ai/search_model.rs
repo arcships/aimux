@@ -20,7 +20,7 @@ fn parallel_ai_failed_response_handler() -> aimux_provider_utils::ResponseHandle
     crate::shared::message_type_error_response_handler()
 }
 
-/// Build the Parallel AI `/v1/search` request body (pure function).
+/// Build the Parallel AI search request body (pure function).
 ///
 /// The single `query` is used both as the `objective` and as the sole entry
 /// in the `search_queries` array.
@@ -45,7 +45,7 @@ struct ParallelAiResult {
     excerpts: Vec<String>,
 }
 
-/// The response from the Parallel AI `/v1/search` endpoint.
+/// The response from the Parallel AI search endpoint.
 #[derive(Debug, Deserialize)]
 struct ParallelAiResponse {
     #[serde(default)]
@@ -78,16 +78,7 @@ pub struct ParallelAiSearchModel {
 }
 
 impl ParallelAiSearchModel {
-    pub(crate) fn from_config(config: EndpointConfig, base_url: &str) -> Self {
-        // The provider's shared base URL is the Decisions root
-        // (`https://api.parallel.ai/v1`, the `@ai-sdk/parallel` default);
-        // search lives at that root's `/search`, while a host-root base URL
-        // (the historical search-only usage) gets the `/v1` prefix.
-        let path = if base_url.trim_end_matches('/').ends_with("/v1") {
-            "/search"
-        } else {
-            "/v1/search"
-        };
+    pub(crate) fn from_config(config: EndpointConfig, path: &'static str) -> Self {
         Self { config, path }
     }
 }

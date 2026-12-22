@@ -55,6 +55,7 @@ _ROW_ALLOWED_KEYS = {
     "base_url_env",
     "params",
     "profile",
+    "media_overlay",
 }
 _ROW_OPTIONAL_NONNULL_STRINGS = ("env_var", "auth", "base_url_env")
 _PARAM_ALLOWED_KEYS = {"name", "env", "default", "derive"}
@@ -146,6 +147,11 @@ def _validate_registry_row(idx: int, row: object, seen_names: set[str]) -> tuple
         if not _ENV_NAME_RE.match(base_url_env):
             raise RegistryInputError(f"registry row '{name}': invalid `base_url_env` {base_url_env!r}")
         config_envs.add(base_url_env)
+
+    if "media_overlay" in row:
+        media_overlay = row["media_overlay"]
+        if not isinstance(media_overlay, str) or not _IDENTIFIER_RE.match(media_overlay):
+            raise RegistryInputError(f"registry row '{name}': invalid `media_overlay` {media_overlay!r}")
 
     params = row.get("params", [])
     if not isinstance(params, list):

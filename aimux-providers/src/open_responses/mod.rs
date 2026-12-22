@@ -9,6 +9,10 @@
 mod provider;
 mod responses;
 
+/// The package id of the generic Responses API protocol package.
+pub(crate) const PACKAGE_ID: &str = "open_responses";
+
+pub(crate) use provider::OpenResponsesProviderConfig;
 pub use provider::{OpenResponsesProvider, OpenResponsesProviderSettings, create_open_responses};
 pub use responses::{
     OpenResponsesModel, convert_to_open_responses_input, map_open_responses_finish_reason,

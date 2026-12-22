@@ -667,15 +667,10 @@ fn build_provider_with_key_and_fetch(
                 .settings
                 .name
                 .as_deref()
-                .or(default_name)
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .ok_or_else(|| {
-                    AiMuxError::invalid_argument(format!(
-                        "provider '{}' requires a non-empty `name` setting",
-                        descriptor.id
-                    ))
-                })?
+                .or_else(|| default_name.map(str::trim).filter(|s| !s.is_empty()))
+                .unwrap_or(descriptor.id.as_str())
                 .to_owned();
             let base_url = spec
                 .settings
@@ -691,7 +686,7 @@ fn build_provider_with_key_and_fetch(
             let headers =
                 (!spec.settings.headers.is_empty()).then(|| spec.settings.headers.clone());
             match descriptor.id.as_str() {
-                "openai_compatible" => {
+                id if id == crate::openai_compatible::PACKAGE_ID => {
                     let api_key = resolve_opt_cred(spec.settings.api_key.as_ref(), policy)?;
                     let query_params = (!spec.settings.query_params.is_empty())
                         .then(|| spec.settings.query_params.clone());
@@ -717,19 +712,18 @@ fn build_provider_with_key_and_fetch(
                         )?,
                     ))
                 }
-                "open_responses" => {
+                id if id == crate::open_responses::PACKAGE_ID => {
                     let api_key = resolve_opt_cred(spec.settings.api_key.as_ref(), policy)?;
-                    Ok(Arc::new(crate::open_responses::create_open_responses(
-                        crate::open_responses::OpenResponsesProviderSettings {
-                            name,
-                            base_url,
-                            api_key: api_key.map(Resolvable::Value),
-                            headers: headers.map(Resolvable::Value),
-                            fetch,
-                            transform_request_body: None,
-                            user_agent_suffix: None,
-                        },
-                    )?))
+                    let provider = crate::open_responses::OpenResponsesProviderConfig {
+                        name: Some(name),
+                        base_url: Some(base_url),
+                        api_key: api_key.map(Resolvable::Value),
+                        headers,
+                        fetch,
+                        transform_request_body: None,
+                    }
+                    .create()?;
+                    Ok(Arc::new(provider))
                 }
                 other => Err(AiMuxError::invalid_argument(format!(
                     "unsupported protocol package '{other}'"

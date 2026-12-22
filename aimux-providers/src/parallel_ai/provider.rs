@@ -9,25 +9,38 @@ use aimux_provider_utils::{
     validate_base_url,
 };
 
+use crate::shared::aisdk_pins::PARALLEL;
 use crate::shared::{EndpointConfig, debug_vendor_settings};
 
-use super::VERSION;
-
 /// Default Parallel API root, matching `@ai-sdk/parallel`'s
-/// `https://api.parallel.ai/v1`; Decisions are at `{base_url}/decisions` and
-/// search at `{base_url}/search`.
+/// `https://api.parallel.ai/v1`; Decisions and search are rooted at it.
 pub(crate) const DEFAULT_BASE_URL: &str = "https://api.parallel.ai/v1";
 pub(crate) const API_KEY_ENV_VAR: &str = "PARALLEL_API_KEY";
 const DEFAULT_NAME: &str = "parallel_ai";
 
-/// The `@ai-sdk/parallel@3.0.26` package identity and provider-utils
-/// dependency of that release (its `ai-sdk-parallel/<version>` and
-/// `ai-sdk-provider-utils/<version>` user-agent parts).
-const PACKAGE: crate::shared::aisdk_pins::Package = crate::shared::aisdk_pins::Package {
-    name: "parallel",
-    version: VERSION,
-    provider_utils: "5.0.98",
-};
+/// Endpoint paths under the normalized Parallel API root.
+const DECISIONS_PATH: &str = "/decisions";
+const SEARCH_PATH: &str = "/search";
+
+/// The Parallel endpoints derived once when the provider is created.
+#[derive(Clone, Copy)]
+pub(crate) struct ParallelEndpoints {
+    pub(crate) decisions: &'static str,
+    pub(crate) search: &'static str,
+}
+
+/// Normalize a validated base URL to the Parallel API root. A host-root URL
+/// (the historical search-only form) gains the `/v1` API prefix; any URL with
+/// a path already names the root.
+fn normalize_api_root(base_url: String) -> String {
+    match url::Url::parse(&base_url) {
+        Ok(mut parsed) if parsed.path() == "/" => {
+            parsed.set_path("/v1");
+            parsed.to_string()
+        }
+        _ => base_url,
+    }
+}
 
 /// Settings of [`create_parallel_ai`].
 ///
@@ -118,6 +131,7 @@ pub fn parallel_ai() -> &'static ParallelAiProvider {
 pub struct ParallelAiProvider {
     name: String,
     base_url: String,
+    endpoints: ParallelEndpoints,
     headers: ProviderHeaders,
     fetch: Option<FetchFunction>,
 }
@@ -136,12 +150,16 @@ impl ParallelAiProvider {
             Vec::new(),
             user_headers,
         )
-        .with_user_agent(PACKAGE.name, PACKAGE.version);
+        .with_user_agent(PARALLEL.name, PARALLEL.version);
         Self {
             name,
-            base_url,
+            base_url: normalize_api_root(base_url),
+            endpoints: ParallelEndpoints {
+                decisions: DECISIONS_PATH,
+                search: SEARCH_PATH,
+            },
             headers,
-            fetch: Some(crate::shared::package_fetch(fetch, PACKAGE)),
+            fetch: Some(crate::shared::package_fetch(fetch, PARALLEL)),
         }
     }
 
@@ -150,9 +168,9 @@ impl ParallelAiProvider {
         &self.name
     }
 
-    /// The base URL fixed when the provider was created.
-    pub(crate) fn configured_base_url(&self) -> &str {
-        &self.base_url
+    /// The endpoints derived from the API root when the provider was created.
+    pub(crate) fn endpoints(&self) -> ParallelEndpoints {
+        self.endpoints
     }
 
     /// An [`EndpointConfig`] whose `provider()` string is `provider`.

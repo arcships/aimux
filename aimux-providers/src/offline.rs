@@ -15,10 +15,9 @@ use aimux_provider_utils::{
 
 use crate::codex::{CODEX_API_BASE_URL, CodexMode, CodexProviderSettings, create_codex};
 use crate::default_providers::{
-    canonical_provider_name, create_provider, provider_name, provider_names,
-    provider_reads_ambient_credentials,
+    create_provider, provider_names, provider_reads_ambient_credentials,
 };
-use crate::descriptors::native_default_base_url;
+use crate::descriptors::{canonical_package_id, native_default_base_url, package_descriptor};
 use crate::preset::{self, PresetDescriptor, PresetSettings};
 
 /// Fixed placeholder API key installed by [`create_offline_provider`].
@@ -30,8 +29,11 @@ const OFFLINE_HOST_PLACEHOLDER: &str = "aimux-replay-offline";
 /// credentials or no default endpoint: the protocol-only packages and the
 /// local search client. Packages that read ambient credentials are excluded
 /// separately, driven by [`provider_reads_ambient_credentials`].
-const EXCLUDED_NO_ENDPOINT_PACKAGES: [&str; 3] =
-    ["open_responses", "openai_compatible", "searxng"];
+const EXCLUDED_NO_ENDPOINT_PACKAGES: [&str; 3] = [
+    crate::open_responses::PACKAGE_ID,
+    crate::openai_compatible::PACKAGE_ID,
+    "searxng",
+];
 
 fn is_offline_excluded(name: &str) -> bool {
     EXCLUDED_NO_ENDPOINT_PACKAGES.contains(&name) || provider_reads_ambient_credentials(name)
@@ -143,7 +145,7 @@ pub fn offline_provider_names() -> Vec<&'static str> {
 /// Returns `true` when `name` has an offline provider construction recipe.
 #[must_use]
 pub fn is_offline_provider_supported(name: &str) -> bool {
-    let name = canonical_provider_name(name);
+    let name = canonical_package_id(name);
     if name == "codex" {
         return true;
     }
@@ -162,7 +164,7 @@ pub fn is_offline_provider_supported(name: &str) -> bool {
 /// package (`"openai_compatible"`, `"open_responses"`).
 #[must_use]
 pub fn is_known_provider(name: &str) -> bool {
-    name == "openai_compatible" || provider_name(name).is_some()
+    package_descriptor(name).is_some()
 }
 
 /// Builds an offline [`Provider`] instance for `name` using [`OFFLINE_API_KEY`],
@@ -178,7 +180,7 @@ pub fn create_offline_provider(
     name: &str,
     fetch: FetchFunction,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
-    let canonical = canonical_provider_name(name);
+    let canonical = canonical_package_id(name);
     if canonical == "codex" {
         return Ok(Arc::new(create_codex(CodexProviderSettings {
             mode: CodexMode::ApiKey(Some(Resolvable::Value(OFFLINE_API_KEY.to_owned()))),

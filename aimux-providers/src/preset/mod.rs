@@ -53,6 +53,15 @@ pub enum AuthMode {
     None,
 }
 
+/// A native image/video package that overlays a preset's media models.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaOverlayKind {
+    /// ByteDance Ark media models serve every image and video ID.
+    ByteDance,
+    /// MiniMax H3 media models serve only their native model IDs.
+    MiniMax,
+}
+
 /// A template parameter whose value is derived from another parameter: looked
 /// up in `map`, else `otherwise` with `{from}` replaced.
 #[derive(Debug, Clone)]
@@ -104,6 +113,9 @@ pub struct PresetDescriptor {
     /// which sends `json_object` with a warning for a schema. Rows of vendors
     /// with an AI SDK package follow its `supportsStructuredOutputs`.
     pub structured_output_models: Option<Vec<String>>,
+    /// The native image/video package this row's media models are routed to
+    /// (`media_overlay`); `None` keeps the preset's own factories.
+    pub media_overlay: Option<MediaOverlayKind>,
 }
 
 /// Settings of a preset factory. Every field is optional.
@@ -171,6 +183,8 @@ struct RegistryRow {
     params: Vec<RegistryParam>,
     #[serde(default)]
     profile: RegistryProfile,
+    #[serde(default, deserialize_with = "registry_optional")]
+    media_overlay: Option<String>,
 }
 
 /// A row's chat settings that differ from the preset defaults.
@@ -290,6 +304,12 @@ fn parse_registry(json: &str) -> Vec<PresetDescriptor> {
                 Some("moonshotai") => Some(moonshotai_usage),
                 Some(value) => panic!("registry row '{name}': unknown convert_usage {value:?}"),
             };
+        let media_overlay = match row.media_overlay.as_deref() {
+            None => None,
+            Some("bytedance") => Some(MediaOverlayKind::ByteDance),
+            Some("minimax") => Some(MediaOverlayKind::MiniMax),
+            Some(value) => panic!("registry row '{name}': unknown media_overlay {value:?}"),
+        };
         let mut params = Vec::with_capacity(row.params.len());
         for param in row.params {
             check(identifier.is_match(&param.name), "bad param name");
@@ -340,6 +360,7 @@ fn parse_registry(json: &str) -> Vec<PresetDescriptor> {
             params,
             user_agent,
             structured_output_models: row.profile.structured_output_models,
+            media_overlay,
         });
     }
     descriptors

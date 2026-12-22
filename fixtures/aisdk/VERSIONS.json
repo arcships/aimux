@@ -71,6 +71,10 @@
     "version": "3.0.100",
     "integrity": "sha512-cPZRe2sRVGM3l6Zhq3D71ye6dpv8EFR86gruEDisVWHPV+Y7BSRZtThXUQURCnqtPvT+qJhjd+cIiZ1Yu2pMlg=="
   },
+  "@ai-sdk/parallel": {
+    "version": "3.0.26",
+    "integrity": "sha512-rsiHLonJIwV7Oxjt+gkUQQe2KB2pt3Gn29QvxNOCbkEdjGLereYJVlMt2CkYraxxBfTFKetcw/OJUemECBhQTQ=="
+  },
   "@ai-sdk/provider": {
     "version": "4.0.40",
     "integrity": "sha512-NtOF+ZFG6L1LIADoPAWy3yKMJgUOMlnB26eF/Qo9G5rMT6QkorqjJ03jX+i0t0Qm8fpC6ZkL7cInn92r6cmngA=="

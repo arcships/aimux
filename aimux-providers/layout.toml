@@ -3079,6 +3079,70 @@ upstream = "src/version.ts"
 status = "not-applicable"
 reason = "VERSION is the package version string; aimux pins it in shared/aisdk_pins.rs, which the user-agent tests read"
 
+[parallel_ai]
+package = "@ai-sdk/parallel"
+# Pinned to @ai-sdk/parallel@3.0.26. The web search protocol predates the
+# package and has no upstream source file.
+
+[[parallel_ai.files]]
+upstream = "src/index.ts"
+rust = "parallel_ai/mod.rs"
+status = "mapped"
+
+[parallel_ai.files.tests]
+
+[[parallel_ai.files]]
+upstream = "src/parallel-decision-api.ts"
+rust = "parallel_ai/decision_api.rs"
+status = "mapped"
+
+[parallel_ai.files.tests]
+
+[[parallel_ai.files]]
+upstream = "src/parallel-decision-model-options.ts"
+rust = "parallel_ai/decision_model_options.rs"
+status = "mapped"
+
+[parallel_ai.files.tests]
+
+[[parallel_ai.files]]
+upstream = "src/parallel-decision-model.ts"
+rust = "parallel_ai/decision_model.rs"
+status = "mapped"
+
+[parallel_ai.files.tests]
+
+[[parallel_ai.files]]
+upstream = "src/parallel-model-capabilities.ts"
+rust = "parallel_ai/model_capabilities.rs"
+status = "mapped"
+
+[parallel_ai.files.tests]
+
+[[parallel_ai.files]]
+upstream = "src/parallel-model-catalog.ts"
+rust = "parallel_ai/model_catalog.rs"
+status = "mapped"
+
+[parallel_ai.files.tests]
+
+[[parallel_ai.files]]
+upstream = "src/parallel-provider.ts"
+rust = "parallel_ai/provider.rs"
+status = "mapped"
+
+[parallel_ai.files.tests]
+
+[[parallel_ai.files]]
+upstream = "src/version.ts"
+status = "not-applicable"
+reason = "VERSION is the package version string; aimux pins it in shared/aisdk_pins.rs, which the user-agent tests read"
+
+[[parallel_ai.files]]
+rust = "parallel_ai/search_model.rs"
+status = "aimux"
+reason = "Parallel AI web search protocol predating the @ai-sdk/parallel package"
+
 [anthropic]
 package = "@ai-sdk/anthropic"
 # anthropic-message-lifecycle.test.ts and anthropic-unknown-model-max-output-tokens.test.ts
