@@ -158,7 +158,7 @@ macro_rules! __optional_model {
     };
 }
 
-pub use preset::{AuthMode, PresetDescriptor, PresetEntry, PresetSettings};
+pub use preset::{AuthMode, MediaOverlayKind, PresetDescriptor, PresetEntry, PresetSettings};
 
 pub mod catalogue;
 pub use catalogue::{Catalogue, get_model_specs};
@@ -197,7 +197,7 @@ pub use default_providers::{
     create_provider, default_providers, provider_api_key_env, provider_default_base_url,
     provider_names,
 };
-pub use descriptors::{package_descriptor, package_descriptors};
+pub use descriptors::{package_descriptor, package_descriptors, package_ids};
 pub mod preset;
 pub(crate) mod shared;
 pub(crate) mod stream;
@@ -390,13 +390,20 @@ pub use runwayml::{
     RunwaymlProvider, RunwaymlProviderSettings, RunwaymlVideoModel, create_runwayml, runwayml,
 };
 
+// Search and decision provider (parallel_ai).
+pub mod parallel_ai;
+pub use parallel_ai::{
+    ParallelAiProvider, ParallelAiProviderSettings, ParallelAiSearchModel, ParallelCitation,
+    ParallelDecisionModel, ParallelDecisionModelId, ParallelDecisionModelOptions,
+    ParallelDecisionProviderMetadata, create_parallel_ai, parallel_ai, parallel_model_capabilities,
+};
+
 // Search-only providers (web search modality).
 pub mod dataforseo;
 pub mod exa_ai;
 pub mod firecrawl;
 pub mod google_pse;
 pub mod linkup;
-pub mod parallel_ai;
 pub mod searxng;
 pub mod serper;
 pub mod tavily;
@@ -417,10 +424,6 @@ pub use google_pse::{
 };
 pub use linkup::{
     LinkupProvider, LinkupProviderSettings, LinkupSearchModel, create_linkup, linkup,
-};
-pub use parallel_ai::{
-    ParallelAiProvider, ParallelAiProviderSettings, ParallelAiSearchModel, create_parallel_ai,
-    parallel_ai,
 };
 pub use searxng::{
     SearxngProvider, SearxngProviderSettings, SearxngSearchModel, create_searxng, searxng,

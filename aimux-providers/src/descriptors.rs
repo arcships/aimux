@@ -518,6 +518,8 @@ const TRANSCRIPTION_ONLY: &[ModalityKind] = &[ModalityKind::TranscriptionModel];
 const RERANKING_ONLY: &[ModalityKind] = &[ModalityKind::RerankingModel];
 const VIDEO_ONLY: &[ModalityKind] = &[ModalityKind::VideoModel];
 const SEARCH_ONLY: &[ModalityKind] = &[ModalityKind::SearchModel];
+const PARALLEL_AI_MODALITIES: &[ModalityKind] =
+    &[ModalityKind::SearchModel, ModalityKind::Decision];
 const DECISION_ONLY: &[ModalityKind] = &[ModalityKind::Decision];
 
 const NATIVE_SPECS: &[NativeSpec] = &[
@@ -980,7 +982,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
         base_url_env: None,
         default_base_url: Some(parallel_ai::DEFAULT_BASE_URL),
         default_method: Some(ModalityKind::SearchModel),
-        modalities: SEARCH_ONLY,
+        modalities: PARALLEL_AI_MODALITIES,
         language_apis: &[],
         supports_discovery: false,
         supports_files: false,
@@ -1217,9 +1219,58 @@ fn build_native_descriptor(spec: &NativeSpec) -> PackageDescriptor {
     }
 }
 
+fn build_open_responses_descriptor() -> PackageDescriptor {
+    PackageDescriptor {
+        id: crate::open_responses::PACKAGE_ID.to_owned(),
+        kind: PackageKind::Protocol,
+        auth_kind: PackageAuthKind::OptionalBearer,
+        api_key_env: None,
+        base_url_env: None,
+        default_base_url: None,
+        supports_default_instance: false,
+        default_method: Some(ModalityKind::LanguageModel),
+        modalities: vec![ModalityKind::LanguageModel],
+        language_apis: vec![LanguageApi::Responses],
+        supports_discovery: false,
+        supports_files: false,
+        supports_skills: false,
+        settings: vec![
+            SettingFieldSpec {
+                name: "name".into(),
+                kind: SettingFieldKind::String,
+                required: false,
+                credential: false,
+                env_var: None,
+            },
+            SettingFieldSpec {
+                name: "baseUrl".into(),
+                kind: SettingFieldKind::String,
+                required: true,
+                credential: false,
+                env_var: None,
+            },
+            SettingFieldSpec {
+                name: "apiKey".into(),
+                kind: SettingFieldKind::Credential,
+                required: false,
+                credential: true,
+                env_var: None,
+            },
+            SettingFieldSpec {
+                name: "headers".into(),
+                kind: SettingFieldKind::HeaderMap,
+                required: false,
+                credential: true,
+                env_var: None,
+            },
+        ],
+        template_params: Vec::new(),
+    }
+}
+
 fn build_openai_compatible_descriptor() -> PackageDescriptor {
     PackageDescriptor {
-        id: "openai_compatible".into(),
+        id: crate::openai_compatible::PACKAGE_ID.to_owned(),
         kind: PackageKind::Protocol,
         auth_kind: PackageAuthKind::OptionalBearer,
         api_key_env: None,
@@ -1378,9 +1429,13 @@ fn descriptors_table() -> &'static [PackageDescriptor] {
         let mut list: Vec<PackageDescriptor> =
             NATIVE_SPECS.iter().map(build_native_descriptor).collect();
         list.push(build_openai_compatible_descriptor());
+        list.push(build_open_responses_descriptor());
         for entry in preset::entries() {
             let name = entry.descriptor.name.as_str();
-            if native_spec(name).is_some() || name == "openai_compatible" {
+            if native_spec(name).is_some()
+                || name == crate::openai_compatible::PACKAGE_ID
+                || name == crate::open_responses::PACKAGE_ID
+            {
                 continue;
             }
             list.push(build_preset_descriptor(*entry));
@@ -1390,16 +1445,54 @@ fn descriptors_table() -> &'static [PackageDescriptor] {
     })
 }
 
+/// AI SDK package spellings accepted as aliases of an aimux package id. The
+/// descriptor layer owns them so assembly layers consume one mapping.
+const PACKAGE_ID_ALIASES: &[(&str, &str)] =
+    &[("open-responses", crate::open_responses::PACKAGE_ID)];
+
+/// The canonical package id for `id`: aliases resolve to their descriptor id,
+/// and any other spelling is returned unchanged.
+pub(crate) fn canonical_package_id(id: &str) -> &str {
+    PACKAGE_ID_ALIASES
+        .iter()
+        .find_map(|(alias, canonical)| (*alias == id).then_some(*canonical))
+        .unwrap_or(id)
+}
+
+/// The descriptor id of `id` (after alias resolution), or `None` when no
+/// descriptor exists.
+pub(crate) fn known_package_id(id: &str) -> Option<&'static str> {
+    let table = descriptors_table();
+    let id = canonical_package_id(id);
+    table
+        .binary_search_by(|candidate| candidate.id.as_str().cmp(id))
+        .ok()
+        .map(|idx| table[idx].id.as_str())
+}
+
 /// Static descriptors for every supported package id (native vendors,
-/// `"openai_compatible"`, `"jev"`, and registry presets), sorted by `id`.
+/// `"openai_compatible"`, `"open_responses"`, `"jev"`, and registry presets),
+/// sorted by `id`.
 #[must_use]
 pub fn package_descriptors() -> Vec<PackageDescriptor> {
     descriptors_table().to_vec()
 }
 
+/// Every supported package id, sorted. Mirrors the `id` of every entry in
+/// [`package_descriptors`] and is the single source of truth for package
+/// enumeration by upper layers.
+#[must_use]
+pub fn package_ids() -> Vec<&'static str> {
+    descriptors_table()
+        .iter()
+        .map(|descriptor| descriptor.id.as_str())
+        .collect()
+}
+
 /// Look up the static descriptor for `id`.
 #[must_use]
 pub fn package_descriptor(id: &str) -> Option<PackageDescriptor> {
+    let id = canonical_package_id(id);
     let table = descriptors_table();
     table
         .binary_search_by(|candidate| candidate.id.as_str().cmp(id))

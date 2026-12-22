@@ -205,3 +205,39 @@ fn model_id_is_parallel_search() {
     assert_eq!(model.model_id(), "parallel-search");
     assert_eq!(model.provider(), "parallel_ai.search");
 }
+
+#[tokio::test]
+async fn do_search_preserves_path_prefixed_custom_base_url_with_v1_search_route() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/parallel/v1/search"))
+        .and(header("x-api-key", API_KEY))
+        .respond_with(ResponseTemplate::new(200).set_body_json(search_body()))
+        .mount(&server)
+        .await;
+
+    let provider = create_parallel_ai(ParallelAiProviderSettings {
+        api_key: Some(Resolvable::Value(API_KEY.to_string())),
+        base_url: Some(format!("{}/parallel/", server.uri())),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let result = provider
+        .search_model()
+        .do_search(&opts("rust language"))
+        .await
+        .unwrap();
+    assert_eq!(result.results.len(), 2);
+
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].url.path(), "/parallel/v1/search");
+    assert_eq!(
+        requests[0]
+            .headers
+            .get("x-api-key")
+            .and_then(|v| v.to_str().ok()),
+        Some(API_KEY)
+    );
+}

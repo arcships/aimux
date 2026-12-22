@@ -14,8 +14,8 @@ use aimux_provider_utils::{
 };
 
 use crate::codex::{CODEX_API_BASE_URL, CodexMode, CodexProviderSettings, create_codex};
-use crate::default_providers::{create_provider, provider_name, provider_names};
-use crate::descriptors::native_default_base_url;
+use crate::default_providers::{create_provider, provider_names};
+use crate::descriptors::{canonical_package_id, native_default_base_url, package_descriptor};
 use crate::preset::{self, PresetDescriptor, PresetSettings};
 
 /// Fixed placeholder API key installed by [`create_offline_provider`].
@@ -25,7 +25,7 @@ const OFFLINE_HOST_PLACEHOLDER: &str = "aimux-replay-offline";
 
 /// Built-in packages without offline recipes (SigV4, Vertex ADC, Azure token,
 /// Basic auth, search engine CX, or protocol-only without default URL).
-const EXCLUDED_PACKAGES: [&str; 9] = [
+const EXCLUDED_PACKAGES: [&str; 10] = [
     "amazon_bedrock",
     "anthropic_aws",
     "aws_polly",
@@ -33,7 +33,8 @@ const EXCLUDED_PACKAGES: [&str; 9] = [
     "dataforseo",
     "google_pse",
     "google_vertex",
-    "openai_compatible",
+    crate::open_responses::PACKAGE_ID,
+    crate::openai_compatible::PACKAGE_ID,
     "searxng",
 ];
 
@@ -143,6 +144,7 @@ pub fn offline_provider_names() -> Vec<&'static str> {
 /// Returns `true` when `name` has an offline provider construction recipe.
 #[must_use]
 pub fn is_offline_provider_supported(name: &str) -> bool {
+    let name = canonical_package_id(name);
     if name == "codex" {
         return true;
     }
@@ -157,11 +159,11 @@ pub fn is_offline_provider_supported(name: &str) -> bool {
         .is_some()
 }
 
-/// Returns `true` when `name` is a known built-in package, preset, or
-/// `"openai_compatible"`.
+/// Returns `true` when `name` is a known built-in package, preset, or protocol
+/// package (`"openai_compatible"`, `"open_responses"`).
 #[must_use]
 pub fn is_known_provider(name: &str) -> bool {
-    name == "openai_compatible" || provider_name(name).is_some()
+    package_descriptor(name).is_some()
 }
 
 /// Builds an offline [`Provider`] instance for `name` using [`OFFLINE_API_KEY`],
@@ -177,12 +179,13 @@ pub fn create_offline_provider(
     name: &str,
     fetch: FetchFunction,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
-    if EXCLUDED_PACKAGES.contains(&name) {
+    let canonical = canonical_package_id(name);
+    if EXCLUDED_PACKAGES.contains(&canonical) {
         return Err(AiMuxError::UnsupportedFunctionality(format!(
             "offline construction unavailable for provider '{name}'"
         )));
     }
-    if name == "codex" {
+    if canonical == "codex" {
         return Ok(Arc::new(create_codex(CodexProviderSettings {
             mode: CodexMode::ApiKey(Some(Resolvable::Value(OFFLINE_API_KEY.to_owned()))),
             base_url: Some(CODEX_API_BASE_URL.to_owned()),
@@ -190,25 +193,32 @@ pub fn create_offline_provider(
             ..Default::default()
         })?));
     }
-    if let Some(default_url) = native_default_base_url(name) {
+    if let Some(default_url) = native_default_base_url(canonical) {
+        // Only override `base_url` when the package reads an environment
+        // fallback (e.g. `ANTHROPIC_BASE_URL`), so multi-modality packages with
+        // per-modality default roots (`parallel_ai`) keep each modality's
+        // canonical default endpoint.
+        let base_url = package_descriptor(canonical)
+            .and_then(|d| d.base_url_env)
+            .map(|_| default_url.to_owned());
         return create_provider(
-            name,
+            canonical,
             PresetSettings {
                 api_key: Some(Resolvable::Value(OFFLINE_API_KEY.to_owned())),
-                base_url: Some(default_url.to_owned()),
+                base_url,
                 fetch: Some(fetch),
                 ..Default::default()
             },
         );
     }
-    if let Some(entry) = preset::lookup(name) {
+    if let Some(entry) = preset::lookup(canonical) {
         let Some(base_url) = preset_offline_base_url(entry.descriptor) else {
             return Err(AiMuxError::UnsupportedFunctionality(format!(
                 "offline construction unavailable for provider '{name}'"
             )));
         };
         return create_provider(
-            name,
+            canonical,
             PresetSettings {
                 api_key: Some(Resolvable::Value(OFFLINE_API_KEY.to_owned())),
                 base_url: Some(base_url),
@@ -389,7 +399,7 @@ fn native_model_provider_package(model_provider: &str) -> Option<&'static str> {
         "linkup.search" => Some("linkup"),
         "lmnt.speech" => Some("lmnt"),
         "luma.image" => Some("luma"),
-        "parallel_ai.search" => Some("parallel_ai"),
+        "parallel_ai.search" | "parallel.decision" | "parallel_ai.decision" => Some("parallel_ai"),
         "prodia.image" | "prodia.video" => Some("prodia"),
         "recraft.image" => Some("recraft"),
         "replicate.image" | "replicate.video" => Some("replicate"),

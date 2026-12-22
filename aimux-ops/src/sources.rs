@@ -92,6 +92,11 @@ pub(crate) const UPSTREAM_SOURCES: &[(&str, &str, &str)] = &[
         "sha512-cPZRe2sRVGM3l6Zhq3D71ye6dpv8EFR86gruEDisVWHPV+Y7BSRZtThXUQURCnqtPvT+qJhjd+cIiZ1Yu2pMlg==",
     ),
     (
+        "@ai-sdk/parallel",
+        "3.0.26",
+        "sha512-rsiHLonJIwV7Oxjt+gkUQQe2KB2pt3Gn29QvxNOCbkEdjGLereYJVlMt2CkYraxxBfTFKetcw/OJUemECBhQTQ==",
+    ),
+    (
         "@ai-sdk/provider",
         "4.0.40",
         "sha512-NtOF+ZFG6L1LIADoPAWy3yKMJgUOMlnB26eF/Qo9G5rMT6QkorqjJ03jX+i0t0Qm8fpC6ZkL7cInn92r6cmngA==",

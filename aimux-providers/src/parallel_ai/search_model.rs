@@ -20,7 +20,7 @@ fn parallel_ai_failed_response_handler() -> aimux_provider_utils::ResponseHandle
     crate::shared::message_type_error_response_handler()
 }
 
-/// Build the Parallel AI `/v1/search` request body (pure function).
+/// Build the Parallel AI search request body (pure function).
 ///
 /// The single `query` is used both as the `objective` and as the sole entry
 /// in the `search_queries` array.
@@ -45,7 +45,7 @@ struct ParallelAiResult {
     excerpts: Vec<String>,
 }
 
-/// The response from the Parallel AI `/v1/search` endpoint.
+/// The response from the Parallel AI search endpoint.
 #[derive(Debug, Deserialize)]
 struct ParallelAiResponse {
     #[serde(default)]
@@ -74,11 +74,12 @@ fn map_results(entries: Vec<ParallelAiResult>) -> Vec<SearchResultItem> {
 /// A Parallel AI search model.
 pub struct ParallelAiSearchModel {
     config: EndpointConfig,
+    path: &'static str,
 }
 
 impl ParallelAiSearchModel {
-    pub(crate) fn from_config(config: EndpointConfig) -> Self {
-        Self { config }
+    pub(crate) fn from_config(config: EndpointConfig, path: &'static str) -> Self {
+        Self { config, path }
     }
 }
 
@@ -96,7 +97,7 @@ impl SearchModel for ParallelAiSearchModel {
         let body = build_request_body(options);
         post_json_search(
             &self.config,
-            "/v1/search",
+            self.path,
             options,
             body,
             parallel_ai_failed_response_handler(),
