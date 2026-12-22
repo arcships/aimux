@@ -24,6 +24,7 @@ pub(crate) mod internal;
 pub mod language_model_capabilities;
 mod normalize_json_schema;
 mod provider;
+pub(crate) mod remove_unsupported_prompt_cache_breakpoints;
 pub mod responses;
 pub mod speech;
 mod stream_error;

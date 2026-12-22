@@ -935,9 +935,16 @@ fn build_validated_request_body(
         == Some(json!("pro"))
         || openai_option(ns, provider_opts, "contextManagement").is_some()
         || openai_option(ns, provider_opts, "truncation") == Some(json!("auto"));
+    let provider_options_names = ns.provider_options_names();
+    let prompt = crate::openai::remove_unsupported_prompt_cache_breakpoints::remove_unsupported_prompt_cache_breakpoints(
+        &options.prompt,
+        &provider_options_names,
+        caps.supports_prompt_cache_breakpoints,
+        &mut warnings,
+    );
     let mut input_result = convert_responses_input_with_conversation(
         ns,
-        &options.prompt,
+        prompt.as_ref(),
         system_message_mode,
         store_bool,
         has_previous_response_id,

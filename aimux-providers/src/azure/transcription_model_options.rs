@@ -59,8 +59,20 @@ pub(super) enum Api {
     Speech,
 }
 
+/// The Speech API model name of a MAI-Transcribe model, when it defaults to
+/// Speech (azure-model-catalog.ts `requestConfig.transcription.name`).
+pub(super) fn speech_model_name(model_id: &str) -> Option<&'static str> {
+    if model_id.eq_ignore_ascii_case("mai-transcribe-2.5") {
+        Some("MAI-Transcribe-2.5")
+    } else if model_id.eq_ignore_ascii_case("mai-transcribe-2") {
+        Some("MAI-Transcribe-2")
+    } else {
+        None
+    }
+}
+
 pub(super) fn is_default_speech(model_id: &str) -> bool {
-    model_id.eq_ignore_ascii_case("mai-transcribe-2")
+    speech_model_name(model_id).is_some()
 }
 
 pub(super) fn parse_options(

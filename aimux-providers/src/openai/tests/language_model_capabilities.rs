@@ -343,4 +343,45 @@ mod get_open_ai_language_model_capabilities {
             }
         }
     }
+
+    mod prompt_cache_breakpoints {
+        use super::*;
+
+        /// The declarative catalog's `promptCache.breakpoints`: listed models
+        /// before GPT-5.6 reject breakpoints; unlisted models keep them.
+        #[test]
+        fn prompt_cache_breakpoints_are_rejected_before_gpt_5_6() {
+            for (model_id, expected) in [
+                ("gpt-3.5-turbo", false),
+                ("gpt-4o", false),
+                ("gpt-4.1-2025-04-14", false),
+                ("gpt-5", false),
+                ("gpt-5.4", false),
+                ("gpt-5.5", false),
+                ("gpt-5.5-2026-04-23", false),
+                ("o1", false),
+                ("o3", false),
+                ("o4-mini", false),
+                ("gpt-5.6", true),
+                ("gpt-5.6-luna", true),
+                ("gpt-5.6-sol", true),
+                ("gpt-5.6-terra", true),
+                ("gpt-5.6-2026-05-01", true),
+                ("gpt-6-astra", true),
+                ("gpt-5.99", true),
+                ("o4", true),
+                ("custom-model", true),
+                ("ft:gpt-4o-2024-08-06:org:custom:abc123", true),
+                ("openai.gpt-5.5", false),
+                ("global.openai.gpt-4o", false),
+                ("openai.gpt-5.6", true),
+            ] {
+                assert_eq!(
+                    get_model_capabilities(model_id).supports_prompt_cache_breakpoints,
+                    expected,
+                    "{model_id}"
+                );
+            }
+        }
+    }
 }

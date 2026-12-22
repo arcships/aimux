@@ -16,6 +16,10 @@ pub struct ResponsesNamespace {
     read: &'static [&'static str],
     write: &'static str,
     resolution: ProviderOptionsResolution,
+    /// Whether message and part options (`promptCacheBreakpoint`,
+    /// `imageDetail`) also fall back to `providerOptions.openai` (upstream
+    /// `providerOptionsName === 'azure'`).
+    openai_option_fallback: bool,
 }
 
 impl ResponsesNamespace {
@@ -31,6 +35,7 @@ impl ResponsesNamespace {
             read,
             write,
             resolution: ProviderOptionsResolution::First,
+            openai_option_fallback: false,
         }
     }
 
@@ -43,13 +48,40 @@ impl ResponsesNamespace {
             read,
             write,
             resolution: ProviderOptionsResolution::Merge,
+            openai_option_fallback: false,
         }
+    }
+
+    /// Let message and part options fall back to `providerOptions.openai`
+    /// under this namespace (Azure accepts OpenAI options under `openai` as
+    /// well as `azure`).
+    #[must_use]
+    pub const fn with_openai_option_fallback(mut self) -> Self {
+        self.openai_option_fallback = true;
+        self
+    }
+
+    /// Whether [`with_openai_option_fallback`](Self::with_openai_option_fallback)
+    /// is enabled.
+    pub(crate) fn has_openai_option_fallback(self) -> bool {
+        self.openai_option_fallback
     }
 
     /// The key response metadata is written under.
     #[must_use]
     pub fn write_key(self) -> &'static str {
         self.write
+    }
+
+    /// The namespaces message and part options (`promptCacheBreakpoint`,
+    /// `imageDetail`) are read from, as upstream's `[providerOptionsName,
+    /// 'openai']`.
+    pub(crate) fn provider_options_names(self) -> Vec<&'static str> {
+        let mut namespaces = self.read.to_vec();
+        if !namespaces.contains(&"openai") {
+            namespaces.push("openai");
+        }
+        namespaces
     }
 
     /// The namespaces as [`resolve_provider_options`] takes them: in merge
