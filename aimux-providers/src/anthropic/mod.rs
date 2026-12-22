@@ -27,6 +27,7 @@ mod map_stop_reason;
 mod message_metadata;
 pub mod prepare_tools;
 mod provider;
+mod redact_anthropic_request_credentials;
 mod request_rewrite;
 pub mod sanitize_json_schema;
 pub mod skills;

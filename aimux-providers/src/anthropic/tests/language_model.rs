@@ -4682,6 +4682,44 @@ mod anthropic_language_model {
                 );
             }
 
+            /// The MCP authorization token still reaches Anthropic, while the
+            /// body copy exposed in `result.request.body` is redacted.
+            #[tokio::test]
+            async fn should_redact_mcp_authorization_token_from_result_request_body() {
+                let (result, seen) = anthropic_generate_default(
+                    anthropic_json_response(&anthropic_json_fixture!("anthropic-mcp.1")),
+                    json!({
+                        "prompt": anthropic_test_prompt(),
+                        "providerOptions": {
+                            CANONICAL: {
+                                "mcpServers": [{
+                                    "type": "url",
+                                    "name": "echo",
+                                    "url": "https://echo.mcp.inevitable.fyi/mcp",
+                                    "authorizationToken": "secret-token",
+                                }],
+                            },
+                        },
+                    }),
+                )
+                .await;
+
+                assert_eq!(
+                    anthropic_request_body(&seen)["mcp_servers"][0]["authorization_token"],
+                    json!("secret-token")
+                );
+                let request_body = result
+                    .request
+                    .as_ref()
+                    .and_then(|request| request.body.as_ref())
+                    .expect("result request body");
+                assert_eq!(
+                    request_body["mcp_servers"][0]["authorization_token"],
+                    json!("[redacted]")
+                );
+                assert_eq!(request_body["mcp_servers"][0]["name"], json!("echo"));
+            }
+
             /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doGenerate › mcp servers › should include mcp tool call and result in content
             #[tokio::test]
             async fn should_include_mcp_tool_call_and_result_in_content() {
@@ -9670,6 +9708,48 @@ mod anthropic_language_model {
                     &snapshot(include_str!("snapshots/stream_mcp_servers.json")),
                 );
             }
+
+            /// The MCP authorization token still reaches Anthropic, while the
+            /// body copy exposed in `result.request.body` is redacted.
+            #[tokio::test]
+            async fn should_redact_mcp_authorization_token_from_stream_request_body() {
+                let mock = server(vec![sse_fixture(include_str!(
+                    "fixtures/anthropic-mcp.1.chunks.txt"
+                ))]);
+                let result = test_model(&mock)
+                    .do_stream(&call_options(json!({
+                        "prompt": test_prompt(),
+                        "providerOptions": {
+                            CANONICAL: {
+                                "mcpServers": [{
+                                    "type": "url",
+                                    "name": "echo",
+                                    "url": "https://echo.mcp.inevitable.fyi/mcp",
+                                    "authorizationToken": "secret-token",
+                                }],
+                            },
+                        },
+                    })))
+                    .await
+                    .expect("doStream");
+                let telemetry_body = result
+                    .request
+                    .as_ref()
+                    .and_then(|request| request.body.as_ref())
+                    .expect("result request body")
+                    .clone();
+                let _ = collect_parts(result).await;
+
+                assert_eq!(
+                    request_body(&mock, 0)["mcp_servers"][0]["authorization_token"],
+                    json!("secret-token")
+                );
+                assert_eq!(
+                    telemetry_body["mcp_servers"][0]["authorization_token"],
+                    json!("[redacted]")
+                );
+                assert_eq!(telemetry_body["mcp_servers"][0]["name"], json!("echo"));
+            }
         }
 
         mod agent_skills {
@@ -11388,6 +11468,84 @@ mod anthropic_language_model {
             let chunks = stream_parts(&test_model(&mock), json!({ "prompt": test_prompt() })).await;
             let error_part = find_part(&chunks, "error").expect("Expected an error part");
             assert_match_object(&error_part["error"], &error);
+        }
+
+        mod max_tokens_tool_call_truncation {
+            use super::*;
+
+            /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doStream › should finish a client tool call cut short by max_tokens
+            #[tokio::test]
+            async fn should_finish_the_input_stream_for_a_client_tool_call_cut_short_by_max_tokens()
+            {
+                let mock = server(vec![sse_data(&[
+                    r#"{"type":"message_start","message":{"id":"msg_01KfpJoAEabmH2iHRRFjQMAG","type":"message","role":"assistant","content":[],"model":"claude-3-haiku-20240307","stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":17,"output_tokens":1}}}"#,
+                    r#"{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_01Truncated","name":"get_weather","input":{}}}"#,
+                    r#"{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"city\":"}}"#,
+                    r#"{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" \"San"}}"#,
+                    r#"{"type":"message_delta","delta":{"stop_reason":"max_tokens","stop_sequence":null},"usage":{"output_tokens":10}}"#,
+                    r#"{"type":"message_stop"}"#,
+                ])]);
+                let parts = stream_parts(
+                    &test_model(&mock),
+                    json!({
+                        "prompt": test_prompt(),
+                        "tools": [{
+                            "type": "function",
+                            "name": "get_weather",
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": { "city": { "type": "string" } },
+                            },
+                        }],
+                    }),
+                )
+                .await;
+
+                let tool_parts: Vec<Value> = parts
+                    .iter()
+                    .filter(|part| {
+                        part["type"]
+                            .as_str()
+                            .is_some_and(|kind| kind.starts_with("tool-"))
+                    })
+                    .cloned()
+                    .collect();
+                assert_equals(
+                    &json!(tool_parts),
+                    &json!([
+                        {
+                            "id": "toolu_01Truncated",
+                            "toolName": "get_weather",
+                            "type": "tool-input-start",
+                        },
+                        {
+                            "delta": "{\"city\":",
+                            "id": "toolu_01Truncated",
+                            "type": "tool-input-delta",
+                        },
+                        {
+                            "delta": " \"San",
+                            "id": "toolu_01Truncated",
+                            "type": "tool-input-delta",
+                        },
+                        {
+                            "id": "toolu_01Truncated",
+                            "type": "tool-input-end",
+                        },
+                        {
+                            "input": "{\"city\": \"San",
+                            "toolCallId": "toolu_01Truncated",
+                            "toolName": "get_weather",
+                            "type": "tool-call",
+                        },
+                    ]),
+                );
+                let finish = find_part(&parts, "finish").expect("a finish part");
+                assert_equals(
+                    &finish["finishReason"],
+                    &json!({ "raw": "max_tokens", "unified": "length" }),
+                );
+            }
         }
     }
 
