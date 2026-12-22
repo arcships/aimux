@@ -139,7 +139,7 @@ pub(crate) fn convert_responses_input_with_conversation(
                     .map(|(index, part)| {
                         let mut value = convert_user_part(ns, part, index)?;
                         if let Some(breakpoint) =
-                            openai_sub_option(ns, user_part_options(part), "promptCacheBreakpoint")
+                            get_prompt_cache_breakpoint(ns, user_part_options(part))
                         {
                             value["prompt_cache_breakpoint"] = breakpoint;
                         }
@@ -453,9 +453,7 @@ pub(crate) fn convert_responses_input_with_conversation(
                     }
                     if !matches!(output, ToolResultOutput::Content { .. })
                         && let Some(breakpoint) = scalar_tool_result_cache_breakpoint(ns, output)
-                            .or_else(|| {
-                                openai_sub_option(ns, provider_options, "promptCacheBreakpoint")
-                            })
+                            .or_else(|| get_prompt_cache_breakpoint(ns, provider_options))
                     {
                         content_value = json!([{"type":"input_text", "text":content_value, "prompt_cache_breakpoint":breakpoint}]);
                     }
@@ -671,7 +669,7 @@ fn system_content(
     text: &str,
     provider_options: &Option<SharedProviderOptions>,
 ) -> Value {
-    match openai_sub_option(ns, provider_options, "promptCacheBreakpoint") {
+    match get_prompt_cache_breakpoint(ns, provider_options) {
         Some(value) => {
             json!([{ "type": "input_text", "text": text, "prompt_cache_breakpoint": value }])
         }
@@ -704,8 +702,7 @@ fn convert_user_part(
                     aimux_provider_utils::resolve_provider_reference(reference, ns.write_key())?;
                 let mut part = json!({ "type": if file.media_type.split('/').next() == Some("image") { "input_image" } else { "input_file" }, "file_id": file_id });
                 if part["type"] == "input_image"
-                    && let Some(detail) =
-                        openai_sub_option(ns, &file.provider_options, "imageDetail")
+                    && let Some(detail) = get_image_detail(ns, &file.provider_options)
                 {
                     part["detail"] = detail;
                 }
@@ -714,9 +711,7 @@ fn convert_user_part(
             FileData::Url { url, .. } => {
                 if file.media_type.split('/').next() == Some("image") {
                     let mut part = json!({ "type": "input_image", "image_url": url });
-                    if let Some(detail) =
-                        openai_sub_option(ns, &file.provider_options, "imageDetail")
-                    {
+                    if let Some(detail) = get_image_detail(ns, &file.provider_options) {
                         part["detail"] = detail;
                     }
                     part
@@ -755,7 +750,7 @@ fn scalar_tool_result_cache_breakpoint(
         } => provider_options,
         ToolResultOutput::Content { .. } => return None,
     };
-    openai_sub_option(ns, provider_options, "promptCacheBreakpoint")
+    get_prompt_cache_breakpoint(ns, provider_options)
 }
 
 fn convert_tool_result_output(
@@ -797,8 +792,7 @@ fn convert_tool_result_output(
                     converted["filename"] = json!(part.filename.as_deref().unwrap_or("data"));
                 }
                 if converted["type"] == "input_image"
-                    && let Some(detail) =
-                        openai_sub_option(ns, &part.provider_options, "imageDetail")
+                    && let Some(detail) = get_image_detail(ns, &part.provider_options)
                 {
                     converted["detail"] = detail;
                 }
@@ -814,7 +808,7 @@ fn convert_tool_result_output(
                 continue;
             }
         };
-        if let Some(breakpoint) = openai_sub_option(ns, provider_options, "promptCacheBreakpoint") {
+        if let Some(breakpoint) = get_prompt_cache_breakpoint(ns, provider_options) {
             converted["prompt_cache_breakpoint"] = breakpoint;
         }
         parts.push(converted);
@@ -832,7 +826,7 @@ fn inline_file(
 ) -> Value {
     if media_type.split('/').next() == Some("image") {
         let mut part = json!({ "type": "input_image", "image_url": format!("data:{media_type};base64,{data}") });
-        if let Some(detail) = openai_sub_option(ns, provider_options, "imageDetail") {
+        if let Some(detail) = get_image_detail(ns, provider_options) {
             part["detail"] = detail;
         }
         part
@@ -893,6 +887,46 @@ fn openai_sub_option(
         .as_ref()
         .and_then(|v| ns.find(v))
         .and_then(|o| o.get(key).cloned())
+}
+
+/// Azure also accepts OpenAI options under `openai`. `azure` wins for this
+/// option alone, so an `imageDetail` under `openai` is still read when the
+/// same part has other `azure` options.
+fn get_image_detail(
+    ns: ResponsesNamespace,
+    provider_options: &Option<SharedProviderOptions>,
+) -> Option<Value> {
+    option_with_openai_fallback(ns, provider_options, "imageDetail")
+}
+
+/// Azure also accepts OpenAI options under `openai`. `azure` wins for this
+/// option alone, so a breakpoint under `openai` is still read when the same
+/// message or part has other `azure` options.
+fn get_prompt_cache_breakpoint(
+    ns: ResponsesNamespace,
+    provider_options: &Option<SharedProviderOptions>,
+) -> Option<Value> {
+    option_with_openai_fallback(ns, provider_options, "promptCacheBreakpoint")
+}
+
+fn option_with_openai_fallback(
+    ns: ResponsesNamespace,
+    provider_options: &Option<SharedProviderOptions>,
+    key: &str,
+) -> Option<Value> {
+    let value = openai_sub_option(ns, provider_options, key).filter(|value| !value.is_null());
+    if value.is_some() {
+        return value;
+    }
+    if ns.has_openai_option_fallback() {
+        return provider_options
+            .as_ref()
+            .and_then(|options| options.get("openai"))
+            .and_then(|options| options.get(key))
+            .filter(|value| !value.is_null())
+            .cloned();
+    }
+    None
 }
 
 /// Apply the host's file-id prefixes (`fileIdPrefixes` in the AI SDK) to a

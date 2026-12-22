@@ -27,6 +27,7 @@ use crate::openai::language_model_capabilities::SystemMessageMode;
 pub fn convert_prompt_to_openai_messages_with_mode_fallible(
     prompt: &LanguageModelPrompt,
     system_message_mode: SystemMessageMode,
+    provider_options_names: &[&str],
     warnings: &mut Vec<Warning>,
 ) -> Result<Vec<Value>, AiMuxError> {
     let mut result = Vec::new();
@@ -34,39 +35,68 @@ pub fn convert_prompt_to_openai_messages_with_mode_fallible(
         result.extend(convert_message_to_openai(
             msg,
             system_message_mode,
+            provider_options_names,
             warnings,
         )?);
     }
     Ok(result)
 }
 
+/// Read a provider option across namespaces; later namespaces win, like the
+/// request options merged in the same order.
+fn get_provider_option(
+    provider_options: &Option<SharedProviderOptions>,
+    provider_options_names: &[&str],
+    key: &str,
+) -> Option<Value> {
+    let mut value = None;
+    for namespace in provider_options_names {
+        if let Some(found) = provider_options
+            .as_ref()
+            .and_then(|options| options.get(*namespace))
+            .and_then(|options| options.get(key))
+            .filter(|value| !value.is_null())
+        {
+            value = Some(found.clone());
+        }
+    }
+    value
+}
+
 /// Get the prompt cache breakpoint from provider options.
-fn get_prompt_cache_breakpoint(provider_options: &Option<SharedProviderOptions>) -> Option<Value> {
-    provider_options
-        .as_ref()
-        .and_then(|po| po.get("openai"))
-        .and_then(|o| o.get("promptCacheBreakpoint"))
-        .cloned()
+fn get_prompt_cache_breakpoint(
+    provider_options: &Option<SharedProviderOptions>,
+    provider_options_names: &[&str],
+) -> Option<Value> {
+    get_provider_option(
+        provider_options,
+        provider_options_names,
+        "promptCacheBreakpoint",
+    )
 }
 
 /// Get imageDetail from provider options.
-fn get_image_detail(provider_options: &Option<SharedProviderOptions>) -> Option<Value> {
-    provider_options
-        .as_ref()
-        .and_then(|po| po.get("openai"))
-        .and_then(|o| o.get("imageDetail"))
-        .cloned()
+fn get_image_detail(
+    provider_options: &Option<SharedProviderOptions>,
+    provider_options_names: &[&str],
+) -> Option<Value> {
+    get_provider_option(provider_options, provider_options_names, "imageDetail")
 }
 
 /// Convert a file part to the OpenAI format, handling images, audio, and PDF.
-fn convert_file_part_to_openai(file: &FilePart, part_index: usize) -> Result<Value, AiMuxError> {
+fn convert_file_part_to_openai(
+    file: &FilePart,
+    part_index: usize,
+    provider_options_names: &[&str],
+) -> Result<Value, AiMuxError> {
     let FilePart {
         data,
         media_type,
         filename,
         provider_options,
     } = file;
-    let prompt_cache_breakpoint = get_prompt_cache_breakpoint(provider_options);
+    let prompt_cache_breakpoint =
+        get_prompt_cache_breakpoint(provider_options, provider_options_names);
     let (data_b64, url) = match data {
         FileData::Reference { reference } => {
             let file_id = aimux_provider_utils::resolve_provider_reference(reference, "openai")?;
@@ -106,7 +136,7 @@ fn convert_file_part_to_openai(file: &FilePart, part_index: usize) -> Result<Val
         };
 
         let mut image_url_obj = image_url;
-        if let Some(detail) = get_image_detail(provider_options) {
+        if let Some(detail) = get_image_detail(provider_options, provider_options_names) {
             image_url_obj["detail"] = detail;
         }
 
@@ -184,6 +214,7 @@ fn convert_file_part_to_openai(file: &FilePart, part_index: usize) -> Result<Val
 fn convert_message_to_openai(
     msg: &LanguageModelMessage,
     system_message_mode: SystemMessageMode,
+    provider_options_names: &[&str],
     warnings: &mut Vec<Warning>,
 ) -> Result<Vec<Value>, AiMuxError> {
     let message = match msg {
@@ -196,12 +227,13 @@ fn convert_message_to_openai(
                 SystemMessageMode::Developer => "developer",
                 SystemMessageMode::System => "system",
             };
-            let content = match get_prompt_cache_breakpoint(provider_options) {
-                None => json!(content),
-                Some(bpt) => json!([{
-                    "type": "text", "text": content, "prompt_cache_breakpoint": bpt,
-                }]),
-            };
+            let content =
+                match get_prompt_cache_breakpoint(provider_options, provider_options_names) {
+                    None => json!(content),
+                    Some(bpt) => json!([{
+                        "type": "text", "text": content, "prompt_cache_breakpoint": bpt,
+                    }]),
+                };
             json!({ "role": role, "content": content })
         }
         LanguageModelMessage::Tool { content, .. } => {
@@ -211,7 +243,7 @@ fn convert_message_to_openai(
                     let ToolPart::ToolResult(result) = part else { return None; };
                     warn_tool_result_error_flag(&result.output, warnings);
                     let mut content = tool_result_to_content(&result.output);
-                    let breakpoint = tool_result_cache_breakpoint(&result.output).or_else(|| get_prompt_cache_breakpoint(&result.provider_options));
+                    let breakpoint = tool_result_cache_breakpoint(&result.output, provider_options_names).or_else(|| get_prompt_cache_breakpoint(&result.provider_options, provider_options_names));
                     if let Some(breakpoint) = breakpoint {
                         content = json!([{ "type": "text", "text": content, "prompt_cache_breakpoint": breakpoint }]);
                     }
@@ -223,7 +255,7 @@ fn convert_message_to_openai(
             let all_plain_text = content.len() == 1
                 && content.iter().all(|part| {
                     matches!(part, UserPart::Text(text)
-                    if get_prompt_cache_breakpoint(&text.provider_options).is_none())
+                    if get_prompt_cache_breakpoint(&text.provider_options, provider_options_names).is_none())
                 });
             let content = if all_plain_text {
                 json!(
@@ -241,8 +273,12 @@ fn convert_message_to_openai(
                         .iter()
                         .enumerate()
                         .map(|(index, part)| match part {
-                            UserPart::Text(text) => Ok(convert_text_part_to_openai(text)),
-                            UserPart::File(file) => convert_file_part_to_openai(file, index),
+                            UserPart::Text(text) => {
+                                Ok(convert_text_part_to_openai(text, provider_options_names))
+                            }
+                            UserPart::File(file) => {
+                                convert_file_part_to_openai(file, index, provider_options_names)
+                            }
                         })
                         .collect::<Result<Vec<_>, _>>()?
                 )
@@ -259,9 +295,12 @@ fn convert_message_to_openai(
                 match part {
                     AssistantPart::Text(part) => {
                         text.push_str(&part.text);
-                        has_cache_breakpoint |=
-                            get_prompt_cache_breakpoint(&part.provider_options).is_some();
-                        text_parts.push(convert_text_part_to_openai(part));
+                        has_cache_breakpoint |= get_prompt_cache_breakpoint(
+                            &part.provider_options,
+                            provider_options_names,
+                        )
+                        .is_some();
+                        text_parts.push(convert_text_part_to_openai(part, provider_options_names));
                     }
                     // Not in upstream @ai-sdk/openai: replayed as `reasoning_content`
                     // like the openai-compatible converter, for OpenAI-shaped
@@ -305,7 +344,10 @@ fn convert_message_to_openai(
     Ok(vec![message])
 }
 
-pub(crate) fn tool_result_cache_breakpoint(output: &ToolResultOutput) -> Option<Value> {
+pub(crate) fn tool_result_cache_breakpoint(
+    output: &ToolResultOutput,
+    provider_options_names: &[&str],
+) -> Option<Value> {
     match output {
         ToolResultOutput::Text {
             provider_options, ..
@@ -321,24 +363,24 @@ pub(crate) fn tool_result_cache_breakpoint(output: &ToolResultOutput) -> Option<
         }
         | ToolResultOutput::ExecutionDenied {
             provider_options, ..
-        } => get_prompt_cache_breakpoint(provider_options),
+        } => get_prompt_cache_breakpoint(provider_options, provider_options_names),
         ToolResultOutput::Content { value, .. } => value.iter().find_map(|part| match part {
             aimux_provider::language_model_message::ToolResultContent::Text(part) => {
-                get_prompt_cache_breakpoint(&part.provider_options)
+                get_prompt_cache_breakpoint(&part.provider_options, provider_options_names)
             }
             aimux_provider::language_model_message::ToolResultContent::File(part) => {
-                get_prompt_cache_breakpoint(&part.provider_options)
+                get_prompt_cache_breakpoint(&part.provider_options, provider_options_names)
             }
             aimux_provider::language_model_message::ToolResultContent::Custom {
                 provider_options,
-            } => get_prompt_cache_breakpoint(provider_options),
+            } => get_prompt_cache_breakpoint(provider_options, provider_options_names),
         }),
     }
 }
 
-fn convert_text_part_to_openai(part: &TextPart) -> Value {
+fn convert_text_part_to_openai(part: &TextPart, provider_options_names: &[&str]) -> Value {
     let mut value = json!({ "type": "text", "text": part.text });
-    if let Some(bpt) = get_prompt_cache_breakpoint(&part.provider_options) {
+    if let Some(bpt) = get_prompt_cache_breakpoint(&part.provider_options, provider_options_names) {
         value["prompt_cache_breakpoint"] = bpt;
     }
     value

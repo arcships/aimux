@@ -23,7 +23,8 @@ use aimux_provider_utils::Resolvable;
 
 const GENERATE_BASE_URL: &str = "https://api.openai.com/v1";
 const GENERATE_API_KEY: &str = "APIKEY";
-const AZURE_RESPONSES: ResponsesNamespace = ResponsesNamespace::new(&["azure", "openai"], "azure");
+const AZURE_RESPONSES: ResponsesNamespace =
+    ResponsesNamespace::new(&["azure", "openai"], "azure").with_openai_option_fallback();
 
 /// An upstream `__fixtures__/<name>.json` response body.
 macro_rules! json_fixture {
@@ -2998,6 +2999,75 @@ mod openai_responses_language_model {
                         "mode": "explicit",
                         "ttl": "30m"
                       }
+                    }),
+                );
+                assert_json_eq(&r.warnings(), &json!([]));
+            }
+
+            fn prompt_with_breakpoint() -> Value {
+                json!([{
+                    "role": "user",
+                    "content": [{
+                        "type": "text",
+                        "text": "Hello",
+                        "providerOptions": {
+                            "openai": { "promptCacheBreakpoint": { "mode": "explicit" } },
+                        },
+                    }],
+                }])
+            }
+
+            #[tokio::test]
+            async fn should_remove_unsupported_prompt_cache_breakpoints() {
+                let r = run("gpt-5.5", json!({ "prompt": prompt_with_breakpoint() })).await;
+                assert_json_eq(
+                    &r.body,
+                    &json!({
+                      "model": "gpt-5.5",
+                      "input": [
+                        {
+                          "role": "user",
+                          "content": [
+                            {
+                              "type": "input_text",
+                              "text": "Hello"
+                            }
+                          ]
+                        }
+                      ]
+                    }),
+                );
+                assert_json_eq(
+                    &r.warnings(),
+                    &json!([
+                      {
+                        "type": "unsupported",
+                        "feature": "promptCacheBreakpoint",
+                        "details": "This model does not support prompt cache breakpoints, so they were not sent."
+                      }
+                    ]),
+                );
+            }
+
+            #[tokio::test]
+            async fn should_keep_prompt_cache_breakpoints_for_supported_models() {
+                let r = run("gpt-5.6", json!({ "prompt": prompt_with_breakpoint() })).await;
+                assert_json_eq(
+                    &r.body,
+                    &json!({
+                      "model": "gpt-5.6",
+                      "input": [
+                        {
+                          "role": "user",
+                          "content": [
+                            {
+                              "type": "input_text",
+                              "text": "Hello",
+                              "prompt_cache_breakpoint": { "mode": "explicit" }
+                            }
+                          ]
+                        }
+                      ]
                     }),
                 );
                 assert_json_eq(&r.warnings(), &json!([]));

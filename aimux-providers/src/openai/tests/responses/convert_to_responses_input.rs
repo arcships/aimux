@@ -59,7 +59,7 @@ async fn convert_prompt(
         ResponsesNamespace::OPENAI
     } else {
         let name = leak(name);
-        ResponsesNamespace::new(Box::leak(Box::new([name])), name)
+        ResponsesNamespace::new(Box::leak(Box::new([name])), name).with_openai_option_fallback()
     };
     let mut profile = ResponsesProfile {
         namespace,
@@ -180,7 +180,7 @@ async fn convert_prompt(
         None,
     );
     config.responses = profile;
-    let model = OpenAIResponsesModel::from_config("gpt-4o".into(), config);
+    let model = OpenAIResponsesModel::from_config("custom-model".into(), config);
     let result = model.do_generate(&call).await?;
     let input = mock.seen()[0].json_body()["input"].clone();
     Ok(ConvertResult {
@@ -394,6 +394,43 @@ mod convert_to_openai_responses_input {
             assert_eq!(
                 result.input,
                 json!([{"role": "user", "content": [{"type": "input_image", "image_url": "data:image/png;base64,AAECAw==", "detail": "low"}]}])
+            );
+        }
+
+        /// The Azure namespace also reads `imageDetail` and
+        /// `promptCacheBreakpoint` from `openai` when `azure` carries other
+        /// options; `azure` wins when both set the same key.
+        #[tokio::test]
+        async fn should_read_image_detail_and_breakpoint_from_openai_when_azure_has_other_options()
+        {
+            let breakpoint = json!({"mode": "explicit"});
+            let result = convert(json!({"prompt": [{"role": "user", "content": [{"type": "file", "mediaType": "image/png", "data": {"type": "url", "url": "https://example.com/image.png"}, "providerOptions": {"azure": {"imageDetail": "high"}, "openai": {"promptCacheBreakpoint": breakpoint}}}]}], "systemMessageMode": "system", "providerOptionsName": "azure", "store": true})).await.unwrap();
+            assert_eq!(
+                result.input,
+                json!([{"role": "user", "content": [{"type": "input_image", "image_url": "https://example.com/image.png", "detail": "high", "prompt_cache_breakpoint": breakpoint}]}])
+            );
+
+            let result = convert(json!({"prompt": [{"role": "user", "content": [{"type": "file", "mediaType": "image/png", "data": {"type": "url", "url": "https://example.com/image.png"}, "providerOptions": {"azure": {"promptCacheBreakpoint": breakpoint}, "openai": {"imageDetail": "low"}}}]}], "systemMessageMode": "system", "providerOptionsName": "azure", "store": true})).await.unwrap();
+            assert_eq!(
+                result.input,
+                json!([{"role": "user", "content": [{"type": "input_image", "image_url": "https://example.com/image.png", "detail": "low", "prompt_cache_breakpoint": breakpoint}]}])
+            );
+
+            let result = convert(json!({"prompt": [{"role": "user", "content": [{"type": "file", "mediaType": "image/png", "data": {"type": "url", "url": "https://example.com/image.png"}, "providerOptions": {"azure": {"imageDetail": "high"}, "openai": {"imageDetail": "low"}}}]}], "systemMessageMode": "system", "providerOptionsName": "azure", "store": true})).await.unwrap();
+            assert_eq!(
+                result.input,
+                json!([{"role": "user", "content": [{"type": "input_image", "image_url": "https://example.com/image.png", "detail": "high"}]}])
+            );
+        }
+
+        /// A message-level breakpoint is also read from `openai` under Azure.
+        #[tokio::test]
+        async fn should_read_message_breakpoint_from_openai_under_azure() {
+            let breakpoint = json!({"mode": "explicit"});
+            let result = convert(json!({"prompt": [{"role": "system", "content": "Hello", "providerOptions": {"azure": {}, "openai": {"promptCacheBreakpoint": breakpoint}}}], "systemMessageMode": "system", "providerOptionsName": "azure", "store": true})).await.unwrap();
+            assert_eq!(
+                result.input,
+                json!([{"role": "system", "content": [{"type": "input_text", "text": "Hello", "prompt_cache_breakpoint": breakpoint}]}])
             );
         }
 
