@@ -321,6 +321,27 @@ async fn recorded_native_calls_load_as_schema3_and_replay_via_exact_transport_se
             .unwrap();
         let mut replayed = serde_json::to_value(replayed).unwrap();
         let mut recorded = rec.outcome.decision_result.as_captured().unwrap().clone();
+        let wire_answers = replayed["response"]["body"]["answers"]
+            .as_object()
+            .unwrap()
+            .clone();
+        let expected_confidence: serde_json::Map<String, Value> = wire_answers
+            .iter()
+            .filter_map(|(id, ans)| ans.get("confidence").map(|c| (id.clone(), c.clone())))
+            .collect();
+        let expected_legend: serde_json::Map<String, Value> = wire_answers
+            .iter()
+            .filter_map(|(id, ans)| ans.get("legend").map(|l| (id.clone(), l.clone())))
+            .collect();
+        let jev_meta = replayed["providerMetadata"]["jev"].as_object_mut().unwrap();
+        assert_eq!(
+            jev_meta.remove("confidence"),
+            Some(Value::Object(expected_confidence))
+        );
+        assert_eq!(
+            jev_meta.remove("legend"),
+            Some(Value::Object(expected_legend))
+        );
         for result in [&mut replayed, &mut recorded] {
             let response = result["response"].as_object_mut().unwrap();
             response.remove("timestamp");
@@ -389,8 +410,26 @@ async fn recorded_official_live_responses_replay_through_core_validation() {
         let request: DecideOptions =
             serde_json::from_value(recording.input.as_captured().unwrap().options.clone()).unwrap();
         let result = decide(offline.as_ref(), request).await.unwrap();
-        let result = serde_json::to_value(result).unwrap();
+        let mut result = serde_json::to_value(result).unwrap();
         let expected = recording.outcome.decision_result.as_captured().unwrap();
+        let wire_answers = expected["response"]["body"]["answers"].as_object().unwrap();
+        let expected_confidence: serde_json::Map<String, Value> = wire_answers
+            .iter()
+            .filter_map(|(id, ans)| ans.get("confidence").map(|c| (id.clone(), c.clone())))
+            .collect();
+        let expected_legend: serde_json::Map<String, Value> = wire_answers
+            .iter()
+            .filter_map(|(id, ans)| ans.get("legend").map(|l| (id.clone(), l.clone())))
+            .collect();
+        let jev_meta = result["providerMetadata"]["jev"].as_object_mut().unwrap();
+        assert_eq!(
+            jev_meta.remove("confidence"),
+            Some(Value::Object(expected_confidence))
+        );
+        assert_eq!(
+            jev_meta.remove("legend"),
+            Some(Value::Object(expected_legend))
+        );
         for field in ["answers", "rounding", "usage", "providerMetadata"] {
             assert!(expected.get(field).is_some(), "{field}");
             assert_eq!(result[field], expected[field]);

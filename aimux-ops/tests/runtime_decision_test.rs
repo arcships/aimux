@@ -171,6 +171,14 @@ async fn official_systemone_providers_record_and_replay_their_own_routes() {
             .await;
         let result = replay(provider, &server, options(), 1).await;
         assert_eq!(source(&result, provider), DecisionProbabilitySource::Native);
+        assert_eq!(
+            result.provider_metadata.as_ref().unwrap()[provider]["confidence"],
+            json!({"team": 0.2, "severity": 0.1})
+        );
+        assert_eq!(
+            result.provider_metadata.as_ref().unwrap()[provider]["legend"]["severity"],
+            fixture()["response"]["answers"]["severity"]["legend"]
+        );
         assert_eq!(result.usage.input_tokens, Some(20));
         assert_eq!(result.response.model_id.as_deref(), Some("served-decision"));
         assert_eq!(result.response.body.unwrap(), response);
@@ -234,12 +242,12 @@ async fn conditional_skips_fail_and_abstention_is_answer_metadata() {
             request.provider_options = Some(SharedProviderOptions::from([(
                 "vllm".into(),
                 object(
-                    json!({"samples":"auto","steps":4,"questions":{"severity":{"ask_if":{"team":["billing"]}}}}),
+                    json!({"instructions":"Decide carefully","cache_salt":"salt-1","joint":true}),
                 ),
             )]));
-            expected["samples"] = json!("auto");
-            expected["steps"] = json!(4);
-            expected["questions"]["severity"]["ask_if"] = json!({"team":["billing"]});
+            expected["instructions"] = json!("Decide carefully");
+            expected["cache_salt"] = json!("salt-1");
+            expected["joint"] = json!(true);
             response["answers"]["severity"] = Value::Null;
             response["diagnostics"] = json!({"skipped":{"severity":{"because":"team","was":"support","wanted":["billing"]}}});
         } else {
@@ -813,4 +821,557 @@ async fn runtime_limits_are_checked_before_http() {
         }
     }
     assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn vllm_0_33_options_limits_structured_score_and_openai_decisions_protocol() {
+    let server = MockServer::start().await;
+    for deprecated in [
+        json!({"samples": "auto"}),
+        json!({"auto_max": 4}),
+        json!({"auto_threshold": 0.9}),
+        json!({"steps": 4}),
+        json!({"think": true}),
+        json!({"chunk_rows": 8}),
+        json!({"chunk_prompt": "chunk"}),
+        json!({"sequential": true}),
+        json!({"seed": 42}),
+        json!({"questions": {"severity": {"ask_if": {"team": ["billing"]}}}}),
+    ] {
+        let mut request = options();
+        request.provider_options = Some(SharedProviderOptions::from([(
+            "vllm".into(),
+            object(deprecated.clone()),
+        )]));
+        let err = decide(model("vllm", &server).as_ref(), request)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, AiMuxError::InvalidArgument { .. }),
+            "deprecated option {deprecated} must be rejected: {err:?}"
+        );
+    }
+
+    let mut too_many_scores = options();
+    if let Some(DecisionQuestion::Score { criteria, .. }) =
+        too_many_scores.questions.get_mut("severity")
+    {
+        *criteria = (0..11).map(|i| Some(format!("lvl{i}").into())).collect();
+    }
+    assert!(matches!(
+        decide(model("vllm", &server).as_ref(), too_many_scores).await,
+        Err(AiMuxError::InvalidArgument { .. })
+    ));
+    assert!(server.received_requests().await.unwrap().is_empty());
+
+    // SystemOne supports model-dependent choice caps > 255 (e.g. NemotronForDecision: 256,
+    // Kanana-2-v-decide: 1024+); verify a 256-choice request reaches /v1/systemone.
+    let mut request = options();
+    if let Some(DecisionQuestion::Choice { criteria, .. }) = request.questions.get_mut("team") {
+        *criteria = (0..256).map(|i| (format!("c{i}"), None)).collect();
+    }
+    if let Some(DecisionQuestion::Score { criteria, .. }) = request.questions.get_mut("severity") {
+        *criteria = vec![
+            Some(serde_json::from_value(json!({"label": "low", "includes": ["minor"]})).unwrap()),
+            Some(serde_json::from_value(json!(["high", "blocking"])).unwrap()),
+        ];
+    }
+    request.provider_options = Some(SharedProviderOptions::from([(
+        "vllm".into(),
+        object(json!({
+            "instructions": "global guidance",
+            "chat_template_kwargs": {"enable_thinking": false},
+            "cache_salt": "salt-42",
+            "joint": true,
+            "audio": ["data:audio/wav;base64,AA=="],
+            "videos": ["data:video/mp4;base64,AA=="]
+        })),
+    )]));
+    let choice_probs: serde_json::Map<String, Value> = (0..256)
+        .map(|i| (format!("c{i}"), json!(if i == 0 { 1.0 } else { 0.0 })))
+        .collect();
+    let response = json!({
+        "model": "served-decision",
+        "answers": {
+            "urgent": {"type": "noul", "noul": 0.75},
+            "team": {"type": "choice", "choice": "c0", "probabilities": choice_probs, "confidence": 0.9},
+            "severity": {
+                "type": "score",
+                "score": 0.5,
+                "legend": {
+                    "0": {"label": "low", "includes": ["minor"]},
+                    "1": ["high", "blocking"]
+                },
+                "probabilities": {"0": 0.5, "1": 0.5},
+                "confidence": 0.4
+            }
+        },
+        "usage": {"input_tokens": 30, "output_tokens": 5}
+    });
+    Mock::given(method("POST"))
+        .and(path("/v1/systemone"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&response))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let result = decide(model("vllm", &server).as_ref(), request)
+        .await
+        .unwrap();
+    assert_eq!(
+        result.provider_metadata.as_ref().unwrap()["vllm"]["legend"]["severity"]["0"]["label"],
+        "low"
+    );
+    let wire: Value = server.received_requests().await.unwrap()[0]
+        .body_json()
+        .unwrap();
+    assert_eq!(
+        wire["questions"]["team"]["criteria"]
+            .as_object()
+            .unwrap()
+            .len(),
+        256
+    );
+    assert_eq!(wire["instructions"], "global guidance");
+    assert_eq!(wire["cache_salt"], "salt-42");
+    assert_eq!(wire["joint"], true);
+    assert_eq!(wire["audio"], json!(["data:audio/wav;base64,AA=="]));
+    assert_eq!(wire["videos"], json!(["data:video/mp4;base64,AA=="]));
+
+    let decisions_server = MockServer::start().await;
+    // OpenAI /v1/decisions still enforces its 2..=255 protocol schema cap before HTTP.
+    let mut decisions_too_many_choices = options();
+    if let Some(DecisionQuestion::Choice { criteria, .. }) =
+        decisions_too_many_choices.questions.get_mut("team")
+    {
+        *criteria = (0..256).map(|i| (format!("c{i}"), None)).collect();
+    }
+    decisions_too_many_choices.provider_options = Some(SharedProviderOptions::from([(
+        "vllm".into(),
+        object(json!({"protocol": "decisions"})),
+    )]));
+    assert!(matches!(
+        decide(
+            model("vllm", &decisions_server).as_ref(),
+            decisions_too_many_choices
+        )
+        .await,
+        Err(AiMuxError::InvalidArgument { .. })
+    ));
+    assert!(
+        decisions_server
+            .received_requests()
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let openai_fixture: Value = serde_json::from_str(include_str!(
+        "../../aimux-providers/tests/fixtures/openai_decisions.json"
+    ))
+    .unwrap();
+    let mut decisions_response = openai_fixture["response"].clone();
+    decisions_response["model"] = json!("served-decision");
+    let mut expected_req = openai_fixture["request"].clone();
+    expected_req["model"] = json!("served-decision");
+    expected_req["safety_identifier"] = json!("vllm-user-1");
+    Mock::given(method("POST"))
+        .and(path("/v1/decisions"))
+        .and(body_json(expected_req))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&decisions_response))
+        .expect(1)
+        .mount(&decisions_server)
+        .await;
+    let mut decisions_request: DecideOptions =
+        serde_json::from_value(openai_fixture["options"].clone()).unwrap();
+    decisions_request.provider_options = Some(SharedProviderOptions::from([(
+        "vllm".into(),
+        object(json!({"protocol": "decisions", "safetyIdentifier": "vllm-user-1"})),
+    )]));
+    let decisions_result = replay("vllm", &decisions_server, decisions_request, 1).await;
+    assert_eq!(
+        source(&decisions_result, "vllm"),
+        DecisionProbabilitySource::Native
+    );
+    assert_eq!(
+        decisions_result.provider_metadata.as_ref().unwrap()["vllm"]["answers"]["team"]["confidence"],
+        0.9
+    );
+}
+
+#[tokio::test]
+async fn sglang_0_5_21_read_kwargs_and_relaxed_limits() {
+    let mut questions = DecisionQuestions::new();
+    let choice_criteria: indexmap::IndexMap<String, Option<DecisionInput>> =
+        (0..501).map(|i| (format!("opt{i}"), None)).collect();
+    questions.insert(
+        "big_choice".into(),
+        DecisionQuestion::Choice {
+            instructions: Some("Pick one of 501".into()),
+            criteria: choice_criteria,
+        },
+    );
+    let score_criteria: Vec<Option<DecisionInput>> =
+        (0..15).map(|i| Some(format!("level{i}").into())).collect();
+    questions.insert(
+        "big_score".into(),
+        DecisionQuestion::Score {
+            instructions: Some("Rate 0..14".into()),
+            criteria: score_criteria,
+        },
+    );
+    for i in 0..510 {
+        questions.insert(
+            format!("q{i}"),
+            DecisionQuestion::Boolean {
+                instructions: Some("Flag?".into()),
+                criteria: None,
+            },
+        );
+    }
+    assert_eq!(questions.len(), 512);
+
+    let sys_server = MockServer::start().await;
+    let choice_probs: serde_json::Map<String, Value> = (0..501)
+        .map(|i| (format!("opt{i}"), json!(if i == 0 { 1.0 } else { 0.0 })))
+        .collect();
+    let score_probs: serde_json::Map<String, Value> = (0..15)
+        .map(|i| (i.to_string(), json!(if i == 7 { 1.0 } else { 0.0 })))
+        .collect();
+    let score_legend: serde_json::Map<String, Value> = (0..15)
+        .map(|i| (i.to_string(), json!(format!("level{i}"))))
+        .collect();
+    let mut sys_answers = serde_json::Map::new();
+    sys_answers.insert(
+        "big_choice".into(),
+        json!({"type": "choice", "choice": "opt0", "probabilities": choice_probs, "confidence": 0.99}),
+    );
+    sys_answers.insert(
+        "big_score".into(),
+        json!({"type": "score", "score": 7.0, "legend": score_legend, "probabilities": score_probs, "confidence": 0.95}),
+    );
+    for i in 0..510 {
+        sys_answers.insert(format!("q{i}"), json!({"type": "noul", "noul": 0.5}));
+    }
+    Mock::given(method("POST"))
+        .and(path("/v1/systemone"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "model": "NVIDIA-Nemotron-3.5-Decision-8B",
+            "answers": sys_answers,
+            "usage": {"input_tokens": 500, "output_tokens": 0}
+        })))
+        .expect(1)
+        .mount(&sys_server)
+        .await;
+    let mut sys_req = DecideOptions::new("long state", questions.clone());
+    sys_req.max_retries = Some(0);
+    sys_req.provider_options = Some(SharedProviderOptions::from([(
+        "sglang".into(),
+        object(json!({"read_kwargs": {"batch_size": 32}})),
+    )]));
+    let sys_res = decide(model("sglang", &sys_server).as_ref(), sys_req)
+        .await
+        .unwrap();
+    assert_eq!(sys_res.answers.len(), 512);
+    let wire: Value = sys_server.received_requests().await.unwrap()[0]
+        .body_json()
+        .unwrap();
+    assert_eq!(wire["read_kwargs"], json!({"batch_size": 32}));
+
+    let dec_server = MockServer::start().await;
+    let mut dec_answers = serde_json::Map::new();
+    dec_answers.insert(
+        "big_choice".into(),
+        json!({"type": "choice", "choice": "opt0", "probabilities": choice_probs}),
+    );
+    dec_answers.insert(
+        "big_score".into(),
+        json!({"type": "score", "score": 7.0, "probabilities": score_probs}),
+    );
+    for i in 0..510 {
+        dec_answers.insert(
+            format!("q{i}"),
+            json!({"type": "yes_no", "probabilities": {"yes": 0.5, "no": 0.5}}),
+        );
+    }
+    Mock::given(method("POST"))
+        .and(path("/v1/decisions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "model": "NVIDIA-Nemotron-3.5-Decision-8B",
+            "answers": dec_answers,
+            "usage": {"prompt_tokens": 500, "completion_tokens": 0}
+        })))
+        .expect(1)
+        .mount(&dec_server)
+        .await;
+    let mut dec_req = DecideOptions::new("long state", questions);
+    dec_req.max_retries = Some(0);
+    dec_req.provider_options = Some(SharedProviderOptions::from([(
+        "sglang".into(),
+        object(json!({"protocol": "decisions", "read_kwargs": {"temperature": 0.5}})),
+    )]));
+    let dec_res = decide(model("sglang", &dec_server).as_ref(), dec_req)
+        .await
+        .unwrap();
+    assert_eq!(dec_res.answers.len(), 512);
+    let dec_wire: Value = dec_server.received_requests().await.unwrap()[0]
+        .body_json()
+        .unwrap();
+    assert_eq!(dec_wire["read_kwargs"], json!({"temperature": 0.5}));
+}
+
+#[tokio::test]
+async fn cloudflare_supports_clef_omni_and_rejects_unknown_models() {
+    let server = MockServer::start().await;
+    let mut expected = fixture()["request"].clone();
+    expected["model"] = json!("clef-omni");
+    let response = json!({"success": true, "result": fixture()["response"], "errors": []});
+    Mock::given(method("POST"))
+        .and(path("/run/@cf/cloudflare/clef-omni"))
+        .and(body_json(expected))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&response))
+        .expect(2)
+        .mount(&server)
+        .await;
+    let provider = runtime(
+        "cloudflare",
+        Some("cf-secret"),
+        format!("{}/v1", server.uri()),
+    );
+    for model_id in ["clef-omni", "@cf/cloudflare/clef-omni"] {
+        let m = provider.decision_model(model_id).unwrap().unwrap();
+        let res = decide(m.as_ref(), options()).await.unwrap();
+        assert_eq!(
+            source(&res, "cloudflare"),
+            DecisionProbabilitySource::Native
+        );
+    }
+    let bad = provider.decision_model("clef-unknown").unwrap().unwrap();
+    let err = decide(bad.as_ref(), options()).await.unwrap_err();
+    assert!(
+        matches!(err, AiMuxError::UnsupportedFunctionality(_)),
+        "{err:?}"
+    );
+}
+
+#[tokio::test]
+async fn generic_openai_compatible_and_presets_support_dual_protocol_and_box() {
+    for preset in ["ollama_cloud", "hosted_vllm", "openrouter", "databricks"] {
+        let p = runtime(preset, Some("key"), "http://127.0.0.1:1/v1".into());
+        let m = p.decision_model("decision-model").unwrap().unwrap();
+        assert_eq!(m.provider(), preset);
+        assert_eq!(m.supported_question_types(), DecisionQuestionType::ALL);
+    }
+
+    let sys_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/systemone"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "model": "vision-decision-1",
+            "answers": {
+                "cat": {
+                    "type": "box",
+                    "box": {"top": 0.1, "bottom": 0.6, "left": 0.2, "right": 0.8},
+                    "confidence": 0.91
+                },
+                "severity": {
+                    "type": "score",
+                    "score": 1.0,
+                    "legend": {"0": "minor", "1": "major"},
+                    "probabilities": {"0": 0.0, "1": 1.0},
+                    "confidence": 0.88
+                }
+            },
+            "usage": {"input_tokens": 40, "output_tokens": 8}
+        })))
+        .expect(1)
+        .mount(&sys_server)
+        .await;
+    let custom = aimux_providers::openai_compatible::create_openai_compatible(
+        aimux_providers::openai_compatible::OpenAICompatibleProviderSettings {
+            name: "custom_gw".into(),
+            base_url: format!("{}/v1", sys_server.uri()),
+            api_key: Some("gw-secret".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let custom_model = custom.decision_model("vision-decision-1").unwrap().unwrap();
+    assert_eq!(custom_model.provider(), "custom_gw");
+    assert_eq!(
+        custom_model.supported_question_types(),
+        DecisionQuestionType::ALL
+    );
+
+    let mut box_questions = DecisionQuestions::new();
+    box_questions.insert(
+        "cat".into(),
+        DecisionQuestion::Box {
+            instructions: Some("Locate the cat".into()),
+        },
+    );
+    box_questions.insert(
+        "severity".into(),
+        DecisionQuestion::Score {
+            instructions: Some("Rate severity".into()),
+            criteria: vec![Some("minor".into()), Some("major".into())],
+        },
+    );
+    let mut box_req = DecideOptions::new("photo context", box_questions);
+    box_req.max_retries = Some(0);
+    let res = decide(custom_model.as_ref(), box_req).await.unwrap();
+    assert_eq!(
+        res.answers["cat"],
+        DecisionAnswer::Box {
+            box_: DecisionBox {
+                top: 0.1,
+                bottom: 0.6,
+                left: 0.2,
+                right: 0.8,
+            }
+        }
+    );
+    let meta = &res.provider_metadata.as_ref().unwrap()["custom_gw"];
+    assert_eq!(meta["confidence"], json!({"cat": 0.91, "severity": 0.88}));
+    assert_eq!(meta["answers"]["cat"]["confidence"], 0.91);
+    assert_eq!(
+        meta["legend"]["severity"],
+        json!({"0": "minor", "1": "major"})
+    );
+
+    let dec_server = MockServer::start().await;
+    let openai_fixture: Value = serde_json::from_str(include_str!(
+        "../../aimux-providers/tests/fixtures/openai_decisions.json"
+    ))
+    .unwrap();
+    let mut dec_resp = openai_fixture["response"].clone();
+    dec_resp["model"] = json!("gw-decisions");
+    Mock::given(method("POST"))
+        .and(path("/v1/decisions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&dec_resp))
+        .expect(1)
+        .mount(&dec_server)
+        .await;
+    let gw_dec = aimux_providers::openai_compatible::create_openai_compatible(
+        aimux_providers::openai_compatible::OpenAICompatibleProviderSettings {
+            name: "custom_gw".into(),
+            base_url: format!("{}/v1", dec_server.uri()),
+            api_key: Some("gw-secret".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .decision_model("gw-decisions")
+    .unwrap()
+    .unwrap();
+    let mut dec_req: DecideOptions =
+        serde_json::from_value(openai_fixture["options"].clone()).unwrap();
+    dec_req.provider_options = Some(SharedProviderOptions::from([(
+        "custom_gw".into(),
+        object(json!({"protocol": "decisions"})),
+    )]));
+    let dec_res = decide(gw_dec.as_ref(), dec_req).await.unwrap();
+    assert_eq!(
+        source(&dec_res, "custom_gw"),
+        DecisionProbabilitySource::Native
+    );
+    assert_eq!(
+        dec_res.provider_metadata.as_ref().unwrap()["custom_gw"]["answers"]["team"]["confidence"],
+        0.9
+    );
+
+    let mut box_only = DecisionQuestions::new();
+    box_only.insert(
+        "cat".into(),
+        DecisionQuestion::Box {
+            instructions: Some("Locate the cat".into()),
+        },
+    );
+    let mut bad_box_req = DecideOptions::new("photo", box_only);
+    bad_box_req.max_retries = Some(0);
+    bad_box_req.provider_options = Some(SharedProviderOptions::from([(
+        "custom_gw".into(),
+        object(json!({"protocol": "decisions"})),
+    )]));
+    let err = decide(gw_dec.as_ref(), bad_box_req).await.unwrap_err();
+    assert!(
+        matches!(err, AiMuxError::UnsupportedFunctionality(_)),
+        "{err:?}"
+    );
+}
+
+#[tokio::test]
+async fn native_decision_adapters_emit_warnings_for_max_output_tokens_and_reasoning() {
+    use aimux_provider::shared::Warning;
+    use aimux_provider::types::ReasoningEffort;
+
+    let warning_features = |warnings: &[Warning]| -> Vec<String> {
+        warnings
+            .iter()
+            .filter_map(|w| match w {
+                Warning::Unsupported { feature, .. } => Some(feature.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+
+    let sys_server = MockServer::start().await;
+    Mock::given(path("/v1/systemone"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&fixture()["response"]))
+        .mount(&sys_server)
+        .await;
+    let mut sys_req = options();
+    sys_req.max_output_tokens = Some(32);
+    sys_req.reasoning = Some(ReasoningEffort::High);
+    let sys_res = decide(model("ollama", &sys_server).as_ref(), sys_req)
+        .await
+        .unwrap();
+    assert_eq!(
+        warning_features(&sys_res.warnings),
+        vec!["maxOutputTokens", "reasoning"]
+    );
+
+    let sgl_server = MockServer::start().await;
+    Mock::given(path("/v1/decisions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "model": "served-decision",
+            "answers": {
+                "urgent": {"type": "yes_no", "probabilities": {"yes": 0.75, "no": 0.25}},
+                "team": {"type": "choice", "choice": "support", "probabilities": {"billing": 0.25, "support": 0.75}},
+                "severity": {"type": "score", "score": 1.5, "probabilities": {"0": 0.125, "1": 0.25, "2": 0.625}}
+            }
+        })))
+        .mount(&sgl_server)
+        .await;
+    let mut sgl_req = options();
+    sgl_req.max_output_tokens = Some(32);
+    sgl_req.reasoning = Some(ReasoningEffort::Low);
+    sgl_req.provider_options = Some(SharedProviderOptions::from([(
+        "sglang".into(),
+        object(json!({"protocol": "decisions"})),
+    )]));
+    let sgl_res = decide(model("sglang", &sgl_server).as_ref(), sgl_req)
+        .await
+        .unwrap();
+    assert_eq!(
+        warning_features(&sgl_res.warnings),
+        vec!["maxOutputTokens", "reasoning"]
+    );
+
+    let score_server = MockServer::start().await;
+    Mock::given(path("/v1/score"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "model": "served-decision",
+            "scores": [[0.75, 0.25], [0.25, 0.75], [0.125, 0.25, 0.625]]
+        })))
+        .mount(&score_server)
+        .await;
+    let mut score_req = scoring_options("sglang");
+    score_req.max_output_tokens = Some(16);
+    score_req.reasoning = Some(ReasoningEffort::Medium);
+    let score_res = decide(model("sglang", &score_server).as_ref(), score_req)
+        .await
+        .unwrap();
+    assert_eq!(
+        warning_features(&score_res.warnings),
+        vec!["maxOutputTokens", "reasoning"]
+    );
 }
