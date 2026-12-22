@@ -80,8 +80,21 @@ pub fn provider_names() -> Vec<&'static str> {
     names
 }
 
+/// The canonical built-in name for `name`: the AI SDK package spelling
+/// `"open-responses"` is accepted for the `"open_responses"` protocol package.
+pub(crate) fn canonical_provider_name(name: &str) -> &str {
+    match name {
+        "open-responses" => "open_responses",
+        other => other,
+    }
+}
+
 /// `name` as [`create_provider`] accepts it, or `None`.
 pub(crate) fn provider_name(name: &str) -> Option<&'static str> {
+    let name = canonical_provider_name(name);
+    if name == "open_responses" {
+        return Some("open_responses");
+    }
     PACKAGES
         .iter()
         .copied()
@@ -102,6 +115,30 @@ pub fn create_provider(
     name: &str,
     settings: PresetSettings,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
+    let name = canonical_provider_name(name);
+    if name == "open_responses" {
+        if !settings.params.is_empty() {
+            return Err(AiMuxError::invalid_argument(
+                "provider 'open_responses' has no `params` setting",
+            ));
+        }
+        let base_url = settings.base_url.ok_or_else(|| {
+            AiMuxError::invalid_argument("provider 'open_responses' requires a `base_url` setting")
+        })?;
+        return Ok(Arc::new(crate::open_responses::create_open_responses(
+            crate::open_responses::OpenResponsesProviderSettings {
+                name: "open_responses".to_string(),
+                base_url,
+                api_key: settings.api_key,
+                headers: settings
+                    .headers
+                    .map(aimux_provider_utils::Resolvable::Value),
+                fetch: settings.fetch,
+                transform_request_body: settings.transform_request_body,
+                user_agent_suffix: None,
+            },
+        )?));
+    }
     if !PACKAGES.contains(&name) {
         // Checked here, not left to `preset::create`: its error lists only the
         // registry rows, and a misspelled package name must list the packages.

@@ -14,7 +14,9 @@ use aimux_provider_utils::{
 };
 
 use crate::codex::{CODEX_API_BASE_URL, CodexMode, CodexProviderSettings, create_codex};
-use crate::default_providers::{create_provider, provider_name, provider_names};
+use crate::default_providers::{
+    canonical_provider_name, create_provider, provider_name, provider_names,
+};
 use crate::descriptors::native_default_base_url;
 use crate::preset::{self, PresetDescriptor, PresetSettings};
 
@@ -25,7 +27,7 @@ const OFFLINE_HOST_PLACEHOLDER: &str = "aimux-replay-offline";
 
 /// Built-in packages without offline recipes (SigV4, Vertex ADC, Azure token,
 /// Basic auth, search engine CX, or protocol-only without default URL).
-const EXCLUDED_PACKAGES: [&str; 9] = [
+const EXCLUDED_PACKAGES: [&str; 10] = [
     "amazon_bedrock",
     "anthropic_aws",
     "aws_polly",
@@ -33,6 +35,7 @@ const EXCLUDED_PACKAGES: [&str; 9] = [
     "dataforseo",
     "google_pse",
     "google_vertex",
+    "open_responses",
     "openai_compatible",
     "searxng",
 ];
@@ -143,6 +146,7 @@ pub fn offline_provider_names() -> Vec<&'static str> {
 /// Returns `true` when `name` has an offline provider construction recipe.
 #[must_use]
 pub fn is_offline_provider_supported(name: &str) -> bool {
+    let name = canonical_provider_name(name);
     if name == "codex" {
         return true;
     }
@@ -157,8 +161,8 @@ pub fn is_offline_provider_supported(name: &str) -> bool {
         .is_some()
 }
 
-/// Returns `true` when `name` is a known built-in package, preset, or
-/// `"openai_compatible"`.
+/// Returns `true` when `name` is a known built-in package, preset, or protocol
+/// package (`"openai_compatible"`, `"open_responses"`).
 #[must_use]
 pub fn is_known_provider(name: &str) -> bool {
     name == "openai_compatible" || provider_name(name).is_some()
@@ -177,12 +181,13 @@ pub fn create_offline_provider(
     name: &str,
     fetch: FetchFunction,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
-    if EXCLUDED_PACKAGES.contains(&name) {
+    let canonical = canonical_provider_name(name);
+    if EXCLUDED_PACKAGES.contains(&canonical) {
         return Err(AiMuxError::UnsupportedFunctionality(format!(
             "offline construction unavailable for provider '{name}'"
         )));
     }
-    if name == "codex" {
+    if canonical == "codex" {
         return Ok(Arc::new(create_codex(CodexProviderSettings {
             mode: CodexMode::ApiKey(Some(Resolvable::Value(OFFLINE_API_KEY.to_owned()))),
             base_url: Some(CODEX_API_BASE_URL.to_owned()),
@@ -190,9 +195,9 @@ pub fn create_offline_provider(
             ..Default::default()
         })?));
     }
-    if let Some(default_url) = native_default_base_url(name) {
+    if let Some(default_url) = native_default_base_url(canonical) {
         return create_provider(
-            name,
+            canonical,
             PresetSettings {
                 api_key: Some(Resolvable::Value(OFFLINE_API_KEY.to_owned())),
                 base_url: Some(default_url.to_owned()),
@@ -201,14 +206,14 @@ pub fn create_offline_provider(
             },
         );
     }
-    if let Some(entry) = preset::lookup(name) {
+    if let Some(entry) = preset::lookup(canonical) {
         let Some(base_url) = preset_offline_base_url(entry.descriptor) else {
             return Err(AiMuxError::UnsupportedFunctionality(format!(
                 "offline construction unavailable for provider '{name}'"
             )));
         };
         return create_provider(
-            name,
+            canonical,
             PresetSettings {
                 api_key: Some(Resolvable::Value(OFFLINE_API_KEY.to_owned())),
                 base_url: Some(base_url),

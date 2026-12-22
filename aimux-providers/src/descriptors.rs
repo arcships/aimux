@@ -1217,6 +1217,55 @@ fn build_native_descriptor(spec: &NativeSpec) -> PackageDescriptor {
     }
 }
 
+fn build_open_responses_descriptor() -> PackageDescriptor {
+    PackageDescriptor {
+        id: "open_responses".into(),
+        kind: PackageKind::Protocol,
+        auth_kind: PackageAuthKind::OptionalBearer,
+        api_key_env: None,
+        base_url_env: None,
+        default_base_url: None,
+        supports_default_instance: false,
+        default_method: Some(ModalityKind::LanguageModel),
+        modalities: vec![ModalityKind::LanguageModel],
+        language_apis: vec![LanguageApi::Responses],
+        supports_discovery: false,
+        supports_files: false,
+        supports_skills: false,
+        settings: vec![
+            SettingFieldSpec {
+                name: "name".into(),
+                kind: SettingFieldKind::String,
+                required: false,
+                credential: false,
+                env_var: None,
+            },
+            SettingFieldSpec {
+                name: "baseUrl".into(),
+                kind: SettingFieldKind::String,
+                required: true,
+                credential: false,
+                env_var: None,
+            },
+            SettingFieldSpec {
+                name: "apiKey".into(),
+                kind: SettingFieldKind::Credential,
+                required: false,
+                credential: true,
+                env_var: None,
+            },
+            SettingFieldSpec {
+                name: "headers".into(),
+                kind: SettingFieldKind::HeaderMap,
+                required: false,
+                credential: true,
+                env_var: None,
+            },
+        ],
+        template_params: Vec::new(),
+    }
+}
+
 fn build_openai_compatible_descriptor() -> PackageDescriptor {
     PackageDescriptor {
         id: "openai_compatible".into(),
@@ -1378,9 +1427,11 @@ fn descriptors_table() -> &'static [PackageDescriptor] {
         let mut list: Vec<PackageDescriptor> =
             NATIVE_SPECS.iter().map(build_native_descriptor).collect();
         list.push(build_openai_compatible_descriptor());
+        list.push(build_open_responses_descriptor());
         for entry in preset::entries() {
             let name = entry.descriptor.name.as_str();
-            if native_spec(name).is_some() || name == "openai_compatible" {
+            if native_spec(name).is_some() || matches!(name, "openai_compatible" | "open_responses")
+            {
                 continue;
             }
             list.push(build_preset_descriptor(*entry));
@@ -1400,6 +1451,7 @@ pub fn package_descriptors() -> Vec<PackageDescriptor> {
 /// Look up the static descriptor for `id`.
 #[must_use]
 pub fn package_descriptor(id: &str) -> Option<PackageDescriptor> {
+    let id = crate::default_providers::canonical_provider_name(id);
     let table = descriptors_table();
     table
         .binary_search_by(|candidate| candidate.id.as_str().cmp(id))
