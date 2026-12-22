@@ -1951,6 +1951,13 @@ issue = 275
 reason = "no OpenAI realtime speech-to-speech model; aimux has realtime transcription only (#275)"
 
 [[openai.files]]
+upstream = "src/remove-unsupported-prompt-cache-breakpoints.ts"
+rust = "openai/remove_unsupported_prompt_cache_breakpoints.rs"
+status = "mapped"
+
+[openai.files.tests]
+
+[[openai.files]]
 upstream = "src/responses/convert-openai-responses-usage.ts"
 rust = "openai/responses/convert_responses_usage.rs"
 status = "mapped"
