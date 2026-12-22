@@ -10,10 +10,13 @@ use super::gemini_transcription::VertexGeminiTranscriptionModel;
 use super::image_model::VertexImageModel;
 use super::transcription_model::VertexTranscriptionModel;
 use super::video_model::VertexVideoModel;
-use crate::google::internal::{GoogleModel, GoogleSpeechModel, Namespace, list_models_once};
+use crate::google::internal::{
+    GoogleDecisionModel, GoogleModel, GoogleSpeechModel, Namespace, list_models_once,
+};
 use crate::shared::{
     Endpoint, EndpointConfig, ResolveEndpoint, SupportedUrlsSource, TransformRequestBody,
 };
+use aimux_provider::decision_model::DecisionModel;
 use aimux_provider::embedding_model::EmbeddingModel;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::image_model::ImageModel;
@@ -33,6 +36,10 @@ use std::sync::{Arc, OnceLock};
 /// The Vertex AI Gemini model: the Gemini API's model reading the Vertex
 /// namespaces, as `@ai-sdk/google-vertex` reuses `GoogleLanguageModel`.
 pub type VertexModel = GoogleModel;
+
+/// The Vertex AI Gemini Decisions model: the native Decisions model reading
+/// Vertex namespaces (`googleVertex` / `vertex` / `google`).
+pub type VertexDecisionModel = GoogleDecisionModel;
 
 /// The Express-mode base URL.
 const EXPRESS_MODE_BASE_URL: &str = "https://aiplatform.googleapis.com/v1/publishers/google";
@@ -174,28 +181,56 @@ impl ProjectLocationSource {
     }
 }
 
-/// The endpoint of a Gemini-publisher model. With `tuned`, the request fails
-/// in Express mode (tuned models are served from a deployed endpoint, which
-/// an API key cannot reach) and the URL is the project/location root.
+#[derive(Clone, Copy)]
+enum GeminiEndpointScope {
+    /// Standard publisher route (`.../publishers/google`).
+    Publisher,
+    /// Tuned endpoint (`.../locations/{location}`), rejects Express Mode.
+    Tuned,
+    /// Location-scoped Decisions route (`.../locations/{location}`), rejects Express Mode.
+    Decision,
+}
+
+impl GeminiEndpointScope {
+    fn express_mode_error(self) -> Option<&'static str> {
+        match self {
+            Self::Publisher => None,
+            Self::Tuned => Some(
+                "Google Vertex tuned models do not support Express Mode API keys. \
+                 Use standard Google Cloud credentials instead.",
+            ),
+            Self::Decision => Some(
+                "Google Vertex decision models do not support Express Mode API keys. \
+                 Use standard Google Cloud credentials instead.",
+            ),
+        }
+    }
+
+    fn strip_publisher_suffix(self) -> bool {
+        !matches!(self, Self::Publisher)
+    }
+}
+
+/// The endpoint of a Gemini-publisher or location-scoped model. Tuned and
+/// Decision routes fail in Express Mode and omit the `/publishers/google`
+/// suffix when no custom `base_url` is set.
 #[derive(Clone)]
 struct GeminiEndpoint {
     resolver: Arc<Resolver>,
-    tuned: bool,
+    scope: GeminiEndpointScope,
 }
 
 #[async_trait::async_trait]
 impl ResolveEndpoint for GeminiEndpoint {
     /// The base URL and provider headers of one request.
     async fn resolve(&self) -> Result<Endpoint, AiMuxError> {
-        if self.tuned && self.resolver.express_key().await?.is_some() {
-            return Err(AiMuxError::invalid_argument(
-                "Google Vertex tuned models do not support Express Mode API keys. \
-                 Use standard Google Cloud credentials instead."
-                    .to_string(),
-            ));
+        if let Some(msg) = self.scope.express_mode_error()
+            && self.resolver.express_key().await?.is_some()
+        {
+            return Err(AiMuxError::invalid_argument(msg.to_string()));
         }
         let mut endpoint = self.resolver.endpoint(Publisher::Google).await?;
-        if self.tuned && self.resolver.base_url.is_none() {
+        if self.scope.strip_publisher_suffix() && self.resolver.base_url.is_none() {
             endpoint.base_url = endpoint
                 .base_url
                 .strip_suffix("/publishers/google")
@@ -423,11 +458,24 @@ impl VertexProvider {
     /// With `tuned`, the request fails in Express mode (tuned models are
     /// served from a deployed endpoint, which an API key cannot reach).
     fn model_config(&self, provider: &str, tuned: bool) -> EndpointConfig {
+        let scope = if tuned {
+            GeminiEndpointScope::Tuned
+        } else {
+            GeminiEndpointScope::Publisher
+        };
+        self.model_config_with_scope(provider, scope)
+    }
+
+    fn model_config_with_scope(
+        &self,
+        provider: &str,
+        scope: GeminiEndpointScope,
+    ) -> EndpointConfig {
         EndpointConfig::new(
             provider.to_string(),
             GeminiEndpoint {
                 resolver: self.resolver.clone(),
-                tuned,
+                scope,
             },
             self.fetch.clone(),
         )
@@ -533,6 +581,18 @@ impl VertexProvider {
         ))
     }
 
+    /// A native Gemini Decisions model targeting the location-scoped Decisions
+    /// endpoint (`.../locations/{location}/decisions`); `provider()` is
+    /// `"google.vertex.decision"`. Requests reject Express Mode API keys.
+    #[must_use]
+    pub fn decision(&self, model_id: &str) -> VertexDecisionModel {
+        GoogleDecisionModel::from_config(
+            model_id.to_string(),
+            self.model_config_with_scope("google.vertex.decision", GeminiEndpointScope::Decision),
+            Namespace::Vertex,
+        )
+    }
+
     /// The provider as a function: the default language model for an id. The
     /// AI SDK's callable provider; the same model as [`chat`](Self::chat).
     #[must_use]
@@ -585,6 +645,10 @@ impl Provider for VertexProvider {
 
     fn video_model(&self, model_id: &str) -> Option<Result<Arc<dyn VideoModel>, AiMuxError>> {
         Some(Ok(Arc::new(self.video(model_id))))
+    }
+
+    fn decision_model(&self, model_id: &str) -> Option<Result<Arc<dyn DecisionModel>, AiMuxError>> {
+        Some(Ok(Arc::new(self.decision(model_id))))
     }
 }
 

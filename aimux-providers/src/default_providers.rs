@@ -20,7 +20,7 @@ use aimux_provider::provider::Provider;
 use crate::preset::{self, PresetSettings};
 
 /// The vendor packages, by the name of their default instance.
-const PACKAGES: [&str; 45] = [
+const PACKAGES: [&str; 47] = [
     "amazon_bedrock",
     "anthropic",
     "anthropic_aws",
@@ -45,6 +45,7 @@ const PACKAGES: [&str; 45] = [
     "groq",
     "huggingface",
     "hume",
+    "jev",
     "jina_ai",
     "klingai",
     "linkup",
@@ -63,6 +64,7 @@ const PACKAGES: [&str; 45] = [
     "stability",
     "tavily",
     "tinyfish",
+    "typesafe",
     "voyage",
     "xai",
     "you_com",
@@ -191,6 +193,7 @@ pub fn create_provider(
                 return unsupported("transform_request_body");
             }
             Ok(Arc::new(crate::$module::$create(
+                #[allow(clippy::needless_update)]
                 crate::$module::$settings {
                     $($api_key,)?
                     base_url,
@@ -314,6 +317,14 @@ pub fn create_provider(
             api_key
         ),
         "hume" => package_without_transform!(hume, create_hume, HumeProviderSettings, api_key),
+        "jev" => {
+            if transform_request_body.is_some() {
+                return unsupported("transform_request_body");
+            }
+            Ok(Arc::new(crate::jev::create_jev_from_preset(
+                api_key, base_url, headers, fetch,
+            )?))
+        }
         "jina_ai" => {
             package_without_transform!(jina_ai, create_jina_ai, JinaAiProviderSettings, api_key)
         }
@@ -364,6 +375,9 @@ pub fn create_provider(
         }
         "tinyfish" => {
             package_without_transform!(tinyfish, create_tinyfish, TinyfishProviderSettings, api_key)
+        }
+        "typesafe" => {
+            package_without_transform!(jev, create_typesafe_ai, TypeSafeAiProviderSettings, api_key)
         }
         "you_com" => {
             package_without_transform!(you_com, create_you_com, YouComProviderSettings, api_key)
@@ -654,5 +668,117 @@ mod tests {
         assert_eq!(openai_default.specification_version(), "v4");
         let model = openai_default.language_model("gpt-4o").unwrap();
         assert_eq!(model.specification_version(), "v4");
+
+        let typesafe_default = defaults
+            .get("typesafe")
+            .expect("typesafe in default_providers");
+        assert_eq!(typesafe_default.specification_version(), "v4");
+        assert_eq!(
+            typesafe_default
+                .decision_model("jev-latest")
+                .expect("typesafe offers decision")
+                .unwrap()
+                .provider(),
+            "typesafe.decision"
+        );
+    }
+
+    #[tokio::test]
+    async fn typesafe_and_jev_construct_and_decide_through_builtin_factory_with_injected_fetch() {
+        use crate::test_support::mock_fetch::{Canned, MockFetch};
+        use aimux_provider::decision_model::{DecisionAnswer, DecisionCallOptions};
+        use aimux_provider_utils::Resolvable;
+        use serde_json::json;
+        use std::collections::HashMap;
+
+        assert!(provider_names().contains(&"typesafe"));
+        assert!(provider_names().contains(&"jev"));
+        assert_eq!(
+            provider_api_key_env("typesafe"),
+            Some("TYPESAFE_AI_API_KEY")
+        );
+        assert_eq!(provider_api_key_env("jev"), Some("TYPESAFE_API_KEY"));
+        assert_eq!(
+            provider_default_base_url("typesafe"),
+            Some("https://api.typesafe.ai/v1")
+        );
+        assert_eq!(
+            provider_default_base_url("jev"),
+            Some("https://api.typesafe.ai/v1/systemone")
+        );
+
+        let wire_response = json!({
+            "model": "jev-1.16.0",
+            "answers": { "ok": { "type": "noul", "noul": 0.88 } },
+            "usage": { "input_tokens": 12, "output_tokens": 2 }
+        });
+        let decide_opts: DecisionCallOptions = serde_json::from_value(json!({
+            "state": [{ "type": "text", "text": "hello" }],
+            "questions": { "ok": { "type": "boolean", "instructions": "is it ok?" } }
+        }))
+        .unwrap();
+
+        // 1. Canonical "typesafe" built-in factory construction + injected fetch decision call.
+        let ts_fetch = MockFetch::new(vec![Canned::json(&wire_response)]);
+        let ts_provider = create_provider(
+            "typesafe",
+            PresetSettings {
+                api_key: Some(Resolvable::Value("ts-secret".into())),
+                base_url: Some("https://ts.example/v1/".into()),
+                headers: Some(HashMap::from([(
+                    "x-custom".into(),
+                    Some("ts-header".into()),
+                )])),
+                fetch: Some(ts_fetch.transport()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let ts_model = ts_provider
+            .decision_model("jev-1.16.0")
+            .expect("typesafe offers decision")
+            .unwrap();
+        assert_eq!(ts_model.provider(), "typesafe.decision");
+        let ts_res = ts_model.do_decide(&decide_opts).await.unwrap();
+        assert_eq!(
+            ts_res.answers["ok"],
+            DecisionAnswer::Boolean { probability: 0.88 }
+        );
+        let ts_seen = ts_fetch.seen();
+        assert_eq!(ts_seen.len(), 1);
+        assert_eq!(ts_seen[0].url, "https://ts.example/v1/systemone");
+        assert_eq!(ts_seen[0].headers["authorization"], "Bearer ts-secret");
+        assert_eq!(ts_seen[0].headers["x-custom"], "ts-header");
+        assert_eq!(
+            ts_seen[0].headers["user-agent"],
+            "ai-sdk-typesafe-ai/3.0.58 ai-sdk-provider-utils/5.0.98"
+        );
+
+        // 2. Backwards-compatible "jev" alias through the same built-in factory + injected fetch.
+        let jev_fetch = MockFetch::new(vec![Canned::json(&wire_response)]);
+        let jev_provider = create_provider(
+            "jev",
+            PresetSettings {
+                api_key: Some(Resolvable::Value("jev-secret".into())),
+                base_url: Some("https://jev.example/v1/systemone".into()),
+                fetch: Some(jev_fetch.transport()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let jev_model = jev_provider
+            .decision_model("jev-1.16.0")
+            .expect("jev offers decision")
+            .unwrap();
+        assert_eq!(jev_model.provider(), "jev");
+        let jev_res = jev_model.do_decide(&decide_opts).await.unwrap();
+        assert_eq!(
+            jev_res.answers["ok"],
+            DecisionAnswer::Boolean { probability: 0.88 }
+        );
+        let jev_seen = jev_fetch.seen();
+        assert_eq!(jev_seen.len(), 1);
+        assert_eq!(jev_seen[0].url, "https://jev.example/v1/systemone");
+        assert_eq!(jev_seen[0].headers["authorization"], "Bearer jev-secret");
     }
 }

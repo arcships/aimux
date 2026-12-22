@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 
 use aimux_provider::AbortSignal;
 use aimux_provider::decision_model::{DecisionCallOptions, DecisionModel, DecisionQuestionType};
-use aimux_provider::provider::Provider;
 
 use crate::google::{GoogleProviderSettings, create_google};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
@@ -63,10 +62,7 @@ fn setup(body: &Value) -> (Arc<dyn DecisionModel>, Arc<MockFetch>) {
         ..Default::default()
     })
     .expect("valid settings");
-    let model = provider
-        .decision_model("gemini-3.5-flash-lite")
-        .expect("the provider has decision models")
-        .expect("model is created");
+    let model = Arc::new(provider.evaluation("gemini-3.5-flash-lite"));
     (model, mock)
 }
 
@@ -203,7 +199,6 @@ mod older_evaluation {
         DecisionAnswer, DecisionCallOptions, DecisionModel, DecisionQuestionType,
     };
     use aimux_provider::error::AiMuxError;
-    use aimux_provider::provider::Provider;
 
     use crate::test_support::mock_fetch::{Canned, MockFetch};
 
@@ -267,10 +262,7 @@ mod older_evaluation {
             ..Default::default()
         })
         .unwrap();
-        let model = provider
-            .decision_model("gemini-3.5-flash-lite")
-            .unwrap()
-            .unwrap();
+        let model = Arc::new(provider.evaluation("gemini-3.5-flash-lite"));
         (model, mock)
     }
 

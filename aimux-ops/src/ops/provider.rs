@@ -434,14 +434,12 @@ impl ModelMethod {
     }
 }
 
-/// The Decision-only package provider.create builds itself rather than through the factory.
-const JEV: &str = "jev";
+/// The protocol package `provider.create` builds with an explicit `baseUrl`.
 const OPENAI_COMPATIBLE: &str = "openai_compatible";
 
 /// Every package name provider.create accepts, sorted.
 pub(crate) fn packages() -> Vec<&'static str> {
     let mut names = aimux_providers::provider_names();
-    names.push(JEV);
     names.push(OPENAI_COMPATIBLE);
     names.sort_unstable();
     names
@@ -1730,7 +1728,19 @@ mod tests {
             .await
             .unwrap();
         let items = all.as_array().unwrap();
-        assert_eq!(items.len(), 331);
+        assert_eq!(items.len(), 332);
+
+        let typesafe = call(
+            owner,
+            HandleId(0),
+            "provider.descriptors",
+            json!({"package":"typesafe"}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(typesafe.as_array().unwrap().len(), 1);
+        assert_eq!(typesafe[0]["id"], "typesafe");
+        assert_eq!(typesafe[0]["defaultMethod"], "decision");
 
         let openai = call(
             owner,

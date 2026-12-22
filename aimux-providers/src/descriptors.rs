@@ -90,6 +90,39 @@ fn common_settings_without_name(spec: &NativeSpec) -> Vec<SettingFieldSpec> {
     ]
 }
 
+fn jev_settings(spec: &NativeSpec) -> Vec<SettingFieldSpec> {
+    vec![
+        SettingFieldSpec {
+            name: "apiKey".into(),
+            kind: SettingFieldKind::Credential,
+            required: false,
+            credential: true,
+            env_var: spec.api_key_env.map(str::to_owned),
+        },
+        SettingFieldSpec {
+            name: "endpoint".into(),
+            kind: SettingFieldKind::String,
+            required: false,
+            credential: false,
+            env_var: None,
+        },
+        SettingFieldSpec {
+            name: "headers".into(),
+            kind: SettingFieldKind::HeaderMap,
+            required: false,
+            credential: true,
+            env_var: None,
+        },
+        SettingFieldSpec {
+            name: "probabilitySource".into(),
+            kind: SettingFieldKind::String,
+            required: false,
+            credential: false,
+            env_var: None,
+        },
+    ]
+}
+
 fn aws_credential_fields() -> Vec<SettingFieldSpec> {
     vec![
         SettingFieldSpec {
@@ -449,6 +482,7 @@ const VERTEX_MODALITIES: &[ModalityKind] = &[
     ModalityKind::SpeechModel,
     ModalityKind::TranscriptionModel,
     ModalityKind::VideoModel,
+    ModalityKind::Decision,
 ];
 const GROQ_MODALITIES: &[ModalityKind] = &[
     ModalityKind::LanguageModel,
@@ -484,6 +518,7 @@ const TRANSCRIPTION_ONLY: &[ModalityKind] = &[ModalityKind::TranscriptionModel];
 const RERANKING_ONLY: &[ModalityKind] = &[ModalityKind::RerankingModel];
 const VIDEO_ONLY: &[ModalityKind] = &[ModalityKind::VideoModel];
 const SEARCH_ONLY: &[ModalityKind] = &[ModalityKind::SearchModel];
+const DECISION_ONLY: &[ModalityKind] = &[ModalityKind::Decision];
 
 const NATIVE_SPECS: &[NativeSpec] = &[
     NativeSpec {
@@ -823,6 +858,20 @@ const NATIVE_SPECS: &[NativeSpec] = &[
         settings: common_settings_with_name,
     },
     NativeSpec {
+        id: "jev",
+        auth_kind: PackageAuthKind::Bearer,
+        api_key_env: Some(crate::jev::LEGACY_API_KEY_ENV_VAR),
+        base_url_env: None,
+        default_base_url: Some(crate::jev::DEFAULT_ENDPOINT),
+        default_method: Some(ModalityKind::Decision),
+        modalities: DECISION_ONLY,
+        language_apis: &[],
+        supports_discovery: false,
+        supports_files: false,
+        supports_skills: false,
+        settings: jev_settings,
+    },
+    NativeSpec {
         id: "jina_ai",
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(jina_ai::API_KEY_ENV_VAR),
@@ -1079,6 +1128,20 @@ const NATIVE_SPECS: &[NativeSpec] = &[
         settings: common_settings_with_name,
     },
     NativeSpec {
+        id: "typesafe",
+        auth_kind: PackageAuthKind::Bearer,
+        api_key_env: Some(crate::jev::API_KEY_ENV_VAR),
+        base_url_env: Some(crate::jev::BASE_URL_ENV_VAR),
+        default_base_url: Some(crate::jev::DEFAULT_BASE_URL),
+        default_method: Some(ModalityKind::Decision),
+        modalities: DECISION_ONLY,
+        language_apis: &[],
+        supports_discovery: false,
+        supports_files: false,
+        supports_skills: false,
+        settings: common_settings_without_name,
+    },
+    NativeSpec {
         id: "voyage",
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(voyage::API_KEY_ENV_VAR),
@@ -1236,55 +1299,6 @@ fn build_openai_compatible_descriptor() -> PackageDescriptor {
     }
 }
 
-fn build_jev_descriptor() -> PackageDescriptor {
-    PackageDescriptor {
-        id: "jev".into(),
-        kind: PackageKind::Specialized,
-        auth_kind: PackageAuthKind::Bearer,
-        api_key_env: Some("TYPESAFE_API_KEY".into()),
-        base_url_env: None,
-        default_base_url: Some("https://api.typesafe.ai/v1/systemone".into()),
-        supports_default_instance: false,
-        default_method: Some(ModalityKind::Decision),
-        modalities: vec![ModalityKind::Decision],
-        language_apis: Vec::new(),
-        supports_discovery: false,
-        supports_files: false,
-        supports_skills: false,
-        settings: vec![
-            SettingFieldSpec {
-                name: "apiKey".into(),
-                kind: SettingFieldKind::Credential,
-                required: false,
-                credential: true,
-                env_var: Some("TYPESAFE_API_KEY".into()),
-            },
-            SettingFieldSpec {
-                name: "endpoint".into(),
-                kind: SettingFieldKind::String,
-                required: false,
-                credential: false,
-                env_var: None,
-            },
-            SettingFieldSpec {
-                name: "headers".into(),
-                kind: SettingFieldKind::HeaderMap,
-                required: false,
-                credential: true,
-                env_var: None,
-            },
-            SettingFieldSpec {
-                name: "probabilitySource".into(),
-                kind: SettingFieldKind::String,
-                required: false,
-                credential: false,
-                env_var: None,
-            },
-        ],
-        template_params: Vec::new(),
-    }
-}
-
 fn build_preset_descriptor(entry: preset::PresetEntry) -> PackageDescriptor {
     let raw = entry.descriptor;
     let api_key_env = (!raw.env_var.is_empty()).then(|| raw.env_var.clone());
@@ -1364,10 +1378,9 @@ fn descriptors_table() -> &'static [PackageDescriptor] {
         let mut list: Vec<PackageDescriptor> =
             NATIVE_SPECS.iter().map(build_native_descriptor).collect();
         list.push(build_openai_compatible_descriptor());
-        list.push(build_jev_descriptor());
         for entry in preset::entries() {
             let name = entry.descriptor.name.as_str();
-            if native_spec(name).is_some() || name == "openai_compatible" || name == "jev" {
+            if native_spec(name).is_some() || name == "openai_compatible" {
                 continue;
             }
             list.push(build_preset_descriptor(*entry));

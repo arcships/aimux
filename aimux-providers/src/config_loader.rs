@@ -417,27 +417,14 @@ fn build_jev(
     policy: &EnvLookupPolicy,
     fetch: Option<FetchFunction>,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
-    if fetch.is_some() {
-        return Err(AiMuxError::invalid_argument(
-            "provider 'jev' does not support custom fetch transport",
-        ));
-    }
-    let mut config = match resolve_opt_cred(settings.api_key.as_ref(), policy)? {
-        Some(key) => crate::jev::JevConfig::new(key),
-        None => crate::jev::JevConfig::from_env()?,
-    };
-    if let Some(endpoint) = settings.endpoint.as_deref().filter(|s| !s.is_empty()) {
-        config = config.with_endpoint(endpoint);
-    }
+    let api_key = resolve_opt_cred(settings.api_key.as_ref(), policy)?.map(Resolvable::Value);
+    let headers = (!settings.headers.is_empty()).then(|| settings.headers.clone());
+    let mut provider =
+        crate::jev::create_jev_from_preset(api_key, settings.endpoint.clone(), headers, fetch)?;
     if let Some(source) = settings.probability_source.as_deref() {
-        config.probability_source = source.parse()?;
+        provider = provider.with_probability_source(source.parse()?);
     }
-    config.headers = settings
-        .headers
-        .iter()
-        .filter_map(|(k, v)| v.as_ref().map(|val| (k.clone(), val.clone())))
-        .collect();
-    Ok(Arc::new(crate::jev::JevProvider::new(config)))
+    Ok(Arc::new(provider))
 }
 
 fn build_native_provider(
@@ -501,6 +488,17 @@ fn build_native_provider(
     match package {
         "anthropic_aws" => build_anthropic_aws(settings, policy, fetch),
         "codex" => build_codex(settings, policy, fetch),
+        "jev" => build_jev(settings, policy, fetch),
+        "typesafe" => crate::default_providers::create_provider(
+            "typesafe",
+            PresetSettings {
+                api_key: api_key.map(Resolvable::Value),
+                base_url,
+                headers,
+                fetch,
+                ..Default::default()
+            },
+        ),
         "openai" => Ok(Arc::new(crate::openai::create_openai(
             #[allow(clippy::needless_update)]
             crate::openai::OpenAIProviderSettings {
@@ -713,7 +711,9 @@ fn build_provider_with_key_and_fetch(
                 )?,
             ))
         }
-        aimux_provider_utils::PackageKind::Specialized => build_jev(&spec.settings, policy, fetch),
+        aimux_provider_utils::PackageKind::Specialized => Err(AiMuxError::invalid_argument(
+            format!("unsupported specialized package '{}'", descriptor.id),
+        )),
         aimux_provider_utils::PackageKind::Preset => {
             let api_key = resolve_opt_cred(spec.settings.api_key.as_ref(), policy)?;
             let headers =

@@ -217,7 +217,7 @@ async fn capabilities_match_existing_providers_and_children_survive_parent_drop(
         assert_eq!(actual, expected);
         assert_eq!(
             actual["supportedQuestionTypes"],
-            json!(["choice", "score", "boolean"])
+            json!(["choice", "score", "box", "boolean"])
         );
         assert!(!actual.to_string().contains("secret"));
         assert_eq!(registry.release_owner(owner), 1);
