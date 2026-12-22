@@ -14,6 +14,21 @@ pub(super) struct CohereRerankingOptions {
     pub(super) max_tokens_per_doc: Option<serde_json::Number>,
     #[serde(default, deserialize_with = "optional_field")]
     pub(super) priority: Option<serde_json::Number>,
+    /// Return the spans of each document that are most relevant to the query.
+    /// Set it to an empty object to use the defaults. Only Rerank 5 and newer
+    /// models support relevant spans.
+    #[serde(default, deserialize_with = "optional_field")]
+    pub(super) relevant_spans: Option<CohereRelevantSpans>,
+}
+
+/// `relevantSpans` of `cohereRerankingModelOptionsSchema`.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct CohereRelevantSpans {
+    #[serde(default, deserialize_with = "optional_field")]
+    pub(super) threshold: Option<serde_json::Number>,
+    #[serde(default, deserialize_with = "optional_field")]
+    pub(super) max_spans: Option<serde_json::Number>,
 }
 
 /// The reranking options, parsed (all `None` without a `cohere` namespace).
