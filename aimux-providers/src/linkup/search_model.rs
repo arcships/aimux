@@ -141,7 +141,10 @@ impl SearchModel for LinkupSearchModel {
             &[
                 SearchOption::IncludeDomains,
                 SearchOption::ExcludeDomains,
-                SearchOption::ProviderOptions,
+                SearchOption::ProviderOptions {
+                    namespace: NAMESPACE,
+                    keys: &["depth", "outputType"],
+                },
             ],
             body,
             linkup_failed_response_handler(),

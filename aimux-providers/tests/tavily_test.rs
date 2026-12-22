@@ -102,3 +102,59 @@ async fn status_401_maps_to_auth_error() {
     let result = model.do_search(&SearchCallOptions::new("test")).await;
     assert!(result.is_err());
 }
+
+#[tokio::test]
+async fn sends_singular_include_raw_content_and_reports_exact_warnings() {
+    use aimux_provider::shared::Warning;
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/search"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "results": []
+        })))
+        .mount(&server)
+        .await;
+
+    let provider = make_provider(&server);
+    let model = provider.search_model();
+    let mut options = SearchCallOptions::new("rust");
+    options.max_results = Some(3);
+    options.include_raw_content = Some(true);
+    options.include_domains = Some(vec!["rust-lang.org".into()]);
+    options.exclude_domains = Some(vec!["spam.example".into()]);
+    options.time_range = Some("week".into());
+    options.provider_options =
+        Some(serde_json::from_value(serde_json::json!({ "tavily": { "topic": "news" } })).unwrap());
+
+    let result = model.do_search(&options).await.expect("search succeeds");
+
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 1);
+    let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
+    assert_eq!(body["include_raw_content"], serde_json::json!(true));
+    assert!(
+        body.get("include_raw_contents").is_none(),
+        "must not emit legacy plural include_raw_contents: {body}"
+    );
+    assert_eq!(body["max_results"], serde_json::json!(3));
+    assert_eq!(
+        body["include_domains"],
+        serde_json::json!(["rust-lang.org"])
+    );
+    assert_eq!(body["exclude_domains"], serde_json::json!(["spam.example"]));
+
+    assert_eq!(
+        result.warnings,
+        vec![
+            Warning::Unsupported {
+                feature: "timeRange".into(),
+                details: None,
+            },
+            Warning::Unsupported {
+                feature: "providerOptions".into(),
+                details: None,
+            },
+        ]
+    );
+}

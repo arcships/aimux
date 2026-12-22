@@ -127,7 +127,13 @@ impl SearchModel for GooglePseSearchModel {
             &exchange,
             None,
             options,
-            &[SearchOption::MaxResults, SearchOption::ProviderOptions],
+            &[
+                SearchOption::MaxResults,
+                SearchOption::ProviderOptions {
+                    namespace: NAMESPACE,
+                    keys: &["cx"],
+                },
+            ],
             |url| {
                 let mut qp = url.query_pairs_mut();
                 qp.append_pair("key", &api_key)

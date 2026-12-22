@@ -41,7 +41,7 @@ fn build_request_body(options: &SearchCallOptions) -> Value {
         body["exclude_domains"] = json!(exclude);
     }
     if let Some(raw) = options.include_raw_content {
-        body["include_raw_contents"] = json!(raw);
+        body["include_raw_content"] = json!(raw);
     }
     body
 }

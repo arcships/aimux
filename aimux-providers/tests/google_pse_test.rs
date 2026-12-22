@@ -236,3 +236,47 @@ fn model_id_is_google_pse_search() {
     assert_eq!(model.model_id(), "google-pse-search");
     assert_eq!(model.provider(), "google_pse.search");
 }
+
+#[tokio::test]
+async fn google_pse_accepts_cx_option_without_warning_and_warns_on_foreign_or_ignored_keys() {
+    use aimux_provider::shared::Warning;
+
+    let server = MockServer::start().await;
+    mount_search_mock(&server).await;
+
+    let config = GooglePseProviderSettings {
+        api_key: Some(Resolvable::Value(API_KEY.to_string())),
+        base_url: Some(format!("{}/customsearch/v1", server.uri())),
+        ..Default::default()
+    };
+    let model = create_google_pse(config).unwrap().search_model();
+
+    let mut clean_opts = opts("rust");
+    clean_opts.provider_options =
+        Some(serde_json::from_value(json!({ "google_pse": { "cx": CX } })).unwrap());
+    let clean_res = model.do_search(&clean_opts).await.unwrap();
+    assert!(clean_res.warnings.is_empty(), "{:?}", clean_res.warnings);
+
+    let mut mixed_opts = opts("rust");
+    mixed_opts.provider_options = Some(
+        serde_json::from_value(json!({
+            "google_pse": { "cx": CX, "safe": "active" },
+            "tavily": { "searchDepth": "advanced" }
+        }))
+        .unwrap(),
+    );
+    let mixed_res = model.do_search(&mixed_opts).await.unwrap();
+    assert_eq!(
+        mixed_res.warnings,
+        vec![
+            Warning::Unsupported {
+                feature: "providerOptions.google_pse.safe".into(),
+                details: None,
+            },
+            Warning::Unsupported {
+                feature: "providerOptions.tavily".into(),
+                details: None,
+            },
+        ]
+    );
+}

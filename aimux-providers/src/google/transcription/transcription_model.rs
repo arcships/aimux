@@ -366,8 +366,11 @@ pub(crate) fn live_stream(
         let mut complete = false;
         let mut aborted: Option<AiMuxError> = None;
         loop {
+            if let Some(error) = socket.check_aborted() {
+                aborted = Some(error);
+                break;
+            }
             tokio::select! {
-                biased;
                 chunk = audio.next(), if ready && !audio_ended => {
                     let message = match chunk {
                         Some(chunk) => {
@@ -457,7 +460,14 @@ pub(crate) fn live_stream(
                 }
                 _ = async {
                     match deadline { Some(deadline) => tokio::time::sleep_until(deadline).await, None => std::future::pending().await }
-                } => { complete = true; break; }
+                } => {
+                    if let Some(error) = socket.check_aborted() {
+                        aborted = Some(error);
+                        break;
+                    }
+                    complete = true;
+                    break;
+                }
             }
         }
         if let Some(error) = aborted {

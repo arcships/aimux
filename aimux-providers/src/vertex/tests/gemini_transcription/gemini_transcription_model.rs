@@ -725,6 +725,137 @@ mod do_stream {
             "{error:?}"
         );
     }
+
+    /// aimux's own: Vertex shares `live_stream`; verify ready inbound transcript
+    /// and peer-close frames are processed while audio remains continuously ready
+    /// (before input EOF).
+    #[tokio::test]
+    async fn vertex_processes_ready_inbound_transcript_and_peer_close_while_audio_stays_ready() {
+        use aimux_provider::transcription_model::TranscriptionStreamPart;
+        use aimux_provider_utils::ws::{WebSocketRequest, WsConnection, WsConnector};
+        use tokio_tungstenite::tungstenite::Message;
+        use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+        use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+
+        struct AlwaysReadyVertexTransport {
+            inbound:
+                std::collections::VecDeque<Result<Message, tokio_tungstenite::tungstenite::Error>>,
+        }
+
+        impl futures::Stream for AlwaysReadyVertexTransport {
+            type Item = Result<Message, tokio_tungstenite::tungstenite::Error>;
+            fn poll_next(
+                mut self: std::pin::Pin<&mut Self>,
+                _cx: &mut std::task::Context<'_>,
+            ) -> std::task::Poll<Option<Self::Item>> {
+                match self.inbound.pop_front() {
+                    Some(item) => std::task::Poll::Ready(Some(item)),
+                    None => std::task::Poll::Pending,
+                }
+            }
+        }
+
+        impl futures::Sink<Message> for AlwaysReadyVertexTransport {
+            type Error = tokio_tungstenite::tungstenite::Error;
+            fn poll_ready(
+                self: std::pin::Pin<&mut Self>,
+                _cx: &mut std::task::Context<'_>,
+            ) -> std::task::Poll<Result<(), Self::Error>> {
+                std::task::Poll::Ready(Ok(()))
+            }
+            fn start_send(
+                self: std::pin::Pin<&mut Self>,
+                _item: Message,
+            ) -> Result<(), Self::Error> {
+                Ok(())
+            }
+            fn poll_flush(
+                self: std::pin::Pin<&mut Self>,
+                _cx: &mut std::task::Context<'_>,
+            ) -> std::task::Poll<Result<(), Self::Error>> {
+                std::task::Poll::Ready(Ok(()))
+            }
+            fn poll_close(
+                self: std::pin::Pin<&mut Self>,
+                _cx: &mut std::task::Context<'_>,
+            ) -> std::task::Poll<Result<(), Self::Error>> {
+                std::task::Poll::Ready(Ok(()))
+            }
+        }
+
+        struct ReadyVertexConnector(
+            std::sync::Mutex<Vec<Result<Message, tokio_tungstenite::tungstenite::Error>>>,
+        );
+
+        #[async_trait::async_trait]
+        impl WsConnector for ReadyVertexConnector {
+            async fn connect(
+                &self,
+                request: &WebSocketRequest,
+            ) -> Result<WsConnection, AiMuxError> {
+                let inbound = std::mem::take(&mut *self.0.lock().unwrap())
+                    .into_iter()
+                    .collect();
+                Ok(WsConnection::from_transport(
+                    Box::new(AlwaysReadyVertexTransport { inbound }),
+                    request,
+                ))
+            }
+        }
+
+        let ws: std::sync::Arc<dyn WsConnector> =
+            std::sync::Arc::new(ReadyVertexConnector(std::sync::Mutex::new(vec![
+                Ok(Message::Text(json!({"setupComplete": {}}).to_string())),
+                Ok(Message::Text(
+                    json!({
+                        "serverContent": {
+                            "inputTranscription": {
+                                "text": "vertex live",
+                                "finished": true
+                            }
+                        }
+                    })
+                    .to_string(),
+                )),
+                Ok(Message::Close(Some(CloseFrame {
+                    code: CloseCode::Error,
+                    reason: "vertex peer stop".into(),
+                }))),
+            ])));
+        let model = create_google_vertex(VertexProviderSettings {
+            project: Some("test-project".into()),
+            location: Some("us-central1".into()),
+            access_token: Some(Resolvable::Value("test-oauth-token".into())),
+            web_socket: Some(ws),
+            ..Default::default()
+        })
+        .unwrap()
+        .transcription("gemini-3.5-transcribe-live");
+        let infinite_audio = Box::pin(futures::stream::repeat(AudioChunk::Binary(vec![9, 9])));
+        let result = model
+            .do_stream(stream_options(infinite_audio, 16000, json!({})))
+            .expect("the model streams")
+            .await
+            .unwrap();
+        let parts: Vec<Result<TranscriptionStreamPart, AiMuxError>> = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            futures::StreamExt::collect(result.stream),
+        )
+        .await
+        .expect("inbound events processed before input EOF");
+
+        assert!(parts.iter().any(|p| matches!(
+            p,
+            Ok(TranscriptionStreamPart::TranscriptFinal { text, .. }) if text == "vertex live"
+        )));
+        let err = parts.last().unwrap().as_ref().unwrap_err();
+        assert!(
+            message(err).contains(
+                "closed unexpectedly before finishing (code 1011, reason: vertex peer stop)"
+            ),
+            "{err:?}"
+        );
+    }
 }
 
 /// aimux's own: Vertex reads the `google` namespace when no Vertex one is

@@ -244,3 +244,46 @@ fn model_id_is_linkup_search() {
     assert_eq!(model.model_id(), "linkup-search");
     assert_eq!(model.provider(), "linkup.search");
 }
+
+#[tokio::test]
+async fn linkup_accepts_depth_and_output_type_and_warns_on_foreign_or_ignored_keys() {
+    use aimux_provider::shared::Warning;
+
+    let server = MockServer::start().await;
+    mount_search_mock(&server).await;
+
+    let model = provider(&server).search_model();
+
+    let mut clean_opts = opts("rust");
+    clean_opts.provider_options = Some(
+        serde_json::from_value(json!({
+            "linkup": { "depth": "deep", "outputType": "searchResults" }
+        }))
+        .unwrap(),
+    );
+    let clean_res = model.do_search(&clean_opts).await.unwrap();
+    assert!(clean_res.warnings.is_empty(), "{:?}", clean_res.warnings);
+
+    let mut mixed_opts = opts("rust");
+    mixed_opts.provider_options = Some(
+        serde_json::from_value(json!({
+            "linkup": { "depth": "deep", "includeImages": true },
+            "serper": { "gl": "us" }
+        }))
+        .unwrap(),
+    );
+    let mixed_res = model.do_search(&mixed_opts).await.unwrap();
+    assert_eq!(
+        mixed_res.warnings,
+        vec![
+            Warning::Unsupported {
+                feature: "providerOptions.linkup.includeImages".into(),
+                details: None,
+            },
+            Warning::Unsupported {
+                feature: "providerOptions.serper".into(),
+                details: None,
+            },
+        ]
+    );
+}
