@@ -82,9 +82,12 @@ pub fn provider_names() -> Vec<&'static str> {
 
 /// The canonical built-in name for `name`: a hyphenated AI SDK package
 /// spelling is accepted for the snake_case built-in package it names
-/// (`"amazon-bedrock"` -> `"amazon_bedrock"`). Other names pass through
-/// unchanged.
+/// (`"amazon-bedrock"` -> `"amazon_bedrock"`, `"open-responses"` ->
+/// `"open_responses"`). Other names pass through unchanged.
 pub(crate) fn canonical_provider_name(name: &str) -> &str {
+    if name == "open-responses" {
+        return "open_responses";
+    }
     if !name.as_bytes().contains(&b'-') {
         return name;
     }
@@ -103,6 +106,9 @@ pub(crate) fn canonical_provider_name(name: &str) -> &str {
 /// `name` as an exact built-in package or registry row, without alias
 /// normalization.
 pub(crate) fn provider_name_exact(name: &str) -> Option<&'static str> {
+    if name == "open_responses" {
+        return Some("open_responses");
+    }
     PACKAGES
         .iter()
         .copied()
@@ -129,6 +135,29 @@ pub fn create_provider(
     settings: PresetSettings,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
     let name = canonical_provider_name(name);
+    if name == "open_responses" {
+        if !settings.params.is_empty() {
+            return Err(AiMuxError::invalid_argument(
+                "provider 'open_responses' has no `params` setting",
+            ));
+        }
+        let base_url = settings.base_url.ok_or_else(|| {
+            AiMuxError::invalid_argument("provider 'open_responses' requires a `base_url` setting")
+        })?;
+        return Ok(Arc::new(crate::open_responses::create_open_responses(
+            crate::open_responses::OpenResponsesProviderSettings {
+                name: "open_responses".to_string(),
+                base_url,
+                api_key: settings.api_key,
+                headers: settings
+                    .headers
+                    .map(aimux_provider_utils::Resolvable::Value),
+                fetch: settings.fetch,
+                transform_request_body: settings.transform_request_body,
+                user_agent_suffix: None,
+            },
+        )?));
+    }
     if !PACKAGES.contains(&name) {
         // Checked here, not left to `preset::create`: its error lists only the
         // registry rows, and a misspelled package name must list the packages.

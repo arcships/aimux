@@ -31,6 +31,10 @@ REGISTRY = ROOT / "aimux-providers" / "src" / "provider_registry.json"
 LIB_RS = ROOT / "aimux-providers" / "src" / "lib.rs"
 OUT = ROOT / "docs" / "api" / "providers.md"
 
+# Registry rows whose text models stay on the OpenAI-compatible preset while
+# a native module of the same name supplies the image/video MediaOverlay.
+OVERLAY_MODULES = {"bytedance", "minimax"}
+
 
 def load_registry():
     with open(REGISTRY, encoding="utf-8") as f:
@@ -158,10 +162,11 @@ def build_page():
     sections = [(title, mods) for title, mods in sections if mods]
 
     registry_names = {e["name"] for e in registry}
-    # Overlap sanity check: a module name should not also be a registry entry.
+    # Overlap sanity check: a module name should not also be a registry entry,
+    # except the explicitly declared preset + native MediaOverlay modules.
     for _, mods in sections:
         for m in mods:
-            if m in registry_names:
+            if m in registry_names and m not in OVERLAY_MODULES:
                 print(f"WARNING: module `{m}` also exists in provider_registry.json")
 
     non_registry = sum(len(mods) for _, mods in sections)

@@ -27,10 +27,11 @@ pub const OFFLINE_API_KEY: &str = "aimux-replay-offline";
 const OFFLINE_HOST_PLACEHOLDER: &str = "aimux-replay-offline";
 
 /// Built-in packages without an offline recipe because they have no
-/// credentials or no default endpoint: the protocol-only package and the
+/// credentials or no default endpoint: the protocol-only packages and the
 /// local search client. Packages that read ambient credentials are excluded
 /// separately, driven by [`provider_reads_ambient_credentials`].
-const EXCLUDED_NO_ENDPOINT_PACKAGES: [&str; 2] = ["openai_compatible", "searxng"];
+const EXCLUDED_NO_ENDPOINT_PACKAGES: [&str; 3] =
+    ["open_responses", "openai_compatible", "searxng"];
 
 fn is_offline_excluded(name: &str) -> bool {
     EXCLUDED_NO_ENDPOINT_PACKAGES.contains(&name) || provider_reads_ambient_credentials(name)
@@ -157,8 +158,8 @@ pub fn is_offline_provider_supported(name: &str) -> bool {
         .is_some()
 }
 
-/// Returns `true` when `name` is a known built-in package, preset, or
-/// `"openai_compatible"`.
+/// Returns `true` when `name` is a known built-in package, preset, or protocol
+/// package (`"openai_compatible"`, `"open_responses"`).
 #[must_use]
 pub fn is_known_provider(name: &str) -> bool {
     name == "openai_compatible" || provider_name(name).is_some()

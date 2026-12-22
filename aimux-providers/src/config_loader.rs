@@ -12,7 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::descriptors::package_descriptor;
-use crate::preset::{self, PresetSettings};
+use crate::preset::PresetSettings;
 
 /// Host policy controlling which environment variables may be read for `{ "env": "VAR" }` fields.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -671,9 +671,10 @@ fn build_provider_with_key_and_fetch(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| {
-                    AiMuxError::invalid_argument(
-                        "provider 'openai_compatible' requires a non-empty `name` setting",
-                    )
+                    AiMuxError::invalid_argument(format!(
+                        "provider '{}' requires a non-empty `name` setting",
+                        descriptor.id
+                    ))
                 })?
                 .to_owned();
             let base_url = spec
@@ -682,34 +683,58 @@ fn build_provider_with_key_and_fetch(
                 .clone()
                 .filter(|s| !s.trim().is_empty())
                 .ok_or_else(|| {
-                    AiMuxError::invalid_argument(
-                        "provider 'openai_compatible' requires a non-empty `baseUrl` setting",
-                    )
+                    AiMuxError::invalid_argument(format!(
+                        "provider '{}' requires a non-empty `baseUrl` setting",
+                        descriptor.id
+                    ))
                 })?;
-            let api_key = resolve_opt_cred(spec.settings.api_key.as_ref(), policy)?;
             let headers =
                 (!spec.settings.headers.is_empty()).then(|| spec.settings.headers.clone());
-            let query_params = (!spec.settings.query_params.is_empty())
-                .then(|| spec.settings.query_params.clone());
-            Ok(Arc::new(
-                crate::openai_compatible::create_openai_compatible(
-                    #[allow(clippy::needless_update)]
-                    crate::openai_compatible::OpenAICompatibleProviderSettings {
-                        name,
-                        base_url,
-                        api_key,
-                        headers,
-                        query_params,
-                        fetch,
-                        include_usage: spec.settings.include_usage,
-                        supports_structured_outputs: spec.settings.supports_structured_outputs,
-                        supports_multi_part_tool_content: spec
-                            .settings
-                            .supports_multi_part_tool_content,
-                        ..Default::default()
-                    },
-                )?,
-            ))
+            match descriptor.id.as_str() {
+                "openai_compatible" => {
+                    let api_key = resolve_opt_cred(spec.settings.api_key.as_ref(), policy)?;
+                    let query_params = (!spec.settings.query_params.is_empty())
+                        .then(|| spec.settings.query_params.clone());
+                    Ok(Arc::new(
+                        crate::openai_compatible::create_openai_compatible(
+                            #[allow(clippy::needless_update)]
+                            crate::openai_compatible::OpenAICompatibleProviderSettings {
+                                name,
+                                base_url,
+                                api_key,
+                                headers,
+                                query_params,
+                                fetch,
+                                include_usage: spec.settings.include_usage,
+                                supports_structured_outputs: spec
+                                    .settings
+                                    .supports_structured_outputs,
+                                supports_multi_part_tool_content: spec
+                                    .settings
+                                    .supports_multi_part_tool_content,
+                                ..Default::default()
+                            },
+                        )?,
+                    ))
+                }
+                "open_responses" => {
+                    let api_key = resolve_opt_cred(spec.settings.api_key.as_ref(), policy)?;
+                    Ok(Arc::new(crate::open_responses::create_open_responses(
+                        crate::open_responses::OpenResponsesProviderSettings {
+                            name,
+                            base_url,
+                            api_key: api_key.map(Resolvable::Value),
+                            headers: headers.map(Resolvable::Value),
+                            fetch,
+                            transform_request_body: None,
+                            user_agent_suffix: None,
+                        },
+                    )?))
+                }
+                other => Err(AiMuxError::invalid_argument(format!(
+                    "unsupported protocol package '{other}'"
+                ))),
+            }
         }
         aimux_provider_utils::PackageKind::Specialized => Err(AiMuxError::invalid_argument(
             format!("unsupported specialized package '{}'", descriptor.id),
@@ -718,7 +743,7 @@ fn build_provider_with_key_and_fetch(
             let api_key = resolve_opt_cred(spec.settings.api_key.as_ref(), policy)?;
             let headers =
                 (!spec.settings.headers.is_empty()).then(|| spec.settings.headers.clone());
-            Ok(Arc::new(preset::create(
+            crate::default_providers::create_provider(
                 &descriptor.id,
                 PresetSettings {
                     api_key: api_key.map(Resolvable::Value),
@@ -728,7 +753,7 @@ fn build_provider_with_key_and_fetch(
                     params: spec.settings.params.clone(),
                     transform_request_body: None,
                 },
-            )?))
+            )
         }
         aimux_provider_utils::PackageKind::Native => {
             build_native_provider(&descriptor.id, &spec.settings, policy, fetch)

@@ -87,7 +87,7 @@ impl Fetch for CaptureFetch {
 #[test]
 fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
     let descriptors = package_descriptors();
-    assert_eq!(descriptors.len(), 332);
+    assert_eq!(descriptors.len(), 333);
     assert!(descriptors.windows(2).all(|pair| pair[0].id < pair[1].id));
 
     let ids: BTreeSet<&str> = descriptors.iter().map(|d| d.id.as_str()).collect();
@@ -151,6 +151,31 @@ fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
             .settings
             .iter()
             .any(|s| s.name == "name" && !s.required)
+    );
+
+    let responses = package_descriptor("open_responses").unwrap();
+    assert_eq!(responses.kind, PackageKind::Protocol);
+    assert!(!responses.supports_default_instance);
+    assert_eq!(responses.default_method, Some(ModalityKind::LanguageModel));
+    assert_eq!(
+        responses.language_apis,
+        vec![aimux_provider_utils::LanguageApi::Responses]
+    );
+    assert!(
+        responses
+            .settings
+            .iter()
+            .any(|s| s.name == "baseUrl" && s.required)
+    );
+    assert!(
+        responses
+            .settings
+            .iter()
+            .any(|s| s.name == "name" && !s.required)
+    );
+    assert_eq!(
+        package_descriptor("open-responses").map(|d| d.id),
+        Some("open_responses".to_string())
     );
 
     let azure = package_descriptor("azure").unwrap();
@@ -450,6 +475,129 @@ async fn env_references_respect_policy_and_do_not_parse_env_prefix_strings() {
         provider_from_config(&invalid_env),
         Err(AiMuxError::InvalidArgument { .. })
     ));
+}
+
+#[test]
+fn open_responses_config_requires_name_and_base_url_and_normalizes_hyphen_alias() {
+    use aimux_provider_utils::LanguageApi;
+
+    let provider = provider_from_config(&ProviderEntrySpec {
+        package: "open_responses".into(),
+        settings: ProviderConfigSettings {
+            name: Some("lmstudio".into()),
+            base_url: Some("http://localhost:1234/v1".into()),
+            api_key: Some("local-key".into()),
+            ..Default::default()
+        },
+    })
+    .unwrap();
+    let model = provider
+        .language_model_with_api(LanguageApi::Responses, "m")
+        .unwrap()
+        .unwrap();
+    assert_eq!(model.provider(), "lmstudio.responses");
+    assert!(
+        provider
+            .language_model_with_api(LanguageApi::Chat, "m")
+            .is_none()
+    );
+
+    let hyphen = provider_from_config(&ProviderEntrySpec {
+        package: "open-responses".into(),
+        settings: ProviderConfigSettings {
+            name: Some("hyphen".into()),
+            base_url: Some("http://localhost:1234/v1".into()),
+            ..Default::default()
+        },
+    })
+    .unwrap();
+    assert_eq!(
+        hyphen.language_model("m").unwrap().provider(),
+        "hyphen.responses"
+    );
+
+    for settings in [
+        ProviderConfigSettings {
+            base_url: Some("http://localhost:1234/v1".into()),
+            ..Default::default()
+        },
+        ProviderConfigSettings {
+            name: Some("only-name".into()),
+            ..Default::default()
+        },
+    ] {
+        assert!(matches!(
+            provider_from_config(&ProviderEntrySpec {
+                package: "open_responses".into(),
+                settings,
+            }),
+            Err(AiMuxError::InvalidArgument { .. })
+        ));
+    }
+
+    // The built-in factory accepts the protocol package with an explicit base_url.
+    let builtin = aimux_providers::create_provider(
+        "open-responses",
+        aimux_providers::preset::PresetSettings {
+            base_url: Some("http://localhost:1234/v1".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        builtin.language_model("m").unwrap().provider(),
+        "open_responses.responses"
+    );
+    assert!(matches!(
+        aimux_providers::create_provider("open_responses", Default::default()),
+        Err(AiMuxError::InvalidArgument { .. })
+    ));
+}
+
+#[test]
+fn config_loader_media_presets_keep_native_image_and_video_overlays() {
+    let bytedance = provider_from_config(&ProviderEntrySpec {
+        package: "bytedance".into(),
+        settings: ProviderConfigSettings {
+            api_key: Some("ark-key".into()),
+            base_url: Some("https://ark.example/api/v3".into()),
+            ..Default::default()
+        },
+    })
+    .unwrap();
+    assert_eq!(
+        bytedance
+            .image_model("seedream")
+            .unwrap()
+            .max_images_per_call(),
+        Some(1)
+    );
+    assert!(bytedance.video_model("seedance").unwrap().is_ok());
+
+    let minimax = provider_from_config(&ProviderEntrySpec {
+        package: "minimax".into(),
+        settings: ProviderConfigSettings {
+            api_key: Some("mm-key".into()),
+            ..Default::default()
+        },
+    })
+    .unwrap();
+    assert_eq!(
+        minimax
+            .image_model("MiniMax-H3-Image")
+            .unwrap()
+            .max_images_per_call(),
+        Some(1)
+    );
+    // Non-native image IDs keep the preset's OpenAI-compatible factory.
+    assert_eq!(
+        minimax
+            .image_model("relay-image")
+            .unwrap()
+            .max_images_per_call(),
+        Some(10)
+    );
+    assert!(minimax.video_model("MiniMax-H3").unwrap().is_ok());
 }
 
 #[test]
