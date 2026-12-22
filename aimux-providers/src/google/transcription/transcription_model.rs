@@ -273,7 +273,13 @@ impl GoogleTranscriptionModel {
             .send_text(&json!({"setup": setup}).to_string())
             .await?;
         Ok(TranscriptionStreamResult {
-            stream: live_stream(socket, options.audio, options.include_raw_chunks, "Google"),
+            stream: live_stream(
+                socket,
+                options.audio,
+                options.include_raw_chunks,
+                options.abort_signal,
+                "Google",
+            ),
             request: Some(TranscriptionRequest {
                 body: Some(setup.to_string()),
             }),
@@ -318,10 +324,30 @@ fn closed_before_finishing(label: &str, frame: Option<(u16, String)>) -> AiMuxEr
     ))
 }
 
+/// A future that resolves when the abort signal fires, or never when there is
+/// no signal. Lets `select!` treat "no abort" as a permanently pending arm.
+#[cfg(feature = "realtime")]
+async fn abort_future(abort_signal: Option<aimux_provider::AbortSignal>) {
+    match abort_signal {
+        Some(signal) => signal.cancelled().await,
+        None => std::future::pending::<()>().await,
+    }
+}
+
+/// The cancellation error for the live stream.
+#[cfg(feature = "realtime")]
+fn abort_error(abort_signal: &Option<aimux_provider::AbortSignal>) -> AiMuxError {
+    abort_signal.as_ref().map_or_else(
+        || AiMuxError::Aborted("request aborted".into()),
+        AiMuxError::from_abort_signal,
+    )
+}
+
 /// The Gemini Live transcription session, shared with Vertex: waits for
 /// `setupComplete`, sends the audio, accumulates transcript segments and
-/// finishes on the idle signal, a server close after the audio ended, or after
-/// a quiet grace window. `label` names the service in error messages.
+/// finishes on the idle signal, a server close after the audio ended, after a
+/// quiet grace window, or when the caller aborts. `label` names the service in
+/// error messages.
 #[cfg(feature = "realtime")]
 pub(crate) fn live_stream(
     mut socket: aimux_provider_utils::ws::WsConnection,
@@ -329,6 +355,7 @@ pub(crate) fn live_stream(
         Box<dyn futures::Stream<Item = aimux_provider::transcription_model::AudioChunk> + Send>,
     >,
     include_raw: bool,
+    abort_signal: Option<aimux_provider::AbortSignal>,
     label: &'static str,
 ) -> std::pin::Pin<
     Box<
@@ -363,8 +390,17 @@ pub(crate) fn live_stream(
         let mut language = None;
         let mut usage_metadata = None;
         let mut complete = false;
+        let mut aborted = false;
         loop {
+            if abort_signal.as_ref().is_some_and(|signal| signal.is_aborted()) {
+                aborted = true;
+                break;
+            }
             tokio::select! {
+                () = abort_future(abort_signal.clone()) => {
+                    aborted = true;
+                    break;
+                }
                 chunk = audio.next(), if ready && !audio_ended => {
                     let message = match chunk {
                         Some(chunk) => {
@@ -381,6 +417,10 @@ pub(crate) fn live_stream(
                         }
                     };
                     if let Err(error) = socket.send_text(&message.to_string()).await {
+                        if matches!(error, AiMuxError::Aborted(_)) {
+                            aborted = true;
+                            break;
+                        }
                         yield Err(error); break;
                     }
                 }
@@ -392,6 +432,7 @@ pub(crate) fn live_stream(
                         Some(Err(error)) => match aimux_provider_utils::ws::peer_close(&error) {
                             Some(_) if audio_ended => { complete = true; break; }
                             Some(frame) => { yield Err(closed_before_finishing(label, frame)); break; }
+                            None if matches!(error, AiMuxError::Aborted(_)) => { aborted = true; break; }
                             None => { yield Err(error); break; }
                         },
                         None if audio_ended => { complete = true; break; }
@@ -452,20 +493,25 @@ pub(crate) fn live_stream(
                 } => { complete = true; break; }
             }
         }
-        if complete {
-            if segment_buffer.is_empty() { segment_buffer = latest_interim; }
-            if !segment_buffer.is_empty() {
-                if !full_text.is_empty() { full_text.push(' '); }
-                full_text.push_str(&segment_buffer);
-                yield Ok(TranscriptionStreamPart::TranscriptFinal {
-                    id: Some(format!("google-segment-{segment_counter}")), text: segment_buffer, start_second: None, end_second: None, channel_index: None, provider_metadata: None,
+        if aborted {
+            socket.close().await;
+            yield Err(abort_error(&abort_signal));
+        } else {
+            if complete {
+                if segment_buffer.is_empty() { segment_buffer = latest_interim; }
+                if !segment_buffer.is_empty() {
+                    if !full_text.is_empty() { full_text.push(' '); }
+                    full_text.push_str(&segment_buffer);
+                    yield Ok(TranscriptionStreamPart::TranscriptFinal {
+                        id: Some(format!("google-segment-{segment_counter}")), text: segment_buffer, start_second: None, end_second: None, channel_index: None, provider_metadata: None,
+                    });
+                }
+                yield Ok(TranscriptionStreamPart::Finish {
+                    text: full_text, segments: Vec::new(), language, duration_in_seconds: None,
+                    provider_metadata: usage_metadata.map(|usage| google_metadata(json!({"usageMetadata": usage}))),
                 });
             }
-            yield Ok(TranscriptionStreamPart::Finish {
-                text: full_text, segments: Vec::new(), language, duration_in_seconds: None,
-                provider_metadata: usage_metadata.map(|usage| google_metadata(json!({"usageMetadata": usage}))),
-            });
+            socket.close().await;
         }
-        socket.close().await;
     })
 }

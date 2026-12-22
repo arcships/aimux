@@ -397,6 +397,40 @@ mod do_stream {
         assert!(error.to_string().contains("quota exceeded"), "{error}");
     }
 
+    /// aimux's own: aborting an established session cancels the stream and
+    /// closes the socket before surfacing the cancellation error.
+    #[tokio::test]
+    async fn aborts_mid_stream_and_closes_the_socket() {
+        let (model, mut instances) = create_model("gemini-3.5-transcribe-live", None);
+        let abort = aimux_provider::AbortSignal::new();
+        let mut options =
+            stream_options(Box::pin(futures::stream::pending()), 16000, empty_options());
+        options.abort_signal = Some(abort.clone());
+        let parts = start_stream(&model, options).await;
+        let (_, mut ws) = instances.recv().await.unwrap();
+        message(&mut ws, json!({"setupComplete": {}})).await;
+        // Let the session settle into its receive loop before aborting.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+
+        abort.abort();
+
+        let parts = parts_of(parts).await;
+        let error = parts.last().unwrap().as_ref().unwrap_err();
+        assert!(matches!(error, AiMuxError::Aborted(_)), "{error:?}");
+
+        let closed = tokio::time::timeout(Duration::from_secs(5), async {
+            while let Some(frame) = ws.next().await {
+                if let Ok(Message::Close(_)) = frame {
+                    return true;
+                }
+            }
+            false
+        })
+        .await
+        .expect("the client closes the socket");
+        assert!(closed, "expected the client to send a Close frame");
+    }
+
     /// upstream: @ai-sdk/google src/transcription/google-transcription-model.test.ts › doStream › emits raw chunks when includeRawChunks is set
     #[tokio::test]
     async fn emits_raw_chunks_when_include_raw_chunks_is_set() {

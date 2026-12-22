@@ -665,6 +665,35 @@ mod do_stream {
         );
     }
 
+    /// aimux's own: aborting an established Vertex session cancels the stream
+    /// and closes the socket with a normal close frame.
+    #[tokio::test]
+    async fn aborts_mid_stream_and_closes_the_socket() {
+        use aimux_provider::AbortSignal;
+        use futures::StreamExt;
+
+        let ws = MockWebSocket::new(vec![
+            Step::ReadSetup,
+            Step::Send(json!({"setupComplete": {}})),
+        ]);
+        let model = create_model("gemini-3.5-transcribe-live", None, Some(ws.clone()));
+        let abort = AbortSignal::new();
+        let mut options = stream_options(futures::stream::pending().boxed(), 16000, json!({}));
+        options.abort_signal = Some(abort.clone());
+        let result = model
+            .do_stream(options)
+            .expect("streaming is supported")
+            .await
+            .unwrap();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            abort.abort();
+        });
+        let error = collect_parts(result.stream).await.unwrap_err();
+        assert!(matches!(error, AiMuxError::Aborted(_)), "{error:?}");
+        assert_eq!(ws.close_code().await, Some(1000));
+    }
+
     /// upstream: @ai-sdk/google-vertex src/gemini-transcription/google-vertex-gemini-transcription-model.test.ts › doStream › rejects streaming on unary model ids
     #[tokio::test]
     async fn rejects_streaming_on_unary_model_ids() {
