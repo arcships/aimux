@@ -3198,6 +3198,15 @@ status = "mapped"
 upstream = "src/map-anthropic-usage-iteration.ts"
 rust = "anthropic/map_anthropic_usage_iteration.rs"
 status = "mapped"
+version = "4.0.127"
+
+[anthropic.files.tests]
+
+[[anthropic.files]]
+upstream = "src/redact-anthropic-request-credentials.ts"
+rust = "anthropic/redact_anthropic_request_credentials.rs"
+status = "mapped"
+version = "4.0.127"
 
 [anthropic.files.tests]
 
