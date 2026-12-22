@@ -338,10 +338,7 @@ fn official_defaults_and_model_properties() {
     assert_eq!(model.specification_version(), "v4");
     assert_eq!(model.provider(), "jev");
     assert_eq!(model.model_id(), "jev-latest");
-    assert_eq!(
-        model.supported_question_types(),
-        DecisionQuestionType::LANGUAGE_MODEL
-    );
+    assert_eq!(model.supported_question_types(), DecisionQuestionType::ALL);
 }
 
 #[tokio::test]
@@ -552,4 +549,303 @@ async fn systemone_emits_warnings_for_max_output_tokens_and_reasoning() {
         })
         .collect();
     assert_eq!(features, vec!["maxOutputTokens", "reasoning"]);
+}
+
+#[tokio::test]
+async fn typesafe_box_long_context_warnings_and_confidence_legend_metadata() {
+    use aimux_provider::types::{ReasoningEffort, Warning};
+    use aimux_providers::{TypeSafeAiProviderSettings, create_typesafe_ai};
+
+    let server = MockServer::start().await;
+    let box_val = DecisionBox {
+        top: 0.25,
+        bottom: 0.82,
+        left: 0.44,
+        right: 0.84,
+    };
+    let mut response = fixture();
+    response["answers"]["target"] = json!({
+        "type": "box",
+        "box": { "top": 0.25, "bottom": 0.82, "left": 0.44, "right": 0.84 },
+        "confidence": 0.92
+    });
+    Mock::given(method("POST"))
+        .and(path("/v1/systemone"))
+        .and(header("Authorization", "Bearer ts-key"))
+        .and(header("TypeSafe-Danger-Zone-Images", "true"))
+        .and(header("TypeSafe-Danger-Zone-Long-Context", "true"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(response.clone()))
+        .mount(&server)
+        .await;
+
+    let provider = create_typesafe_ai(TypeSafeAiProviderSettings {
+        api_key: Some("ts-key".to_string().into()),
+        base_url: Some(format!("{}/v1/", server.uri())),
+        ..Default::default()
+    })
+    .unwrap();
+    let model = provider
+        .decision_model("jev-1.16.0")
+        .expect("typesafe offers decision")
+        .unwrap();
+    assert_eq!(model.provider(), "typesafe.decision");
+    assert_eq!(model.supported_question_types(), DecisionQuestionType::ALL);
+
+    let mut opts = options();
+    opts.questions.insert(
+        "target".into(),
+        DecisionQuestion::Box {
+            instructions: Some("The mug".into()),
+        },
+    );
+    opts.max_output_tokens = Some(512);
+    opts.reasoning = Some(ReasoningEffort::High);
+    opts.provider_options = Some(
+        serde_json::from_value(json!({
+            "typesafe": { "longContext": true, "temperature": 0 }
+        }))
+        .unwrap(),
+    );
+
+    let result = model.do_decide(&opts).await.unwrap();
+    assert_eq!(
+        result.answers["target"],
+        DecisionAnswer::Box { box_: box_val }
+    );
+    assert_eq!(
+        result.warnings,
+        vec![
+            Warning::Unsupported {
+                feature: "providerOptions.typesafe.temperature".into(),
+                details: None,
+            },
+            Warning::Unsupported {
+                feature: "maxOutputTokens".into(),
+                details: None,
+            },
+            Warning::Unsupported {
+                feature: "reasoning".into(),
+                details: None,
+            },
+        ]
+    );
+    let ts_meta = &result.provider_metadata.as_ref().unwrap()["typesafe"];
+    assert_eq!(
+        ts_meta["confidence"],
+        json!({ "department": 0.78, "frustration": 1.0, "target": 0.92 })
+    );
+    assert_eq!(
+        ts_meta["legend"],
+        json!({
+            "frustration": {
+                "0": "Calm, just stating facts",
+                "1": "Frustrated but civil",
+                "2": "Very angry, strong language"
+            }
+        })
+    );
+
+    let req_body: Value =
+        serde_json::from_slice(&server.received_requests().await.unwrap()[0].body).unwrap();
+    assert_eq!(
+        req_body["questions"]["target"],
+        json!({ "type": "box", "instructions": "The mug" })
+    );
+}
+
+#[tokio::test]
+async fn typesafe_images_upload_via_multipart_with_assets_and_reference_controls() {
+    use aimux_providers::{TypeSafeAiProviderSettings, create_typesafe_ai};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/systemone"))
+        .and(header("TypeSafe-Danger-Zone-Images", "true"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "model": "jev-1.16.0",
+            "answers": {
+                "cat": { "type": "noul", "noul": 0.95 }
+            },
+            "usage": { "input_tokens": 120, "output_tokens": 10 }
+        })))
+        .mount(&server)
+        .await;
+
+    let provider = create_typesafe_ai(TypeSafeAiProviderSettings {
+        api_key: Some("ts-key".to_string().into()),
+        base_url: Some(format!("{}/v1", server.uri())),
+        ..Default::default()
+    })
+    .unwrap();
+    let model = provider.decision("jev-1.16.0");
+
+    // 1. Explicit reference already in JSON state stays native JSON + insertReference: false image
+    let mut opts: DecisionCallOptions = serde_json::from_value(json!({
+        "state": [
+            { "type": "json", "value": { "photo": "[found]", "note": "wet box" } }
+        ],
+        "questions": {
+            "cat": { "type": "boolean", "instructions": "Does [found] match [poster]?" }
+        },
+        "providerOptions": {
+            "typesafe": {
+                "images": [
+                    { "data": "/9j/4A==", "mediaType": "image/jpeg", "reference": "[poster]", "insertReference": false }
+                ]
+            }
+        }
+    }))
+    .unwrap();
+    opts.state.push(DecisionModelV4StatePart::File(
+        aimux_provider::language_model_message::FilePart {
+            data: aimux_provider::shared::FileData::Data {
+                data: aimux_provider::shared::FileBytes::Base64("iVBORw==".into()),
+            },
+            media_type: "image/png".into(),
+            filename: None,
+            provider_options: Some(
+                serde_json::from_value(json!({ "typesafe": { "reference": "[found]" } })).unwrap(),
+            ),
+        },
+    ));
+
+    let result = model.do_decide(&opts).await.unwrap();
+    assert_eq!(
+        result.answers["cat"],
+        DecisionAnswer::Boolean { probability: 0.95 }
+    );
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 1);
+    let ct = requests[0]
+        .headers
+        .get("content-type")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(ct.starts_with("multipart/form-data; boundary="), "{ct}");
+    let raw_body = String::from_utf8_lossy(&requests[0].body);
+    assert!(raw_body.contains("name=\"request\"; filename=\"request.json\""));
+    assert!(raw_body.contains("name=\"image-0\"; filename=\"image-0.png\""));
+    assert!(raw_body.contains("Content-Type: image/png"));
+    assert!(raw_body.contains("name=\"image-1\"; filename=\"image-1.jpeg\""));
+    assert!(raw_body.contains("Content-Type: image/jpeg"));
+    // Extract the request.json JSON payload from the multipart body.
+    let json_start = raw_body.find("{\"model\":").expect("request json part");
+    let json_end = raw_body[json_start..].find("\r\n--").unwrap() + json_start;
+    let payload: Value = serde_json::from_str(&raw_body[json_start..json_end]).unwrap();
+    assert_eq!(
+        payload["state"],
+        json!({ "photo": "[found]", "note": "wet box" })
+    );
+    assert_eq!(
+        payload["assets"],
+        json!({
+            "[found]": { "type": "image", "part": "image-0" },
+            "[poster]": { "type": "image", "part": "image-1" }
+        })
+    );
+
+    // 2. Reject invalid image options before HTTP
+    for bad in [
+        // insertReference: false without explicit reference
+        json!({ "typesafe": { "images": [{ "data": "iVBORw==", "mediaType": "image/png", "insertReference": false }] } }),
+        // duplicate reference
+        json!({ "typesafe": { "images": [
+            { "data": "iVBORw==", "mediaType": "image/png", "reference": "[dup]" },
+            { "data": "/9j/4A==", "mediaType": "image/jpeg", "reference": "[dup]" }
+        ] } }),
+        // blank reference
+        json!({ "typesafe": { "images": [{ "data": "iVBORw==", "mediaType": "image/png", "reference": "  " }] } }),
+        // invalid longContext type
+        json!({ "typesafe": { "longContext": "true" } }),
+        json!({ "typesafe": { "longContext": null } }),
+    ] {
+        let mut bad_opts = opts.clone();
+        bad_opts.provider_options = Some(serde_json::from_value(bad).unwrap());
+        assert!(matches!(
+            model.do_decide(&bad_opts).await,
+            Err(AiMuxError::InvalidArgument { .. })
+        ));
+    }
+
+    // Unsupported image media type -> UnsupportedFunctionality
+    let mut bad_media = opts.clone();
+    bad_media.provider_options = Some(
+        serde_json::from_value(json!({
+            "typesafe": { "images": [{ "data": "AAAA", "mediaType": "image/webp" }] }
+        }))
+        .unwrap(),
+    );
+    assert!(matches!(
+        model.do_decide(&bad_media).await,
+        Err(AiMuxError::UnsupportedFunctionality(_))
+    ));
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+#[serial_test::serial]
+async fn typesafe_env_vars_prefer_typesafe_ai_and_fall_back_to_legacy_key() {
+    use aimux_providers::{JevConfig, TypeSafeAiProviderSettings, create_typesafe_ai};
+
+    struct EnvGuard(&'static str, Option<std::ffi::OsString>);
+    impl EnvGuard {
+        fn set(k: &'static str, v: Option<&str>) -> Self {
+            let prev = std::env::var_os(k);
+            // SAFETY: serialized via #[serial].
+            unsafe {
+                match v {
+                    Some(val) => std::env::set_var(k, val),
+                    None => std::env::remove_var(k),
+                }
+            }
+            Self(k, prev)
+        }
+    }
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            // SAFETY: serialized via #[serial].
+            unsafe {
+                match &self.1 {
+                    Some(val) => std::env::set_var(self.0, val),
+                    None => std::env::remove_var(self.0),
+                }
+            }
+        }
+    }
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/custom/v1/systemone"))
+        .and(header("Authorization", "Bearer primary-key"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture()))
+        .mount(&server)
+        .await;
+
+    let _g1 = EnvGuard::set("TYPESAFE_AI_API_KEY", Some("primary-key"));
+    let _g2 = EnvGuard::set("TYPESAFE_API_KEY", Some("legacy-key"));
+    let _g3 = EnvGuard::set(
+        "TYPESAFE_AI_BASE_URL",
+        Some(&format!("{}/custom/v1/", server.uri())),
+    );
+
+    let provider = create_typesafe_ai(TypeSafeAiProviderSettings::default()).unwrap();
+    provider
+        .decision("jev-latest")
+        .do_decide(&options())
+        .await
+        .unwrap();
+
+    // JevConfig::from_env picks TYPESAFE_AI_API_KEY + TYPESAFE_AI_BASE_URL first.
+    let jev_cfg = JevConfig::from_env().unwrap();
+    assert_eq!(jev_cfg.api_key, "primary-key");
+    assert_eq!(
+        jev_cfg.endpoint,
+        format!("{}/custom/v1/systemone", server.uri())
+    );
+
+    // Removing TYPESAFE_AI_API_KEY falls back to TYPESAFE_API_KEY.
+    let _g4 = EnvGuard::set("TYPESAFE_AI_API_KEY", None);
+    let fallback_cfg = JevConfig::from_env().unwrap();
+    assert_eq!(fallback_cfg.api_key, "legacy-key");
 }

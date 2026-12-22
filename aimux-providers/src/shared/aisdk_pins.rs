@@ -160,6 +160,13 @@ pub(crate) const LUMA: Package = Package {
     version: "3.0.91",
     provider_utils: "5.0.88",
 };
+/// `@ai-sdk/typesafe-ai@3.0.58` (`vercel/ai` `767773c5b112fe9242f846faa39306c03ec1a01c`)
+/// package.json: `"@ai-sdk/provider-utils": "5.0.98"`.
+pub(crate) const TYPESAFE_AI: Package = Package {
+    name: "typesafe-ai",
+    version: "3.0.58",
+    provider_utils: "5.0.98",
+};
 
 #[cfg(test)]
 #[path = "../../../fixtures/aisdk/pinned_versions.rs"]
@@ -170,7 +177,7 @@ mod tests {
     use super::{Package, pinned_versions};
 
     /// Every top-level package (not the nested google-vertex copy).
-    const PACKAGES: [Package; 19] = [
+    const PACKAGES: [Package; 20] = [
         super::ANTHROPIC,
         super::GOOGLE,
         super::OPENAI,
@@ -190,6 +197,7 @@ mod tests {
         super::ELEVENLABS,
         super::FAL,
         super::LUMA,
+        super::TYPESAFE_AI,
     ];
 
     #[test]

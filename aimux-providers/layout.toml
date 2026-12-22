@@ -523,6 +523,15 @@ rust = "vertex/partner_provider.rs"
 status = "aimux"
 reason = "shared helper for the Vertex maas/ and xai/ OpenAI-compatible sub-providers"
 
+# Ported from @ai-sdk/google-vertex@5.0.171 (vercel/ai commit 767773c5b112fe9242f846faa39306c03ec1a01c).
+[[vertex.files]]
+upstream = "src/google-vertex-decision-model-options.ts"
+rust = "vertex/provider_base.rs"
+version = "5.0.171"
+status = "mapped"
+
+[vertex.files.tests]
+
 [openai_compatible]
 package = "@ai-sdk/openai-compatible"
 # chat/openai-compatible-chat-content-array.test.ts has no source file of its own name;
@@ -1097,6 +1106,32 @@ package = "@ai-sdk/google"
 rust = "google/per_user_quota.rs"
 status = "aimux"
 reason = "Stateless Interactions streaming on the OAuth per-user quota route for native hosts."
+
+# Native Gemini Decisions ported from @ai-sdk/google@4.0.148
+# (vercel/ai commit 767773c5b112fe9242f846faa39306c03ec1a01c).
+[[google.files]]
+upstream = "src/google-decision-api.ts"
+rust = "google/decision_api.rs"
+version = "4.0.148"
+status = "mapped"
+
+[google.files.tests]
+
+[[google.files]]
+upstream = "src/google-decision-model-options.ts"
+rust = "google/decision_model_options.rs"
+version = "4.0.148"
+status = "mapped"
+
+[google.files.tests]
+
+[[google.files]]
+upstream = "src/google-decision-model.ts"
+rust = "google/decision_model.rs"
+version = "4.0.148"
+status = "mapped"
+
+[google.files.tests]
 
 [[google.files]]
 upstream = "src/convert-google-usage.ts"
@@ -3743,3 +3778,64 @@ reason = "VERSION is the package version string; aimux pins it in shared/aisdk_p
 rust = "fal/options.rs"
 status = "aimux"
 reason = "the providerOptions namespace of Fal"
+
+[jev]
+package = "@ai-sdk/typesafe-ai"
+# Pinned to @ai-sdk/typesafe-ai@3.0.58 (vercel/ai commit 767773c5b112fe9242f846faa39306c03ec1a01c).
+
+[[jev.files]]
+upstream = "src/index.ts"
+rust = "jev/mod.rs"
+status = "mapped"
+
+[jev.files.tests]
+
+[[jev.files]]
+upstream = "src/typesafe-ai-decision-api.ts"
+rust = "decision/systemone.rs"
+status = "elsewhere"
+
+[jev.files.tests]
+
+[[jev.files]]
+upstream = "src/typesafe-ai-decision-model-options.ts"
+rust = "jev/options.rs"
+status = "mapped"
+
+[jev.files.tests]
+
+[[jev.files]]
+upstream = "src/typesafe-ai-decision-model.ts"
+rust = "jev/decision_model.rs"
+status = "mapped"
+
+[jev.files.tests]
+
+[[jev.files]]
+upstream = "src/typesafe-ai-file-part-options.ts"
+rust = "jev/options.rs"
+status = "mapped"
+
+[jev.files.tests]
+
+[[jev.files]]
+upstream = "src/typesafe-ai-model-capabilities.ts"
+status = "not-applicable"
+reason = "TypeScript compile-time capability type definitions only"
+
+[[jev.files]]
+upstream = "src/typesafe-ai-model-catalog.ts"
+status = "not-applicable"
+reason = "TypeSafeAiDecisionModelId string union and supportedQuestionTypes constant; Rust takes model_id as &str and reports DecisionQuestionType::ALL"
+
+[[jev.files]]
+upstream = "src/typesafe-ai-provider.ts"
+rust = "jev/provider.rs"
+status = "mapped"
+
+[jev.files.tests]
+
+[[jev.files]]
+upstream = "src/version.ts"
+status = "not-applicable"
+reason = "VERSION is the package version string; aimux pins it in shared/aisdk_pins.rs, which the user-agent tests read"

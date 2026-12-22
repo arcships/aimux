@@ -25,6 +25,9 @@
 mod api_types;
 mod convert_to_messages;
 mod convert_usage;
+mod decision_api;
+mod decision_model;
+mod decision_model_options;
 mod embedding_model;
 mod error;
 pub mod files;
@@ -53,6 +56,8 @@ mod supported_file_url;
 pub mod transcription;
 mod video_model;
 
+pub use decision_model::GoogleDecisionModel;
+pub use decision_model_options::GoogleDecisionResolution;
 pub use embedding_model::GoogleEmbeddingModel;
 pub use files::GoogleFiles;
 pub use image_model::GoogleImageModel;

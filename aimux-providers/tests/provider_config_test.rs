@@ -87,7 +87,7 @@ impl Fetch for CaptureFetch {
 #[test]
 fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
     let descriptors = package_descriptors();
-    assert_eq!(descriptors.len(), 331);
+    assert_eq!(descriptors.len(), 332);
     assert!(descriptors.windows(2).all(|pair| pair[0].id < pair[1].id));
 
     let ids: BTreeSet<&str> = descriptors.iter().map(|d| d.id.as_str()).collect();
@@ -157,8 +157,8 @@ fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
     assert!(azure.modalities.contains(&ModalityKind::Decision));
 
     let jev = package_descriptor("jev").unwrap();
-    assert_eq!(jev.kind, PackageKind::Specialized);
-    assert!(!jev.supports_default_instance);
+    assert_eq!(jev.kind, PackageKind::Native);
+    assert!(jev.supports_default_instance);
     assert_eq!(jev.default_method, Some(ModalityKind::Decision));
     assert_eq!(jev.api_key_env.as_deref(), Some("TYPESAFE_API_KEY"));
 
@@ -176,6 +176,23 @@ fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
             "{preset} should advertise Decision modality"
         );
     }
+
+    let typesafe = package_descriptor("typesafe").unwrap();
+    assert_eq!(typesafe.kind, PackageKind::Native);
+    assert!(typesafe.supports_default_instance);
+    assert_eq!(typesafe.default_method, Some(ModalityKind::Decision));
+    assert_eq!(typesafe.api_key_env.as_deref(), Some("TYPESAFE_AI_API_KEY"));
+    assert_eq!(
+        typesafe.base_url_env.as_deref(),
+        Some("TYPESAFE_AI_BASE_URL")
+    );
+    assert_eq!(
+        typesafe.default_base_url.as_deref(),
+        Some("https://api.typesafe.ai/v1")
+    );
+
+    let vertex = package_descriptor("google_vertex").unwrap();
+    assert!(vertex.modalities.contains(&ModalityKind::Decision));
     let cloudflare = package_descriptor("cloudflare_workers_ai").unwrap();
     assert_eq!(cloudflare.template_params.len(), 1);
     assert_eq!(cloudflare.template_params[0].name, "account_id");
@@ -519,17 +536,45 @@ fn supports_specialized_packages_modes_and_strict_validation() {
         .is_ok()
     );
 
-    let jev = provider_from_config(&ProviderEntrySpec {
-        package: "jev".into(),
-        settings: ProviderConfigSettings {
-            api_key: Some("ts-key".into()),
-            endpoint: Some("https://jev.example/v1".into()),
-            probability_source: Some("native".into()),
-            ..Default::default()
+    let jev_capture = Arc::new(CaptureFetch::default());
+    let jev = provider_from_config_with_transport(
+        &ProviderEntrySpec {
+            package: "jev".into(),
+            settings: ProviderConfigSettings {
+                api_key: Some("ts-key".into()),
+                endpoint: Some("https://jev.example/v1/systemone".into()),
+                probability_source: Some("native".into()),
+                ..Default::default()
+            },
         },
-    })
+        &EnvLookupPolicy::AllowAll,
+        Some(jev_capture.clone()),
+    )
     .unwrap();
     assert!(jev.decision_model("systemone").unwrap().is_ok());
+
+    let typesafe_capture = Arc::new(CaptureFetch::default());
+    let typesafe = provider_from_config_with_transport(
+        &ProviderEntrySpec {
+            package: "typesafe".into(),
+            settings: ProviderConfigSettings {
+                api_key: Some("ts-key".into()),
+                base_url: Some("https://ts.example/v1/".into()),
+                ..Default::default()
+            },
+        },
+        &EnvLookupPolicy::AllowAll,
+        Some(typesafe_capture),
+    )
+    .unwrap();
+    assert_eq!(
+        typesafe
+            .decision_model("jev-latest")
+            .unwrap()
+            .unwrap()
+            .provider(),
+        "typesafe.decision"
+    );
 
     let cloudflare = provider_from_config(&ProviderEntrySpec {
         package: "cloudflare_workers_ai".into(),

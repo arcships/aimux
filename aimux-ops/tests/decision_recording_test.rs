@@ -439,3 +439,157 @@ async fn recorded_official_live_responses_replay_through_core_validation() {
         session.verify_consumed().unwrap();
     }
 }
+
+#[tokio::test]
+async fn typesafe_multipart_box_long_context_and_google_native_decisions_replay_exact() {
+    use aimux_providers::{
+        GoogleProviderSettings, TypeSafeAiProviderSettings, create_google, create_typesafe_ai,
+    };
+
+    // 1. TypeSafe multipart + Box + longContext exact recording & replay.
+    let ts_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/systemone"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "model": "jev-1.16.0",
+            "answers": {
+                "target": {
+                    "type": "box",
+                    "box": { "top": 0.1, "bottom": 0.9, "left": 0.2, "right": 0.8 },
+                    "confidence": 0.91
+                }
+            },
+            "usage": { "input_tokens": 50, "output_tokens": 12 }
+        })))
+        .mount(&ts_server)
+        .await;
+
+    let ts_recorder = Arc::new(RingRecorder::with_options(
+        DEFAULT_RING_CAPACITY,
+        CapturePolicy::Payload,
+        exchange_policy,
+    ));
+    let ts_devtools = Devtools::builder().recorder(ts_recorder.clone()).build();
+    let ts_model = create_typesafe_ai(TypeSafeAiProviderSettings {
+        api_key: Some("ts-secret".to_string().into()),
+        base_url: Some(format!("{}/v1", ts_server.uri())),
+        ..Default::default()
+    })
+    .unwrap()
+    .decision_model("jev-1.16.0")
+    .unwrap()
+    .unwrap();
+    let ts_opts: DecideOptions = serde_json::from_value(json!({
+        "state": "Locate the mug in [img]",
+        "questions": {
+            "target": { "type": "box", "instructions": "The ceramic mug" }
+        },
+        "maxRetries": 0,
+        "providerOptions": {
+            "typesafe": {
+                "longContext": true,
+                "images": [
+                    { "data": "iVBORw==", "mediaType": "image/png", "reference": "[img]" }
+                ]
+            }
+        }
+    }))
+    .unwrap();
+    let live_ts = ts_devtools
+        .scope(decide(ts_model.as_ref(), ts_opts))
+        .await
+        .unwrap();
+    let ts_rec = ts_recorder
+        .completed()
+        .pop()
+        .expect("recorded typesafe call");
+    assert_eq!(ts_rec.target.model.provider, "typesafe.decision");
+    assert!(ts_rec.replayability(exchange_policy).mock);
+
+    let ts_session =
+        ReplaySession::new(ts_rec.clone(), ExchangeMatcher::Exact, exchange_policy).unwrap();
+    let ts_offline = create_offline_provider("typesafe", ts_session.fetch())
+        .unwrap()
+        .decision_model(&ts_rec.target.model.model_id)
+        .unwrap()
+        .unwrap();
+    let replayed_ts = replay_decision_with_model(&ts_rec, ts_offline.as_ref())
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(replayed_ts.answers).unwrap(),
+        serde_json::to_value(live_ts.answers).unwrap()
+    );
+    ts_session.verify_consumed().unwrap();
+
+    // 2. Native Google Gemini Decisions exact recording & replay.
+    let g_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1beta/decisions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "answers": {
+                "urgent": { "type": "noul", "noul": 0.88, "confidence": 0.88 },
+                "team": {
+                    "type": "choice",
+                    "choice": "billing",
+                    "probabilities": { "billing": 0.9, "support": 0.1 },
+                    "confidence": 0.9
+                }
+            },
+            "usage": { "total_input_tokens": 42, "total_output_tokens": 0, "total_tokens": 42 }
+        })))
+        .mount(&g_server)
+        .await;
+
+    let g_recorder = Arc::new(RingRecorder::with_options(
+        DEFAULT_RING_CAPACITY,
+        CapturePolicy::Payload,
+        exchange_policy,
+    ));
+    let g_devtools = Devtools::builder().recorder(g_recorder.clone()).build();
+    let g_model = create_google(GoogleProviderSettings {
+        api_key: Some("google-secret".into()),
+        base_url: Some(format!("{}/v1beta", g_server.uri())),
+        ..Default::default()
+    })
+    .unwrap()
+    .decision_model("gemini-decision-2")
+    .unwrap()
+    .unwrap();
+    let g_opts: DecideOptions = serde_json::from_value(json!({
+        "state": "Double charged on my card",
+        "questions": {
+            "urgent": { "type": "boolean", "instructions": "Is it urgent?" },
+            "team": {
+                "type": "choice",
+                "instructions": "Route ticket",
+                "criteria": { "billing": "Charges", "support": "General" }
+            }
+        },
+        "maxRetries": 0
+    }))
+    .unwrap();
+    let live_g = g_devtools
+        .scope(decide(g_model.as_ref(), g_opts))
+        .await
+        .unwrap();
+    let g_rec = g_recorder.completed().pop().expect("recorded google call");
+    assert_eq!(g_rec.target.model.provider, "google.decision");
+    assert!(g_rec.replayability(exchange_policy).mock);
+
+    let g_session =
+        ReplaySession::new(g_rec.clone(), ExchangeMatcher::Exact, exchange_policy).unwrap();
+    let g_offline = create_offline_provider("google", g_session.fetch())
+        .unwrap()
+        .decision_model(&g_rec.target.model.model_id)
+        .unwrap()
+        .unwrap();
+    let replayed_g = replay_decision_with_model(&g_rec, g_offline.as_ref())
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(replayed_g.answers).unwrap(),
+        serde_json::to_value(live_g.answers).unwrap()
+    );
+    g_session.verify_consumed().unwrap();
+}

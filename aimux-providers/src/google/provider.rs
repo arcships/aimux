@@ -20,6 +20,7 @@ use aimux_provider_utils::{
     DecisionLanguageModel, FetchFunction, HeaderMapOpt, Resolvable, validate_base_url,
 };
 
+use super::decision_model::GoogleDecisionModel;
 use super::embedding_model::GoogleEmbeddingModel;
 use super::error::google_failed_response_handler;
 use super::files::GoogleFiles;
@@ -332,6 +333,35 @@ impl GoogleProvider {
         GoogleFiles::from_config(self.model_config(self.name.clone()))
     }
 
+    /// A native Gemini Decisions model (`POST {base_url}/decisions`);
+    /// `provider()` is `"{name}.decision"` without a `.generative-ai` suffix.
+    #[must_use]
+    pub fn decision(&self, model_id: &str) -> GoogleDecisionModel {
+        let name = self
+            .name
+            .strip_suffix(".generative-ai")
+            .unwrap_or(&self.name);
+        GoogleDecisionModel::from_config(
+            model_id.to_string(),
+            self.model_config(format!("{name}.decision")),
+            Namespace::Google,
+        )
+    }
+
+    /// Decisions from structured Gemini output; `provider()` is
+    /// `"{name}.evaluation"` without a `.generative-ai` suffix.
+    #[must_use]
+    pub fn evaluation(&self, model_id: &str) -> DecisionLanguageModel {
+        let name = self
+            .name
+            .strip_suffix(".generative-ai")
+            .unwrap_or(&self.name);
+        DecisionLanguageModel::new(
+            Arc::new(self.chat(model_id)),
+            Some(format!("{name}.evaluation")),
+        )
+    }
+
     /// The provider as a function: the default language model for an id. The
     /// AI SDK's callable provider; the same model as [`chat`](Self::chat) and
     /// [`language_model`](Provider::language_model).
@@ -373,19 +403,12 @@ impl Provider for GoogleProvider {
         Some(Ok(Arc::new(self.transcription(model_id))))
     }
 
-    /// Decisions from structured Gemini output; `provider()` is
-    /// `"{name}.evaluation"` without a `.generative-ai` suffix
-    /// (`@ai-sdk/google@4.0.87 src/google-provider.ts:438-441`,
-    /// `evaluationModel`, which the registry's decision lookup falls back to).
+    /// Native Gemini Decisions API model (`POST {base_url}/decisions`);
+    /// `provider()` is `"{name}.decision"` without a `.generative-ai` suffix.
+    /// Structured-output language-model decisions remain available via
+    /// [`GoogleProvider::evaluation`].
     fn decision_model(&self, model_id: &str) -> Option<Result<Arc<dyn DecisionModel>, AiMuxError>> {
-        let name = self
-            .name
-            .strip_suffix(".generative-ai")
-            .unwrap_or(&self.name);
-        Some(Ok(Arc::new(DecisionLanguageModel::new(
-            Arc::new(self.chat(model_id)),
-            Some(format!("{name}.evaluation")),
-        ))))
+        Some(Ok(Arc::new(self.decision(model_id))))
     }
 
     fn language_model_with_api(
