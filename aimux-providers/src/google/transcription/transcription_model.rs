@@ -324,25 +324,6 @@ fn closed_before_finishing(label: &str, frame: Option<(u16, String)>) -> AiMuxEr
     ))
 }
 
-/// A future that resolves when the abort signal fires, or never when there is
-/// no signal. Lets `select!` treat "no abort" as a permanently pending arm.
-#[cfg(feature = "realtime")]
-async fn abort_future(abort_signal: Option<aimux_provider::AbortSignal>) {
-    match abort_signal {
-        Some(signal) => signal.cancelled().await,
-        None => std::future::pending::<()>().await,
-    }
-}
-
-/// The cancellation error for the live stream.
-#[cfg(feature = "realtime")]
-fn abort_error(abort_signal: &Option<aimux_provider::AbortSignal>) -> AiMuxError {
-    abort_signal.as_ref().map_or_else(
-        || AiMuxError::Aborted("request aborted".into()),
-        AiMuxError::from_abort_signal,
-    )
-}
-
 /// The Gemini Live transcription session, shared with Vertex: waits for
 /// `setupComplete`, sends the audio, accumulates transcript segments and
 /// finishes on the idle signal, a server close after the audio ended, after a
@@ -392,12 +373,14 @@ pub(crate) fn live_stream(
         let mut complete = false;
         let mut aborted = false;
         loop {
-            if abort_signal.as_ref().is_some_and(|signal| signal.is_aborted()) {
-                aborted = true;
-                break;
-            }
             tokio::select! {
-                () = abort_future(abort_signal.clone()) => {
+                biased;
+                () = async {
+                    match abort_signal.as_ref() {
+                        Some(signal) => signal.cancelled().await,
+                        None => std::future::pending().await,
+                    }
+                } => {
                     aborted = true;
                     break;
                 }
@@ -495,7 +478,11 @@ pub(crate) fn live_stream(
         }
         if aborted {
             socket.close().await;
-            yield Err(abort_error(&abort_signal));
+            let error = match abort_signal.as_ref() {
+                Some(signal) => AiMuxError::from_abort_signal(signal),
+                None => AiMuxError::Aborted("request aborted".into()),
+            };
+            yield Err(error);
         } else {
             if complete {
                 if segment_buffer.is_empty() { segment_buffer = latest_interim; }
