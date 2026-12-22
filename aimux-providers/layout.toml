@@ -962,6 +962,11 @@ status = "not-applicable"
 reason = "the crate version is used instead (RFC-0046 §4.2)"
 
 [[cohere.files]]
+rust = "cohere/reranking/tests.rs"
+status = "aimux"
+reason = "unit tests for the Rerank 5 options and relevant spans metadata of cohere-reranking-model.ts"
+
+[[cohere.files]]
 rust = "cohere/api_types.rs"
 status = "aimux"
 reason = "the response and stream-event schemas of cohere-chat-language-model.ts"
