@@ -78,6 +78,17 @@ impl RerankingModel for CohereRerankingModel {
         if let Some(priority) = cohere_options.priority {
             body["priority"] = json!(priority);
         }
+        if let Some(relevant_spans) = &cohere_options.relevant_spans {
+            let mut object = serde_json::Map::new();
+            object.insert("mode".to_string(), json!("enabled"));
+            if let Some(threshold) = &relevant_spans.threshold {
+                object.insert("threshold".to_string(), json!(threshold));
+            }
+            if let Some(max_spans) = &relevant_spans.max_spans {
+                object.insert("max_spans".to_string(), json!(max_spans));
+            }
+            body["relevant_spans"] = Value::Object(object);
+        }
 
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let body = exchange.transform_body(body);
@@ -98,16 +109,32 @@ impl RerankingModel for CohereRerankingModel {
 
         let ranking: Vec<RerankingRank> = data
             .results
-            .into_iter()
+            .iter()
             .map(|r| RerankingRank {
                 index: r.index,
                 relevance_score: r.relevance_score,
             })
             .collect();
 
+        let provider_metadata = cohere_options.relevant_spans.is_some().then(|| {
+            let relevant_spans: Vec<Value> = data
+                .results
+                .iter()
+                .map(|result| {
+                    json!({
+                        "index": result.index,
+                        "spans": result.relevant_spans.as_deref().unwrap_or(&[]),
+                    })
+                })
+                .collect();
+            super::super::chat_language_model_options::cohere_metadata(
+                json!({ "relevantSpans": relevant_spans }),
+            )
+        });
+
         Ok(RerankingResult {
             ranking,
-            provider_metadata: None,
+            provider_metadata,
             warnings: Some(warnings),
             response: Some(RerankingResponse {
                 id: data.id,
