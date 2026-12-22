@@ -15942,4 +15942,103 @@ mod stream_metadata_and_lifecycle {
             &json!("priority"),
         );
     }
+
+    #[tokio::test]
+    async fn should_preserve_valid_top_level_usage_when_iteration_fields_are_malformed_across_generate_and_stream()
+     {
+        // 1. doGenerate: valid executor input sum (600 + 300 = 900), malformed executor output
+        //    -> inputTokens uses executor sum (900), outputTokens preserves top-level (50).
+        let (gen_res_1, _) = anthropic_generate(
+            "claude-3-haiku-20240307",
+            anthropic_json_response(&json!({
+                "id": "msg_iter_1",
+                "type": "message",
+                "role": "assistant",
+                "content": [{ "type": "text", "text": "Hello" }],
+                "model": "claude-3-haiku-20240307",
+                "stop_reason": "end_turn",
+                "stop_sequence": null,
+                "usage": {
+                    "input_tokens": 300,
+                    "output_tokens": 50,
+                    "cache_creation_input_tokens": 10,
+                    "cache_read_input_tokens": 5,
+                    "iterations": [
+                        { "type": "compaction", "input_tokens": 600, "output_tokens": null },
+                        { "type": "message", "input_tokens": 300, "output_tokens": "bad" },
+                    ],
+                },
+            })),
+            json!({ "prompt": anthropic_test_prompt() }),
+        )
+        .await;
+        assert_eq!(gen_res_1.usage.input_tokens.no_cache, Some(900));
+        assert_eq!(gen_res_1.usage.input_tokens.total, Some(915));
+        assert_eq!(gen_res_1.usage.output_tokens.total, Some(50));
+
+        // 2. doGenerate vice versa: malformed executor input, valid executor output sum (35 + 45 = 80)
+        //    -> inputTokens preserves top-level (300), outputTokens uses executor sum (80).
+        let (gen_res_2, _) = anthropic_generate(
+            "claude-3-haiku-20240307",
+            anthropic_json_response(&json!({
+                "id": "msg_iter_2",
+                "type": "message",
+                "role": "assistant",
+                "content": [{ "type": "text", "text": "Hello" }],
+                "model": "claude-3-haiku-20240307",
+                "stop_reason": "end_turn",
+                "stop_sequence": null,
+                "usage": {
+                    "input_tokens": 300,
+                    "output_tokens": 45,
+                    "iterations": [
+                        { "type": "compaction", "input_tokens": "bad", "output_tokens": 35 },
+                        { "type": "message", "input_tokens": 300, "output_tokens": 45 },
+                    ],
+                },
+            })),
+            json!({ "prompt": anthropic_test_prompt() }),
+        )
+        .await;
+        assert_eq!(gen_res_2.usage.input_tokens.no_cache, Some(300));
+        assert_eq!(gen_res_2.usage.input_tokens.total, Some(300));
+        assert_eq!(gen_res_2.usage.output_tokens.total, Some(80));
+
+        // 3. doStream: valid executor input sum with malformed executor output, and vice versa.
+        let stream_mock_1 = server(vec![sse_data(&[
+            r#"{"type":"message_start","message":{"id":"msg_s1","type":"message","role":"assistant","content":[],"model":"claude-3-haiku-20240307","stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":300,"output_tokens":1}}}"#,
+            TEXT_BLOCK[0],
+            TEXT_BLOCK[1],
+            TEXT_BLOCK[2],
+            r#"{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":50,"iterations":[{"type":"compaction","input_tokens":600,"output_tokens":null},{"type":"message","input_tokens":300,"output_tokens":"bad"}]}}"#,
+            r#"{"type":"message_stop"}"#,
+        ])]);
+        let parts_1 = stream_parts(
+            &test_model(&stream_mock_1),
+            json!({ "prompt": test_prompt() }),
+        )
+        .await;
+        let finish_1 = find_part(&parts_1, "finish").expect("finish part");
+        assert_equals(&finish_1["usage"]["inputTokens"]["noCache"], &json!(900));
+        assert_equals(&finish_1["usage"]["inputTokens"]["total"], &json!(900));
+        assert_equals(&finish_1["usage"]["outputTokens"]["total"], &json!(50));
+
+        let stream_mock_2 = server(vec![sse_data(&[
+            r#"{"type":"message_start","message":{"id":"msg_s2","type":"message","role":"assistant","content":[],"model":"claude-3-haiku-20240307","stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":300,"output_tokens":1}}}"#,
+            TEXT_BLOCK[0],
+            TEXT_BLOCK[1],
+            TEXT_BLOCK[2],
+            r#"{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":45,"iterations":[{"type":"compaction","input_tokens":-1,"output_tokens":35},{"type":"message","input_tokens":300,"output_tokens":45}]}}"#,
+            r#"{"type":"message_stop"}"#,
+        ])]);
+        let parts_2 = stream_parts(
+            &test_model(&stream_mock_2),
+            json!({ "prompt": test_prompt() }),
+        )
+        .await;
+        let finish_2 = find_part(&parts_2, "finish").expect("finish part");
+        assert_equals(&finish_2["usage"]["inputTokens"]["noCache"], &json!(300));
+        assert_equals(&finish_2["usage"]["inputTokens"]["total"], &json!(300));
+        assert_equals(&finish_2["usage"]["outputTokens"]["total"], &json!(80));
+    }
 }

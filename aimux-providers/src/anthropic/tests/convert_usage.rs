@@ -64,8 +64,8 @@ mod convert_anthropic_usage {
         assert_eq!(
             result.input_tokens,
             AnthropicInputTokens {
-                total: 18,
-                no_cache: 10,
+                total: Some(18),
+                no_cache: Some(10),
                 cache_read: 3,
                 cache_write: 5,
             }
@@ -73,7 +73,7 @@ mod convert_anthropic_usage {
         assert_eq!(
             result.output_tokens,
             AnthropicOutputTokens {
-                total: 20,
+                total: Some(20),
                 text: None,
                 reasoning: None,
             }
@@ -92,7 +92,7 @@ mod convert_anthropic_usage {
 
         let result = convert(&usage, None);
 
-        assert_eq!(result.input_tokens.total, 100);
+        assert_eq!(result.input_tokens.total, Some(100));
         assert_eq!(result.input_tokens.cache_read, 0);
         assert_eq!(result.input_tokens.cache_write, 0);
     }
@@ -115,9 +115,9 @@ mod convert_anthropic_usage {
             let result = convert(&usage, None);
 
             // Total should be sum of iterations, not top-level values
-            assert_eq!(result.input_tokens.total, 203000); // 180000 + 23000
-            assert_eq!(result.input_tokens.no_cache, 203000);
-            assert_eq!(result.output_tokens.total, 4500); // 3500 + 1000
+            assert_eq!(result.input_tokens.total, Some(203000)); // 180000 + 23000
+            assert_eq!(result.input_tokens.no_cache, Some(203000));
+            assert_eq!(result.output_tokens.total, Some(4500)); // 3500 + 1000
             assert_eq!(result.raw, usage);
         }
 
@@ -134,8 +134,8 @@ mod convert_anthropic_usage {
 
             let result = convert(&usage, None);
 
-            assert_eq!(result.input_tokens.total, 5000);
-            assert_eq!(result.output_tokens.total, 500);
+            assert_eq!(result.input_tokens.total, Some(5000));
+            assert_eq!(result.output_tokens.total, Some(500));
         }
 
         /// upstream: @ai-sdk/anthropic src/convert-anthropic-usage.test.ts › convertAnthropicUsage › compaction usage with iterations › should handle multiple compaction iterations (long-running task)
@@ -156,8 +156,8 @@ mod convert_anthropic_usage {
 
             // Total = 200000 + 50000 + 180000 + 30000 = 460000 input
             // Total = 4000 + 2000 + 3500 + 1500 = 11000 output
-            assert_eq!(result.input_tokens.total, 460000);
-            assert_eq!(result.output_tokens.total, 11000);
+            assert_eq!(result.input_tokens.total, Some(460000));
+            assert_eq!(result.output_tokens.total, Some(11000));
         }
 
         /// upstream: @ai-sdk/anthropic src/convert-anthropic-usage.test.ts › convertAnthropicUsage › compaction usage with iterations › should combine iterations with cache tokens
@@ -178,11 +178,11 @@ mod convert_anthropic_usage {
 
             // Total input = sum of iterations + cache tokens
             // noCache = sum of iterations only
-            assert_eq!(result.input_tokens.no_cache, 203000); // 180000 + 23000
+            assert_eq!(result.input_tokens.no_cache, Some(203000)); // 180000 + 23000
             assert_eq!(result.input_tokens.cache_write, 1000);
             assert_eq!(result.input_tokens.cache_read, 500);
-            assert_eq!(result.input_tokens.total, 204500); // 203000 + 1000 + 500
-            assert_eq!(result.output_tokens.total, 4500); // 3500 + 1000
+            assert_eq!(result.input_tokens.total, Some(204500)); // 203000 + 1000 + 500
+            assert_eq!(result.output_tokens.total, Some(4500)); // 3500 + 1000
         }
 
         /// upstream: @ai-sdk/anthropic src/convert-anthropic-usage.test.ts › convertAnthropicUsage › compaction usage with iterations › should use rawUsage as raw even when iterations are present
@@ -205,7 +205,7 @@ mod convert_anthropic_usage {
             let result = convert(&usage, Some(&raw_usage));
 
             assert_eq!(result.raw, raw_usage);
-            assert_eq!(result.input_tokens.total, 203000);
+            assert_eq!(result.input_tokens.total, Some(203000));
         }
     }
 
@@ -223,8 +223,8 @@ mod convert_anthropic_usage {
 
             let result = convert(&usage, None);
 
-            assert_eq!(result.input_tokens.total, 100);
-            assert_eq!(result.output_tokens.total, 50);
+            assert_eq!(result.input_tokens.total, Some(100));
+            assert_eq!(result.output_tokens.total, Some(50));
         }
 
         /// upstream: @ai-sdk/anthropic src/convert-anthropic-usage.test.ts › convertAnthropicUsage › edge cases › should use top-level values when iterations is undefined
@@ -237,8 +237,8 @@ mod convert_anthropic_usage {
 
             let result = convert(&usage, None);
 
-            assert_eq!(result.input_tokens.total, 100);
-            assert_eq!(result.output_tokens.total, 50);
+            assert_eq!(result.input_tokens.total, Some(100));
+            assert_eq!(result.output_tokens.total, Some(50));
         }
 
         /// upstream: @ai-sdk/anthropic src/convert-anthropic-usage.test.ts › convertAnthropicUsage › edge cases › should use top-level values when iterations array is empty
@@ -252,16 +252,16 @@ mod convert_anthropic_usage {
 
             let result = convert(&usage, None);
 
-            assert_eq!(result.input_tokens.total, 100);
-            assert_eq!(result.output_tokens.total, 50);
+            assert_eq!(result.input_tokens.total, Some(100));
+            assert_eq!(result.output_tokens.total, Some(50));
         }
 
         /// upstream: @ai-sdk/anthropic src/convert-anthropic-usage.test.ts › convertAnthropicUsage › edge cases › should handle zero tokens in iterations
         #[test]
         fn should_handle_zero_tokens_in_iterations() {
             let usage = json!({
-                "input_tokens": 0,
-                "output_tokens": 0,
+                "input_tokens": 100,
+                "output_tokens": 50,
                 "iterations": [
                     { "type": "compaction", "input_tokens": 0, "output_tokens": 0 },
                     { "type": "message", "input_tokens": 0, "output_tokens": 0 },
@@ -270,8 +270,10 @@ mod convert_anthropic_usage {
 
             let result = convert(&usage, None);
 
-            assert_eq!(result.input_tokens.total, 0);
-            assert_eq!(result.output_tokens.total, 0);
+            // Genuine 0 in executor iterations stays Some(0), distinct from missing/malformed.
+            assert_eq!(result.input_tokens.total, Some(0));
+            assert_eq!(result.input_tokens.no_cache, Some(0));
+            assert_eq!(result.output_tokens.total, Some(0));
         }
 
         /// Malformed iterations must not discard the top-level usage totals.
@@ -289,15 +291,15 @@ mod convert_anthropic_usage {
 
             let result = convert(&usage, None);
 
-            assert_eq!(result.input_tokens.no_cache, 100);
+            assert_eq!(result.input_tokens.no_cache, Some(100));
             assert_eq!(result.input_tokens.cache_write, 20);
             assert_eq!(result.input_tokens.cache_read, 10);
-            assert_eq!(result.input_tokens.total, 130);
-            assert_eq!(result.output_tokens.total, 50);
+            assert_eq!(result.input_tokens.total, Some(130));
+            assert_eq!(result.output_tokens.total, Some(50));
         }
 
         /// Integral JSON floats are valid counts; null, negative and non-numeric
-        /// token fields are ignored instead of zeroing the whole usage.
+        /// token fields represent unknown (`None`) instead of synthesizing a false zero.
         #[test]
         fn should_tolerate_null_and_malformed_top_level_token_fields() {
             let usage = json!({
@@ -310,21 +312,24 @@ mod convert_anthropic_usage {
 
             let result = convert(&usage, None);
 
-            assert_eq!(result.input_tokens.no_cache, 0);
+            assert_eq!(result.input_tokens.no_cache, None);
             assert_eq!(result.input_tokens.cache_write, 5);
             assert_eq!(result.input_tokens.cache_read, 0);
-            assert_eq!(result.input_tokens.total, 5);
-            assert_eq!(result.output_tokens.total, 50);
+            assert_eq!(result.input_tokens.total, None);
+            assert_eq!(result.output_tokens.total, Some(50));
             assert_eq!(result.output_tokens.reasoning, Some(10));
             assert_eq!(result.output_tokens.text, Some(40));
         }
 
-        /// Malformed fields inside one iteration are tolerated so the other
-        /// executor iterations still sum.
+        /// Field-local fault tolerance: use executor totals for a field only when
+        /// every executor iteration has a valid count for that field; otherwise
+        /// preserve the valid top-level value (or `None` if top-level is also invalid).
         #[test]
-        fn should_tolerate_malformed_fields_inside_iterations() {
-            let usage = json!({
-                "input_tokens": 900,
+        fn should_tolerate_malformed_fields_inside_iterations_per_field() {
+            // Case 1: valid executor input counts (600 + 300 = 900), invalid executor output
+            // counts -> uses executor input sum (900) and preserves valid top-level output (50).
+            let valid_input_invalid_output = json!({
+                "input_tokens": 300,
                 "output_tokens": 50,
                 "iterations": [
                     {
@@ -336,17 +341,52 @@ mod convert_anthropic_usage {
                     {
                         "type": "message",
                         "model": 123,
-                        "input_tokens": -1,
+                        "input_tokens": 300,
                         "output_tokens": "bad",
                         "cache_read_input_tokens": 5,
                     },
                 ],
             });
+            let r1 = convert(&valid_input_invalid_output, None);
+            assert_eq!(r1.input_tokens.no_cache, Some(900));
+            assert_eq!(r1.input_tokens.total, Some(900));
+            assert_eq!(r1.output_tokens.total, Some(50));
 
-            let result = convert(&usage, None);
+            // Case 2: invalid executor input count (-1), valid executor output counts (35 + 50 = 85)
+            // -> preserves valid top-level input (900) and uses executor output sum (85).
+            let invalid_input_valid_output = json!({
+                "input_tokens": 900,
+                "output_tokens": 50,
+                "iterations": [
+                    {
+                        "type": "compaction",
+                        "input_tokens": 600.0,
+                        "output_tokens": 35,
+                    },
+                    {
+                        "type": "message",
+                        "input_tokens": -1,
+                        "output_tokens": 50.0,
+                    },
+                ],
+            });
+            let r2 = convert(&invalid_input_valid_output, None);
+            assert_eq!(r2.input_tokens.no_cache, Some(900));
+            assert_eq!(r2.input_tokens.total, Some(900));
+            assert_eq!(r2.output_tokens.total, Some(85));
 
-            assert_eq!(result.input_tokens.no_cache, 600);
-            assert_eq!(result.output_tokens.total, 0);
+            // Case 3: both executor and top-level invalid -> None (unknown), never false zero.
+            let both_invalid = json!({
+                "input_tokens": "bad",
+                "output_tokens": null,
+                "iterations": [
+                    { "type": "message", "input_tokens": null, "output_tokens": -5 },
+                ],
+            });
+            let r3 = convert(&both_invalid, None);
+            assert_eq!(r3.input_tokens.no_cache, None);
+            assert_eq!(r3.input_tokens.total, None);
+            assert_eq!(r3.output_tokens.total, None);
         }
     }
 
@@ -370,19 +410,13 @@ mod convert_anthropic_usage {
             let expected_total_input = 180000 + 23000; // 203000
             let expected_total_output = 3500 + 1000; // 4500
 
-            assert_eq!(result.input_tokens.total, expected_total_input);
-            assert_eq!(result.output_tokens.total, expected_total_output);
+            assert_eq!(result.input_tokens.total, Some(expected_total_input));
+            assert_eq!(result.output_tokens.total, Some(expected_total_output));
 
             // The top-level values (45000, 1234) are NOT the billed amounts
             // when iterations is present
-            assert_ne!(
-                Some(result.input_tokens.total),
-                usage["input_tokens"].as_u64()
-            );
-            assert_ne!(
-                Some(result.output_tokens.total),
-                usage["output_tokens"].as_u64()
-            );
+            assert_ne!(result.input_tokens.total, usage["input_tokens"].as_u64());
+            assert_ne!(result.output_tokens.total, usage["output_tokens"].as_u64());
         }
 
         /// upstream: @ai-sdk/anthropic src/convert-anthropic-usage.test.ts › convertAnthropicUsage › real-world scenarios from documentation › should handle re-applying previous compaction block (no new compaction)
@@ -397,8 +431,8 @@ mod convert_anthropic_usage {
             let result = convert(&usage, None);
 
             // Top-level values are accurate when no new compaction triggered
-            assert_eq!(result.input_tokens.total, 15000);
-            assert_eq!(result.output_tokens.total, 800);
+            assert_eq!(result.input_tokens.total, Some(15000));
+            assert_eq!(result.output_tokens.total, Some(800));
         }
     }
 }

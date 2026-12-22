@@ -11,18 +11,22 @@ use aimux_provider::types::Usage;
 use crate::anthropic::api::AnthropicUsage;
 
 /// A single iteration entry inside an `AnthropicUsage` object.
+///
+/// Each token count remains `Option<u64>` so missing or malformed iteration
+/// fields are distinguished from genuine `0` counts and never overwrite valid
+/// top-level usage with a false zero.
 #[derive(Debug, Default)]
 pub struct AnthropicUsageIteration {
     pub itype: String,
-    pub input_tokens: u64,
-    pub output_tokens: u64,
+    pub input_tokens: Option<u64>,
+    pub output_tokens: Option<u64>,
 }
 
 impl AnthropicUsageIteration {
     /// Read an iteration leniently from the raw wire object. Missing or
-    /// malformed fields become `""`/`0` instead of rejecting the response.
+    /// malformed token fields remain `None` rather than synthesizing `0`.
     fn from_value(value: &Value) -> Self {
-        let token = |key: &str| value.get(key).and_then(token_count).unwrap_or(0);
+        let token = |key: &str| value.get(key).and_then(token_count);
         Self {
             itype: value
                 .get("type")
@@ -40,12 +44,12 @@ pub struct AnthropicOutputTokensDetails {
     pub thinking_tokens: Option<u64>,
 }
 
-/// Typed view over the Anthropic usage JSON. Every field is optional or
-/// defaulted because the API may omit or null-out any of them.
+/// Typed view over the Anthropic usage JSON. Every field is optional so
+/// missing/malformed values remain distinguishable from genuine `0` counts.
 #[derive(Debug, Default)]
 pub struct AnthropicUsageInput {
-    pub input_tokens: u64,
-    pub output_tokens: u64,
+    pub input_tokens: Option<u64>,
+    pub output_tokens: Option<u64>,
     pub output_tokens_details: Option<AnthropicOutputTokensDetails>,
     pub cache_creation_input_tokens: Option<u64>,
     pub cache_read_input_tokens: Option<u64>,
@@ -59,8 +63,8 @@ impl AnthropicUsageInput {
     fn from_value(usage: &Value) -> Self {
         let token = |key: &str| usage.get(key).and_then(token_count);
         Self {
-            input_tokens: token("input_tokens").unwrap_or(0),
-            output_tokens: token("output_tokens").unwrap_or(0),
+            input_tokens: token("input_tokens"),
+            output_tokens: token("output_tokens"),
             output_tokens_details: usage
                 .get("output_tokens_details")
                 .and_then(Value::as_object)
@@ -97,8 +101,8 @@ fn token_count(value: &Value) -> Option<u64> {
 /// Input-side token breakdown (mirrors `inputTokens` of `LanguageModelV4Usage`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnthropicInputTokens {
-    pub total: u64,
-    pub no_cache: u64,
+    pub total: Option<u64>,
+    pub no_cache: Option<u64>,
     pub cache_read: u64,
     pub cache_write: u64,
 }
@@ -106,7 +110,7 @@ pub struct AnthropicInputTokens {
 /// Output-side token breakdown (mirrors `outputTokens` of `LanguageModelV4Usage`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnthropicOutputTokens {
-    pub total: u64,
+    pub total: Option<u64>,
     pub text: Option<u64>,
     pub reasoning: Option<u64>,
 }
@@ -136,35 +140,44 @@ pub fn convert_anthropic_usage(usage: &Value, raw_usage: Option<&Value>) -> Anth
         .and_then(|d| d.thinking_tokens);
 
     // When iterations is present (compaction or advisor), sum across executor
-    // iterations to get the true executor totals. Advisor (`advisor_message`)
-    // iterations are filtered out. A turn served by a server-side fallback is
-    // the exception: the top-level totals already reflect the fallback answer.
+    // iterations per field when every executor iteration reports a valid count
+    // for that field. Advisor (`advisor_message`) iterations are filtered out.
+    // A turn served by a server-side fallback is the exception: the top-level
+    // totals already reflect the fallback answer. If an executor field sum is
+    // untrustworthy (any executor iteration has a missing/malformed count for
+    // that field), preserve the valid top-level count or represent unknown
+    // (`None`) rather than substituting a false zero.
     let served_by_fallback = u
         .iterations
         .as_ref()
-        .map(|iters| iters.iter().any(|i| i.itype == "fallback_message"))
-        .unwrap_or(false);
+        .is_some_and(|iters| iters.iter().any(|i| i.itype == "fallback_message"));
 
-    let (input_tokens, output_tokens) = match &u.iterations {
+    let exec_totals = match &u.iterations {
         Some(iters) if !iters.is_empty() && !served_by_fallback => {
             let exec: Vec<&AnthropicUsageIteration> = iters
                 .iter()
                 .filter(|i| i.itype == "compaction" || i.itype == "message")
                 .collect();
-            if !exec.is_empty() {
+            (!exec.is_empty()).then(|| {
                 (
-                    exec.iter().map(|i| i.input_tokens).sum::<u64>(),
-                    exec.iter().map(|i| i.output_tokens).sum::<u64>(),
+                    exec.iter().map(|i| i.input_tokens).sum::<Option<u64>>(),
+                    exec.iter().map(|i| i.output_tokens).sum::<Option<u64>>(),
                 )
-            } else {
-                (u.input_tokens, u.output_tokens)
-            }
+            })
         }
-        _ => (u.input_tokens, u.output_tokens),
+        _ => None,
     };
 
-    let total_input = input_tokens + cache_creation + cache_read;
-    let text = reasoning.map(|r| output_tokens.saturating_sub(r));
+    let input_tokens = exec_totals.and_then(|(input, _)| input).or(u.input_tokens);
+    let output_tokens = exec_totals
+        .and_then(|(_, output)| output)
+        .or(u.output_tokens);
+
+    let total_input = input_tokens.map(|n| n + cache_creation + cache_read);
+    let text = match (output_tokens, reasoning) {
+        (Some(out), Some(r)) => Some(out.saturating_sub(r)),
+        _ => None,
+    };
 
     let raw = raw_usage.cloned().unwrap_or_else(|| usage.clone());
 
@@ -197,13 +210,13 @@ pub fn usage_from_anthropic(usage: &AnthropicUsage) -> Usage {
             let r = convert_anthropic_usage(&v, None);
             Usage {
                 input_tokens: aimux_provider::types::InputTokenUsage {
-                    total: Some(r.input_tokens.total as u32),
-                    no_cache: Some(r.input_tokens.no_cache as u32),
+                    total: r.input_tokens.total.map(|t| t as u32),
+                    no_cache: r.input_tokens.no_cache.map(|t| t as u32),
                     cache_read: Some(r.input_tokens.cache_read as u32),
                     cache_write: Some(r.input_tokens.cache_write as u32),
                 },
                 output_tokens: aimux_provider::types::OutputTokenUsage {
-                    total: Some(r.output_tokens.total as u32),
+                    total: r.output_tokens.total.map(|t| t as u32),
                     text: r.output_tokens.text.map(|t| t as u32),
                     reasoning: r.output_tokens.reasoning.map(|t| t as u32),
                 },
