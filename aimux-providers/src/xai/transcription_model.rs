@@ -497,6 +497,16 @@ mod stream {
             let mut finalized: HashMap<u32, Vec<String>> = HashMap::new();
             let mut pending: HashMap<u32, String> = HashMap::new();
             let mut done_duration: Option<f64> = None;
+            let aborted = async {
+                match &abort_signal {
+                    Some(signal) => {
+                        signal.cancelled().await;
+                        signal
+                    }
+                    None => std::future::pending::<&aimux_provider::AbortSignal>().await,
+                }
+            };
+            tokio::pin!(aborted);
 
             loop {
                 let audio_next = async {
@@ -507,21 +517,11 @@ mod stream {
                         audio.next().await
                     }
                 };
-                let aborted = async {
-                    if let Some(signal) = &abort_signal {
-                        signal.cancelled().await;
-                    } else {
-                        std::future::pending::<()>().await;
-                    }
-                };
                 tokio::select! {
                     biased;
 
-                    () = aborted => {
-                        let error = match &abort_signal {
-                            Some(signal) => AiMuxError::from_abort_signal(signal),
-                            None => AiMuxError::Aborted("request aborted".into()),
-                        };
+                    signal = &mut aborted => {
+                        let error = AiMuxError::from_abort_signal(signal);
                         ws.close().await;
                         yield Err(error);
                         break;
@@ -542,6 +542,9 @@ mod stream {
                             }
                         };
                         if let Err(e) = sent {
+                            if matches!(&e, AiMuxError::Aborted(_)) {
+                                ws.close().await;
+                            }
                             yield Err(e);
                             break;
                         }
@@ -553,6 +556,9 @@ mod stream {
                             None => break,
                             Some(Err(AiMuxError::ApiCall(e))) if e.message.starts_with("websocket closed by peer") => break,
                             Some(Err(e)) => {
+                                if matches!(&e, AiMuxError::Aborted(_)) {
+                                    ws.close().await;
+                                }
                                 yield Err(e);
                                 break;
                             }
