@@ -7,6 +7,8 @@ mod files;
 mod language_model;
 mod language_model_options;
 mod language_model_stream;
+#[allow(clippy::module_inception)]
+mod map_anthropic_usage_iteration;
 mod message_lifecycle;
 mod prepare_tools;
 mod provider;
