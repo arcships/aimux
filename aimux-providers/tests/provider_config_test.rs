@@ -8,7 +8,7 @@ use aimux_provider_utils::fetch::{Fetch, FetchError, FetchRequest, FetchResponse
 use aimux_provider_utils::{ModalityKind, PackageKind, StringOrEnv};
 use aimux_providers::{
     CodexModeSpec, EnvLookupPolicy, ProviderConfigDocument, ProviderConfigSettings,
-    ProviderEntrySpec, package_descriptor, package_descriptors, provider_api_key_env,
+    ProviderEntrySpec, package_descriptor, package_descriptors, package_ids, provider_api_key_env,
     provider_default_base_url, provider_from_config, provider_from_config_with_policy,
     provider_from_config_with_transport, provider_names, providers_from_config,
     providers_from_config_with_policy,
@@ -94,6 +94,10 @@ fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
     assert_eq!(ids.len(), descriptors.len());
     assert!(ids.contains("openai_compatible"));
     assert!(ids.contains("jev"));
+    let mut expected_ids = provider_names();
+    expected_ids.extend(["openai_compatible", "open_responses"]);
+    expected_ids.sort_unstable();
+    assert_eq!(package_ids(), expected_ids);
     for name in provider_names() {
         assert!(ids.contains(name), "missing descriptor for {name}");
         let desc = package_descriptor(name).expect("descriptor present");
@@ -215,6 +219,11 @@ fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
         typesafe.default_base_url.as_deref(),
         Some("https://api.typesafe.ai/v1")
     );
+
+    let parallel_ai = package_descriptor("parallel_ai").unwrap();
+    assert!(parallel_ai.supports_default_instance);
+    assert_eq!(parallel_ai.default_method, Some(ModalityKind::SearchModel));
+    assert!(parallel_ai.modalities.contains(&ModalityKind::Decision));
 
     let vertex = package_descriptor("google_vertex").unwrap();
     assert!(vertex.modalities.contains(&ModalityKind::Decision));

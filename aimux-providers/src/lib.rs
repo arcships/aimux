@@ -197,7 +197,7 @@ pub use default_providers::{
     create_provider, default_providers, provider_api_key_env, provider_default_base_url,
     provider_names,
 };
-pub use descriptors::{package_descriptor, package_descriptors};
+pub use descriptors::{package_descriptor, package_descriptors, package_ids};
 pub mod preset;
 pub(crate) mod shared;
 pub(crate) mod stream;

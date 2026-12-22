@@ -518,6 +518,8 @@ const TRANSCRIPTION_ONLY: &[ModalityKind] = &[ModalityKind::TranscriptionModel];
 const RERANKING_ONLY: &[ModalityKind] = &[ModalityKind::RerankingModel];
 const VIDEO_ONLY: &[ModalityKind] = &[ModalityKind::VideoModel];
 const SEARCH_ONLY: &[ModalityKind] = &[ModalityKind::SearchModel];
+const PARALLEL_AI_MODALITIES: &[ModalityKind] =
+    &[ModalityKind::SearchModel, ModalityKind::Decision];
 const DECISION_ONLY: &[ModalityKind] = &[ModalityKind::Decision];
 
 const NATIVE_SPECS: &[NativeSpec] = &[
@@ -980,7 +982,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
         base_url_env: None,
         default_base_url: Some(parallel_ai::DEFAULT_BASE_URL),
         default_method: Some(ModalityKind::SearchModel),
-        modalities: SEARCH_ONLY,
+        modalities: PARALLEL_AI_MODALITIES,
         language_apis: &[],
         supports_discovery: false,
         supports_files: false,
@@ -1442,10 +1444,22 @@ fn descriptors_table() -> &'static [PackageDescriptor] {
 }
 
 /// Static descriptors for every supported package id (native vendors,
-/// `"openai_compatible"`, `"jev"`, and registry presets), sorted by `id`.
+/// `"openai_compatible"`, `"open_responses"`, `"jev"`, and registry presets),
+/// sorted by `id`.
 #[must_use]
 pub fn package_descriptors() -> Vec<PackageDescriptor> {
     descriptors_table().to_vec()
+}
+
+/// Every supported package id, sorted. Mirrors the `id` of every entry in
+/// [`package_descriptors`] and is the single source of truth for package
+/// enumeration by upper layers.
+#[must_use]
+pub fn package_ids() -> Vec<&'static str> {
+    descriptors_table()
+        .iter()
+        .map(|descriptor| descriptor.id.as_str())
+        .collect()
 }
 
 /// Look up the static descriptor for `id`.
