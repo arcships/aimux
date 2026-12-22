@@ -1,6 +1,6 @@
 {
   "abiVersion": 65536,
-  "digest": "f761d6094f82184a8e9a3ab5f7c454c41295b0a87952d61e569e91d039691242",
+  "digest": "8a0f1065461fc99623a224b2d7303edfbeabaeeb42a18fea3f05a73061305513",
   "errorCodes": [
     {
       "aliases": [],
@@ -338,7 +338,7 @@
     "ReplaySession",
     "ReplayRun"
   ],
-  "inputHash": "f761d6094f82184a8e9a3ab5f7c454c41295b0a87952d61e569e91d039691242",
+  "inputHash": "8a0f1065461fc99623a224b2d7303edfbeabaeeb42a18fea3f05a73061305513",
   "manifestRevision": "1",
   "ops": [
     {
@@ -2898,6 +2898,11 @@
       "integrity": "sha512-cPZRe2sRVGM3l6Zhq3D71ye6dpv8EFR86gruEDisVWHPV+Y7BSRZtThXUQURCnqtPvT+qJhjd+cIiZ1Yu2pMlg==",
       "package": "@ai-sdk/openai-compatible",
       "version": "3.0.100"
+    },
+    {
+      "integrity": "sha512-rsiHLonJIwV7Oxjt+gkUQQe2KB2pt3Gn29QvxNOCbkEdjGLereYJVlMt2CkYraxxBfTFKetcw/OJUemECBhQTQ==",
+      "package": "@ai-sdk/parallel",
+      "version": "3.0.26"
     },
     {
       "integrity": "sha512-NtOF+ZFG6L1LIADoPAWy3yKMJgUOMlnB26eF/Qo9G5rMT6QkorqjJ03jX+i0t0Qm8fpC6ZkL7cInn92r6cmngA==",

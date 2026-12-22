@@ -12,6 +12,7 @@ use aimux_provider_utils::{FetchFunction, HeaderMapOpt, Resolvable, validate_bas
 use crate::shared::{EndpointConfig, EndpointHeaders, TransformRequestBody};
 use aimux_provider_utils::{Credential, ProviderHeaders};
 
+use super::PACKAGE_ID;
 use super::responses::OpenResponsesModel;
 
 // == Settings ==
@@ -78,6 +79,53 @@ impl std::fmt::Debug for OpenResponsesProviderSettings {
             )
             .field("user_agent_suffix", &self.user_agent_suffix)
             .finish()
+    }
+}
+
+/// The setting fields shared by the config loader and the built-in provider
+/// factory before this package applies its defaults and required fields.
+#[derive(Default)]
+pub(crate) struct OpenResponsesProviderConfig {
+    /// Provider name; defaults to [`PACKAGE_ID`] when absent or blank.
+    pub(crate) name: Option<String>,
+    /// Base URL of the server; required.
+    pub(crate) base_url: Option<String>,
+    pub(crate) api_key: Option<Resolvable<String>>,
+    pub(crate) headers: Option<HeaderMapOpt>,
+    pub(crate) fetch: Option<FetchFunction>,
+    pub(crate) transform_request_body: Option<TransformRequestBody>,
+}
+
+impl OpenResponsesProviderConfig {
+    /// Create the provider, applying the package defaults and required fields
+    /// in one place.
+    pub(crate) fn create(self) -> Result<OpenResponsesProvider, AiMuxError> {
+        let name = self
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .unwrap_or(PACKAGE_ID)
+            .to_owned();
+        let base_url = self
+            .base_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|url| !url.is_empty())
+            .ok_or_else(|| {
+                AiMuxError::invalid_argument(format!(
+                    "provider '{PACKAGE_ID}' requires a non-empty `baseUrl` setting"
+                ))
+            })?;
+        create_open_responses(OpenResponsesProviderSettings {
+            name,
+            base_url: base_url.to_owned(),
+            api_key: self.api_key,
+            headers: self.headers.map(Resolvable::Value),
+            fetch: self.fetch,
+            transform_request_body: self.transform_request_body,
+            user_agent_suffix: None,
+        })
     }
 }
 

@@ -129,6 +129,13 @@ pub(crate) const OPEN_RESPONSES: Package = Package {
     version: "2.0.94",
     provider_utils: "5.0.88",
 };
+/// `@ai-sdk/parallel@3.0.26` package.json:
+/// `"@ai-sdk/provider-utils": "5.0.98"`.
+pub(crate) const PARALLEL: Package = Package {
+    name: "parallel",
+    version: "3.0.26",
+    provider_utils: "5.0.98",
+};
 /// `@ai-sdk/xai@5.0.57` package.json: `"@ai-sdk/provider-utils": "5.0.88"`.
 pub(crate) const XAI: Package = Package {
     name: "xai",
@@ -177,7 +184,7 @@ mod tests {
     use super::{Package, pinned_versions};
 
     /// Every top-level package (not the nested google-vertex copy).
-    const PACKAGES: [Package; 20] = [
+    const PACKAGES: [Package; 21] = [
         super::ANTHROPIC,
         super::GOOGLE,
         super::OPENAI,
@@ -192,6 +199,7 @@ mod tests {
         super::HUGGINGFACE,
         super::MISTRAL,
         super::OPEN_RESPONSES,
+        super::PARALLEL,
         super::XAI,
         super::DEEPGRAM,
         super::ELEVENLABS,

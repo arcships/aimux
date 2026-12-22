@@ -284,7 +284,8 @@
     "display": "ByteDance",
     "base_url": "https://ark.cn-beijing.volces.com/api/v3",
     "env_var": "ARK_API_KEY",
-    "profile": {}
+    "profile": {},
+    "media_overlay": "bytedance"
   },
   {
     "name": "byteplus",
@@ -1105,28 +1106,32 @@
     "display": "MiniMax",
     "base_url": "https://api.minimax.io/v1",
     "env_var": "MINIMAX_API_KEY",
-    "profile": {}
+    "profile": {},
+    "media_overlay": "minimax"
   },
   {
     "name": "minimax_cn",
     "display": "MiniMax (minimaxi.com)",
     "base_url": "https://api.minimaxi.com/v1",
     "env_var": "MINIMAX_API_KEY",
-    "profile": {}
+    "profile": {},
+    "media_overlay": "minimax"
   },
   {
     "name": "minimax_cn_coding_plan",
     "display": "MiniMax Token Plan (minimaxi.com)",
     "base_url": "https://api.minimaxi.com/v1",
     "env_var": "MINIMAX_API_KEY",
-    "profile": {}
+    "profile": {},
+    "media_overlay": "minimax"
   },
   {
     "name": "minimax_coding_plan",
     "display": "MiniMax Token Plan (minimax.io)",
     "base_url": "https://api.minimax.io/anthropic/v1",
     "env_var": "MINIMAX_API_KEY",
-    "profile": {}
+    "profile": {},
+    "media_overlay": "minimax"
   },
   {
     "name": "mira",

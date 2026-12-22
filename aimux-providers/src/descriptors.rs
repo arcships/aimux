@@ -1221,7 +1221,7 @@ fn build_native_descriptor(spec: &NativeSpec) -> PackageDescriptor {
 
 fn build_open_responses_descriptor() -> PackageDescriptor {
     PackageDescriptor {
-        id: "open_responses".into(),
+        id: crate::open_responses::PACKAGE_ID.to_owned(),
         kind: PackageKind::Protocol,
         auth_kind: PackageAuthKind::OptionalBearer,
         api_key_env: None,
@@ -1270,7 +1270,7 @@ fn build_open_responses_descriptor() -> PackageDescriptor {
 
 fn build_openai_compatible_descriptor() -> PackageDescriptor {
     PackageDescriptor {
-        id: "openai_compatible".into(),
+        id: crate::openai_compatible::PACKAGE_ID.to_owned(),
         kind: PackageKind::Protocol,
         auth_kind: PackageAuthKind::OptionalBearer,
         api_key_env: None,
@@ -1432,7 +1432,9 @@ fn descriptors_table() -> &'static [PackageDescriptor] {
         list.push(build_open_responses_descriptor());
         for entry in preset::entries() {
             let name = entry.descriptor.name.as_str();
-            if native_spec(name).is_some() || matches!(name, "openai_compatible" | "open_responses")
+            if native_spec(name).is_some()
+                || name == crate::openai_compatible::PACKAGE_ID
+                || name == crate::open_responses::PACKAGE_ID
             {
                 continue;
             }
@@ -1441,6 +1443,31 @@ fn descriptors_table() -> &'static [PackageDescriptor] {
         list.sort_by(|a, b| a.id.cmp(&b.id));
         list
     })
+}
+
+/// AI SDK package spellings accepted as aliases of an aimux package id. The
+/// descriptor layer owns them so assembly layers consume one mapping.
+const PACKAGE_ID_ALIASES: &[(&str, &str)] =
+    &[("open-responses", crate::open_responses::PACKAGE_ID)];
+
+/// The canonical package id for `id`: aliases resolve to their descriptor id,
+/// and any other spelling is returned unchanged.
+pub(crate) fn canonical_package_id(id: &str) -> &str {
+    PACKAGE_ID_ALIASES
+        .iter()
+        .find_map(|(alias, canonical)| (*alias == id).then_some(*canonical))
+        .unwrap_or(id)
+}
+
+/// The descriptor id of `id` (after alias resolution), or `None` when no
+/// descriptor exists.
+pub(crate) fn known_package_id(id: &str) -> Option<&'static str> {
+    let table = descriptors_table();
+    let id = canonical_package_id(id);
+    table
+        .binary_search_by(|candidate| candidate.id.as_str().cmp(id))
+        .ok()
+        .map(|idx| table[idx].id.as_str())
 }
 
 /// Static descriptors for every supported package id (native vendors,
@@ -1465,7 +1492,7 @@ pub fn package_ids() -> Vec<&'static str> {
 /// Look up the static descriptor for `id`.
 #[must_use]
 pub fn package_descriptor(id: &str) -> Option<PackageDescriptor> {
-    let id = crate::default_providers::canonical_provider_name(id);
+    let id = canonical_package_id(id);
     let table = descriptors_table();
     table
         .binary_search_by(|candidate| candidate.id.as_str().cmp(id))

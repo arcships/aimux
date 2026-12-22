@@ -95,7 +95,7 @@ fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
     assert!(ids.contains("openai_compatible"));
     assert!(ids.contains("jev"));
     let mut expected_ids = provider_names();
-    expected_ids.extend(["openai_compatible", "open_responses"]);
+    expected_ids.push("openai_compatible");
     expected_ids.sort_unstable();
     assert_eq!(package_ids(), expected_ids);
     for name in provider_names() {
@@ -487,7 +487,7 @@ async fn env_references_respect_policy_and_do_not_parse_env_prefix_strings() {
 }
 
 #[test]
-fn open_responses_config_requires_name_and_base_url_and_normalizes_hyphen_alias() {
+fn open_responses_config_defaults_name_and_requires_base_url_and_normalizes_hyphen_alias() {
     use aimux_provider_utils::LanguageApi;
 
     let provider = provider_from_config(&ProviderEntrySpec {
@@ -525,24 +525,30 @@ fn open_responses_config_requires_name_and_base_url_and_normalizes_hyphen_alias(
         "hyphen.responses"
     );
 
-    for settings in [
-        ProviderConfigSettings {
+    let default_name = provider_from_config(&ProviderEntrySpec {
+        package: "open_responses".into(),
+        settings: ProviderConfigSettings {
             base_url: Some("http://localhost:1234/v1".into()),
             ..Default::default()
         },
-        ProviderConfigSettings {
+    })
+    .unwrap();
+    assert_eq!(
+        default_name.language_model("m").unwrap().provider(),
+        "open_responses.responses"
+    );
+
+    let missing_base_url = provider_from_config(&ProviderEntrySpec {
+        package: "open_responses".into(),
+        settings: ProviderConfigSettings {
             name: Some("only-name".into()),
             ..Default::default()
         },
-    ] {
-        assert!(matches!(
-            provider_from_config(&ProviderEntrySpec {
-                package: "open_responses".into(),
-                settings,
-            }),
-            Err(AiMuxError::InvalidArgument { .. })
-        ));
-    }
+    });
+    assert!(matches!(
+        missing_base_url,
+        Err(AiMuxError::InvalidArgument { .. })
+    ));
 
     // The built-in factory accepts the protocol package with an explicit base_url.
     let builtin = aimux_providers::create_provider(
@@ -583,30 +589,42 @@ fn config_loader_media_presets_keep_native_image_and_video_overlays() {
     );
     assert!(bytedance.video_model("seedance").unwrap().is_ok());
 
-    let minimax = provider_from_config(&ProviderEntrySpec {
-        package: "minimax".into(),
-        settings: ProviderConfigSettings {
-            api_key: Some("mm-key".into()),
-            ..Default::default()
-        },
-    })
-    .unwrap();
-    assert_eq!(
-        minimax
-            .image_model("MiniMax-H3-Image")
-            .unwrap()
-            .max_images_per_call(),
-        Some(1)
-    );
-    // Non-native image IDs keep the preset's OpenAI-compatible factory.
-    assert_eq!(
-        minimax
-            .image_model("relay-image")
-            .unwrap()
-            .max_images_per_call(),
-        Some(10)
-    );
-    assert!(minimax.video_model("MiniMax-H3").unwrap().is_ok());
+    for package in [
+        "minimax",
+        "minimax_cn",
+        "minimax_coding_plan",
+        "minimax_cn_coding_plan",
+    ] {
+        let minimax = provider_from_config(&ProviderEntrySpec {
+            package: package.into(),
+            settings: ProviderConfigSettings {
+                api_key: Some("mm-key".into()),
+                ..Default::default()
+            },
+        })
+        .unwrap();
+        assert_eq!(
+            minimax
+                .image_model("MiniMax-H3-Image")
+                .unwrap()
+                .max_images_per_call(),
+            Some(1),
+            "{package}"
+        );
+        // Non-native image IDs keep the preset's OpenAI-compatible factory.
+        assert_eq!(
+            minimax
+                .image_model("relay-image")
+                .unwrap()
+                .max_images_per_call(),
+            Some(10),
+            "{package}"
+        );
+        assert!(
+            minimax.video_model("MiniMax-H3").unwrap().is_ok(),
+            "{package}"
+        );
+    }
 }
 
 #[test]
@@ -767,17 +785,18 @@ fn supports_specialized_packages_modes_and_strict_validation() {
         Err(AiMuxError::InvalidArgument { .. })
     ));
 
-    let missing_name = provider_from_config(&ProviderEntrySpec {
+    let default_compat = provider_from_config(&ProviderEntrySpec {
         package: "openai_compatible".into(),
         settings: ProviderConfigSettings {
             base_url: Some("https://compat.example/v1".into()),
             ..Default::default()
         },
-    });
-    assert!(matches!(
-        missing_name,
-        Err(AiMuxError::InvalidArgument { .. })
-    ));
+    })
+    .unwrap();
+    assert_eq!(
+        default_compat.language_model("m").unwrap().provider(),
+        "openai_compatible.chat"
+    );
 
     let empty_key_doc = ProviderConfigDocument {
         providers: [(

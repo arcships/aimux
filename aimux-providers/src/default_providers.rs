@@ -70,36 +70,24 @@ const PACKAGES: [&str; 47] = [
     "you_com",
 ];
 
-/// The names [`create_provider`] accepts: the vendor packages and every
-/// registry row, sorted.
+/// The names [`create_provider`] accepts: the vendor packages, the
+/// `open_responses` protocol package, and every registry row, sorted.
 #[must_use]
 pub fn provider_names() -> Vec<&'static str> {
     let mut names: Vec<&'static str> = PACKAGES.to_vec();
-    names.extend(preset::names().filter(|name| !PACKAGES.contains(name)));
+    names.push(crate::open_responses::PACKAGE_ID);
+    names.extend(
+        preset::names()
+            .filter(|name| !PACKAGES.contains(name) && *name != crate::open_responses::PACKAGE_ID),
+    );
     names.sort_unstable();
     names
 }
 
-/// The canonical built-in name for `name`: the AI SDK package spelling
-/// `"open-responses"` is accepted for the `"open_responses"` protocol package.
-pub(crate) fn canonical_provider_name(name: &str) -> &str {
-    match name {
-        "open-responses" => "open_responses",
-        other => other,
-    }
-}
-
-/// `name` as [`create_provider`] accepts it, or `None`.
+/// The descriptor id of `name` (aliases resolved) when it names a package,
+/// else `None`.
 pub(crate) fn provider_name(name: &str) -> Option<&'static str> {
-    let name = canonical_provider_name(name);
-    if name == "open_responses" {
-        return Some("open_responses");
-    }
-    PACKAGES
-        .iter()
-        .copied()
-        .chain(preset::names())
-        .find(|candidate| *candidate == name)
+    crate::descriptors::known_package_id(name)
 }
 
 /// Create the built-in provider `name` with `settings` (key, base URL, extra
@@ -115,82 +103,76 @@ pub fn create_provider(
     name: &str,
     settings: PresetSettings,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
-    let name = canonical_provider_name(name);
-    if name == "open_responses" {
+    let name = crate::descriptors::canonical_package_id(name);
+    if name == crate::open_responses::PACKAGE_ID {
         if !settings.params.is_empty() {
-            return Err(AiMuxError::invalid_argument(
-                "provider 'open_responses' has no `params` setting",
-            ));
+            return Err(AiMuxError::invalid_argument(format!(
+                "provider '{name}' has no `params` setting"
+            )));
         }
-        let base_url = settings.base_url.ok_or_else(|| {
-            AiMuxError::invalid_argument("provider 'open_responses' requires a `base_url` setting")
-        })?;
-        return Ok(Arc::new(crate::open_responses::create_open_responses(
-            crate::open_responses::OpenResponsesProviderSettings {
-                name: "open_responses".to_string(),
-                base_url,
-                api_key: settings.api_key,
-                headers: settings
-                    .headers
-                    .map(aimux_provider_utils::Resolvable::Value),
-                fetch: settings.fetch,
-                transform_request_body: settings.transform_request_body,
-                user_agent_suffix: None,
-            },
-        )?));
+        let provider = crate::open_responses::OpenResponsesProviderConfig {
+            name: None,
+            base_url: settings.base_url,
+            api_key: settings.api_key,
+            headers: settings.headers,
+            fetch: settings.fetch,
+            transform_request_body: settings.transform_request_body,
+        }
+        .create()?;
+        return Ok(Arc::new(provider));
     }
     if !PACKAGES.contains(&name) {
         // Checked here, not left to `preset::create`: its error lists only the
         // registry rows, and a misspelled package name must list the packages.
-        if preset::lookup(name).is_none() {
+        let Some(entry) = preset::lookup(name) else {
             return Err(AiMuxError::NoSuchProvider {
                 provider_id: name.to_string(),
                 model_id: name.to_string(),
                 model_type: String::new(),
                 available_providers: provider_names().into_iter().map(str::to_owned).collect(),
             });
-        }
+        };
         let base = Arc::new(preset::create(name, settings.clone())?);
-        if name == "bytedance" {
-            let media =
-                crate::bytedance::create_bytedance(crate::bytedance::ByteDanceProviderSettings {
-                    api_key: settings.api_key,
-                    base_url: settings.base_url,
-                    headers: settings.headers,
-                    fetch: settings.fetch,
-                    transform_request_body: settings.transform_request_body,
-                    ..Default::default()
-                })?;
-            return Ok(Arc::new(crate::shared::media_overlay::MediaOverlay::new(
-                base,
-                Arc::new(media),
-            )));
-        }
-        if matches!(
-            name,
-            "minimax" | "minimax_cn" | "minimax_coding_plan" | "minimax_cn_coding_plan"
-        ) {
-            let media = Arc::new(crate::minimax::create_minimax(
-                crate::minimax::MiniMaxProviderSettings {
-                    base_url: settings.base_url.or_else(|| {
-                        preset::lookup(name).map(|entry| entry.descriptor.base_url.clone())
-                    }),
-                    api_key: settings.api_key,
-                    headers: settings.headers,
-                    name: Some(name.to_owned()),
-                    fetch: settings.fetch,
-                },
-            )?);
-            return Ok(Arc::new(
-                crate::shared::media_overlay::MediaOverlay::with_native_ids(
+        return match entry.descriptor.media_overlay {
+            None => Ok(base),
+            Some(preset::MediaOverlayKind::ByteDance) => {
+                let media = crate::bytedance::create_bytedance(
+                    crate::bytedance::ByteDanceProviderSettings {
+                        api_key: settings.api_key,
+                        base_url: settings.base_url,
+                        headers: settings.headers,
+                        fetch: settings.fetch,
+                        transform_request_body: settings.transform_request_body,
+                        ..Default::default()
+                    },
+                )?;
+                Ok(Arc::new(crate::shared::media_overlay::MediaOverlay::new(
                     base,
-                    media,
-                    &crate::minimax::IMAGE_MODEL_IDS,
-                    &crate::minimax::VIDEO_MODEL_IDS,
-                ),
-            ));
-        }
-        return Ok(base);
+                    Arc::new(media),
+                )))
+            }
+            Some(preset::MediaOverlayKind::MiniMax) => {
+                let media = Arc::new(crate::minimax::create_minimax(
+                    crate::minimax::MiniMaxProviderSettings {
+                        base_url: settings
+                            .base_url
+                            .or_else(|| Some(entry.descriptor.base_url.clone())),
+                        api_key: settings.api_key,
+                        headers: settings.headers,
+                        name: Some(name.to_owned()),
+                        fetch: settings.fetch,
+                    },
+                )?);
+                Ok(Arc::new(
+                    crate::shared::media_overlay::MediaOverlay::with_native_ids(
+                        base,
+                        media,
+                        &crate::minimax::IMAGE_MODEL_IDS,
+                        &crate::minimax::VIDEO_MODEL_IDS,
+                    ),
+                ))
+            }
+        };
     }
     let PresetSettings {
         api_key,
@@ -523,6 +505,10 @@ pub fn provider_default_base_url(name: &str) -> Option<&'static str> {
 pub fn default_providers() -> BTreeMap<String, Arc<dyn Provider>> {
     provider_names()
         .into_iter()
+        .filter(|name| {
+            crate::descriptors::package_descriptor(name)
+                .is_some_and(|descriptor| descriptor.supports_default_instance)
+        })
         .map(|name| {
             let provider = create_provider(name, PresetSettings::default())
                 .expect("default settings have nothing a factory can reject");

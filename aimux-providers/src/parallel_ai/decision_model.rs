@@ -185,12 +185,21 @@ fn warnings(options: &DecisionCallOptions) -> Vec<Warning> {
 /// `"parallel.decision"` unless the provider was given a custom name.
 pub struct ParallelDecisionModel {
     model_id: String,
+    path: &'static str,
     config: EndpointConfig,
 }
 
 impl ParallelDecisionModel {
-    pub(crate) fn from_config(model_id: String, config: EndpointConfig) -> Self {
-        Self { model_id, config }
+    pub(crate) fn from_config(
+        model_id: String,
+        config: EndpointConfig,
+        path: &'static str,
+    ) -> Self {
+        Self {
+            model_id,
+            path,
+            config,
+        }
     }
 }
 
@@ -226,7 +235,7 @@ impl DecisionModel for ParallelDecisionModel {
 
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let output = post_json_to_api(
-            exchange.request(exchange.url("/decisions"), options),
+            exchange.request(exchange.url(self.path), options),
             body,
             parallel_decision_response_handler(),
             parallel_failed_response_handler(),

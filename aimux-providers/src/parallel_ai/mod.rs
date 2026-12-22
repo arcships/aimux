@@ -1,8 +1,9 @@
 //! Parallel AI provider.
 //!
 //! Implements the native Parallel Decisions protocol
-//! (`@ai-sdk/parallel@3.0.26`, `POST {base_url}/decisions`) and the existing
-//! Parallel AI web search protocol (`POST {base_url}/v1/search`).
+//! (`@ai-sdk/parallel@3.0.26`, `POST {api_root}/decisions`) and the existing
+//! Parallel AI web search protocol (`POST {api_root}/search`). A host-root
+//! base URL gains the `/v1` API prefix when the provider is created.
 //!
 //! Parallel AI is a modality-specific provider: it exposes a web-grounded
 //! decision model (Boolean, Choice and Score questions against one shared
@@ -28,9 +29,6 @@ use aimux_provider::error::AiMuxError;
 use aimux_provider::provider::Provider;
 use aimux_provider::search_model::SearchModel;
 
-/// Version of the ported `@ai-sdk/parallel` package.
-pub const VERSION: &str = "3.0.26";
-
 pub use decision_api::ParallelCitation;
 pub use decision_model::ParallelDecisionModel;
 pub use decision_model_options::{
@@ -48,7 +46,7 @@ impl ParallelAiProvider {
     /// The search model; `provider()` is `"{name}.search"`.
     #[must_use]
     pub fn search_model(&self) -> ParallelAiSearchModel {
-        ParallelAiSearchModel::from_config(self.search_model_config(), self.configured_base_url())
+        ParallelAiSearchModel::from_config(self.search_model_config(), self.endpoints().search)
     }
 
     /// A Parallel Decisions model (`POST {base_url}/decisions`); `provider()`
@@ -63,6 +61,7 @@ impl ParallelAiProvider {
         ParallelDecisionModel::from_config(
             model_id.to_owned(),
             self.model_config_for(format!("{name}.decision")),
+            self.endpoints().decisions,
         )
     }
 }
