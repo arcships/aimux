@@ -11473,7 +11473,7 @@ mod anthropic_language_model {
         mod max_tokens_tool_call_truncation {
             use super::*;
 
-            /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doStream › should finish a client tool call cut short by max_tokens
+            /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doStream › reports a tool input cut off at max_tokens (%s)
             #[tokio::test]
             async fn should_finish_the_input_stream_for_a_client_tool_call_cut_short_by_max_tokens()
             {

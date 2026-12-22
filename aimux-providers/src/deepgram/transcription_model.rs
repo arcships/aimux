@@ -143,7 +143,7 @@ fn parse_items_slice<T>(
 ) -> Option<Vec<T>> {
     let parsed: Vec<T> = items
         .iter()
-        .filter_map(|item| item.as_object().and_then(|object| parse(object)))
+        .filter_map(|item| item.as_object().and_then(&parse))
         .collect();
     if !items.is_empty() && parsed.is_empty() {
         None
@@ -166,10 +166,7 @@ fn parse_segments<T, R>(
 ) -> Option<Vec<R>> {
     let block = block?.as_object()?;
     let segments = parse_items(block.get("segments"), parse_segment)?;
-    let kept: Vec<R> = segments
-        .iter()
-        .filter_map(|segment| read(segment))
-        .collect();
+    let kept: Vec<R> = segments.iter().filter_map(&read).collect();
     if !segments.is_empty() && kept.is_empty() {
         None
     } else {
@@ -517,17 +514,17 @@ fn extract_deepgram_transcription_provider_metadata(
     let metadata = raw.get("metadata").and_then(Value::as_object);
     let mut content = Map::new();
 
-    if let Some(summary) = parse_block(field(results, "summary"), parse_summary) {
-        if summary.short.is_some() || summary.result.is_some() {
-            let mut object = Map::new();
-            if let Some(short) = summary.short {
-                insert_string(&mut object, "short", short);
-            }
-            if let Some(result) = summary.result {
-                insert_string(&mut object, "result", result);
-            }
-            content.insert("summary".to_string(), Value::Object(object));
+    if let Some(summary) = parse_block(field(results, "summary"), parse_summary)
+        && (summary.short.is_some() || summary.result.is_some())
+    {
+        let mut object = Map::new();
+        if let Some(short) = summary.short {
+            insert_string(&mut object, "short", short);
         }
+        if let Some(result) = summary.result {
+            insert_string(&mut object, "result", result);
+        }
+        content.insert("summary".to_string(), Value::Object(object));
     }
 
     let topic_segments = parse_segments(
@@ -684,12 +681,12 @@ fn to_option_name(parameter: &str) -> String {
     let mut characters = parameter.chars().peekable();
     while let Some(character) = characters.next() {
         if character == '_' {
-            if let Some(&next) = characters.peek() {
-                if next.is_ascii_lowercase() {
-                    characters.next();
-                    name.push(next.to_ascii_uppercase());
-                    continue;
-                }
+            if let Some(&next) = characters.peek()
+                && next.is_ascii_lowercase()
+            {
+                characters.next();
+                name.push(next.to_ascii_uppercase());
+                continue;
             }
             name.push('_');
         } else {
@@ -730,16 +727,14 @@ fn extract_deepgram_response_warnings(raw_response: &Value) -> Vec<Warning> {
                 .get("type")
                 .and_then(Value::as_str)
                 .is_some_and(|kind| kind.starts_with("unsupported"));
-            if unsupported {
-                if let Some(parameter) = &parameter {
-                    return Some(Warning::Unsupported {
-                        feature: format!(
-                            "providerOptions.deepgram.{}",
-                            sanitize_warning_text(&to_option_name(parameter))
-                        ),
-                        details: message,
-                    });
-                }
+            if unsupported && let Some(parameter) = &parameter {
+                return Some(Warning::Unsupported {
+                    feature: format!(
+                        "providerOptions.deepgram.{}",
+                        sanitize_warning_text(&to_option_name(parameter))
+                    ),
+                    details: message,
+                });
             }
             let message = message?;
             Some(Warning::Other {
