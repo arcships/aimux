@@ -6,7 +6,7 @@ use aimux_provider::search_model::{
     SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
 };
 
-use crate::shared::{EndpointConfig, get_query_search};
+use crate::shared::{EndpointConfig, SearchOption, get_query_search};
 
 /// Fixed model id for the TinyFish search model.
 const MODEL_ID: &str = "tinyfish-search";
@@ -84,6 +84,7 @@ impl SearchModel for TinyfishSearchModel {
             &self.config,
             None,
             options,
+            &[SearchOption::MaxResults],
             |url| {
                 url.query_pairs_mut()
                     .append_pair("query", &options.query)

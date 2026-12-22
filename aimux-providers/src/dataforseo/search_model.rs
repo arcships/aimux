@@ -7,7 +7,7 @@ use aimux_provider::search_model::{
     SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
 };
 
-use crate::shared::{EndpointConfig, post_json_search};
+use crate::shared::{EndpointConfig, SearchOption, post_json_search};
 
 /// Fixed model id for the DataForSEO search model.
 const MODEL_ID: &str = "dataforseo-search";
@@ -126,6 +126,7 @@ impl SearchModel for DataforseoSearchModel {
             &self.config,
             "/v3/serp/google/organic/live/advanced",
             options,
+            &[SearchOption::MaxResults],
             body,
             dataforseo_failed_response_handler(),
             |data: DataforseoResponse| {

@@ -9,7 +9,9 @@ use aimux_provider::search_model::{
 use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider_utils::Credential;
 
-use crate::shared::{EndpointConfig, get_query_search_with_exchange, namespaced_options};
+use crate::shared::{
+    EndpointConfig, SearchOption, get_query_search_with_exchange, namespaced_options,
+};
 
 /// The providerOptions key, read whatever the provider is named.
 pub(crate) const NAMESPACE: &str = "google_pse";
@@ -126,6 +128,7 @@ impl SearchModel for GooglePseSearchModel {
             None,
             &self.config.provider,
             options,
+            &[SearchOption::MaxResults, SearchOption::ProviderOptions],
             |url| {
                 let mut qp = url.query_pairs_mut();
                 qp.append_pair("key", &api_key)

@@ -6,7 +6,7 @@ use aimux_provider::search_model::{
     SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
 };
 
-use crate::shared::{EndpointConfig, get_query_search};
+use crate::shared::{EndpointConfig, SearchOption, get_query_search};
 
 /// Fixed model id for the You.com search model.
 const MODEL_ID: &str = "youcom-search";
@@ -86,6 +86,7 @@ impl SearchModel for YouComSearchModel {
             &self.config,
             Some("/v1/search"),
             options,
+            &[SearchOption::MaxResults],
             |url| {
                 url.query_pairs_mut()
                     .append_pair("query", &options.query)
