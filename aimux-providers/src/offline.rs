@@ -392,7 +392,7 @@ fn native_model_provider_package(model_provider: &str) -> Option<&'static str> {
         "linkup.search" => Some("linkup"),
         "lmnt.speech" => Some("lmnt"),
         "luma.image" => Some("luma"),
-        "parallel_ai.search" => Some("parallel_ai"),
+        "parallel_ai.search" | "parallel.decision" | "parallel_ai.decision" => Some("parallel_ai"),
         "prodia.image" | "prodia.video" => Some("prodia"),
         "recraft.image" => Some("recraft"),
         "replicate.image" | "replicate.video" => Some("replicate"),

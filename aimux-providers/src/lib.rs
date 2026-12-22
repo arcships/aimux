@@ -390,13 +390,20 @@ pub use runwayml::{
     RunwaymlProvider, RunwaymlProviderSettings, RunwaymlVideoModel, create_runwayml, runwayml,
 };
 
+// Search and decision provider (parallel_ai).
+pub mod parallel_ai;
+pub use parallel_ai::{
+    ParallelAiProvider, ParallelAiProviderSettings, ParallelAiSearchModel, ParallelCitation,
+    ParallelDecisionModel, ParallelDecisionModelId, ParallelDecisionModelOptions,
+    ParallelDecisionProviderMetadata, create_parallel_ai, parallel_ai, parallel_model_capabilities,
+};
+
 // Search-only providers (web search modality).
 pub mod dataforseo;
 pub mod exa_ai;
 pub mod firecrawl;
 pub mod google_pse;
 pub mod linkup;
-pub mod parallel_ai;
 pub mod searxng;
 pub mod serper;
 pub mod tavily;
@@ -417,11 +424,6 @@ pub use google_pse::{
 };
 pub use linkup::{
     LinkupProvider, LinkupProviderSettings, LinkupSearchModel, create_linkup, linkup,
-};
-pub use parallel_ai::{
-    ParallelAiProvider, ParallelAiProviderSettings, ParallelAiSearchModel, ParallelCitation,
-    ParallelDecisionModel, ParallelDecisionModelId, ParallelDecisionModelOptions,
-    ParallelDecisionProviderMetadata, create_parallel_ai, parallel_ai, parallel_model_capabilities,
 };
 pub use searxng::{
     SearxngProvider, SearxngProviderSettings, SearxngSearchModel, create_searxng, searxng,

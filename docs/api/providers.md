@@ -23,7 +23,8 @@
 | Non-registry: Recraft image provider (OpenAI Images-compatible + Recraft extension fields) | 1 |
 | Non-registry: Stability image provider (image modality only) | 1 |
 | Non-registry: Video-only provider (runwayml) | 1 |
-| Non-registry: Search-only providers (web search modality) | 11 |
+| Non-registry: Search and decision provider (parallel_ai) | 1 |
+| Non-registry: Search-only providers (web search modality) | 10 |
 | **Total providers** | **331** |
 
 **284 registry-backed OpenAI-compatible providers** (create presets by name via `provider.create` + `provider.model`) + **47 non-registry providers** (construct via the typed factories listed below).
@@ -422,7 +423,13 @@ These providers are **not** name-addressable: `provider("anthropic", ...)` fails
 |--------|--------------------|
 | `runwayml` | `RunwaymlProvider` / `RunwaymlProviderSettings` / `create_runwayml` |
 
-### Search-only providers (web search modality) — 11
+### Search and decision provider (parallel_ai) — 1
+
+| module | typed entry points |
+|--------|--------------------|
+| `parallel_ai` | `ParallelAiProvider` / `ParallelAiProviderSettings` / `create_parallel_ai` |
+
+### Search-only providers (web search modality) — 10
 
 | module | typed entry points |
 |--------|--------------------|
@@ -431,7 +438,6 @@ These providers are **not** name-addressable: `provider("anthropic", ...)` fails
 | `firecrawl` | `FirecrawlProvider` / `FirecrawlProviderSettings` / `create_firecrawl` |
 | `google_pse` | `GooglePseProvider` / `GooglePseProviderSettings` / `create_google_pse` |
 | `linkup` | `LinkupProvider` / `LinkupProviderSettings` / `create_linkup` |
-| `parallel_ai` | `ParallelAiProvider` / `ParallelAiProviderSettings` / `create_parallel_ai` |
 | `searxng` | `SearxngProvider` / `SearxngProviderSettings` / `create_searxng` |
 | `serper` | `SerperProvider` / `SerperProviderSettings` / `create_serper` |
 | `tavily` | `TavilyProvider` / `TavilyProviderSettings` / `create_tavily` |
