@@ -1,13 +1,16 @@
 //! `decide` and the `DecisionModelV4` shapes, pinned to
-//! `ai@7.0.128 src/decide/{decide,validate-decision}.ts` and
-//! `@ai-sdk/provider@4.0.22 src/decision-model/v4`.
+//! `ai@7.1.1 src/decide/{decide,decision-state,validate-decision}.ts` and
+//! `@ai-sdk/provider@4.0.40 src/decision-model/v4`.
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use aimux_core::decide::{DecideOptions, DecideUsage, decide};
+use aimux_provider::content::FilePartData;
 use aimux_provider::decision_model::*;
+use aimux_provider::download::{DownloadFunction, DownloadedFile, PlannedDownload};
 use aimux_provider::error::ApiCallError;
-use aimux_provider::shared::ResponseInfo;
+use aimux_provider::language_model_message::{FilePart, TextPart};
+use aimux_provider::shared::{FileBytes, FileData, ResponseInfo};
 use aimux_provider::{AbortSignal, AiMuxError};
 use async_trait::async_trait;
 use indexmap::IndexMap;
@@ -227,13 +230,16 @@ async fn unsupported_question_types_fail_before_the_model_is_called() {
     assert_eq!(model.calls(), 0);
 }
 
-/// `decide.ts:138-147`: the model receives the state, questions, headers
-/// and provider options as given.
+/// `decide.ts:138-167`: the model receives the normalized state, questions,
+/// headers and provider options.
 #[tokio::test]
 async fn the_model_receives_the_call_options() {
     let model = TestModel::new(|_| Ok(valid()));
     let mut options = DecideOptions::new(
-        DecisionInput::Array(vec![json!("a"), json!({"b": 1})]),
+        DecisionState::Parts(vec![
+            DecisionStatePart::json(json!(["a", {"b": 1}])),
+            DecisionStatePart::text("inspect"),
+        ]),
         questions(),
     );
     options.headers = Some([("x-test".to_string(), "1".to_string())].into());
@@ -249,7 +255,13 @@ async fn the_model_receives_the_call_options() {
     decide(&model, options.clone()).await.unwrap();
     let seen = model.seen.lock().unwrap();
     assert_eq!(seen.len(), 1);
-    assert_eq!(seen[0].state, options.state);
+    assert_eq!(
+        seen[0].state,
+        vec![
+            DecisionModelV4StatePart::json(json!(["a", {"b": 1}])),
+            DecisionModelV4StatePart::text("inspect"),
+        ]
+    );
     assert_eq!(
         serde_json::to_value(&seen[0].questions).unwrap(),
         serde_json::to_value(&options.questions).unwrap()
@@ -620,4 +632,298 @@ async fn total_timeout_bounds_pending_attempt() {
         Err(AiMuxError::Timeout(_))
     ));
     assert_eq!(model.calls(), 1);
+}
+
+/// `ai@7.1.1 src/decide/decide.test.ts:165-184`: refused questions fail with
+/// the refusal error in question-map order without retrying.
+#[tokio::test]
+async fn refused_questions_fail_without_retrying() {
+    for (refused, expected) in [
+        (
+            vec!["choice"],
+            r#"Decision model "test-model" from provider "test-provider" refused question "choice"."#,
+        ),
+        (
+            vec!["choice", "boolean"],
+            r#"Decision model "test-model" from provider "test-provider" refused questions "choice", "boolean"."#,
+        ),
+    ] {
+        let refused_clone = refused.clone();
+        let model = TestModel::new(move |_| {
+            let mut res = valid();
+            for id in &refused_clone {
+                res.answers
+                    .insert((*id).to_owned(), DecisionAnswer::Refusal);
+            }
+            Ok(res)
+        });
+        let error = decide(&model, options()).await.unwrap_err();
+        assert!(
+            matches!(&error, AiMuxError::Other { message, .. } if message == expected),
+            "got {error:?}"
+        );
+        assert_eq!(model.calls(), 1);
+    }
+}
+
+/// `ai@7.1.1 src/decide/decide.test.ts:251-273`: Boolean questions without
+/// instructions require at least one non-null criterion.
+#[tokio::test]
+async fn boolean_without_instructions_requires_non_null_criterion() {
+    let model = TestModel::new(|_| Ok(valid()));
+    for criteria in [
+        json!(null),
+        json!({}),
+        json!({"true": null}),
+        json!({"false": null}),
+        json!({"true": null, "false": null}),
+    ] {
+        let q: DecisionQuestions = serde_json::from_value(json!({
+            "refund": { "type": "boolean", "criteria": criteria }
+        }))
+        .unwrap();
+        let error = decide(&model, DecideOptions::new("text", q))
+            .await
+            .unwrap_err();
+        assert!(matches!(error, AiMuxError::InvalidArgument { .. }));
+        assert_eq!(
+            message(error),
+            "Invalid argument for parameter questions.refund: boolean questions require instructions or at least one non-null criterion"
+        );
+    }
+    assert_eq!(model.calls(), 0);
+}
+
+/// `ai@7.1.1 src/decide/decide.test.ts:462-491`: a selected choice within
+/// declared probability rounding is accepted.
+#[test]
+fn accepts_selected_choice_within_declared_probability_rounding() {
+    let questions: DecisionQuestions = serde_json::from_value(json!({
+        "topic": {
+            "type": "choice",
+            "instructions": "Team?",
+            "criteria": { "billing": null, "support": null, "other": null }
+        }
+    }))
+    .unwrap();
+    let answers = json!({
+        "topic": {
+            "type": "choice",
+            "choice": "support",
+            "probabilities": { "billing": 0.44, "support": 0.43, "other": 0.13 }
+        }
+    });
+    check(
+        &questions,
+        answers.clone(),
+        Some(DecisionRounding {
+            probability_decimals: Some(2),
+            score_decimals: None,
+        }),
+    )
+    .unwrap();
+    assert!(check(&questions, answers, None).is_err());
+}
+
+/// `ai@7.1.1 src/decide/decide.test.ts:769-817`: ordered multimodal state
+/// parts normalize file shorthands and empty array is an empty part list.
+#[tokio::test]
+async fn normalizes_multimodal_state_parts_and_empty_array() {
+    let model = TestModel::new(|_| Ok(valid()));
+    let png_bytes = vec![0x89, 0x50, 0x4e, 0x47];
+    let opts = DecideOptions::new(
+        DecisionState::Parts(vec![
+            DecisionStatePart::text(""),
+            DecisionStatePart::json(json!([1, null, { "label": "package" }])),
+            DecisionStatePart::File {
+                media_type: "image".into(),
+                data: FilePartData::Tagged(FileData::Data {
+                    data: FileBytes::Binary(png_bytes.clone()),
+                }),
+                filename: Some("package.png".into()),
+                provider_options: None,
+            },
+            DecisionStatePart::File {
+                media_type: "image".into(),
+                data: FilePartData::String("data:image/png;base64,iVBORw==".into()),
+                filename: None,
+                provider_options: None,
+            },
+            DecisionStatePart::text("Inspect both images."),
+        ]),
+        questions(),
+    );
+    decide(&model, opts).await.unwrap();
+    assert_eq!(
+        model.seen.lock().unwrap()[0].state,
+        vec![
+            DecisionModelV4StatePart::Text(TextPart {
+                text: String::new(),
+                provider_options: None,
+            }),
+            DecisionModelV4StatePart::json(json!([1, null, { "label": "package" }])),
+            DecisionModelV4StatePart::File(FilePart {
+                media_type: "image/png".into(),
+                data: FileData::Data {
+                    data: FileBytes::Binary(png_bytes),
+                },
+                filename: Some("package.png".into()),
+                provider_options: None,
+            }),
+            DecisionModelV4StatePart::File(FilePart {
+                media_type: "image/png".into(),
+                data: FileData::Data {
+                    data: FileBytes::Base64("iVBORw==".into()),
+                },
+                filename: None,
+                provider_options: None,
+            }),
+            DecisionModelV4StatePart::text("Inspect both images."),
+        ]
+    );
+
+    // `decide.test.ts:813-817`: empty array is an empty list of state parts.
+    decide(
+        &model,
+        DecideOptions::new(DecisionState::Parts(Vec::new()), questions()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(model.seen.lock().unwrap()[1].state, Vec::new());
+
+    // Text and object shorthands normalize to single text/json parts.
+    decide(
+        &model,
+        DecideOptions::new("Inspect this package.", questions()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        model.seen.lock().unwrap()[2].state,
+        vec![DecisionModelV4StatePart::text("Inspect this package.")]
+    );
+    decide(
+        &model,
+        DecideOptions::new(
+            json!({ "product": "glass vase" })
+                .as_object()
+                .unwrap()
+                .clone(),
+            questions(),
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        model.seen.lock().unwrap()[3].state,
+        vec![DecisionModelV4StatePart::json(
+            json!({ "product": "glass vase" })
+        )]
+    );
+}
+
+/// `ai@7.1.1 src/decide/decide.test.ts:819-885`: remote file URLs download
+/// only when `download` is provided and fail without I/O when omitted.
+#[tokio::test]
+async fn downloads_remote_file_urls_only_when_download_hook_is_provided() {
+    let model = TestModel::new(|_| Ok(valid()));
+    let url_opts = || {
+        DecideOptions::new(
+            DecisionState::Parts(vec![DecisionStatePart::file_url(
+                "https://example.com/package.png",
+                "image",
+            )]),
+            questions(),
+        )
+    };
+
+    // Without `download`, fails before model I/O with exact upstream message.
+    let error = decide(&model, url_opts()).await.unwrap_err();
+    assert!(
+        matches!(&error, AiMuxError::Other { message, .. }
+            if message == "URL file state requires experimental_download. For untrusted URLs, use createDownload({ fetch }) with a transport that validates DNS at connection time."),
+        "got {error:?}"
+    );
+    assert_eq!(model.calls(), 0);
+
+    // With `download`, downloads the URL and forwards bytes + resolved mediaType.
+    let png_bytes = vec![0x89, 0x50, 0x4e, 0x47];
+    let seen_planned = std::sync::Arc::new(Mutex::new(Vec::<PlannedDownload>::new()));
+    let seen_clone = seen_planned.clone();
+    let bytes_clone = png_bytes.clone();
+    let mut opts = url_opts();
+    opts.download = Some(DownloadFunction::new(move |requests| {
+        seen_clone.lock().unwrap().extend(requests.clone());
+        let data = bytes_clone.clone();
+        async move {
+            Ok(requests
+                .into_iter()
+                .map(|_| {
+                    Some(DownloadedFile {
+                        data: data.clone(),
+                        media_type: Some("image/png".into()),
+                    })
+                })
+                .collect())
+        }
+    }));
+    decide(&model, opts).await.unwrap();
+    assert_eq!(
+        *seen_planned.lock().unwrap(),
+        vec![PlannedDownload {
+            url: "https://example.com/package.png".into(),
+            is_url_supported_by_model: false,
+        }]
+    );
+    assert_eq!(
+        model.seen.lock().unwrap()[0].state,
+        vec![DecisionModelV4StatePart::File(FilePart {
+            media_type: "image/png".into(),
+            data: FileData::Data {
+                data: FileBytes::Binary(png_bytes),
+            },
+            filename: None,
+            provider_options: None,
+        })]
+    );
+
+    // When `download` fails, stops before provider I/O.
+    let model = TestModel::new(|_| Ok(valid()));
+    let mut failing = url_opts();
+    failing.download = Some(DownloadFunction::new(|_| async {
+        Err(AiMuxError::other(
+            "download failed with HTTP status 404 Not Found",
+        ))
+    }));
+    let err = decide(&model, failing).await.unwrap_err();
+    assert!(matches!(&err, AiMuxError::Other { message, .. } if message.contains("404")));
+    assert_eq!(model.calls(), 0);
+}
+
+/// `ai@7.1.1 src/decide/unsupported-box.test.ts`: unsupported question types
+/// are rejected before downloading URL state or calling the provider.
+#[tokio::test]
+async fn rejects_unsupported_question_types_before_downloading_files() {
+    let mut model = TestModel::new(|_| Ok(valid()));
+    model.supported = DecisionQuestionType::LANGUAGE_MODEL;
+    let download_calls = std::sync::Arc::new(AtomicUsize::new(0));
+    let counter = download_calls.clone();
+    let mut opts = DecideOptions::new(
+        DecisionState::Parts(vec![DecisionStatePart::file_url(
+            "https://example.com/cat.png",
+            "image/png",
+        )]),
+        serde_json::from_value(json!({
+            "target": { "type": "box", "instructions": "The cat" }
+        }))
+        .unwrap(),
+    );
+    opts.download = Some(DownloadFunction::new(move |_| {
+        counter.fetch_add(1, Ordering::SeqCst);
+        async { Ok(Vec::new()) }
+    }));
+    let error = decide(&model, opts).await.unwrap_err();
+    assert!(matches!(error, AiMuxError::UnsupportedFunctionality(_)));
+    assert_eq!(download_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(model.calls(), 0);
 }

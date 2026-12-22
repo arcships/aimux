@@ -192,12 +192,21 @@ fn decision_box_question_and_answer_round_trip() {
     assert!(validate_decision_answers(&questions, &invalid, None).is_err());
 }
 
-/// `decision-model-v4-call-options.ts` (`0c2a9de5de`): `maxOutputTokens` and
-/// `reasoning` are call options.
+/// `decision-model-v4-call-options.ts` (`0c2a9de5de`) and
+/// `decision-model-v4-state.ts` (`9184a35d40`): `state` is multimodal parts and
+/// `maxOutputTokens`/`reasoning` are call options.
 #[test]
-fn decision_call_options_accept_max_output_tokens_and_reasoning() {
+fn decision_call_options_accept_multimodal_state_max_output_tokens_and_reasoning() {
     let options: DecisionCallOptions = serde_json::from_value(json!({
-        "state": "state",
+        "state": [
+            { "type": "text", "text": "state" },
+            { "type": "json", "value": { "ticket": 1 } },
+            {
+                "type": "file",
+                "mediaType": "image/png",
+                "data": { "type": "data", "data": "iVBORw==" }
+            }
+        ],
         "questions": {
             "flag": { "type": "boolean", "instructions": "Yes?" }
         },
@@ -205,6 +214,7 @@ fn decision_call_options_accept_max_output_tokens_and_reasoning() {
         "reasoning": "max"
     }))
     .unwrap();
+    assert_eq!(options.state.len(), 3);
     assert_eq!(options.max_output_tokens, Some(512));
     assert_eq!(options.reasoning, Some(ReasoningEffort::Max));
     assert_eq!(options.questions.len(), 1);

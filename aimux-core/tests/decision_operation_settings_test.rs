@@ -6,12 +6,12 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use indexmap::IndexMap;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use aimux_core::decide::{DecideOptions, decide};
 use aimux_core::operation::OperationSettings;
 use aimux_provider::decision_model::{
-    DecisionCallOptions, DecisionInput, DecisionModel, DecisionQuestion,
+    DecisionCallOptions, DecisionModel, DecisionModelV4StatePart, DecisionQuestion,
 };
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
@@ -84,10 +84,8 @@ async fn the_language_model_call_runs_in_the_decision_operation_settings() {
     settings.max_retries = Some(0);
     settings.timeout = Some(timeout);
     decide(&model, settings).await.unwrap();
-    let direct_opts = DecisionCallOptions::new(
-        serde_json::from_value::<DecisionInput>(Value::String("A state".into())).unwrap(),
-        questions(),
-    );
+    let direct_opts =
+        DecisionCallOptions::new(vec![DecisionModelV4StatePart::text("A state")], questions());
     model.do_decide(&direct_opts).await.unwrap();
     assert_eq!(
         *mock.operations.lock().unwrap(),

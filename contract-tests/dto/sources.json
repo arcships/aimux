@@ -285,6 +285,11 @@
     "pointer": "/options"
   },
   {
+    "file": "DecideOptions/002.json",
+    "source": "aimux-core/tests/decision_test.rs",
+    "pointer": "/normalizes_multimodal_state_parts_and_empty_array"
+  },
+  {
     "file": "DecideUsage/001.json",
     "source": "contract-tests/ops/scenarios/duplicate-finish.json",
     "pointer": "/script/0/event/totalUsage/inputTokens"
@@ -338,6 +343,46 @@
     "file": "DecisionRounding/001.json",
     "source": "contract-tests/ops/scenarios/duplicate-finish.json",
     "pointer": "/script/0/event/totalUsage/inputTokens"
+  },
+  {
+    "file": "DecisionState/001.json",
+    "source": "contract-tests/fixtures/decision-openai-full.json",
+    "pointer": "/options/state"
+  },
+  {
+    "file": "DecisionState/002.json",
+    "source": "contract-tests/fixtures/decision-native.json",
+    "pointer": "/request/state"
+  },
+  {
+    "file": "DecisionState/003.json",
+    "source": "aimux-core/tests/decision_test.rs",
+    "pointer": "/normalizes_multimodal_state_parts_and_empty_array"
+  },
+  {
+    "file": "DecisionState/004.json",
+    "source": "aimux-core/tests/decision_test.rs",
+    "pointer": "/normalizes_multimodal_state_parts_and_empty_array/empty"
+  },
+  {
+    "file": "DecisionStatePart/001.json",
+    "source": "aimux-core/tests/decision_test.rs",
+    "pointer": "/normalizes_multimodal_state_parts_and_empty_array/text"
+  },
+  {
+    "file": "DecisionStatePart/002.json",
+    "source": "aimux-core/tests/decision_test.rs",
+    "pointer": "/normalizes_multimodal_state_parts_and_empty_array/json"
+  },
+  {
+    "file": "DecisionStatePart/003.json",
+    "source": "aimux-core/tests/decision_test.rs",
+    "pointer": "/downloads_remote_file_urls_only_when_download_hook_is_provided"
+  },
+  {
+    "file": "DecisionStatePart/004.json",
+    "source": "aimux-core/tests/decision_test.rs",
+    "pointer": "/normalizes_multimodal_state_parts_and_empty_array/file"
   },
   {
     "file": "EmbeddingCallOptions/001.json",

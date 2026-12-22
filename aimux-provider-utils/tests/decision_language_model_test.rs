@@ -16,15 +16,15 @@ use serde_json::{Value, json};
 
 use aimux_provider::AbortSignal;
 use aimux_provider::decision_model::{
-    DecisionAnswer, DecisionCallOptions, DecisionModel, DecisionQuestion, DecisionQuestionType,
-    DecisionResult,
+    DecisionAnswer, DecisionCallOptions, DecisionModel, DecisionModelV4StatePart, DecisionQuestion,
+    DecisionQuestionType, DecisionResult,
 };
 use aimux_provider::error::{AiMuxError, ApiCallError};
 use aimux_provider::language_model::LanguageModel;
-use aimux_provider::language_model_message::{LanguageModelMessage, UserPart};
+use aimux_provider::language_model_message::{FilePart, LanguageModelMessage, TextPart, UserPart};
 use aimux_provider::options::{CallOptions, ResponseFormat};
 use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
-use aimux_provider::shared::ResponseInfo;
+use aimux_provider::shared::{FileBytes, FileData, ResponseInfo};
 use aimux_provider::types::{
     FinishReason, FinishReasonUnified, InputTokenUsage, OutputTokenUsage, Usage, Warning,
 };
@@ -88,10 +88,9 @@ fn base_questions() -> Value {
 
 fn options(questions_value: Value) -> DecisionCallOptions {
     DecisionCallOptions::new(
-        serde_json::from_value::<aimux_provider::decision_model::DecisionInput>(
+        vec![DecisionModelV4StatePart::json(
             json!({ "text": "test", "events": [1, null] }),
-        )
-        .unwrap(),
+        )],
         questions(questions_value),
     )
 }
@@ -303,8 +302,8 @@ async fn uses_flat_schema_with_internal_option_codes() {
     let Some(ResponseFormat::Json { name, .. }) = &call.response_format else {
         panic!("expected json");
     };
-    // @ai-sdk/openai@4.0.83 src/openai-evaluation.test.ts:77
-    assert_eq!(name.as_deref(), Some("evaluation"));
+    // @ai-sdk/provider-utils@5.0.88 src/decision-language-model.test.ts:121
+    assert_eq!(name.as_deref(), Some("decision"));
     let schema = schema(call);
     assert_eq!(schema["type"], "object");
     assert_eq!(
@@ -324,7 +323,6 @@ async fn uses_flat_schema_with_internal_option_codes() {
     assert_eq!(
         user_json(call),
         json!({
-            "state": { "text": "test", "events": [1, null] },
             "questions": {
                 "q0": {
                     "id": "category",
@@ -343,6 +341,23 @@ async fn uses_flat_schema_with_internal_option_codes() {
                     "criteria": base["severity"]["criteria"]
                 }
             }
+        })
+    );
+    let LanguageModelMessage::User { content, .. } = &call.prompt[1] else {
+        panic!("expected user message");
+    };
+    assert_eq!(
+        content[1],
+        UserPart::Text(TextPart {
+            text: "Shared state:".to_string(),
+            provider_options: None,
+        })
+    );
+    assert_eq!(
+        content[2],
+        UserPart::Text(TextPart {
+            text: json!({ "text": "test", "events": [1, null] }).to_string(),
+            provider_options: None,
         })
     );
     assert!(call.temperature.is_none() && call.tools.is_none());
@@ -451,7 +466,7 @@ async fn preserves_boolean_probability_in_mixed_decision() {
 async fn supports_boolean_without_criteria() {
     let (model, _) = setup(r#"{"q0":0.25}"#);
     let opts = DecisionCallOptions {
-        state: serde_json::from_value(json!("test")).unwrap(),
+        state: vec![DecisionModelV4StatePart::text("test")],
         questions: questions(flag_boolean()),
         ..options(json!({}))
     };
@@ -642,7 +657,7 @@ async fn rejects_invalid_rubric_shapes_before_model_io() {
     ] {
         let (model, mock) = setup(DEFAULT_TEXT);
         let opts = DecisionCallOptions {
-            state: serde_json::from_value(json!("text")).unwrap(),
+            state: vec![DecisionModelV4StatePart::text("text")],
             questions: questions(invalid),
             ..options(json!({}))
         };
@@ -743,5 +758,146 @@ async fn the_language_model_call_joins_the_decision_recording() {
     assert_eq!(
         *mock.recordings.lock().unwrap(),
         [Some("call-decision".to_owned())]
+    );
+}
+
+// upstream: @ai-sdk/provider-utils@5.0.88 decision-language-model.test.ts:401-428
+#[tokio::test]
+async fn sends_images_as_files_and_preserves_state_part_order_in_the_prompt() {
+    let (model, mock) = setup(DEFAULT_TEXT);
+    let image = FilePart {
+        media_type: "image/png".into(),
+        data: FileData::Data {
+            data: FileBytes::Binary(vec![1, 2]),
+        },
+        filename: None,
+        provider_options: serde_json::from_value(json!({ "test": { "detail": "high" } })).ok(),
+    };
+    let opts = DecisionCallOptions::new(
+        vec![
+            DecisionModelV4StatePart::text("Inspect."),
+            DecisionModelV4StatePart::File(image.clone()),
+            DecisionModelV4StatePart::json(json!([1, null])),
+        ],
+        questions(base_questions()),
+    );
+    model.do_decide(&opts).await.unwrap();
+    let calls = mock.calls.lock().unwrap();
+    let LanguageModelMessage::User { content, .. } = &calls[0].prompt[1] else {
+        panic!("expected user message");
+    };
+    assert_eq!(content.len(), 5);
+    assert!(matches!(&content[0], UserPart::Text(part) if part.text.contains("\"questions\"")));
+    assert_eq!(
+        content[1],
+        UserPart::Text(TextPart {
+            text: "Shared state:".into(),
+            provider_options: None,
+        })
+    );
+    assert_eq!(
+        content[2],
+        UserPart::Text(TextPart {
+            text: "Inspect.".into(),
+            provider_options: None,
+        })
+    );
+    assert_eq!(content[3], UserPart::File(image));
+    assert_eq!(
+        content[4],
+        UserPart::Text(TextPart {
+            text: "[1,null]".into(),
+            provider_options: None,
+        })
+    );
+}
+
+// upstream: @ai-sdk/provider-utils@5.0.88 decision-language-model.test.ts:430-444
+#[tokio::test]
+async fn rejects_unsupported_media_before_generating_a_decision() {
+    let (model, mock) = setup(DEFAULT_TEXT);
+    let opts = DecisionCallOptions::new(
+        vec![DecisionModelV4StatePart::File(FilePart {
+            media_type: "audio/wav".into(),
+            data: FileData::Data {
+                data: FileBytes::Base64("AAAA".into()),
+            },
+            filename: None,
+            provider_options: None,
+        })],
+        questions(base_questions()),
+    );
+    let error = model.do_decide(&opts).await.unwrap_err();
+    assert!(
+        matches!(&error, AiMuxError::UnsupportedFunctionality(msg)
+            if msg == "'Decision file media type: audio/wav' functionality not supported."),
+        "got {error:?}"
+    );
+    assert!(mock.calls.lock().unwrap().is_empty());
+}
+
+// upstream: @ai-sdk/provider-utils@5.0.88 decision-language-model.test.ts:446-504
+#[tokio::test]
+async fn includes_criteria_only_questions_in_the_model_prompt() {
+    let (model, mock) = setup(r#"{"q0":"c0","q1":0.75,"q2":0.8}"#);
+    let criteria_only = json!({
+        "category": {
+            "type": "choice",
+            "criteria": { "billing": ["Charges"], "other": null }
+        },
+        "severity": {
+            "type": "score",
+            "criteria": ["Low", "High"]
+        },
+        "refund": {
+            "type": "boolean",
+            "criteria": { "true": { "intent": "Refund" } }
+        }
+    });
+    let result = model.do_decide(&options(criteria_only)).await.unwrap();
+    assert_eq!(
+        result.answers["category"],
+        DecisionAnswer::Choice {
+            choice: "billing".into(),
+            probabilities: None,
+        }
+    );
+    assert_eq!(
+        result.answers["severity"],
+        DecisionAnswer::Score {
+            score: 0.75,
+            probabilities: None,
+        }
+    );
+    assert_eq!(
+        result.answers["refund"],
+        DecisionAnswer::Boolean { probability: 0.8 }
+    );
+    let calls = mock.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        user_json(&calls[0]),
+        json!({
+            "questions": {
+                "q0": {
+                    "id": "category",
+                    "type": "choice",
+                    "criteria": {
+                        "c0": { "label": "billing", "description": ["Charges"] },
+                        "c1": { "label": "other", "description": null }
+                    }
+                },
+                "q1": {
+                    "id": "severity",
+                    "type": "score",
+                    "criteria": ["Low", "High"]
+                },
+                "q2": {
+                    "id": "refund",
+                    "type": "boolean",
+                    "criteria": { "true": { "intent": "Refund" } }
+                }
+            }
+        })
     );
 }

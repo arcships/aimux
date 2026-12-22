@@ -9,7 +9,7 @@ import java.util.*;
 
 /**
  * Options of [`decide`]: the call options plus the operation settings
- * (`ai@7.0.128 src/decide/decide.ts:53-61`).
+ * (`ai@7.1.1 src/decide/decide.ts:53-92`).
  */
 @JsonIgnoreProperties(ignoreUnknown = false)
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -38,7 +38,7 @@ public final class DecideOptions {
     @JsonProperty("reasoning")
     private final ReasoningEffort reasoning;
     @JsonProperty("state")
-    private final DecisionInput state;
+    private final DecisionState state;
     /**
      * Operation deadline (aimux extension).
      */
@@ -53,7 +53,7 @@ public final class DecideOptions {
         @JsonProperty(value = "providerOptions") Map<String, Map<String, JsonNode>> providerOptions,
         @JsonProperty(value = "questions", required = true) Map<String, DecisionQuestion> questions,
         @JsonProperty(value = "reasoning") ReasoningEffort reasoning,
-        @JsonProperty(value = "state", required = true) DecisionInput state,
+        @JsonProperty(value = "state", required = true) DecisionState state,
         @JsonProperty(value = "timeout") TimeoutConfiguration timeout) {
         this.headers = headers == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(headers));
         this.maxOutputTokens = maxOutputTokens;
@@ -72,7 +72,7 @@ public final class DecideOptions {
     public Map<String, Map<String, JsonNode>> getProviderOptions() { return providerOptions; }
     public Map<String, DecisionQuestion> getQuestions() { return questions; }
     public ReasoningEffort getReasoning() { return reasoning; }
-    public DecisionInput getState() { return state; }
+    public DecisionState getState() { return state; }
     public TimeoutConfiguration getTimeout() { return timeout; }
 
     public static final class Builder {
@@ -82,7 +82,7 @@ public final class DecideOptions {
         private Map<String, Map<String, JsonNode>> providerOptions;
         private Map<String, DecisionQuestion> questions;
         private ReasoningEffort reasoning;
-        private DecisionInput state;
+        private DecisionState state;
         private TimeoutConfiguration timeout;
 
         public Builder headers(Map<String, String> value) {
@@ -115,7 +115,7 @@ public final class DecideOptions {
             return this;
         }
 
-        public Builder state(DecisionInput value) {
+        public Builder state(DecisionState value) {
             this.state = value;
             return this;
         }

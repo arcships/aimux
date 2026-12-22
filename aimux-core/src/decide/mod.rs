@@ -1,3 +1,5 @@
+mod state;
+
 use indexmap::IndexMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -7,21 +9,22 @@ use crate::operation::OperationSettings;
 use crate::util::{retry, timeout};
 use aimux_provider::AbortSignal;
 use aimux_provider::decision_model::{
-    DecisionAnswer, DecisionCallOptions, DecisionInput, DecisionModel, DecisionQuestions,
-    DecisionRounding, unsupported_question_type_error, validate_decision_answers,
-    validate_decision_input,
+    DecisionAnswer, DecisionCallOptions, DecisionModel, DecisionQuestions, DecisionRounding,
+    DecisionState, decision_refusal_error, unsupported_question_type_error,
+    validate_decision_answers, validate_decision_input,
 };
+use aimux_provider::download::DownloadFunction;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::shared::{
     ResponseInfo, SharedHeaders, SharedProviderMetadata, SharedProviderOptions, Warning,
 };
 
 /// Options of [`decide`]: the call options plus the operation settings
-/// (`ai@7.0.128 src/decide/decide.ts:53-61`).
+/// (`ai@7.1.1 src/decide/decide.ts:53-92`).
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DecideOptions {
-    pub state: DecisionInput,
+    pub state: DecisionState,
     pub questions: DecisionQuestions,
     /// Maximum output tokens for supported models.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -38,6 +41,10 @@ pub struct DecideOptions {
     pub timeout: Option<aimux_provider::options::TimeoutConfiguration>,
     #[serde(skip)]
     pub abort_signal: Option<AbortSignal>,
+    /// Download function required for URL-backed file state
+    /// (`ai@7.1.1 src/decide/decide.ts:69-74`).
+    #[serde(skip)]
+    pub download: Option<DownloadFunction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headers: Option<SharedHeaders>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -47,7 +54,7 @@ pub struct DecideOptions {
 impl DecideOptions {
     /// Options with only a state and questions.
     #[must_use]
-    pub fn new(state: impl Into<DecisionInput>, questions: DecisionQuestions) -> Self {
+    pub fn new(state: impl Into<DecisionState>, questions: DecisionQuestions) -> Self {
         Self {
             state: state.into(),
             questions,
@@ -56,6 +63,7 @@ impl DecideOptions {
             max_retries: None,
             timeout: None,
             abort_signal: None,
+            download: None,
             headers: None,
             provider_options: None,
         }
@@ -160,8 +168,16 @@ pub async fn decide(
         let abort_signal = options.abort_signal.clone();
         let retries = retry::prepare_retries(options.max_retries, abort_signal.clone());
         active.emit_input(CallInput::Decision { options: &options });
+        check_abort(abort_signal.as_ref())?;
+        let prepared_state = state::prepare_decision_state(
+            options.state,
+            options.download,
+            abort_signal.as_ref(),
+            op_timeout,
+        )
+        .await?;
         let call = DecisionCallOptions {
-            state: options.state,
+            state: prepared_state,
             questions: options.questions,
             max_output_tokens: options.max_output_tokens,
             reasoning: options.reasoning,
@@ -182,6 +198,19 @@ pub async fn decide(
             .and_then(|result| {
                 check_abort(abort_signal.as_ref())?;
                 validate_decision_answers(&call.questions, &result.answers, result.rounding)?;
+                let refused_question_ids: Vec<&str> = call
+                    .questions
+                    .keys()
+                    .filter(|id| matches!(result.answers.get(*id), Some(DecisionAnswer::Refusal)))
+                    .map(String::as_str)
+                    .collect();
+                if !refused_question_ids.is_empty() {
+                    return Err(decision_refusal_error(
+                        &refused_question_ids,
+                        model.provider(),
+                        model.model_id(),
+                    ));
+                }
                 let usage = result.usage.unwrap_or_default();
                 let mut response = result.response.unwrap_or_default();
                 response

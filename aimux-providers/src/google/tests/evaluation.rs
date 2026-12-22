@@ -24,7 +24,7 @@ fn fixture() -> Value {
 
 fn options() -> Value {
     json!({
-        "state": { "message": "A billing issue with a workaround." },
+        "state": [{ "type": "json", "value": { "message": "A billing issue with a workaround." } }],
         "questions": {
             "department": {
                 "type": "choice",
@@ -231,7 +231,7 @@ mod older_evaluation {
 
     fn options() -> DecisionCallOptions {
         serde_json::from_value(json!({
-            "state": { "message": "A billing issue with a workaround." },
+            "state": [{ "type": "json", "value": { "message": "A billing issue with a workaround." } }],
             "questions": {
                 "department": {
                     "type": "choice",

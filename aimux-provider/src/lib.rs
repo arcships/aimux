@@ -51,8 +51,9 @@ pub mod prelude {
     };
     pub use crate::decision_model::{
         DecisionAnswer, DecisionBooleanCriteria, DecisionCallOptions, DecisionInput, DecisionModel,
-        DecisionQuestion, DecisionQuestionType, DecisionQuestions, DecisionResult,
-        DecisionRounding, DecisionUsage,
+        DecisionModelV4State, DecisionModelV4StatePart, DecisionQuestion, DecisionQuestionType,
+        DecisionQuestions, DecisionResult, DecisionRounding, DecisionState, DecisionStatePart,
+        DecisionUsage,
     };
     pub use crate::embedding_model::{EmbeddingCallOptions, EmbeddingModel, EmbeddingResult};
     pub use crate::error::{AiMuxError, ApiCallError, ApiCallErrorOrigin};

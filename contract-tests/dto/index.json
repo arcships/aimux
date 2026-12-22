@@ -232,6 +232,10 @@
     "file": "DecideOptions/001.json"
   },
   {
+    "type": "DecideOptions",
+    "file": "DecideOptions/002.json"
+  },
+  {
     "type": "DecideUsage",
     "file": "DecideUsage/001.json"
   },
@@ -274,6 +278,38 @@
   {
     "type": "DecisionRounding",
     "file": "DecisionRounding/001.json"
+  },
+  {
+    "type": "DecisionState",
+    "file": "DecisionState/001.json"
+  },
+  {
+    "type": "DecisionState",
+    "file": "DecisionState/002.json"
+  },
+  {
+    "type": "DecisionState",
+    "file": "DecisionState/003.json"
+  },
+  {
+    "type": "DecisionState",
+    "file": "DecisionState/004.json"
+  },
+  {
+    "type": "DecisionStatePart",
+    "file": "DecisionStatePart/001.json"
+  },
+  {
+    "type": "DecisionStatePart",
+    "file": "DecisionStatePart/002.json"
+  },
+  {
+    "type": "DecisionStatePart",
+    "file": "DecisionStatePart/003.json"
+  },
+  {
+    "type": "DecisionStatePart",
+    "file": "DecisionStatePart/004.json"
   },
   {
     "type": "EmbeddingCallOptions",

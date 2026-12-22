@@ -1,0 +1,38 @@
+{
+  "state": [
+    {
+      "type": "text",
+      "text": "Inspect this package."
+    },
+    {
+      "type": "json",
+      "value": [
+        1,
+        null,
+        {
+          "label": "package"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "data": {
+        "type": "data",
+        "data": "iVBORw=="
+      },
+      "mediaType": "image/png",
+      "filename": "package.png"
+    }
+  ],
+  "questions": {
+    "damaged": {
+      "type": "boolean",
+      "instructions": "Is the package damaged?",
+      "criteria": {
+        "true": "Visible damage",
+        "false": null
+      }
+    }
+  },
+  "maxRetries": 0
+}

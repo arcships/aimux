@@ -1,6 +1,6 @@
 {
   "abiVersion": 65536,
-  "digest": "70adfc49705e59010dcf56547cabd5363d6ac3d94ea8a526bfdbbd98bbc13768",
+  "digest": "46b90c81d9794fdaa8ee7ef9f1583af6dd9c7193180ff99c0cddd8dd4c9252e7",
   "errorCodes": [
     {
       "aliases": [],
@@ -338,7 +338,7 @@
     "ReplaySession",
     "ReplayRun"
   ],
-  "inputHash": "70adfc49705e59010dcf56547cabd5363d6ac3d94ea8a526bfdbbd98bbc13768",
+  "inputHash": "46b90c81d9794fdaa8ee7ef9f1583af6dd9c7193180ff99c0cddd8dd4c9252e7",
   "manifestRevision": "1",
   "ops": [
     {
@@ -4291,7 +4291,7 @@
       },
       "DecideOptions": {
         "additionalProperties": false,
-        "description": "Options of [`decide`]: the call options plus the operation settings\n(`ai@7.0.128 src/decide/decide.ts:53-61`).",
+        "description": "Options of [`decide`]: the call options plus the operation settings\n(`ai@7.1.1 src/decide/decide.ts:53-92`).",
         "properties": {
           "headers": {
             "additionalProperties": {
@@ -4348,7 +4348,7 @@
             "description": "Reasoning effort for supported models. Language-model adapters default\nto `none`."
           },
           "state": {
-            "$ref": "#/typeDefs/input/DecisionInput"
+            "$ref": "#/typeDefs/input/DecisionState"
           },
           "timeout": {
             "anyOf": [
@@ -4434,7 +4434,7 @@
             "type": "array"
           }
         ],
-        "description": "Shared state or structured instructions for a decision\n(`DecisionModelV4Input`: a string, a JSON object or a JSON array).",
+        "description": "Content for decision instructions and criteria descriptions\n(`DecisionModelV4Input`, `@ai-sdk/provider@4.0.40 src/decision-model/v4/decision-model-v4-question.ts:4-7`:\na string, a JSON object or a JSON array).",
         "x-aimux-codec": "ordered-untagged"
       },
       "DecisionQuestion": {
@@ -4569,6 +4569,109 @@
             },
             "required": [
               "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "DecisionState": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "items": {
+              "$ref": "#/typeDefs/input/DecisionStatePart"
+            },
+            "type": "array"
+          }
+        ],
+        "description": "Shared text, JSON object, or ordered multimodal parts for a decision\n(`ai@7.1.1 src/decide/decision-state.ts:14-17`).",
+        "x-aimux-codec": "ordered-untagged"
+      },
+      "DecisionStatePart": {
+        "description": "One part of a caller-facing [`DecisionState`]\n(`ai@7.1.1 src/decide/decision-state.ts:19-22`): text, a file, or JSON data.",
+        "oneOf": [
+          {
+            "description": "A text segment.",
+            "properties": {
+              "providerOptions": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "const": "text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A file (`FilePart`, `@ai-sdk/provider-utils` `types/content-part.ts:62-102`).",
+            "properties": {
+              "data": {
+                "$ref": "#/typeDefs/input/FilePartData"
+              },
+              "filename": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mediaType": {
+                "type": "string"
+              },
+              "providerOptions": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "type": {
+                "const": "file",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "data",
+              "mediaType"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Arbitrary JSON data.",
+            "properties": {
+              "type": {
+                "const": "json",
+                "type": "string"
+              },
+              "value": true
+            },
+            "required": [
+              "type",
+              "value"
             ],
             "type": "object"
           }
@@ -22017,7 +22120,7 @@
       "input": "DecisionDecideRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::decision::DecisionDecideRequest",
-      "schemaHash": "8dc6c7e5e9b6863b74440f046949a664521b0a0898ca68fa693fb18445a63269"
+      "schemaHash": "dd7af910ba721ddcdf7d4e4ae846785aca4c6953a500942c95599fa22a263f08"
     },
     {
       "id": "aimux_ops::ops::files::UploadFileParams",
