@@ -194,11 +194,18 @@ pub fn create_offline_provider(
         })?));
     }
     if let Some(default_url) = native_default_base_url(canonical) {
+        // Only override `base_url` when the package reads an environment
+        // fallback (e.g. `ANTHROPIC_BASE_URL`), so multi-modality packages with
+        // per-modality default roots (`parallel_ai`) keep each modality's
+        // canonical default endpoint.
+        let base_url = package_descriptor(canonical)
+            .and_then(|d| d.base_url_env)
+            .map(|_| default_url.to_owned());
         return create_provider(
             canonical,
             PresetSettings {
                 api_key: Some(Resolvable::Value(OFFLINE_API_KEY.to_owned())),
-                base_url: Some(default_url.to_owned()),
+                base_url,
                 fetch: Some(fetch),
                 ..Default::default()
             },

@@ -12,35 +12,19 @@ use aimux_provider_utils::{
 use crate::shared::aisdk_pins::PARALLEL;
 use crate::shared::{EndpointConfig, debug_vendor_settings};
 
-/// Default Parallel API root, matching `@ai-sdk/parallel`'s
-/// `https://api.parallel.ai/v1`; Decisions and search are rooted at it.
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.parallel.ai/v1";
+/// Default Parallel Search base URL (`POST {base_url}/v1/search`).
+pub(crate) const DEFAULT_SEARCH_BASE_URL: &str = "https://api.parallel.ai";
+/// Default Parallel Decisions API root (`POST {base_url}/decisions`), matching
+/// `@ai-sdk/parallel@3.0.26`.
+pub(crate) const DEFAULT_DECISIONS_BASE_URL: &str = "https://api.parallel.ai/v1";
+/// Package descriptor default base URL (`default_method = SearchModel`).
+pub(crate) const DEFAULT_BASE_URL: &str = DEFAULT_SEARCH_BASE_URL;
 pub(crate) const API_KEY_ENV_VAR: &str = "PARALLEL_API_KEY";
 const DEFAULT_NAME: &str = "parallel_ai";
 
-/// Endpoint paths under the normalized Parallel API root.
-const DECISIONS_PATH: &str = "/decisions";
-const SEARCH_PATH: &str = "/search";
-
-/// The Parallel endpoints derived once when the provider is created.
-#[derive(Clone, Copy)]
-pub(crate) struct ParallelEndpoints {
-    pub(crate) decisions: &'static str,
-    pub(crate) search: &'static str,
-}
-
-/// Normalize a validated base URL to the Parallel API root. A host-root URL
-/// (the historical search-only form) gains the `/v1` API prefix; any URL with
-/// a path already names the root.
-fn normalize_api_root(base_url: String) -> String {
-    match url::Url::parse(&base_url) {
-        Ok(mut parsed) if parsed.path() == "/" => {
-            parsed.set_path("/v1");
-            parsed.to_string()
-        }
-        _ => base_url,
-    }
-}
+/// Endpoint paths under each modality's base URL.
+pub(crate) const DECISIONS_PATH: &str = "/decisions";
+pub(crate) const SEARCH_PATH: &str = "/v1/search";
 
 /// Settings of [`create_parallel_ai`].
 ///
@@ -49,8 +33,10 @@ fn normalize_api_root(base_url: String) -> String {
 /// evaluated on every request.
 #[derive(Clone, Default)]
 pub struct ParallelAiProviderSettings {
-    /// Base URL for the API calls; trailing slashes are removed. Default
-    /// `https://api.parallel.ai/v1`.
+    /// Optional custom base URL for API calls; trailing slashes are removed.
+    /// When unset (`None`), Search defaults to `https://api.parallel.ai`
+    /// (`POST {base_url}/v1/search`) and Decisions defaults to
+    /// `https://api.parallel.ai/v1` (`POST {base_url}/decisions`).
     pub base_url: Option<String>,
     /// The API key. `None` loads the environment variable when a request is
     /// made and fails that request with `AiMuxError::LoadApiKey` if it is
@@ -97,10 +83,11 @@ impl std::fmt::Debug for ParallelAiProviderSettings {
 pub fn create_parallel_ai(
     settings: ParallelAiProviderSettings,
 ) -> Result<ParallelAiProvider, AiMuxError> {
-    let base_url = match settings.base_url.as_deref() {
-        Some(url) => validate_base_url(url)?,
-        None => DEFAULT_BASE_URL.to_owned(),
-    };
+    let base_url = settings
+        .base_url
+        .as_deref()
+        .map(validate_base_url)
+        .transpose()?;
     Ok(ParallelAiProvider::from_parts(
         settings.name.unwrap_or_else(|| DEFAULT_NAME.to_owned()),
         base_url,
@@ -116,13 +103,7 @@ pub fn create_parallel_ai(
 pub fn parallel_ai() -> &'static ParallelAiProvider {
     static DEFAULT: OnceLock<ParallelAiProvider> = OnceLock::new();
     DEFAULT.get_or_init(|| {
-        ParallelAiProvider::from_parts(
-            DEFAULT_NAME.to_owned(),
-            DEFAULT_BASE_URL.to_owned(),
-            None,
-            None,
-            None,
-        )
+        ParallelAiProvider::from_parts(DEFAULT_NAME.to_owned(), None, None, None, None)
     })
 }
 
@@ -130,8 +111,7 @@ pub fn parallel_ai() -> &'static ParallelAiProvider {
 /// client.
 pub struct ParallelAiProvider {
     name: String,
-    base_url: String,
-    endpoints: ParallelEndpoints,
+    base_url: Option<String>,
     headers: ProviderHeaders,
     fetch: Option<FetchFunction>,
 }
@@ -139,7 +119,7 @@ pub struct ParallelAiProvider {
 impl ParallelAiProvider {
     fn from_parts(
         name: String,
-        base_url: String,
+        base_url: Option<String>,
         api_key: Option<Resolvable<String>>,
         user_headers: Option<HeaderMapOpt>,
         fetch: Option<FetchFunction>,
@@ -153,11 +133,7 @@ impl ParallelAiProvider {
         .with_user_agent(PARALLEL.name, PARALLEL.version);
         Self {
             name,
-            base_url: normalize_api_root(base_url),
-            endpoints: ParallelEndpoints {
-                decisions: DECISIONS_PATH,
-                search: SEARCH_PATH,
-            },
+            base_url,
             headers,
             fetch: Some(crate::shared::package_fetch(fetch, PARALLEL)),
         }
@@ -168,24 +144,27 @@ impl ParallelAiProvider {
         &self.name
     }
 
-    /// The endpoints derived from the API root when the provider was created.
-    pub(crate) fn endpoints(&self) -> ParallelEndpoints {
-        self.endpoints
-    }
-
-    /// An [`EndpointConfig`] whose `provider()` string is `provider`.
-    pub(crate) fn model_config_for(&self, provider: String) -> EndpointConfig {
+    fn endpoint_config(&self, provider: String, default_base_url: &str) -> EndpointConfig {
         EndpointConfig::fixed(
             provider,
-            self.base_url.clone(),
+            self.base_url
+                .clone()
+                .unwrap_or_else(|| default_base_url.to_owned()),
             self.headers.clone(),
             self.fetch.clone(),
             None,
         )
     }
 
-    /// The search model's [`EndpointConfig`] (`"{name}.search"`).
+    /// The decision model's [`EndpointConfig`] (`POST {base_url}/decisions`,
+    /// defaulting `base_url` to `https://api.parallel.ai/v1`).
+    pub(crate) fn decision_model_config(&self, provider: String) -> EndpointConfig {
+        self.endpoint_config(provider, DEFAULT_DECISIONS_BASE_URL)
+    }
+
+    /// The search model's [`EndpointConfig`] (`POST {base_url}/v1/search`,
+    /// defaulting `base_url` to `https://api.parallel.ai`).
     pub(crate) fn search_model_config(&self) -> EndpointConfig {
-        self.model_config_for(format!("{}.search", self.name))
+        self.endpoint_config(format!("{}.search", self.name), DEFAULT_SEARCH_BASE_URL)
     }
 }
