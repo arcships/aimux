@@ -434,13 +434,15 @@ impl ModelMethod {
     }
 }
 
-/// The protocol package `provider.create` builds with an explicit `baseUrl`.
+/// Protocol packages `provider.create` builds with an explicit `baseUrl`.
 const OPENAI_COMPATIBLE: &str = "openai_compatible";
+const OPEN_RESPONSES: &str = "open_responses";
 
 /// Every package name provider.create accepts, sorted.
 pub(crate) fn packages() -> Vec<&'static str> {
     let mut names = aimux_providers::provider_names();
     names.push(OPENAI_COMPATIBLE);
+    names.push(OPEN_RESPONSES);
     names.sort_unstable();
     names
 }
@@ -579,10 +581,11 @@ fn create(ctx: Ctx, _entry: Target, params: Params<'_>) -> CallFuture<'_> {
 fn default_provider(ctx: Ctx, _entry: Target, params: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let params: ProviderDefaultParams = decode(params)?;
-        if params.package == OPENAI_COMPATIBLE {
-            return Err(OpsError::AiMux(AiMuxError::invalid_argument(
-                "provider 'openai_compatible' has no default instance; use provider.create with `name` and `baseUrl`",
-            )));
+        if params.package == OPENAI_COMPATIBLE || params.package == OPEN_RESPONSES {
+            return Err(OpsError::AiMux(AiMuxError::invalid_argument(format!(
+                "provider '{}' has no default instance; use provider.create with `name` and `baseUrl`",
+                params.package
+            ))));
         }
         create_package(
             ctx.owner,
@@ -1728,7 +1731,7 @@ mod tests {
             .await
             .unwrap();
         let items = all.as_array().unwrap();
-        assert_eq!(items.len(), 332);
+        assert_eq!(items.len(), aimux_providers::package_descriptors().len());
 
         let typesafe = call(
             owner,
@@ -1801,6 +1804,16 @@ mod tests {
                 HandleId(0),
                 "provider.default",
                 json!({"package": "openai_compatible"})
+            )
+            .await,
+            Err(OpsError::AiMux(AiMuxError::InvalidArgument { .. }))
+        ));
+        assert!(matches!(
+            call(
+                owner,
+                HandleId(0),
+                "provider.default",
+                json!({"package": "open_responses"})
             )
             .await,
             Err(OpsError::AiMux(AiMuxError::InvalidArgument { .. }))
