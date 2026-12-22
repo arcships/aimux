@@ -273,6 +273,81 @@ mod convert_anthropic_usage {
             assert_eq!(result.input_tokens.total, 0);
             assert_eq!(result.output_tokens.total, 0);
         }
+
+        /// Malformed iterations must not discard the top-level usage totals.
+        #[test]
+        fn should_keep_top_level_usage_when_iterations_are_malformed() {
+            let usage = json!({
+                "input_tokens": 100,
+                "output_tokens": 50,
+                "cache_creation_input_tokens": 20,
+                "cache_read_input_tokens": 10,
+                "iterations": [
+                    { "type": 123, "input_tokens": null, "output_tokens": "bad" },
+                ],
+            });
+
+            let result = convert(&usage, None);
+
+            assert_eq!(result.input_tokens.no_cache, 100);
+            assert_eq!(result.input_tokens.cache_write, 20);
+            assert_eq!(result.input_tokens.cache_read, 10);
+            assert_eq!(result.input_tokens.total, 130);
+            assert_eq!(result.output_tokens.total, 50);
+        }
+
+        /// Integral JSON floats are valid counts; null, negative and non-numeric
+        /// token fields are ignored instead of zeroing the whole usage.
+        #[test]
+        fn should_tolerate_null_and_malformed_top_level_token_fields() {
+            let usage = json!({
+                "input_tokens": null,
+                "output_tokens": 50.0,
+                "cache_creation_input_tokens": 5.0,
+                "cache_read_input_tokens": "bad",
+                "output_tokens_details": { "thinking_tokens": 10.0 },
+            });
+
+            let result = convert(&usage, None);
+
+            assert_eq!(result.input_tokens.no_cache, 0);
+            assert_eq!(result.input_tokens.cache_write, 5);
+            assert_eq!(result.input_tokens.cache_read, 0);
+            assert_eq!(result.input_tokens.total, 5);
+            assert_eq!(result.output_tokens.total, 50);
+            assert_eq!(result.output_tokens.reasoning, Some(10));
+            assert_eq!(result.output_tokens.text, Some(40));
+        }
+
+        /// Malformed fields inside one iteration are tolerated so the other
+        /// executor iterations still sum.
+        #[test]
+        fn should_tolerate_malformed_fields_inside_iterations() {
+            let usage = json!({
+                "input_tokens": 900,
+                "output_tokens": 50,
+                "iterations": [
+                    {
+                        "type": "compaction",
+                        "input_tokens": 600.0,
+                        "output_tokens": null,
+                        "cache_creation_input_tokens": 400,
+                    },
+                    {
+                        "type": "message",
+                        "model": 123,
+                        "input_tokens": -1,
+                        "output_tokens": "bad",
+                        "cache_read_input_tokens": 5,
+                    },
+                ],
+            });
+
+            let result = convert(&usage, None);
+
+            assert_eq!(result.input_tokens.no_cache, 600);
+            assert_eq!(result.output_tokens.total, 0);
+        }
     }
 
     mod real_world_scenarios_from_documentation {
