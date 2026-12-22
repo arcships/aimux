@@ -292,6 +292,7 @@ impl EndpointConfig {
             })
             .unwrap_or_default();
         Ok(Exchange {
+            provider: self.provider.clone(),
             base_url: endpoint.base_url,
             headers: normalize_headers(combine_headers(&[&endpoint.headers, &call])),
             fetch: self.fetch.clone(),
@@ -302,6 +303,7 @@ impl EndpointConfig {
 
 /// One request's resolved address, headers and transport.
 pub(crate) struct Exchange {
+    provider: String,
     base_url: String,
     headers: Vec<(String, String)>,
     fetch: Option<FetchFunction>,
@@ -309,6 +311,11 @@ pub(crate) struct Exchange {
 }
 
 impl Exchange {
+    /// The identity the model reports from `provider()`.
+    pub(crate) fn provider(&self) -> &str {
+        &self.provider
+    }
+
     /// The base URL of this request, no trailing slash.
     pub(crate) fn base_url(&self) -> &str {
         &self.base_url

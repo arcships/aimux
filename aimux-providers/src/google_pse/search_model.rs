@@ -126,7 +126,6 @@ impl SearchModel for GooglePseSearchModel {
         get_query_search_with_exchange(
             &exchange,
             None,
-            &self.config.provider,
             options,
             &[SearchOption::MaxResults, SearchOption::ProviderOptions],
             |url| {

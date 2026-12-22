@@ -304,7 +304,6 @@ impl VertexGeminiTranscriptionModel {
             socket,
             options.audio,
             options.include_raw_chunks,
-            options.abort_signal,
             "Vertex",
         );
         Ok(TranscriptionStreamResult {

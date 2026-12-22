@@ -144,7 +144,6 @@ where
 pub(crate) async fn get_query_search_with_exchange<R, B, F>(
     exchange: &Exchange,
     path: Option<&str>,
-    provider_label: &str,
     options: &SearchCallOptions,
     mapped_options: &[SearchOption],
     build_query: B,
@@ -160,6 +159,7 @@ where
         Some(p) => exchange.url(p),
         None => exchange.base_url().to_string(),
     };
+    let provider_label = exchange.provider();
     let label = provider_label
         .strip_suffix(".search")
         .unwrap_or(provider_label);
@@ -203,7 +203,6 @@ where
     get_query_search_with_exchange(
         &exchange,
         path,
-        &config.provider,
         options,
         mapped_options,
         build_query,

@@ -313,7 +313,9 @@ mod stream {
         AudioChunk, TranscriptionRequest, TranscriptionStreamOptions, TranscriptionStreamPart,
         TranscriptionStreamResult,
     };
-    use aimux_provider_utils::ws::{WebSocketRequest, WsConnection, WsMessage, ws_connect};
+    use aimux_provider_utils::ws::{
+        WebSocketRequest, WsConnection, WsMessage, peer_close, ws_connect,
+    };
     use futures::StreamExt;
 
     use super::*;
@@ -458,7 +460,6 @@ mod stream {
             &xai,
         )?;
         let ws_url = url.to_string();
-        let abort_signal = options.abort_signal.clone();
         // Upstream opens the socket while it builds the stream and reports a
         // connect failure on the stream, not from doStream.
         let connected = ws_connect(&WebSocketRequest::for_transcription(
@@ -497,16 +498,6 @@ mod stream {
             let mut finalized: HashMap<u32, Vec<String>> = HashMap::new();
             let mut pending: HashMap<u32, String> = HashMap::new();
             let mut done_duration: Option<f64> = None;
-            let aborted = async {
-                match &abort_signal {
-                    Some(signal) => {
-                        signal.cancelled().await;
-                        signal
-                    }
-                    None => std::future::pending::<&aimux_provider::AbortSignal>().await,
-                }
-            };
-            tokio::pin!(aborted);
 
             loop {
                 let audio_next = async {
@@ -519,13 +510,6 @@ mod stream {
                 };
                 tokio::select! {
                     biased;
-
-                    signal = &mut aborted => {
-                        let error = AiMuxError::from_abort_signal(signal);
-                        ws.close().await;
-                        yield Err(error);
-                        break;
-                    }
 
                     chunk = audio_next => {
                         let sent = match chunk {
@@ -554,12 +538,12 @@ mod stream {
                         let text = match event {
                             // The peer closed before `transcript.done`: the stream just ends.
                             None => break,
-                            Some(Err(AiMuxError::ApiCall(e))) if e.message.starts_with("websocket closed by peer") => break,
-                            Some(Err(e)) => {
-                                if matches!(&e, AiMuxError::Aborted(_)) {
+                            Some(Err(error)) if peer_close(&error).is_some() => break,
+                            Some(Err(error)) => {
+                                if matches!(&error, AiMuxError::Aborted(_)) {
                                     ws.close().await;
                                 }
-                                yield Err(e);
+                                yield Err(error);
                                 break;
                             }
                             Some(Ok(WsMessage::Binary(_))) => continue,

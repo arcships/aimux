@@ -273,13 +273,7 @@ impl GoogleTranscriptionModel {
             .send_text(&json!({"setup": setup}).to_string())
             .await?;
         Ok(TranscriptionStreamResult {
-            stream: live_stream(
-                socket,
-                options.audio,
-                options.include_raw_chunks,
-                options.abort_signal,
-                "Google",
-            ),
+            stream: live_stream(socket, options.audio, options.include_raw_chunks, "Google"),
             request: Some(TranscriptionRequest {
                 body: Some(setup.to_string()),
             }),
@@ -336,7 +330,6 @@ pub(crate) fn live_stream(
         Box<dyn futures::Stream<Item = aimux_provider::transcription_model::AudioChunk> + Send>,
     >,
     include_raw: bool,
-    abort_signal: Option<aimux_provider::AbortSignal>,
     label: &'static str,
 ) -> std::pin::Pin<
     Box<
@@ -349,7 +342,7 @@ pub(crate) fn live_stream(
     >,
 > {
     use aimux_provider::transcription_model::{AudioChunk, TranscriptionStreamPart};
-    use aimux_provider_utils::ws::WsMessage;
+    use aimux_provider_utils::ws::{WsMessage, peer_close};
     use futures::StreamExt;
     use std::time::Duration;
     use tokio::time::Instant;
@@ -371,19 +364,10 @@ pub(crate) fn live_stream(
         let mut language = None;
         let mut usage_metadata = None;
         let mut complete = false;
-        let mut aborted = false;
+        let mut aborted: Option<AiMuxError> = None;
         loop {
             tokio::select! {
                 biased;
-                () = async {
-                    match abort_signal.as_ref() {
-                        Some(signal) => signal.cancelled().await,
-                        None => std::future::pending().await,
-                    }
-                } => {
-                    aborted = true;
-                    break;
-                }
                 chunk = audio.next(), if ready && !audio_ended => {
                     let message = match chunk {
                         Some(chunk) => {
@@ -400,8 +384,8 @@ pub(crate) fn live_stream(
                         }
                     };
                     if let Err(error) = socket.send_text(&message.to_string()).await {
-                        if matches!(error, AiMuxError::Aborted(_)) {
-                            aborted = true;
+                        if matches!(&error, AiMuxError::Aborted(_)) {
+                            aborted = Some(error);
                             break;
                         }
                         yield Err(error); break;
@@ -412,10 +396,10 @@ pub(crate) fn live_stream(
                         Some(Ok(incoming)) => incoming,
                         // A close frame after the input audio ended means the server
                         // delivered everything it will deliver.
-                        Some(Err(error)) => match aimux_provider_utils::ws::peer_close(&error) {
+                        Some(Err(error)) => match peer_close(&error) {
                             Some(_) if audio_ended => { complete = true; break; }
                             Some(frame) => { yield Err(closed_before_finishing(label, frame)); break; }
-                            None if matches!(error, AiMuxError::Aborted(_)) => { aborted = true; break; }
+                            None if matches!(&error, AiMuxError::Aborted(_)) => { aborted = Some(error); break; }
                             None => { yield Err(error); break; }
                         },
                         None if audio_ended => { complete = true; break; }
@@ -476,12 +460,8 @@ pub(crate) fn live_stream(
                 } => { complete = true; break; }
             }
         }
-        if aborted {
+        if let Some(error) = aborted {
             socket.close().await;
-            let error = match abort_signal.as_ref() {
-                Some(signal) => AiMuxError::from_abort_signal(signal),
-                None => AiMuxError::Aborted("request aborted".into()),
-            };
             yield Err(error);
         } else {
             if complete {

@@ -43,32 +43,16 @@ pub fn is_custom_base_url(provider: &str, base_url: Option<&str>) -> bool {
         .is_none_or(|default| default.trim_end_matches('/') != url.trim_end_matches('/'))
 }
 
-/// Providers that read credentials from the server environment besides the
-/// `api_key` setting: AWS credentials (SigV4 signing, session token), the Azure
-/// API key, resource name and Entra ID token, the Vertex access token, the
-/// Codex sign-in, the DataForSEO login, the Google PSE search-engine ID and
-/// key. An empty `api_key` does not stop them, so the console does not call
-/// them at a caller-chosen base URL.
-const AMBIENT_CREDENTIALS: [&str; 8] = [
-    "amazon_bedrock",
-    "anthropic_aws",
-    "aws_polly",
-    "azure",
-    "codex",
-    "dataforseo",
-    "google_pse",
-    "google_vertex",
-];
-
 /// Whether `provider` may read credentials other than the `api_key` setting
-/// from the server environment ([`AMBIENT_CREDENTIALS`]).
+/// from the server environment
+/// ([`aimux_providers::provider_reads_ambient_credentials`]).
 pub fn reads_ambient_credentials(provider: &str) -> bool {
-    AMBIENT_CREDENTIALS.contains(&provider)
+    aimux_providers::provider_reads_ambient_credentials(provider)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{AMBIENT_CREDENTIALS, is_custom_base_url, reads_ambient_credentials};
+    use super::{is_custom_base_url, reads_ambient_credentials};
 
     #[test]
     fn only_the_providers_own_default_is_not_custom() {
@@ -111,8 +95,18 @@ mod tests {
     #[test]
     fn ambient_credential_providers_are_built_in() {
         let names = aimux_providers::provider_names();
-        for name in AMBIENT_CREDENTIALS {
+        for name in [
+            "amazon_bedrock",
+            "anthropic_aws",
+            "aws_polly",
+            "azure",
+            "codex",
+            "dataforseo",
+            "google_pse",
+            "google_vertex",
+        ] {
             assert!(names.contains(&name), "{name}");
+            assert!(reads_ambient_credentials(name), "{name}");
         }
     }
 
@@ -123,7 +117,18 @@ mod tests {
     }
 
     #[test]
-    fn ambient_credentials_are_sorted() {
-        assert!(AMBIENT_CREDENTIALS.is_sorted());
+    fn hyphenated_package_spellings_read_ambient_credentials() {
+        for alias in [
+            "amazon-bedrock",
+            "anthropic-aws",
+            "aws-polly",
+            "google-vertex",
+            "google-pse",
+        ] {
+            assert!(reads_ambient_credentials(alias), "{alias}");
+        }
+        assert!(!reads_ambient_credentials("openai"));
+        assert!(!reads_ambient_credentials("openai-compatible"));
+        assert!(!reads_ambient_credentials("no-such-provider"));
     }
 }

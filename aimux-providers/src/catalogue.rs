@@ -49,10 +49,10 @@ fn parse_provider_aliases(raw_json: &str) -> Result<BTreeMap<String, &'static st
         if from.is_empty() {
             return Err("provider_aliases.json contains an empty alias key".to_string());
         }
-        if crate::default_providers::provider_name(&from).is_some() {
+        if crate::default_providers::provider_name_exact(&from).is_some() {
             return Err(format!("{from} is itself a provider name"));
         }
-        let canonical = crate::default_providers::provider_name(&to)
+        let canonical = crate::default_providers::provider_name_exact(&to)
             .ok_or_else(|| format!("{from} -> {to}: not a provider name"))?;
         if !targets.insert(canonical) {
             return Err(format!("{to} is the target of two aliases"));
@@ -81,7 +81,7 @@ pub fn normalize_provider_name(anya2a_id: &str) -> Option<&'static str> {
     provider_aliases()
         .get(anya2a_id)
         .copied()
-        .or_else(|| crate::default_providers::provider_name(anya2a_id))
+        .or_else(|| crate::default_providers::provider_name_exact(anya2a_id))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -19,6 +19,7 @@ use crate::{
 
 struct NativeSpec {
     id: &'static str,
+    reads_ambient_credentials: bool,
     auth_kind: PackageAuthKind,
     api_key_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
@@ -488,6 +489,7 @@ const SEARCH_ONLY: &[ModalityKind] = &[ModalityKind::SearchModel];
 const NATIVE_SPECS: &[NativeSpec] = &[
     NativeSpec {
         id: "amazon_bedrock",
+        reads_ambient_credentials: true,
         auth_kind: PackageAuthKind::AwsBearerOrSigV4,
         api_key_env: Some(bedrock::BEARER_TOKEN_ENV_VAR),
         base_url_env: Some("AWS_ENDPOINT_URL_BEDROCK_RUNTIME"),
@@ -502,6 +504,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "anthropic",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Header,
         api_key_env: Some(anthropic::API_KEY_ENV_VAR),
         base_url_env: Some("ANTHROPIC_BASE_URL"),
@@ -516,6 +519,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "anthropic_aws",
+        reads_ambient_credentials: true,
         auth_kind: PackageAuthKind::AnthropicAws,
         api_key_env: None,
         base_url_env: None,
@@ -530,6 +534,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "assemblyai",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Header,
         api_key_env: Some(assemblyai::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -544,6 +549,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "aws_polly",
+        reads_ambient_credentials: true,
         auth_kind: PackageAuthKind::AwsSigV4,
         api_key_env: None,
         base_url_env: None,
@@ -558,6 +564,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "azure",
+        reads_ambient_credentials: true,
         auth_kind: PackageAuthKind::AzureApiKeyOrToken,
         api_key_env: Some(azure::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -572,6 +579,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "black_forest_labs",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(black_forest_labs::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -586,6 +594,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "cartesia",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(cartesia::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -600,6 +609,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "codex",
+        reads_ambient_credentials: true,
         auth_kind: PackageAuthKind::CodexChannel,
         api_key_env: None,
         base_url_env: None,
@@ -614,6 +624,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "cohere",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(cohere::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -628,6 +639,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "dataforseo",
+        reads_ambient_credentials: true,
         auth_kind: PackageAuthKind::Basic,
         api_key_env: None,
         base_url_env: None,
@@ -642,6 +654,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "deepgram",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Header,
         api_key_env: Some(deepgram::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -656,6 +669,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "deepseek",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(deepseek::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -670,6 +684,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "elevenlabs",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Header,
         api_key_env: Some(elevenlabs::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -684,6 +699,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "exa_ai",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Header,
         api_key_env: Some(exa_ai::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -698,6 +714,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "fal",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Header,
         api_key_env: Some(fal::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -712,6 +729,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "firecrawl",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(firecrawl::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -726,6 +744,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "gladia",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(gladia::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -740,6 +759,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "google",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Header,
         api_key_env: Some(google::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -754,6 +774,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "google_pse",
+        reads_ambient_credentials: true,
         auth_kind: PackageAuthKind::QueryParam,
         api_key_env: Some(google_pse::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -768,6 +789,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "google_vertex",
+        reads_ambient_credentials: true,
         auth_kind: PackageAuthKind::GoogleVertex,
         api_key_env: Some(vertex::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -782,6 +804,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "groq",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(groq::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -796,6 +819,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "huggingface",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(huggingface::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -810,6 +834,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "hume",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Header,
         api_key_env: Some(hume::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -824,6 +849,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "jina_ai",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(jina_ai::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -838,6 +864,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "klingai",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(klingai::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -852,6 +879,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "linkup",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(linkup::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -866,6 +894,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "lmnt",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Header,
         api_key_env: Some(lmnt::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -880,6 +909,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "luma",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(luma::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -894,6 +924,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "mistral",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(mistral::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -908,6 +939,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "openai",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(openai::API_KEY_ENV_VAR),
         base_url_env: Some("OPENAI_BASE_URL"),
@@ -926,6 +958,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "parallel_ai",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Header,
         api_key_env: Some(parallel_ai::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -940,6 +973,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "prodia",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(prodia::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -954,6 +988,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "recraft",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(recraft::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -968,6 +1003,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "replicate",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(replicate::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -982,6 +1018,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "revai",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(revai::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -996,6 +1033,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "runwayml",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(runwayml::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -1010,6 +1048,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "searxng",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::OptionalBearer,
         api_key_env: None,
         base_url_env: Some("SEARXNG_URL"),
@@ -1024,6 +1063,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "serper",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Header,
         api_key_env: Some(serper::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -1038,6 +1078,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "stability",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(stability::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -1052,6 +1093,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "tavily",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(tavily::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -1066,6 +1108,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "tinyfish",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Header,
         api_key_env: Some(tinyfish::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -1080,6 +1123,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "voyage",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(voyage::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -1094,6 +1138,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "xai",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Bearer,
         api_key_env: Some(xai::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -1108,6 +1153,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
     },
     NativeSpec {
         id: "you_com",
+        reads_ambient_credentials: false,
         auth_kind: PackageAuthKind::Header,
         api_key_env: Some(you_com::API_KEY_ENV_VAR),
         base_url_env: None,
@@ -1132,6 +1178,10 @@ pub(crate) fn native_api_key_env(name: &str) -> Option<&'static str> {
 
 pub(crate) fn native_default_base_url(name: &str) -> Option<&'static str> {
     native_spec(name).and_then(|spec| spec.default_base_url)
+}
+
+pub(crate) fn native_reads_ambient_credentials(name: &str) -> bool {
+    native_spec(name).is_some_and(|spec| spec.reads_ambient_credentials)
 }
 
 fn build_native_descriptor(spec: &NativeSpec) -> PackageDescriptor {
@@ -1388,9 +1438,74 @@ pub fn package_descriptors() -> Vec<PackageDescriptor> {
 /// Look up the static descriptor for `id`.
 #[must_use]
 pub fn package_descriptor(id: &str) -> Option<PackageDescriptor> {
+    let id = crate::default_providers::canonical_provider_name(id);
     let table = descriptors_table();
     table
         .binary_search_by(|candidate| candidate.id.as_str().cmp(id))
         .ok()
         .map(|idx| table[idx].clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::default_providers::provider_reads_ambient_credentials;
+
+    /// The packages that read credentials from the environment besides their
+    /// `api_key` setting. Pinned here so a new one cannot appear or disappear
+    /// without the descriptor table and the offline recipe table agreeing.
+    const AMBIENT_CREDENTIAL_PACKAGES: [&str; 8] = [
+        "amazon_bedrock",
+        "anthropic_aws",
+        "aws_polly",
+        "azure",
+        "codex",
+        "dataforseo",
+        "google_pse",
+        "google_vertex",
+    ];
+
+    #[test]
+    fn ambient_credential_packages_match_the_descriptor_flags() {
+        let descriptors = package_descriptors();
+        let mut actual: Vec<&str> = descriptors
+            .iter()
+            .filter(|descriptor| descriptor.kind == PackageKind::Native)
+            .map(|descriptor| descriptor.id.as_str())
+            .filter(|id| provider_reads_ambient_credentials(id))
+            .collect();
+        actual.sort_unstable();
+        assert_eq!(actual, AMBIENT_CREDENTIAL_PACKAGES);
+    }
+
+    #[test]
+    fn ambient_credential_packages_match_offline_exclusions() {
+        for descriptor in package_descriptors() {
+            if descriptor.kind != PackageKind::Native {
+                continue;
+            }
+            let ambient = provider_reads_ambient_credentials(&descriptor.id);
+            let offline = crate::offline::is_offline_provider_supported(&descriptor.id);
+            // `codex` has its own offline recipe even though it reads ambient
+            // credentials; `searxng` has no default endpoint and needs none.
+            assert_eq!(
+                ambient && descriptor.id != "codex",
+                !offline && descriptor.id != "searxng",
+                "offline recipe and ambient credential flag disagree for {}",
+                descriptor.id
+            );
+        }
+    }
+
+    #[test]
+    fn package_descriptor_accepts_hyphenated_package_spellings() {
+        assert_eq!(
+            package_descriptor("amazon-bedrock").map(|descriptor| descriptor.id),
+            Some("amazon_bedrock".to_owned())
+        );
+        assert_eq!(
+            package_descriptor("google-vertex").map(|descriptor| descriptor.id),
+            Some("google_vertex".to_owned())
+        );
+    }
 }
