@@ -4,7 +4,6 @@
 //! Faithful Rust port of the TypeScript `convertAnthropicUsage` in
 //! `packages/anthropic/src/convert-anthropic-usage.ts`.
 
-use serde::Deserialize;
 use serde_json::Value;
 
 use aimux_provider::types::Usage;
@@ -12,38 +11,87 @@ use aimux_provider::types::Usage;
 use crate::anthropic::api::AnthropicUsage;
 
 /// A single iteration entry inside an `AnthropicUsage` object.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default)]
 pub struct AnthropicUsageIteration {
-    #[serde(rename = "type")]
     pub itype: String,
-    #[serde(default)]
     pub input_tokens: u64,
-    #[serde(default)]
     pub output_tokens: u64,
 }
 
-#[derive(Debug, Deserialize)]
+impl AnthropicUsageIteration {
+    /// Read an iteration leniently from the raw wire object. Missing or
+    /// malformed fields become `""`/`0` instead of rejecting the response.
+    fn from_value(value: &Value) -> Self {
+        let token = |key: &str| value.get(key).and_then(token_count).unwrap_or(0);
+        Self {
+            itype: value
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            input_tokens: token("input_tokens"),
+            output_tokens: token("output_tokens"),
+        }
+    }
+}
+
+#[derive(Debug)]
 pub struct AnthropicOutputTokensDetails {
-    #[serde(default)]
     pub thinking_tokens: Option<u64>,
 }
 
 /// Typed view over the Anthropic usage JSON. Every field is optional or
 /// defaulted because the API may omit or null-out any of them.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default)]
 pub struct AnthropicUsageInput {
-    #[serde(default)]
     pub input_tokens: u64,
-    #[serde(default)]
     pub output_tokens: u64,
-    #[serde(default)]
     pub output_tokens_details: Option<AnthropicOutputTokensDetails>,
-    #[serde(default)]
     pub cache_creation_input_tokens: Option<u64>,
-    #[serde(default)]
     pub cache_read_input_tokens: Option<u64>,
-    #[serde(default)]
     pub iterations: Option<Vec<AnthropicUsageIteration>>,
+}
+
+impl AnthropicUsageInput {
+    /// Parse the usage object field by field so one malformed field (for
+    /// example a non-integer token count or a malformed iteration) never
+    /// discards the other totals.
+    fn from_value(usage: &Value) -> Self {
+        let token = |key: &str| usage.get(key).and_then(token_count);
+        Self {
+            input_tokens: token("input_tokens").unwrap_or(0),
+            output_tokens: token("output_tokens").unwrap_or(0),
+            output_tokens_details: usage
+                .get("output_tokens_details")
+                .and_then(Value::as_object)
+                .map(|details| AnthropicOutputTokensDetails {
+                    thinking_tokens: details.get("thinking_tokens").and_then(token_count),
+                }),
+            cache_creation_input_tokens: token("cache_creation_input_tokens"),
+            cache_read_input_tokens: token("cache_read_input_tokens"),
+            iterations: usage
+                .get("iterations")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .map(AnthropicUsageIteration::from_value)
+                        .collect()
+                }),
+        }
+    }
+}
+
+/// A non-negative token count: an unsigned integer, or an integral JSON float
+/// (JS numbers such as `10.0` are valid counts). Negative, fractional and
+/// non-numeric values yield `None`.
+fn token_count(value: &Value) -> Option<u64> {
+    if let Some(tokens) = value.as_u64() {
+        return Some(tokens);
+    }
+    let tokens = value.as_f64()?;
+    (tokens.is_finite() && tokens.fract() == 0.0 && tokens >= 0.0 && tokens <= u64::MAX as f64)
+        .then_some(tokens as u64)
 }
 
 /// Input-side token breakdown (mirrors `inputTokens` of `LanguageModelV4Usage`).
@@ -78,7 +126,7 @@ pub struct AnthropicUsageResult {
 /// `usage` object itself is used as `raw`.
 #[must_use]
 pub fn convert_anthropic_usage(usage: &Value, raw_usage: Option<&Value>) -> AnthropicUsageResult {
-    let u: AnthropicUsageInput = serde_json::from_value(usage.clone()).unwrap_or_default();
+    let u = AnthropicUsageInput::from_value(usage);
 
     let cache_creation = u.cache_creation_input_tokens.unwrap_or(0);
     let cache_read = u.cache_read_input_tokens.unwrap_or(0);

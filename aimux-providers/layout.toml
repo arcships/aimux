@@ -3195,6 +3195,13 @@ status = "mapped"
 [anthropic.files.tests]
 
 [[anthropic.files]]
+upstream = "src/map-anthropic-usage-iteration.ts"
+rust = "anthropic/map_anthropic_usage_iteration.rs"
+status = "mapped"
+
+[anthropic.files.tests]
+
+[[anthropic.files]]
 upstream = "src/sanitize-json-schema.ts"
 rust = "anthropic/sanitize_json_schema.rs"
 status = "mapped"
