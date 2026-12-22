@@ -127,12 +127,20 @@ fn url_policy_matches_ai_sdk_hostname_and_scheme_rules() {
 
 #[test]
 fn long_trailing_dot_runs_are_stripped_without_bypassing_the_guard() {
-    let dots = ".".repeat(4096);
-    for host in ["localhost", "127.0.0.1", "metadata.google.internal"] {
+    let dots = ".".repeat(100_000);
+    for host in [
+        "localhost",
+        "myhost.local",
+        "app.localhost",
+        "metadata.google.internal",
+        "127.0.0.1",
+    ] {
         let url = format!("http://{host}{dots}/file");
+        let error =
+            validate_download_url(&url).expect_err("a trailing-dot local hostname must be blocked");
         assert!(
-            validate_download_url(&url).is_err(),
-            "{host} with a long trailing-dot run must be blocked"
+            matches!(error, AiMuxError::InvalidArgument { .. }),
+            "{host}: {error:?}"
         );
     }
     let public = format!("https://example.com{dots}/file");
