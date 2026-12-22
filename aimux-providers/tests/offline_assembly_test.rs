@@ -215,7 +215,7 @@ async fn offline_providers_never_read_poisoned_env_vars_and_route_only_through_i
     let jev_model = jev_provider.decision_model("jev-latest").unwrap().unwrap();
     let decide_opts: aimux_provider::decision_model::DecisionCallOptions =
         serde_json::from_value(serde_json::json!({
-            "state": "test",
+            "state": [{"type": "text", "text": "test"}],
             "questions": {"ok": {"type": "boolean", "instructions": "ok?"}}
         }))
         .unwrap();

@@ -21,7 +21,7 @@ pub(crate) struct ResponseProfile<'a> {
     pub probability_source: DecisionProbabilitySource,
 }
 
-pub(crate) fn request_body(model_id: &str, options: &DecisionCallOptions) -> Value {
+pub(crate) fn request_body(model_id: &str, state: &Value, options: &DecisionCallOptions) -> Value {
     let mut questions = Map::new();
     for (id, question) in &options.questions {
         let body = match question {
@@ -49,7 +49,7 @@ pub(crate) fn request_body(model_id: &str, options: &DecisionCallOptions) -> Val
         };
         questions.insert(id.clone(), body);
     }
-    json!({"model": model_id, "state": options.state, "questions": questions})
+    json!({"model": model_id, "state": state, "questions": questions})
 }
 
 #[derive(Deserialize)]

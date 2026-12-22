@@ -2,18 +2,21 @@
 //! state.
 //!
 //! [`DecisionModel`] is the provider contract, the AI SDK's
-//! `DecisionModelV4` (`@ai-sdk/provider@4.0.22 src/decision-model/v4/`).
-//! `decide` is the operation (`ai@7.0.128 src/decide/decide.ts`): it
+//! `DecisionModelV4` (`@ai-sdk/provider@4.0.40 src/decision-model/v4/`).
+//! `decide` is the operation (`ai@7.1.1 src/decide/decide.ts`): it
 //! validates the input, rejects unsupported question types before any I/O,
-//! retries the model call, and validates the answers after the retries.
+//! prepares multimodal state (downloading remote file URLs only when a
+//! download function is provided), retries the model call, and validates the
+//! answers (and checks for refusals) after the retries.
 //!
 //! Retries, the timeout and recording are operation settings
 //! (`DecideOptions`); the model call runs inside `OperationSettings::scope`,
 //! as `generate_text`'s does. What a provider needs beyond the V4 call options
-//! (images, typed choice values, runtime protocols) goes in its
-//! `provider_options`; what it reports beyond the V4 result (probability
-//! source, confidence) goes in its `provider_metadata`.
+//! (typed choice values, runtime protocols) goes in its `provider_options`;
+//! what it reports beyond the V4 result (probability source, confidence) goes
+//! in its `provider_metadata`.
 
+mod state;
 mod validate;
 
 use async_trait::async_trait;
@@ -29,10 +32,12 @@ use crate::shared::{
 };
 use crate::types::ReasoningEffort;
 
+pub use state::{DecisionModelV4State, DecisionModelV4StatePart, DecisionState, DecisionStatePart};
 pub use validate::{validate_decision_answers, validate_decision_input};
 
-/// Shared state or structured instructions for a decision
-/// (`DecisionModelV4Input`: a string, a JSON object or a JSON array).
+/// Content for decision instructions and criteria descriptions
+/// (`DecisionModelV4Input`, `@ai-sdk/provider@4.0.40 src/decision-model/v4/decision-model-v4-question.ts:4-7`:
+/// a string, a JSON object or a JSON array).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 #[schemars(extend("x-aimux-codec" = "ordered-untagged"))]
@@ -181,17 +186,12 @@ pub type DecisionQuestions = IndexMap<String, DecisionQuestion>;
 
 /// Options passed to [`DecisionModel::do_decide`]
 /// (`DecisionModelV4CallOptions`,
-/// `@ai-sdk/provider@4.0.22 src/decision-model/v4/decision-model-v4-call-options.ts:7-14`).
+/// `@ai-sdk/provider@4.0.40 src/decision-model/v4/decision-model-v4-call-options.ts:6-15`).
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DecisionCallOptions {
-    /// One shared state, even when the value is an array.
-    ///
-    /// Upstream 4.0.40 types this as `DecisionModelV4StatePart[]`; aimux keeps
-    /// the 4.0.22 `DecisionInput` shape because switching to multimodal parts
-    /// changes every decision provider's wire input and the public
-    /// `DecideOptions.state` contract.
-    pub state: DecisionInput,
+    /// Ordered multimodal state parts (`DecisionModelV4State`).
+    pub state: DecisionModelV4State,
     pub questions: DecisionQuestions,
     /// Maximum number of output tokens for the decision call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -210,11 +210,11 @@ pub struct DecisionCallOptions {
 }
 
 impl DecisionCallOptions {
-    /// Call options with only a state and questions.
+    /// Call options with only state parts and questions.
     #[must_use]
-    pub fn new(state: impl Into<DecisionInput>, questions: DecisionQuestions) -> Self {
+    pub fn new(state: DecisionModelV4State, questions: DecisionQuestions) -> Self {
         Self {
-            state: state.into(),
+            state,
             questions,
             max_output_tokens: None,
             reasoning: None,
@@ -353,7 +353,7 @@ pub fn decision_model_properties(model: &dyn DecisionModel) -> Value {
 }
 
 /// The AI SDK's `DecisionUnsupportedQuestionTypeError`
-/// (`@ai-sdk/provider@4.0.22 src/errors/decision-unsupported-question-type-error.ts:10-37`),
+/// (`@ai-sdk/provider@4.0.40 src/errors/decision-unsupported-question-type-error.ts:10-44`),
 /// with its message. The error taxonomy has no variant for it (one would
 /// ripple into the C ABI), so it is reported as unsupported functionality.
 #[must_use]
@@ -366,6 +366,28 @@ pub fn unsupported_question_type_error(
     AiMuxError::UnsupportedFunctionality(format!(
         "Question \"{question_id}\" has type \"{}\", which is not supported by provider \"{provider}\" and model \"{model_id}\".",
         question_type.as_str()
+    ))
+}
+
+/// The AI SDK's `DecisionRefusalError`
+/// (`@ai-sdk/provider@4.0.40 src/errors/decision-refusal-error.ts:10-38`),
+/// with its exact upstream message. Like [`unsupported_question_type_error`],
+/// the error taxonomy keeps the C ABI variant set fixed, reporting this via
+/// [`AiMuxError::Other`].
+#[must_use]
+pub fn decision_refusal_error(question_ids: &[&str], provider: &str, model_id: &str) -> AiMuxError {
+    let noun = if question_ids.len() == 1 {
+        "question"
+    } else {
+        "questions"
+    };
+    let formatted_ids = question_ids
+        .iter()
+        .map(|id| serde_json::to_string(id).unwrap_or_else(|_| format!("\"{id}\"")))
+        .collect::<Vec<_>>()
+        .join(", ");
+    AiMuxError::other(format!(
+        "Decision model \"{model_id}\" from provider \"{provider}\" refused {noun} {formatted_ids}."
     ))
 }
 

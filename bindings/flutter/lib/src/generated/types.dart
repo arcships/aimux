@@ -4803,7 +4803,7 @@ final class CustomPart {
 }
 
 /// Options of [`decide`]: the call options plus the operation settings
-/// (`ai@7.0.128 src/decide/decide.ts:53-61`).
+/// (`ai@7.1.1 src/decide/decide.ts:53-92`).
 final class DecideOptions {
   final Map<String, String>? headers;
 
@@ -4818,7 +4818,7 @@ final class DecideOptions {
   /// Reasoning effort for supported models. Language-model adapters default
   /// to `none`.
   final ReasoningEffort? reasoning;
-  final DecisionInput state;
+  final DecisionState state;
 
   /// Operation deadline (aimux extension).
   final TimeoutConfiguration? timeout;
@@ -4855,7 +4855,7 @@ final class DecideOptions {
       reasoning: json['reasoning'] == null
           ? null
           : ReasoningEffort.fromJson(json['reasoning']),
-      state: DecisionInput.fromJson(json['state']),
+      state: DecisionState.fromJson(json['state']),
       timeout: json['timeout'] == null
           ? null
           : TimeoutConfiguration.fromJson(
@@ -5187,8 +5187,9 @@ final class DecisionDecideRequest {
       };
 }
 
-/// Shared state or structured instructions for a decision
-/// (`DecisionModelV4Input`: a string, a JSON object or a JSON array).
+/// Content for decision instructions and criteria descriptions
+/// (`DecisionModelV4Input`, `@ai-sdk/provider@4.0.40 src/decision-model/v4/decision-model-v4-question.ts:4-7`:
+/// a string, a JSON object or a JSON array).
 sealed class DecisionInput {
   const DecisionInput();
   factory DecisionInput.fromJson(Object? value) {
@@ -5390,6 +5391,154 @@ final class DecisionRounding {
         if (probabilityDecimals != null)
           'probabilityDecimals': probabilityDecimals,
         if (scoreDecimals != null) 'scoreDecimals': scoreDecimals,
+      };
+}
+
+/// Shared text, JSON object, or ordered multimodal parts for a decision
+/// (`ai@7.1.1 src/decide/decision-state.ts:14-17`).
+sealed class DecisionState {
+  const DecisionState();
+  factory DecisionState.fromJson(Object? value) {
+    try {
+      return DecisionStateBranchText.fromJson(value);
+    } catch (_) {
+      // Try the next branch in declaration order.
+    }
+    try {
+      return DecisionStateBranchMap.fromJson(value);
+    } catch (_) {
+      // Try the next branch in declaration order.
+    }
+    return DecisionStateBranchList.fromJson(value);
+  }
+
+  Object? toJson();
+}
+
+final class DecisionStateBranchText extends DecisionState {
+  final String value;
+  const DecisionStateBranchText(this.value);
+  factory DecisionStateBranchText.fromJson(Object? value) =>
+      DecisionStateBranchText(value as String);
+  Object? toJson() => value;
+}
+
+final class DecisionStateBranchMap extends DecisionState {
+  final Map<String, Object?> value;
+  const DecisionStateBranchMap(this.value);
+  factory DecisionStateBranchMap.fromJson(Object? value) =>
+      DecisionStateBranchMap(Map<String, Object?>.from(value as Map));
+  Object? toJson() => value;
+}
+
+final class DecisionStateBranchList extends DecisionState {
+  final List<DecisionStatePart> value;
+  const DecisionStateBranchList(this.value);
+  factory DecisionStateBranchList.fromJson(Object? value) =>
+      DecisionStateBranchList((value as List)
+          .map((item) =>
+              DecisionStatePart.fromJson(item as Map<String, dynamic>))
+          .toList());
+  Object? toJson() => value.map((item) => item.toJson()).toList();
+}
+
+/// One part of a caller-facing [`DecisionState`]
+/// (`ai@7.1.1 src/decide/decision-state.ts:19-22`): text, a file, or JSON data.
+sealed class DecisionStatePart {
+  const DecisionStatePart();
+  String get type;
+  factory DecisionStatePart.fromJson(Map<String, dynamic> json) {
+    switch (json['type']) {
+      case 'text':
+        return DecisionStatePartText.fromJson(json);
+      case 'file':
+        return DecisionStatePartFile.fromJson(json);
+      case 'json':
+        return DecisionStatePartJson.fromJson(json);
+      default:
+        throw FormatException('Unknown DecisionStatePart tag: ${json['type']}');
+    }
+  }
+
+  Map<String, dynamic> toJson();
+}
+
+final class DecisionStatePartText extends DecisionStatePart {
+  final Map<String, Map<String, Object?>>? providerOptions;
+  final String text;
+  const DecisionStatePartText({
+    this.providerOptions,
+    required this.text,
+  });
+  @override
+  String get type => 'text';
+  factory DecisionStatePartText.fromJson(Map<String, dynamic> json) {
+    return DecisionStatePartText(
+      providerOptions: json['providerOptions'] == null
+          ? null
+          : (json['providerOptions'] as Map).map((key, item) =>
+              MapEntry(key as String, Map<String, Object?>.from(item as Map))),
+      text: json['text'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'text',
+        if (providerOptions != null) 'providerOptions': providerOptions,
+        'text': text,
+      };
+}
+
+final class DecisionStatePartFile extends DecisionStatePart {
+  final FilePartData data;
+  final String? filename;
+  final String mediaType;
+  final Map<String, Map<String, Object?>>? providerOptions;
+  const DecisionStatePartFile({
+    required this.data,
+    this.filename,
+    required this.mediaType,
+    this.providerOptions,
+  });
+  @override
+  String get type => 'file';
+  factory DecisionStatePartFile.fromJson(Map<String, dynamic> json) {
+    return DecisionStatePartFile(
+      data: FilePartData.fromJson(json['data']),
+      filename: json['filename'] as String?,
+      mediaType: json['mediaType'] as String,
+      providerOptions: json['providerOptions'] == null
+          ? null
+          : (json['providerOptions'] as Map).map((key, item) =>
+              MapEntry(key as String, Map<String, Object?>.from(item as Map))),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'file',
+        'data': data.toJson(),
+        if (filename != null) 'filename': filename,
+        'mediaType': mediaType,
+        if (providerOptions != null) 'providerOptions': providerOptions,
+      };
+}
+
+final class DecisionStatePartJson extends DecisionStatePart {
+  final Object? value;
+  const DecisionStatePartJson({
+    required this.value,
+  });
+  @override
+  String get type => 'json';
+  factory DecisionStatePartJson.fromJson(Map<String, dynamic> json) {
+    return DecisionStatePartJson(
+      value: json['value'],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': 'json',
+        'value': value,
       };
 }
 

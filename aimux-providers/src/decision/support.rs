@@ -6,9 +6,13 @@ use std::sync::Arc;
 
 use aimux_provider::AiMuxError;
 use aimux_provider::ErrorCause;
-use aimux_provider::decision_model::{DecisionCallOptions, DecisionQuestion};
-use aimux_provider::shared::{ResponseInfo, SharedProviderMetadata};
+use aimux_provider::decision_model::{
+    DecisionCallOptions, DecisionModelV4StatePart, DecisionQuestion,
+};
+use aimux_provider::language_model_message::FilePart;
+use aimux_provider::shared::{FileBytes, FileData, ResponseInfo, SharedProviderMetadata};
 use aimux_provider_utils::HttpRequest;
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -134,6 +138,63 @@ pub(crate) fn inline_image(image: &DecisionImage) -> Result<InlineImage, AiMuxEr
         base64,
         decoded_len,
     })
+}
+
+/// Convert a V4 [`FilePart`] from decision state into a [`DecisionImage`].
+pub(crate) fn state_file_to_decision_image(
+    file: &FilePart,
+    detail: Option<String>,
+) -> Result<DecisionImage, AiMuxError> {
+    if aimux_provider_utils::get_top_level_media_type(&file.media_type) != "image" {
+        return Err(AiMuxError::UnsupportedFunctionality(format!(
+            "'Decision file media type: {}' functionality not supported.",
+            file.media_type
+        )));
+    }
+    let data = match &file.data {
+        FileData::Data {
+            data: FileBytes::Binary(bytes),
+        } => base64::engine::general_purpose::STANDARD.encode(bytes),
+        FileData::Data {
+            data: FileBytes::Base64(b64),
+        } => b64.clone(),
+        FileData::Url { .. } | FileData::Reference { .. } | FileData::Text { .. } => {
+            return Err(AiMuxError::UnsupportedFunctionality(
+                "decision provider requires inline image data for file state parts".into(),
+            ));
+        }
+    };
+    Ok(DecisionImage {
+        data,
+        media_type: file.media_type.clone(),
+        detail,
+    })
+}
+
+/// Split V4 multimodal state parts into the wire `state` JSON value and any
+/// inline image parts for SystemOne / runtime decision endpoints.
+pub(crate) fn extract_state_wire_and_images(
+    state: &[DecisionModelV4StatePart],
+) -> Result<(Value, Vec<DecisionImage>), AiMuxError> {
+    let mut non_file = Vec::new();
+    let mut images = Vec::new();
+    for part in state {
+        match part {
+            DecisionModelV4StatePart::Text(text) => {
+                non_file.push(Value::String(text.text.clone()));
+            }
+            DecisionModelV4StatePart::Json { value } => non_file.push(value.clone()),
+            DecisionModelV4StatePart::File(file) => {
+                images.push(state_file_to_decision_image(file, None)?);
+            }
+        }
+    }
+    let wire_state = match non_file.len() {
+        0 => Value::String(String::new()),
+        1 => non_file.into_iter().next().unwrap_or(Value::Null),
+        _ => Value::Array(non_file),
+    };
+    Ok((wire_state, images))
 }
 
 pub(crate) async fn post<T>(

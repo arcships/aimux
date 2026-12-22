@@ -2597,7 +2597,7 @@ public struct CustomPart: Codable, Equatable, Sendable {
 }
 
 /// Options of [`decide`]: the call options plus the operation settings
-/// (`ai@7.0.128 src/decide/decide.ts:53-61`).
+/// (`ai@7.1.1 src/decide/decide.ts:53-92`).
 public struct DecideOptions: Codable, Equatable, Sendable {
     public var headers: [String: String]?
     /// Maximum output tokens for supported models.
@@ -2609,11 +2609,11 @@ public struct DecideOptions: Codable, Equatable, Sendable {
     /// Reasoning effort for supported models. Language-model adapters default
     /// to `none`.
     public var reasoning: ReasoningEffort?
-    public var state: DecisionInput
+    public var state: DecisionState
     /// Operation deadline (aimux extension).
     public var timeout: TimeoutConfiguration?
 
-    public init(headers: [String: String]? = nil, maxOutputTokens: UInt32? = nil, maxRetries: UInt32? = nil, providerOptions: [String: [String: JSONValue]]? = nil, questions: [String: DecisionQuestion], reasoning: ReasoningEffort? = nil, state: DecisionInput, timeout: TimeoutConfiguration? = nil) {
+    public init(headers: [String: String]? = nil, maxOutputTokens: UInt32? = nil, maxRetries: UInt32? = nil, providerOptions: [String: [String: JSONValue]]? = nil, questions: [String: DecisionQuestion], reasoning: ReasoningEffort? = nil, state: DecisionState, timeout: TimeoutConfiguration? = nil) {
         self.headers = headers
         self.maxOutputTokens = maxOutputTokens
         self.maxRetries = maxRetries
@@ -2647,7 +2647,7 @@ public struct DecideOptions: Codable, Equatable, Sendable {
         self.providerOptions = try c.decodeIfPresent([String: [String: JSONValue]].self, forKey: .providerOptions)
         self.questions = try c.decode([String: DecisionQuestion].self, forKey: .questions)
         self.reasoning = try c.decodeIfPresent(ReasoningEffort.self, forKey: .reasoning)
-        self.state = try c.decode(DecisionInput.self, forKey: .state)
+        self.state = try c.decode(DecisionState.self, forKey: .state)
         self.timeout = try c.decodeIfPresent(TimeoutConfiguration.self, forKey: .timeout)
     }
     public func encode(to encoder: any Encoder) throws {
@@ -2851,8 +2851,9 @@ public struct DecisionDecideRequest: Codable, Equatable, Sendable {
     }
 }
 
-/// Shared state or structured instructions for a decision
-/// (`DecisionModelV4Input`: a string, a JSON object or a JSON array).
+/// Content for decision instructions and criteria descriptions
+/// (`DecisionModelV4Input`, `@ai-sdk/provider@4.0.40 src/decision-model/v4/decision-model-v4-question.ts:4-7`:
+/// a string, a JSON object or a JSON array).
 public indirect enum DecisionInput: Codable, Equatable, Sendable {
     case text(String)
     case map([String: JSONValue])
@@ -2944,6 +2945,79 @@ public struct DecisionRounding: Codable, Equatable, Sendable {
     public init(probabilityDecimals: UInt32? = nil, scoreDecimals: UInt32? = nil) {
         self.probabilityDecimals = probabilityDecimals
         self.scoreDecimals = scoreDecimals
+    }
+}
+
+/// Shared text, JSON object, or ordered multimodal parts for a decision
+/// (`ai@7.1.1 src/decide/decision-state.ts:14-17`).
+public indirect enum DecisionState: Codable, Equatable, Sendable {
+    case text(String)
+    case map([String: JSONValue])
+    case list([DecisionStatePart])
+
+    public init(from decoder: any Decoder) throws {
+        do { let value = try decoder.singleValueContainer().decode(String.self); self = .text(value); return } catch {}
+        do { let value = try decoder.singleValueContainer().decode([String: JSONValue].self); self = .map(value); return } catch {}
+        do { let value = try decoder.singleValueContainer().decode([DecisionStatePart].self); self = .list(value); return } catch {}
+        throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "No matching DecisionState branch"))
+    }
+    public func encode(to encoder: any Encoder) throws {
+        switch self {
+        case .text(let value): try value.encode(to: encoder)
+        case .map(let value): try value.encode(to: encoder)
+        case .list(let value): try value.encode(to: encoder)
+        }
+    }
+}
+
+/// One part of a caller-facing [`DecisionState`]
+/// (`ai@7.1.1 src/decide/decision-state.ts:19-22`): text, a file, or JSON data.
+public indirect enum DecisionStatePart: Codable, Equatable, Sendable {
+    case text(providerOptions: [String: [String: JSONValue]]?, text: String)
+    case file(data: FilePartData, filename: String?, mediaType: String, providerOptions: [String: [String: JSONValue]]?)
+    case json(value: JSONValue)
+    private enum CodingKeys: String, CodingKey {
+        case data = "data"
+        case filename = "filename"
+        case mediaType = "mediaType"
+        case providerOptions = "providerOptions"
+        case text = "text"
+        case type = "type"
+        case value = "value"
+    }
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let tag = try c.decode(String.self, forKey: .type)
+        switch tag {
+        case "file":
+            self = .file(data: try c.decode(FilePartData.self, forKey: .data), filename: try c.decodeIfPresent(String.self, forKey: .filename), mediaType: try c.decode(String.self, forKey: .mediaType), providerOptions: try c.decodeIfPresent([String: [String: JSONValue]].self, forKey: .providerOptions))
+            return
+        case "json":
+            self = .json(value: try c.decode(JSONValue.self, forKey: .value))
+            return
+        case "text":
+            self = .text(providerOptions: try c.decodeIfPresent([String: [String: JSONValue]].self, forKey: .providerOptions), text: try c.decode(String.self, forKey: .text))
+            return
+        default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown DecisionStatePart tag \(tag)"))
+        }
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .text(let v0, let v1):
+            try c.encode("text", forKey: .type)
+            try c.encodeIfPresent(v0, forKey: .providerOptions)
+            try c.encode(v1, forKey: .text)
+        case .file(let v0, let v1, let v2, let v3):
+            try c.encode("file", forKey: .type)
+            try c.encode(v0, forKey: .data)
+            try c.encodeIfPresent(v1, forKey: .filename)
+            try c.encode(v2, forKey: .mediaType)
+            try c.encodeIfPresent(v3, forKey: .providerOptions)
+        case .json(let v0):
+            try c.encode("json", forKey: .type)
+            try c.encode(v0, forKey: .value)
+        }
     }
 }
 

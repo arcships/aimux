@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 
+use aimux_provider::content::FilePartData;
+use aimux_provider::decision_model::{DecisionState, DecisionStatePart};
 use aimux_provider::language_model_message::{
     LanguageModelMessage, ToolPart, ToolResultContent, ToolResultOutput, UserPart,
 };
@@ -56,7 +58,31 @@ pub fn input_has_url_media(input: &InputRecord) -> bool {
     {
         return true;
     }
+    if let Some(state_val) = input.options.get("state")
+        && let Ok(state) = serde_json::from_value::<DecisionState>(state_val.clone())
+        && decision_state_has_url_media(&state)
+    {
+        return true;
+    }
     json_has_external_image_url(&input.options)
+}
+
+fn decision_state_has_url_media(state: &DecisionState) -> bool {
+    let DecisionState::Parts(parts) = state else {
+        return false;
+    };
+    parts.iter().any(|part| match part {
+        DecisionStatePart::File { data, .. } => file_part_data_has_network_url(data),
+        DecisionStatePart::Text { .. } | DecisionStatePart::Json { .. } => false,
+    })
+}
+
+fn file_part_data_has_network_url(data: &FilePartData) -> bool {
+    match data {
+        FilePartData::Tagged(FileData::Url { url, .. }) => is_network_url(url),
+        FilePartData::String(raw) => is_network_url(raw),
+        FilePartData::Tagged(_) | FilePartData::Reference(_) => false,
+    }
 }
 
 fn prompt_has_url_media(prompt: &[LanguageModelMessage]) -> bool {
@@ -111,7 +137,7 @@ fn json_has_external_image_url(value: &Value) -> bool {
 }
 
 fn is_network_url(raw: &str) -> bool {
-    raw.starts_with("http://") || raw.starts_with("https://")
+    Url::parse(raw).is_ok_and(|parsed| matches!(parsed.scheme(), "http" | "https"))
 }
 
 struct SessionState {

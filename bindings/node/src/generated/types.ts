@@ -1386,7 +1386,7 @@ export interface CustomPart {
 
 /**
  * Options of [`decide`]: the call options plus the operation settings
- * (`ai@7.0.128 src/decide/decide.ts:53-61`).
+ * (`ai@7.1.1 src/decide/decide.ts:53-92`).
  */
 export interface DecideOptions {
   headers?: Record<string, string> | null
@@ -1405,7 +1405,7 @@ export interface DecideOptions {
    * to `none`.
    */
   reasoning?: ReasoningEffort | null
-  state: DecisionInput
+  state: DecisionState
   /**
    * Operation deadline (aimux extension).
    */
@@ -1519,8 +1519,9 @@ export interface DecisionDecideRequest {
 }
 
 /**
- * Shared state or structured instructions for a decision
- * (`DecisionModelV4Input`: a string, a JSON object or a JSON array).
+ * Content for decision instructions and criteria descriptions
+ * (`DecisionModelV4Input`, `@ai-sdk/provider@4.0.40 src/decision-model/v4/decision-model-v4-question.ts:4-7`:
+ * a string, a JSON object or a JSON array).
  */
 export type DecisionInput = string | Record<string, unknown> | Array<unknown>
 
@@ -1578,6 +1579,34 @@ export interface DecisionRounding {
   probabilityDecimals?: number | null
   scoreDecimals?: number | null
 }
+
+/**
+ * Shared text, JSON object, or ordered multimodal parts for a decision
+ * (`ai@7.1.1 src/decide/decision-state.ts:14-17`).
+ */
+export type DecisionState = string | Record<string, unknown> | Array<DecisionStatePart>
+
+/**
+ * One part of a caller-facing [`DecisionState`]
+ * (`ai@7.1.1 src/decide/decision-state.ts:19-22`): text, a file, or JSON data.
+ */
+export type DecisionStatePart =
+  | {
+    type: "text"
+    providerOptions?: Record<string, Record<string, unknown>> | null
+    text: string
+  }
+  | {
+    type: "file"
+    data: FilePartData
+    filename?: string | null
+    mediaType: string
+    providerOptions?: Record<string, Record<string, unknown>> | null
+  }
+  | {
+    type: "json"
+    value: unknown
+  }
 
 /**
  * Options passed to [`EmbeddingModel::do_embed`].

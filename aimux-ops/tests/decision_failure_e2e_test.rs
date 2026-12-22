@@ -60,7 +60,7 @@ async fn decide_recorded(
 }
 
 /// Verifies the Schema 3 recording shape of a failed decision.
-fn assert_recorded_failure(recording: Recording, secret: &str) {
+fn assert_recorded_failure(recording: Recording, expected_error_name: &str, secret: &str) {
     assert!(recording.complete);
     assert_eq!(recording.outcome.status, OutcomeStatus::Error);
     assert_eq!(
@@ -69,11 +69,11 @@ fn assert_recorded_failure(recording: Recording, secret: &str) {
             .error
             .as_ref()
             .map(|error| error.name.as_str()),
-        Some("AI_APICallError")
+        Some(expected_error_name)
     );
-    // Provider-synthesized refusal/skipped-question messages do not appear
-    // verbatim in the captured HTTP body, so RFC-0048 §3 records errorDetail
-    // as forbidden: unverified-text while preserving the full response chunks.
+    // Synthesized refusal/skipped-question messages do not appear verbatim in
+    // the captured HTTP body, so RFC-0048 §3 records errorDetail as
+    // forbidden: unverified-text while preserving the full response chunks.
     assert_eq!(
         recording.outcome.error_detail,
         Captured::Forbidden {
@@ -87,9 +87,9 @@ fn assert_recorded_failure(recording: Recording, secret: &str) {
     assert!(!serde_json::to_string(&recording).unwrap().contains(secret));
 }
 
-/// A refused question fails `decide("openai:<id>")`, the native Decisions API
-/// (`ai@7.0.128 src/decide/validate-decision.ts:197-202`: every answer or
-/// none; aimux openai/decision.rs:325-331).
+/// A refused question returns `DecisionAnswer::Refusal` from the native OpenAI
+/// Decisions provider and fails `decide("openai:<id>")` with the upstream
+/// refusal error without retrying (`ai@7.1.1 src/decide/decide.ts:191-196`).
 #[tokio::test]
 async fn a_refusal_fails_the_registry_resolved_openai_decision() {
     let server = MockServer::start().await;
@@ -117,21 +117,20 @@ async fn a_refusal_fails_the_registry_resolved_openai_decision() {
     )
     .await;
 
-    let AiMuxError::ApiCall(api) = &error else {
-        panic!("expected HTTP context, got {error}");
-    };
     assert!(
-        api.message
-            .ends_with("OpenAI declined to answer question \"urgent\""),
-        "{}",
-        api.message
+        matches!(
+            &error,
+            AiMuxError::Other { message, .. }
+                if message == "Decision model \"gpt-6-luna\" from provider \"openai\" refused question \"urgent\"."
+        ),
+        "expected refusal error, got {error:?}"
     );
     assert_eq!(
         server.received_requests().await.unwrap().len(),
         1,
         "not retried"
     );
-    assert_recorded_failure(recording, "decision-secret");
+    assert_recorded_failure(recording, "AI_Error", "decision-secret");
 }
 
 /// A question vLLM skipped under `ask_if` fails `decide("vllm:<id>")`
@@ -174,5 +173,5 @@ async fn a_skipped_question_fails_the_registry_resolved_vllm_decision() {
         1,
         "not retried"
     );
-    assert_recorded_failure(recording, "runtime-secret");
+    assert_recorded_failure(recording, "AI_APICallError", "runtime-secret");
 }

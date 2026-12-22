@@ -4366,7 +4366,7 @@ type CustomPart struct {
 }
 
 // Options of [`decide`]: the call options plus the operation settings
-// (`ai@7.0.128 src/decide/decide.ts:53-61`).
+// (`ai@7.1.1 src/decide/decide.ts:53-92`).
 type DecideOptions struct {
 	Headers map[string]string `json:"headers,omitzero"`
 	// Maximum output tokens for supported models.
@@ -4378,7 +4378,7 @@ type DecideOptions struct {
 	// Reasoning effort for supported models. Language-model adapters default
 	// to `none`.
 	Reasoning *ReasoningEffort `json:"reasoning,omitzero"`
-	State     DecisionInput    `json:"state"`
+	State     DecisionState    `json:"state"`
 	// Operation deadline (aimux extension).
 	Timeout *TimeoutConfiguration `json:"timeout,omitzero"`
 }
@@ -4658,8 +4658,9 @@ func (v *DecisionDecideRequest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Shared state or structured instructions for a decision
-// (`DecisionModelV4Input`: a string, a JSON object or a JSON array).
+// Content for decision instructions and criteria descriptions
+// (`DecisionModelV4Input`, `@ai-sdk/provider@4.0.40 src/decision-model/v4/decision-model-v4-question.ts:4-7`:
+// a string, a JSON object or a JSON array).
 type DecisionInputVariant interface{ isDecisionInput() }
 type DecisionInput struct {
 	Value DecisionInputVariant
@@ -4843,6 +4844,157 @@ func (v DecisionQuestionVariantBoolean) MarshalJSON() ([]byte, error) {
 type DecisionRounding struct {
 	ProbabilityDecimals *uint32 `json:"probabilityDecimals,omitzero"`
 	ScoreDecimals       *uint32 `json:"scoreDecimals,omitzero"`
+}
+
+// Shared text, JSON object, or ordered multimodal parts for a decision
+// (`ai@7.1.1 src/decide/decision-state.ts:14-17`).
+type DecisionStateVariant interface{ isDecisionState() }
+type DecisionState struct {
+	Value DecisionStateVariant
+}
+
+func (v DecisionState) MarshalJSON() ([]byte, error) {
+	return json.Marshal(v.Value)
+}
+
+func (v *DecisionState) UnmarshalJSON(data []byte) error {
+	var err error
+	{
+		var next string
+		if err = decodeUnionBranch(data, &next, false); err == nil {
+			v.Value = DecisionStateBranchText{Value: next}
+			return nil
+		}
+	}
+	{
+		var next map[string]json.RawMessage
+		if err = decodeUnionBranch(data, &next, false); err == nil {
+			v.Value = DecisionStateBranchMap{Value: next}
+			return nil
+		}
+	}
+	{
+		var next []DecisionStatePart
+		if err = decodeUnionBranch(data, &next, false); err == nil {
+			v.Value = DecisionStateBranchList{Value: next}
+			return nil
+		}
+	}
+	return err
+}
+
+type DecisionStateBranchText struct{ Value string }
+
+func (DecisionStateBranchText) isDecisionState() {}
+
+func (v DecisionStateBranchText) MarshalJSON() ([]byte, error) {
+	return json.Marshal(v.Value)
+}
+
+type DecisionStateBranchMap struct{ Value map[string]json.RawMessage }
+
+func (DecisionStateBranchMap) isDecisionState() {}
+
+func (v DecisionStateBranchMap) MarshalJSON() ([]byte, error) {
+	return json.Marshal(v.Value)
+}
+
+type DecisionStateBranchList struct{ Value []DecisionStatePart }
+
+func (DecisionStateBranchList) isDecisionState() {}
+
+func (v DecisionStateBranchList) MarshalJSON() ([]byte, error) {
+	return json.Marshal(v.Value)
+}
+
+// One part of a caller-facing [`DecisionState`]
+// (`ai@7.1.1 src/decide/decision-state.ts:19-22`): text, a file, or JSON data.
+type DecisionStatePartVariant interface{ isDecisionStatePart() }
+type DecisionStatePart struct {
+	Value DecisionStatePartVariant
+}
+
+func (v DecisionStatePart) MarshalJSON() ([]byte, error) {
+	return json.Marshal(v.Value)
+}
+
+func (v *DecisionStatePart) UnmarshalJSON(data []byte) error {
+	var tag struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(data, &tag); err != nil {
+		return err
+	}
+	switch tag.Type {
+	case "file":
+		var next DecisionStatePartVariantFile
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "json":
+		var next DecisionStatePartVariantJSON
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	case "text":
+		var next DecisionStatePartVariantText
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		v.Value = next
+		return nil
+	}
+	return fmt.Errorf("DecisionStatePart: unknown type tag %q", tag.Type)
+}
+
+type DecisionStatePartVariantText struct {
+	ProviderOptions map[string]map[string]json.RawMessage `json:"providerOptions,omitzero"`
+	Text            string                                `json:"text"`
+}
+
+func (DecisionStatePartVariantText) isDecisionStatePart() {}
+
+func (v DecisionStatePartVariantText) MarshalJSON() ([]byte, error) {
+	type plain DecisionStatePartVariantText
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "text", plain: plain(v)})
+}
+
+type DecisionStatePartVariantFile struct {
+	Data            FilePartData                          `json:"data"`
+	Filename        *string                               `json:"filename,omitzero"`
+	MediaType       string                                `json:"mediaType"`
+	ProviderOptions map[string]map[string]json.RawMessage `json:"providerOptions,omitzero"`
+}
+
+func (DecisionStatePartVariantFile) isDecisionStatePart() {}
+
+func (v DecisionStatePartVariantFile) MarshalJSON() ([]byte, error) {
+	type plain DecisionStatePartVariantFile
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "file", plain: plain(v)})
+}
+
+type DecisionStatePartVariantJSON struct {
+	Value json.RawMessage `json:"value"`
+}
+
+func (DecisionStatePartVariantJSON) isDecisionStatePart() {}
+
+func (v DecisionStatePartVariantJSON) MarshalJSON() ([]byte, error) {
+	type plain DecisionStatePartVariantJSON
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		plain
+	}{Type: "json", plain: plain(v)})
 }
 
 // Options passed to [`EmbeddingModel::do_embed`].
@@ -16455,6 +16607,10 @@ func NewDTO(name string) (any, error) {
 		return new(DecisionQuestion), nil
 	case "DecisionRounding":
 		return new(DecisionRounding), nil
+	case "DecisionState":
+		return new(DecisionState), nil
+	case "DecisionStatePart":
+		return new(DecisionStatePart), nil
 	case "EmbeddingCallOptions":
 		return new(EmbeddingCallOptions), nil
 	case "EmbeddingResponse":
