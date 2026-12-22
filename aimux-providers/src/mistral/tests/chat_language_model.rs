@@ -857,6 +857,8 @@ mod do_generate {
         #[tokio::test]
         async fn should_send_reasoning_effort_for_s() {
             for model_id in [
+                "mistral-5-flash",
+                "mistral-5-nano",
                 "mistral-medium-3-5",
                 "mistral-medium-latest",
                 "mistral-vibe-cli-fast",
@@ -907,6 +909,20 @@ mod do_generate {
         async fn should_map_reasoning_none_to_low_for_glm_5_3_models() {
             let body = body_for_reasoning("zai-glm-5-3", ReasoningEffort::None).await;
             assert_match_object(&body, &json!({"reasoning_effort": "low"}));
+        }
+
+        #[tokio::test]
+        async fn should_map_low_high_and_max_for_mistral_5_models() {
+            for model_id in ["mistral-5-flash", "mistral-5-nano"] {
+                for (reasoning, effort) in [
+                    (ReasoningEffort::Low, "low"),
+                    (ReasoningEffort::High, "high"),
+                    (ReasoningEffort::Max, "max"),
+                ] {
+                    let body = body_for_reasoning(model_id, reasoning).await;
+                    assert_match_object(&body, &json!({"reasoning_effort": effort}));
+                }
+            }
         }
     }
 }
@@ -1126,7 +1142,7 @@ mod do_stream {
                 "finishReason": {"unified": "stop", "raw": "stop"},
                 "usage": {
                     "inputTokens": {"total": 20, "noCache": 20},
-                    "outputTokens": {"total": 2, "text": 2},
+                    "outputTokens": {"total": 2, "text": 0, "reasoning": 7},
                     "raw": {
                         "prompt_tokens": 20,
                         "completion_tokens": 2,
