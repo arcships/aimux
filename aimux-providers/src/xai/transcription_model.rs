@@ -458,6 +458,7 @@ mod stream {
             &xai,
         )?;
         let ws_url = url.to_string();
+        let abort_signal = options.abort_signal.clone();
         // Upstream opens the socket while it builds the stream and reports a
         // connect failure on the stream, not from doStream.
         let connected = ws_connect(&WebSocketRequest::for_transcription(
@@ -506,8 +507,25 @@ mod stream {
                         audio.next().await
                     }
                 };
+                let aborted = async {
+                    if let Some(signal) = &abort_signal {
+                        signal.cancelled().await;
+                    } else {
+                        std::future::pending::<()>().await;
+                    }
+                };
                 tokio::select! {
                     biased;
+
+                    () = aborted => {
+                        let error = match &abort_signal {
+                            Some(signal) => AiMuxError::from_abort_signal(signal),
+                            None => AiMuxError::Aborted("request aborted".into()),
+                        };
+                        ws.close().await;
+                        yield Err(error);
+                        break;
+                    }
 
                     chunk = audio_next => {
                         let sent = match chunk {

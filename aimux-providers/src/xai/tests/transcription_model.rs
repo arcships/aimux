@@ -957,6 +957,7 @@ mod do_stream {
     use std::sync::atomic::Ordering;
     use std::time::Duration;
 
+    use aimux_provider::AbortSignal;
     use aimux_provider::error::AiMuxError;
     use aimux_provider::transcription_model::{
         InputAudioFormat, TranscriptionStreamOptions, TranscriptionStreamPart,
@@ -1365,6 +1366,43 @@ mod do_stream {
         assert!(
             handle.frames().contains(&Frame::Close),
             "no Close frame was sent when the stream was cancelled"
+        );
+        assert!(
+            cancelled.load(Ordering::SeqCst),
+            "the audio stream is cancelled"
+        );
+    }
+
+    /// An `AbortSignal` fired mid-session closes the WebSocket and ends the
+    /// stream with an `Aborted` error.
+    #[tokio::test]
+    async fn should_abort_an_active_stream_and_close_the_web_socket() {
+        let (handle, socket) = new_socket();
+        let connector = MockConnector::with_socket(socket);
+        let (audio, cancelled) = Audio::new(vec![vec![1, 2, 3]], false);
+
+        let abort = AbortSignal::new();
+        let mut options = stream_options(audio, None);
+        options.abort_signal = Some(abort.clone());
+
+        let result = transcription_model_with(connector, None)
+            .do_stream(options)
+            .expect("the model has do_stream")
+            .await
+            .expect("do_stream succeeds");
+
+        let collecting = tokio::spawn(result.stream.collect::<Vec<_>>());
+        handle.message(json!({ "type": "transcript.created" }));
+        settle(|| handle.frames().len() == 1).await;
+
+        abort.abort();
+        let parts = finished(collecting).await;
+
+        let error = first_error(&parts);
+        assert!(matches!(error, AiMuxError::Aborted(_)), "{error:?}");
+        assert!(
+            handle.frames().contains(&Frame::Close),
+            "the socket is closed after the abort"
         );
         assert!(
             cancelled.load(Ordering::SeqCst),
