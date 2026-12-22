@@ -2,11 +2,13 @@
 //!
 //! The SystemOne wire is the V4 decision shape under other names: a question
 //! map keyed by id, Choice criteria keyed by label, Score criteria as an
-//! ordered list, and `noul` for Boolean.
+//! ordered list, `box` for Box, and `noul` for Boolean.
 use std::collections::HashMap;
 
 use aimux_provider::AiMuxError;
 use aimux_provider::decision_model::*;
+use aimux_provider::shared::SharedProviderMetadata;
+use aimux_provider::types::Warning;
 use indexmap::IndexMap;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -37,8 +39,17 @@ pub(crate) fn request_body(
     state: &Value,
     options: &DecisionCallOptions,
 ) -> Result<Value, AiMuxError> {
+    request_body_with_state(model_id, state.clone(), None, &options.questions)
+}
+
+pub(crate) fn request_body_with_state(
+    model_id: &str,
+    state: Value,
+    assets: Option<Map<String, Value>>,
+    decision_questions: &DecisionQuestions,
+) -> Result<Value, AiMuxError> {
     let mut questions = Map::new();
-    for (id, question) in &options.questions {
+    for (id, question) in decision_questions {
         let mut body = Map::new();
         match question {
             DecisionQuestion::Boolean {
@@ -83,11 +94,16 @@ pub(crate) fn request_body(
         }
         questions.insert(id.clone(), Value::Object(body));
     }
-    Ok(json!({
-        "model": model_id,
-        "state": state,
-        "questions": questions,
-    }))
+    let mut root = Map::new();
+    root.insert("model".into(), json!(model_id));
+    root.insert("state".into(), state);
+    if let Some(assets) = assets
+        && !assets.is_empty()
+    {
+        root.insert("assets".into(), Value::Object(assets));
+    }
+    root.insert("questions".into(), Value::Object(questions));
+    Ok(Value::Object(root))
 }
 
 #[derive(Deserialize)]
@@ -111,7 +127,8 @@ enum WireAnswer {
     Box {
         #[serde(rename = "box")]
         box_: DecisionBox,
-        confidence: f64,
+        #[serde(default)]
+        confidence: Option<f64>,
     },
 }
 
@@ -200,8 +217,10 @@ pub(crate) fn convert_response(
                 }
             }
             (DecisionQuestion::Box { .. }, WireAnswer::Box { box_, confidence }) => {
-                extras.insert(id.clone(), json!({"confidence": confidence}));
-                confidences.insert(id.clone(), json!(confidence));
+                if let Some(confidence) = confidence {
+                    extras.insert(id.clone(), json!({"confidence": confidence}));
+                    confidences.insert(id.clone(), json!(confidence));
+                }
                 DecisionAnswer::Box { box_ }
             }
             _ => {
@@ -239,5 +258,157 @@ pub(crate) fn convert_response(
         warnings: unsupported_native_call_warnings(request, provider),
         provider_metadata: Some(metadata),
         response: Some(response_info(Some(&data.model), headers, raw)),
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum TypeSafeWireAnswer {
+    Noul {
+        noul: f64,
+    },
+    Choice {
+        choice: String,
+        probabilities: IndexMap<String, f64>,
+        #[serde(default)]
+        confidence: Option<f64>,
+    },
+    Score {
+        score: f64,
+        #[serde(default)]
+        legend: Option<IndexMap<String, Value>>,
+        probabilities: IndexMap<String, f64>,
+        #[serde(default)]
+        confidence: Option<f64>,
+    },
+    Box {
+        #[serde(rename = "box")]
+        box_: DecisionBox,
+        #[serde(default)]
+        confidence: Option<f64>,
+    },
+}
+
+#[derive(Deserialize)]
+pub(crate) struct TypeSafeWireResponse {
+    #[serde(default)]
+    model: Option<String>,
+    answers: IndexMap<String, Option<TypeSafeWireAnswer>>,
+    #[serde(default)]
+    usage: Option<WireUsage>,
+}
+
+/// Convert an `@ai-sdk/typesafe-ai` SystemOne response into V4 `DecisionResult`,
+/// exposing `providerMetadata.<metadata_namespace>.{confidence, legend}` and warnings.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn convert_typesafe_response(
+    metadata_namespace: &str,
+    model_id: &str,
+    request: &DecisionCallOptions,
+    data: TypeSafeWireResponse,
+    raw: Value,
+    headers: HashMap<String, String>,
+    rounding: Option<DecisionRounding>,
+    warnings: Vec<Warning>,
+) -> Result<DecisionResult, AiMuxError> {
+    let provider = "typesafe.decision";
+    let mut wire = data.answers;
+    let mut answers = IndexMap::new();
+    let mut confidence_map = Map::new();
+    let mut legend_map = Map::new();
+
+    for (id, question) in &request.questions {
+        let answer = wire
+            .shift_remove(id)
+            .ok_or_else(|| invalid(format!("{provider} omitted the answer to question {id:?}")))?
+            .ok_or_else(|| invalid(format!("{provider} returned no answer to question {id:?}")))?;
+        let converted = match (question, answer) {
+            (DecisionQuestion::Boolean { .. }, TypeSafeWireAnswer::Noul { noul }) => {
+                DecisionAnswer::Boolean { probability: noul }
+            }
+            (
+                DecisionQuestion::Choice { .. },
+                TypeSafeWireAnswer::Choice {
+                    choice,
+                    probabilities,
+                    confidence,
+                },
+            ) => {
+                if let Some(c) = confidence {
+                    confidence_map.insert(id.clone(), json!(c));
+                }
+                DecisionAnswer::Choice {
+                    choice,
+                    probabilities: Some(probabilities),
+                }
+            }
+            (
+                DecisionQuestion::Score { .. },
+                TypeSafeWireAnswer::Score {
+                    score,
+                    legend,
+                    probabilities,
+                    confidence,
+                },
+            ) => {
+                if let Some(c) = confidence {
+                    confidence_map.insert(id.clone(), json!(c));
+                }
+                if let Some(legend) = legend {
+                    legend_map.insert(id.clone(), json!(legend));
+                }
+                DecisionAnswer::Score {
+                    score,
+                    probabilities: Some(probabilities),
+                }
+            }
+            (DecisionQuestion::Box { .. }, TypeSafeWireAnswer::Box { box_, confidence }) => {
+                if let Some(c) = confidence {
+                    confidence_map.insert(id.clone(), json!(c));
+                }
+                DecisionAnswer::Box { box_ }
+            }
+            _ => {
+                return Err(invalid(format!(
+                    "{provider} answered question {id:?} with the wrong type"
+                )));
+            }
+        };
+        answers.insert(id.clone(), converted);
+    }
+    if let Some(id) = wire.keys().next() {
+        return Err(invalid(format!(
+            "{provider} answered a question that was not asked: {id:?}"
+        )));
+    }
+
+    validate_decision_answers(&request.questions, &answers, rounding)?;
+
+    let mut meta = Map::new();
+    meta.insert("confidence".into(), Value::Object(confidence_map));
+    meta.insert("legend".into(), Value::Object(legend_map));
+    let response_model = data
+        .model
+        .as_deref()
+        .filter(|m| !m.trim().is_empty())
+        .unwrap_or(model_id);
+    let usage = data
+        .usage
+        .map(|u| DecisionUsage {
+            input_tokens: u.input_tokens,
+            output_tokens: u.output_tokens,
+        })
+        .unwrap_or_default();
+
+    Ok(DecisionResult {
+        answers,
+        rounding,
+        usage: Some(usage),
+        warnings,
+        provider_metadata: Some(SharedProviderMetadata::from([(
+            metadata_namespace.into(),
+            meta,
+        )])),
+        response: Some(response_info(Some(response_model), headers, raw)),
     })
 }

@@ -128,6 +128,7 @@ fn offline_provider_catalog_includes_expected_entries_and_excludes_unavailable_o
         "openrouter",
         "snowflake",
         "snowflake_cortex",
+        "typesafe",
         "xai",
     ] {
         assert!(
@@ -233,6 +234,26 @@ async fn offline_providers_never_read_poisoned_env_vars_and_route_only_through_i
         format!("Bearer {OFFLINE_API_KEY}")
     );
 
+    // Offline typesafe provider also routes strictly through injected fetch via default_providers.
+    let ts_capture = CaptureFetch::new(
+        br#"{"model":"jev-1","answers":{},"usage":{"input_tokens":1,"output_tokens":1}}"#,
+    );
+    let ts_provider = create_offline_provider("typesafe", ts_capture.clone()).unwrap();
+    let ts_model = ts_provider.decision_model("jev-latest").unwrap().unwrap();
+    let _ = ts_model.do_decide(&decide_opts).await;
+    let ts_seen = ts_capture.take();
+    assert_eq!(ts_seen.len(), 1);
+    assert_eq!(ts_seen[0].url.path(), "/v1/systemone");
+    assert_eq!(
+        ts_seen[0]
+            .headers
+            .get("authorization")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        format!("Bearer {OFFLINE_API_KEY}")
+    );
+
     // Direct JevConfig::with_fetch builder also works independently.
     let direct_capture = CaptureFetch::new(b"{}");
     let direct = JevProvider::new(JevConfig::new("direct-key").with_fetch(direct_capture.clone()));
@@ -251,7 +272,10 @@ fn offline_provider_name_and_exchange_policy_tables_cover_packages_and_presets()
         ("anthropic.messages", Some("anthropic")),
         ("anthropic.evaluation", Some("anthropic")),
         ("google.generative-ai", Some("google")),
+        ("google.decision", Some("google")),
         ("google.evaluation", Some("google")),
+        ("google.vertex.decision", Some("google_vertex")),
+        ("vertex.decision", Some("google_vertex")),
         ("codex.responses", Some("codex")),
         ("cohere.chat", Some("cohere")),
         ("deepseek.chat", Some("deepseek")),
@@ -260,6 +284,8 @@ fn offline_provider_name_and_exchange_policy_tables_cover_packages_and_presets()
         ("mistral.chat", Some("mistral")),
         ("xai.responses", Some("xai")),
         ("jev", Some("jev")),
+        ("typesafe", Some("typesafe")),
+        ("typesafe.decision", Some("typesafe")),
         ("openrouter.chat", Some("openrouter")),
         ("openrouter", Some("openrouter")),
         ("openrouter.completion", Some("openrouter")),
@@ -340,6 +366,16 @@ fn offline_provider_name_and_exchange_policy_tables_cover_packages_and_presets()
     assert_eq!(
         elevenlabs.classify_header("xi-api-key"),
         HeaderClass::Authentication
+    );
+
+    let typesafe = exchange_policy("typesafe.decision");
+    assert_eq!(
+        typesafe.classify_header("typesafe-danger-zone-images"),
+        HeaderClass::Semantic
+    );
+    assert_eq!(
+        typesafe.classify_header("typesafe-danger-zone-long-context"),
+        HeaderClass::Semantic
     );
 
     assert_eq!(exchange_policy("unknown-custom"), BASELINE_EXCHANGE_POLICY);

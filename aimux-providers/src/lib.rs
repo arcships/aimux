@@ -175,7 +175,11 @@ mod descriptors;
 pub mod google;
 pub mod groq;
 pub mod jev;
-pub use jev::{JevConfig, JevDecisionModel, JevProvider};
+pub use jev as typesafe;
+pub use jev::{
+    JevConfig, JevDecisionModel, JevProvider, TypeSafeAiDecisionModel, TypeSafeAiProvider,
+    TypeSafeAiProviderSettings, create_typesafe_ai, typesafe_ai,
+};
 pub mod mistral;
 mod offline;
 pub use offline::{
@@ -259,9 +263,9 @@ pub use cohere::{
     CohereRerankingModel, cohere, create_cohere,
 };
 pub use google::{
-    GoogleEmbeddingModel, GoogleFiles, GoogleImageModel, GoogleImageSettings, GoogleModel,
-    GoogleProvider, GoogleProviderSettings, GoogleSpeechModel, GoogleTranscriptionModel,
-    GoogleVideoModel, create_google, google,
+    GoogleDecisionModel, GoogleDecisionResolution, GoogleEmbeddingModel, GoogleFiles,
+    GoogleImageModel, GoogleImageSettings, GoogleModel, GoogleProvider, GoogleProviderSettings,
+    GoogleSpeechModel, GoogleTranscriptionModel, GoogleVideoModel, create_google, google,
 };
 pub use mistral::{
     MistralEmbeddingModel, MistralModel, MistralProvider, MistralProviderSettings,
@@ -274,7 +278,7 @@ pub use openai::{
 };
 pub use vertex::{
     GoogleAuthOptions, GoogleAuthScopes, VertexAnthropicModel, VertexAnthropicProvider,
-    VertexAnthropicProviderSettings, VertexEmbeddingModel, VertexImageModel,
+    VertexAnthropicProviderSettings, VertexDecisionModel, VertexEmbeddingModel, VertexImageModel,
     VertexMaasProviderSettings, VertexModel, VertexPartnerProviderSettings, VertexProvider,
     VertexProviderSettings, VertexTranscriptionModel, VertexVideoModel, VertexXaiProvider,
     VertexXaiProviderSettings, create_google_vertex, create_google_vertex_anthropic,

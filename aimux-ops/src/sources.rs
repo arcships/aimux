@@ -102,6 +102,11 @@ pub(crate) const UPSTREAM_SOURCES: &[(&str, &str, &str)] = &[
         "sha512-uo+8dBXdAMFSszHEKz29N3iY8WtK5fQQytcw4DDXPAfxq8vCfmVfq7bOJiAJpRCfBTihQKWVQd2Pc/2UTuctEg==",
     ),
     (
+        "@ai-sdk/typesafe-ai",
+        "3.0.58",
+        "sha512-COKD1h7xoffs/03pN81it1W2fv7jHplXLZYli86mVL6NZ8JzY7sJNtLgTPS9bglxypS2q6b0vDpoQEEgvlCj3A==",
+    ),
+    (
         "@ai-sdk/xai",
         "5.0.57",
         "sha512-29uh+clwhezh1kwtGrXVsAMEp8e0S/j27NIbxH6q0435pOzKc4UXpkdVfS3QW9xpNgliYFhnx5UxxJiNuJObAA==",

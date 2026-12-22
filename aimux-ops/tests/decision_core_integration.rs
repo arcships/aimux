@@ -161,16 +161,33 @@ async fn invalid_requests_never_reach_http() {
             Err(AiMuxError::InvalidArgument { .. })
         ));
     }
-    let mut provider_options = jev_options();
-    provider_options.provider_options = Some(
+    // Invalid TypeSafe option types fail before any HTTP request.
+    let mut invalid_long_context = jev_options();
+    invalid_long_context.provider_options = Some(
         [(
             "jev".to_string(),
-            json!({"x": 1}).as_object().unwrap().clone(),
+            json!({"longContext": "yes"}).as_object().unwrap().clone(),
         )]
         .into(),
     );
     assert!(matches!(
-        decide(jev_model(&server).as_ref(), provider_options).await,
+        decide(jev_model(&server).as_ref(), invalid_long_context).await,
+        Err(AiMuxError::InvalidArgument { .. })
+    ));
+    // Unsupported image media type fails before any HTTP request.
+    let mut bad_image = jev_options();
+    bad_image.provider_options = Some(
+        [(
+            "typesafe".to_string(),
+            json!({"images": [{"data": "AAAA", "mediaType": "image/webp"}]})
+                .as_object()
+                .unwrap()
+                .clone(),
+        )]
+        .into(),
+    );
+    assert!(matches!(
+        decide(jev_model(&server).as_ref(), bad_image).await,
         Err(AiMuxError::UnsupportedFunctionality(_))
     ));
     assert!(server.received_requests().await.unwrap().is_empty());

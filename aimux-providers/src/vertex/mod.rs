@@ -31,7 +31,8 @@ pub use partner_provider::{
     VertexMaasProviderSettings, VertexPartnerProviderSettings, VertexXaiProviderSettings,
 };
 pub use provider_base::{
-    VertexModel, VertexProvider, VertexProviderSettings, create_google_vertex, google_vertex,
+    VertexDecisionModel, VertexModel, VertexProvider, VertexProviderSettings, create_google_vertex,
+    google_vertex,
 };
 pub use transcription_model::VertexTranscriptionModel;
 pub use video_model::VertexVideoModel;

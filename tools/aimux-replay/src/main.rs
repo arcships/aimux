@@ -286,6 +286,16 @@ fn replay_registry(provider_id: &str, api_key: Option<&str>) -> Result<ProviderR
             provider_id.to_string(),
             Arc::new(aimux_providers::JevProvider::new(config)),
         );
+    } else if provider_id == "typesafe" {
+        providers.insert(
+            provider_id.to_string(),
+            Arc::new(aimux_providers::create_typesafe_ai(
+                aimux_providers::TypeSafeAiProviderSettings {
+                    api_key: api_key.map(|key| key.to_string().into()),
+                    ..Default::default()
+                },
+            )?),
+        );
     } else if let Some(key) = api_key {
         providers.insert(
             provider_id.to_string(),
@@ -446,6 +456,14 @@ mod tests {
         assert!(
             registry
                 .provider("jev")
+                .unwrap()
+                .decision_model("m")
+                .is_some_and(|model| model.is_ok())
+        );
+        let registry = replay_registry("typesafe", Some("k")).unwrap();
+        assert!(
+            registry
+                .provider("typesafe")
                 .unwrap()
                 .decision_model("m")
                 .is_some_and(|model| model.is_ok())

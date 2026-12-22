@@ -19,7 +19,6 @@ use crate::default_providers::{
     provider_reads_ambient_credentials,
 };
 use crate::descriptors::native_default_base_url;
-use crate::jev::{JevConfig, JevProvider};
 use crate::preset::{self, PresetDescriptor, PresetSettings};
 
 /// Fixed placeholder API key installed by [`create_offline_provider`].
@@ -117,6 +116,17 @@ const X_API_KEY_POLICY: ExchangePolicy = ExchangePolicy {
     authentication_query: &[],
 };
 
+const TYPESAFE_POLICY: ExchangePolicy = ExchangePolicy {
+    version: 1,
+    authentication_headers: &[],
+    semantic_headers: &[
+        "typesafe-danger-zone-images",
+        "typesafe-danger-zone-long-context",
+    ],
+    nonsemantic_headers: &[],
+    authentication_query: &[],
+};
+
 /// Sorted list of every built-in provider name supported by [`create_offline_provider`].
 #[must_use]
 pub fn offline_provider_names() -> Vec<&'static str> {
@@ -124,7 +134,6 @@ pub fn offline_provider_names() -> Vec<&'static str> {
         .into_iter()
         .filter(|name| is_offline_provider_supported(name))
         .collect();
-    names.push("jev");
     names.sort_unstable();
     names.dedup();
     names
@@ -134,7 +143,7 @@ pub fn offline_provider_names() -> Vec<&'static str> {
 #[must_use]
 pub fn is_offline_provider_supported(name: &str) -> bool {
     let name = canonical_provider_name(name);
-    if name == "jev" || name == "codex" {
+    if name == "codex" {
         return true;
     }
     if is_offline_excluded(name) {
@@ -148,11 +157,11 @@ pub fn is_offline_provider_supported(name: &str) -> bool {
         .is_some()
 }
 
-/// Returns `true` when `name` is a known built-in package, preset, `"jev"`, or
+/// Returns `true` when `name` is a known built-in package, preset, or
 /// `"openai_compatible"`.
 #[must_use]
 pub fn is_known_provider(name: &str) -> bool {
-    name == "jev" || name == "openai_compatible" || provider_name(name).is_some()
+    name == "openai_compatible" || provider_name(name).is_some()
 }
 
 /// Builds an offline [`Provider`] instance for `name` using [`OFFLINE_API_KEY`],
@@ -169,11 +178,6 @@ pub fn create_offline_provider(
     fetch: FetchFunction,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
     let canonical = canonical_provider_name(name);
-    if canonical == "jev" {
-        return Ok(Arc::new(JevProvider::new(
-            JevConfig::new(OFFLINE_API_KEY).with_fetch(fetch),
-        )));
-    }
     if canonical == "codex" {
         return Ok(Arc::new(create_codex(CodexProviderSettings {
             mode: CodexMode::ApiKey(Some(Resolvable::Value(OFFLINE_API_KEY.to_owned()))),
@@ -256,6 +260,7 @@ pub fn exchange_policy(model_provider: &str) -> ExchangePolicy {
         return GOOGLE_POLICY;
     }
     match offline_provider_name(model_provider) {
+        Some("jev" | "typesafe") => TYPESAFE_POLICY,
         Some("anthropic" | "anthropic_aws") => ANTHROPIC_POLICY,
         Some("openai") => OPENAI_POLICY,
         Some("codex") => CODEX_POLICY,
@@ -309,6 +314,7 @@ fn replace_template_placeholders(input: &str, replacement: &str) -> Option<Strin
 fn native_model_provider_package(model_provider: &str) -> Option<&'static str> {
     match model_provider {
         "jev" => Some("jev"),
+        "typesafe" | "typesafe.decision" => Some("typesafe"),
         "openai"
         | "openai.chat"
         | "openai.responses"
@@ -326,14 +332,17 @@ fn native_model_provider_package(model_provider: &str) -> Option<&'static str> {
         "google.generative-ai"
         | "google.generative-ai.speech"
         | "google.generative-ai.transcription"
+        | "google.decision"
         | "google.evaluation" => Some("google"),
         "google.vertex"
         | "google.vertex.chat"
+        | "google.vertex.decision"
         | "google.vertex.embedding"
         | "google.vertex.image"
         | "google.vertex.video"
         | "google.vertex.transcription"
         | "vertex.chat"
+        | "vertex.decision"
         | "vertex.embedding"
         | "vertex.image"
         | "vertex.video"
