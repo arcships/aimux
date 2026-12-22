@@ -15,10 +15,10 @@ use aimux_provider::options::{CallOptions, ResponseFormat};
 use aimux_provider::result::{
     GenerateContent, GenerateResult, ReasoningOutput, Source, StreamResult,
 };
-use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::{
-    FinishReason, FinishReasonUnified, ReasoningEffort, ResponseMetadata, Usage, Warning,
+    FinishReason, FinishReasonUnified, ProviderMetadata, ReasoningEffort, ResponseMetadata, Usage,
+    Warning,
 };
 
 use aimux_provider_utils::{Transformer, pipe_through};
@@ -26,9 +26,10 @@ use aimux_provider_utils::{Transformer, pipe_through};
 use crate::shared::EndpointConfig;
 use crate::stream::{Controller, Emit, FINISH_ERROR, StreamContext};
 
-use super::api_types::{ChatResponse, StreamEvent};
+use super::api_types::{ChatResponse, CohereLogprob, StreamEvent};
+use super::chat_language_model_options::CohereChatOptions;
 use super::convert_to_chat_prompt::convert_prompt_to_cohere;
-use super::convert_usage::convert_usage;
+use super::convert_usage::{UsageResponse, convert_usage};
 use super::map_finish_reason::parse_finish_reason;
 use super::prepare_tools::prepare_tools;
 use std::sync::Arc;
@@ -207,6 +208,8 @@ impl LanguageModel for CohereModel {
             .usage
             .as_ref()
             .map_or_else(aimux_provider::types::Usage::default, convert_usage);
+        let provider_metadata =
+            chat_provider_metadata(data.logprobs.as_deref(), data.usage.as_ref());
 
         Ok(GenerateResult {
             structured_output_text: None,
@@ -214,7 +217,7 @@ impl LanguageModel for CohereModel {
             finish_reason,
             usage,
             warnings: body_result.warnings,
-            provider_metadata: None,
+            provider_metadata,
             response: Some(aimux_provider::shared::ResponseInfo {
                 id: data.generation_id,
                 timestamp: None,
@@ -274,10 +277,12 @@ impl LanguageModel for CohereModel {
 struct CohereChatStream {
     ctx: StreamContext,
     final_usage: Usage,
+    final_usage_response: Option<UsageResponse>,
     /// `other` until a chunk says otherwise.
     finish_reason: Option<FinishReason>,
     pending_tool_call: Option<PendingToolCall>,
     is_reasoning: bool,
+    logprobs: Vec<CohereLogprob>,
 }
 
 impl Transformer for CohereChatStream {
@@ -336,6 +341,9 @@ impl Transformer for CohereChatStream {
                 }
             }
             "content-delta" => {
+                if let Some(logprobs) = parsed.logprobs {
+                    self.logprobs.push(logprobs);
+                }
                 let content = parsed
                     .delta
                     .as_ref()
@@ -429,7 +437,10 @@ impl Transformer for CohereChatStream {
                 let delta = parsed.delta.unwrap();
                 self.finish_reason =
                     Some(parse_finish_reason(delta.finish_reason.as_ref().unwrap()));
-                self.final_usage = convert_usage(delta.usage.as_ref().unwrap());
+                if let Some(usage) = delta.usage {
+                    self.final_usage = convert_usage(&usage);
+                    self.final_usage_response = Some(usage);
+                }
             }
             _ => {}
         }
@@ -443,6 +454,13 @@ impl Transformer for CohereChatStream {
         ) {
             return;
         }
+        let logprobs = if self.logprobs.is_empty() {
+            None
+        } else {
+            Some(self.logprobs.as_slice())
+        };
+        let provider_metadata =
+            chat_provider_metadata(logprobs, self.final_usage_response.as_ref());
         controller.enqueue(StreamPart::Finish {
             // A clean end without the provider's completion signal is
             // interrupted.
@@ -451,8 +469,56 @@ impl Transformer for CohereChatStream {
                 raw: None,
             }),
             usage: self.final_usage,
-            provider_metadata: None,
+            provider_metadata,
         });
+    }
+}
+
+/// `providerMetadata.cohere` of one chat response: `billedUnits` when
+/// `usage.billed_units` has known units, and `logprobs` when requested.
+fn chat_provider_metadata(
+    logprobs: Option<&[CohereLogprob]>,
+    usage: Option<&UsageResponse>,
+) -> Option<ProviderMetadata> {
+    let billed_units = get_billed_units(usage);
+    if billed_units.is_none() && logprobs.is_none() {
+        return None;
+    }
+    let mut payload = serde_json::Map::new();
+    if let Some(billed_units) = billed_units {
+        payload.insert("billedUnits".to_string(), billed_units);
+    }
+    if let Some(logprobs) = logprobs {
+        payload.insert(
+            "logprobs".to_string(),
+            Value::Array(logprobs.iter().map(CohereLogprob::to_value).collect()),
+        );
+    }
+    Some(super::chat_language_model_options::cohere_metadata(
+        Value::Object(payload),
+    ))
+}
+
+/// `getBilledUnits`: known units only, keys Cohere omits stay absent.
+fn get_billed_units(usage: Option<&UsageResponse>) -> Option<Value> {
+    let units = usage?.billed_units.as_ref()?;
+    let mut object = serde_json::Map::new();
+    if let Some(input_tokens) = units.input_tokens {
+        object.insert("inputTokens".to_string(), json!(input_tokens));
+    }
+    if let Some(output_tokens) = units.output_tokens {
+        object.insert("outputTokens".to_string(), json!(output_tokens));
+    }
+    if let Some(search_units) = units.search_units {
+        object.insert("searchUnits".to_string(), json!(search_units));
+    }
+    if let Some(classifications) = units.classifications {
+        object.insert("classifications".to_string(), json!(classifications));
+    }
+    if object.is_empty() {
+        None
+    } else {
+        Some(Value::Object(object))
     }
 }
 
@@ -492,6 +558,8 @@ pub fn build_request_body(
     stream: bool,
 ) -> Result<RequestBodyResult, AiMuxError> {
     let mut warnings: Vec<Warning> = Vec::new();
+    let cohere: Option<CohereChatOptions> =
+        super::chat_language_model_options::parse(options.provider_options.as_ref())?;
     let converted = convert_prompt_to_cohere(&options.prompt, &mut warnings)?;
 
     let mut body = json!({
@@ -505,6 +573,29 @@ pub fn build_request_body(
 
     if !converted.documents.is_empty() {
         body["documents"] = json!(converted.documents);
+    }
+
+    // Provider options.
+    if let Some(cohere) = &cohere {
+        if let Some(safety_mode) = cohere.safety_mode {
+            body["safety_mode"] = json!(safety_mode.as_str());
+        }
+        if let Some(citation_options) = &cohere.citation_options {
+            let mut object = serde_json::Map::new();
+            if let Some(mode) = citation_options.mode {
+                object.insert("mode".to_string(), json!(mode.as_str()));
+            }
+            body["citation_options"] = Value::Object(object);
+        }
+        if let Some(strict_tools) = cohere.strict_tools {
+            body["strict_tools"] = json!(strict_tools);
+        }
+        if let Some(logprobs) = cohere.logprobs {
+            body["logprobs"] = json!(logprobs);
+        }
+        if let Some(priority) = &cohere.priority {
+            body["priority"] = Value::Number(priority.clone());
+        }
     }
 
     if let Some(max_tokens) = options.max_output_tokens {
@@ -558,7 +649,7 @@ pub fn build_request_body(
 
     // Reasoning / thinking.
     if let Some(thinking) =
-        resolve_cohere_thinking(options.reasoning, &options.provider_options, &mut warnings)?
+        resolve_cohere_thinking(options.reasoning, cohere.as_ref(), &mut warnings)
     {
         body["thinking"] = thinking;
     }
@@ -569,44 +660,36 @@ pub fn build_request_body(
 // ── Reasoning / thinking ────────────────────────────────────────────────────
 
 /// Resolve the Cohere `thinking` config from the top-level `reasoning` option
-/// and `providerOptions.cohere.thinking`.
+/// and the already parsed `providerOptions.cohere.thinking`.
 ///
 /// Mirrors the TS `resolveCohereThinking`:
 /// - `providerOptions.cohere.thinking` wins over top-level `reasoning`.
 /// - `reasoning: None` (not specified) → no `thinking` field.
 /// - `reasoning: "none"` → `{ type: "disabled" }`.
 /// - other reasoning levels → `{ type: "enabled", token_budget: <n> }`.
-///
-/// # Errors
-/// `InvalidArgument` "invalid cohere provider options" when
-/// `providerOptions.cohere` does not match `cohereLanguageModelChatOptions`.
 pub fn resolve_cohere_thinking(
     reasoning: Option<ReasoningEffort>,
-    provider_options: &Option<SharedProviderOptions>,
+    cohere: Option<&CohereChatOptions>,
     warnings: &mut Vec<Warning>,
-) -> Result<Option<Value>, AiMuxError> {
+) -> Option<Value> {
     // Provider options take precedence.
-    let cohere: Option<super::chat_language_model_options::CohereChatOptions> =
-        super::chat_language_model_options::parse(provider_options.as_ref())?;
-    if let Some(thinking) = cohere.and_then(|cohere| cohere.thinking) {
+    if let Some(thinking) = cohere.and_then(|cohere| cohere.thinking.as_ref()) {
         let kind = thinking
             .kind
             .unwrap_or(super::chat_language_model_options::CohereThinkingType::Enabled);
         let mut obj = json!({ "type": kind.as_str() });
-        if let Some(budget) = thinking.token_budget {
+        if let Some(budget) = &thinking.token_budget {
             obj["token_budget"] = json!(budget);
         }
-        return Ok(Some(obj));
+        return Some(obj);
     }
 
-    let Some(reasoning) = reasoning else {
-        return Ok(None);
-    };
+    let reasoning = reasoning?;
     if reasoning == ReasoningEffort::ProviderDefault {
-        return Ok(None);
+        return None;
     }
     if reasoning == ReasoningEffort::None {
-        return Ok(Some(json!({ "type": "disabled" })));
+        return Some(json!({ "type": "disabled" }));
     }
 
     let budget = aimux_provider_utils::map_reasoning_to_provider_budget(
@@ -617,5 +700,5 @@ pub fn resolve_cohere_thinking(
         aimux_provider_utils::DEFAULT_REASONING_BUDGET_PERCENTAGES,
         warnings,
     );
-    Ok(Some(json!({ "type": "enabled", "token_budget": budget })))
+    Some(json!({ "type": "enabled", "token_budget": budget }))
 }

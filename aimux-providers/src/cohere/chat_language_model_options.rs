@@ -30,9 +30,71 @@ pub(crate) fn parse<T: serde::de::DeserializeOwned>(
 
 /// `cohereLanguageModelChatOptions`.
 #[derive(Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct CohereChatOptions {
     #[serde(default, deserialize_with = "aimux_provider_utils::optional_field")]
     pub(crate) thinking: Option<CohereThinking>,
+    #[serde(default, deserialize_with = "aimux_provider_utils::optional_field")]
+    pub(crate) safety_mode: Option<CohereSafetyMode>,
+    #[serde(default, deserialize_with = "aimux_provider_utils::optional_field")]
+    pub(crate) citation_options: Option<CohereCitationOptions>,
+    #[serde(default, deserialize_with = "aimux_provider_utils::optional_field")]
+    pub(crate) strict_tools: Option<bool>,
+    #[serde(default, deserialize_with = "aimux_provider_utils::optional_field")]
+    pub(crate) logprobs: Option<bool>,
+    #[serde(default, deserialize_with = "aimux_provider_utils::optional_field")]
+    pub(crate) priority: Option<serde_json::Number>,
+}
+
+/// `z.enum(['CONTEXTUAL', 'STRICT', 'OFF'])`.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub(crate) enum CohereSafetyMode {
+    Contextual,
+    Strict,
+    Off,
+}
+
+impl CohereSafetyMode {
+    /// The wire value.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Contextual => "CONTEXTUAL",
+            Self::Strict => "STRICT",
+            Self::Off => "OFF",
+        }
+    }
+}
+
+/// `citationOptions` of `cohereLanguageModelChatOptions`.
+#[derive(Debug, Default, serde::Deserialize)]
+pub(crate) struct CohereCitationOptions {
+    #[serde(default, deserialize_with = "aimux_provider_utils::optional_field")]
+    pub(crate) mode: Option<CohereCitationMode>,
+}
+
+/// `z.enum(['ENABLED', 'DISABLED', 'FAST', 'ACCURATE', 'OFF'])`.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub(crate) enum CohereCitationMode {
+    Enabled,
+    Disabled,
+    Fast,
+    Accurate,
+    Off,
+}
+
+impl CohereCitationMode {
+    /// The wire value.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Enabled => "ENABLED",
+            Self::Disabled => "DISABLED",
+            Self::Fast => "FAST",
+            Self::Accurate => "ACCURATE",
+            Self::Off => "OFF",
+        }
+    }
 }
 
 /// `thinking` of `cohereLanguageModelChatOptions`.

@@ -239,7 +239,10 @@ mod do_generate {
             assert_eq!(result.finish_reason.raw.as_deref(), Some("COMPLETE"));
             assert_usage(&result.usage, fixture["usage"].clone());
             assert!(result.warnings.is_empty());
-            assert!(result.provider_metadata.is_none());
+            assert_eq!(
+                serde_json::to_value(&result.provider_metadata).unwrap(),
+                json!({"cohere": {"billedUnits": {"inputTokens": 12, "outputTokens": 7}}})
+            );
             let response = result.response.unwrap();
             assert_eq!(response.body, Some(fixture));
             assert_eq!(response.id, None);
@@ -359,7 +362,10 @@ mod do_stream {
                     assert_eq!(finish_reason.unified, FinishReasonUnified::Stop);
                     assert_eq!(finish_reason.raw.as_deref(), Some("COMPLETE"));
                     assert_usage(usage, chunks.last().unwrap()["delta"]["usage"].clone());
-                    assert!(provider_metadata.is_none());
+                    assert_eq!(
+                        serde_json::to_value(provider_metadata).unwrap(),
+                        json!({"cohere": {"billedUnits": {"inputTokens": 12, "outputTokens": 7}}})
+                    );
                 }
                 part => panic!("expected finish, got {part:?}"),
             }

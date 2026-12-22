@@ -17,6 +17,85 @@ pub struct ChatResponse {
     pub finish_reason: String,
     #[serde(default)]
     pub usage: Option<UsageResponse>,
+    /// Returned when `logprobs` is requested.
+    #[serde(default)]
+    pub logprobs: Option<Vec<CohereLogprob>>,
+}
+
+/// The log probabilities of the tokens of one text chunk
+/// (`cohereLogprobsSchema`). Only a JSON object is accepted, as `z.object`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CohereLogprob {
+    pub text: Option<Option<String>>,
+    pub token_ids: Option<Option<Vec<serde_json::Number>>>,
+    pub logprobs: Option<Option<Vec<serde_json::Number>>>,
+}
+
+impl<'de> Deserialize<'de> for CohereLogprob {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = Value::deserialize(deserializer)?;
+        if !value.is_object() {
+            return Err(serde::de::Error::custom("expected an object"));
+        }
+        #[derive(Deserialize)]
+        struct Fields {
+            #[serde(default, deserialize_with = "nullish")]
+            text: Option<Option<String>>,
+            #[serde(default, deserialize_with = "nullish")]
+            token_ids: Option<Option<Vec<serde_json::Number>>>,
+            #[serde(default, deserialize_with = "nullish")]
+            logprobs: Option<Option<Vec<serde_json::Number>>>,
+        }
+        let fields: Fields = serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+        Ok(Self {
+            text: fields.text,
+            token_ids: fields.token_ids,
+            logprobs: fields.logprobs,
+        })
+    }
+}
+
+impl CohereLogprob {
+    /// The wire object, keeping absent keys omitted and explicit `null`.
+    pub fn to_value(&self) -> Value {
+        let mut object = serde_json::Map::new();
+        if let Some(text) = &self.text {
+            object.insert(
+                "text".to_string(),
+                text.as_ref()
+                    .map_or(Value::Null, |text| Value::String(text.clone())),
+            );
+        }
+        if let Some(token_ids) = &self.token_ids {
+            object.insert(
+                "token_ids".to_string(),
+                token_ids.as_ref().map_or(Value::Null, |ids| {
+                    Value::Array(ids.iter().cloned().map(Value::Number).collect())
+                }),
+            );
+        }
+        if let Some(logprobs) = &self.logprobs {
+            object.insert(
+                "logprobs".to_string(),
+                logprobs.as_ref().map_or(Value::Null, |logprobs| {
+                    Value::Array(logprobs.iter().cloned().map(Value::Number).collect())
+                }),
+            );
+        }
+        Value::Object(object)
+    }
+}
+
+/// A `.nullish()` field: absent is `None`, `null` is `Some(None)`.
+fn nullish<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Debug, Deserialize)]
@@ -73,6 +152,9 @@ pub struct StreamEvent {
     pub id: Option<String>,
     #[serde(default)]
     pub delta: Option<StreamDelta>,
+    /// Returned on `content-delta` when `logprobs` is requested.
+    #[serde(default)]
+    pub logprobs: Option<CohereLogprob>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -112,7 +194,8 @@ impl StreamEvent {
                 let content = &raw["delta"]["message"]["content"];
                 raw["index"].is_number()
                     && if raw["type"] == "content-delta" {
-                        content["text"].is_string() || content["thinking"].is_string()
+                        (content["text"].is_string() || content["thinking"].is_string())
+                            && logprobs_is_valid(raw.get("logprobs"))
                     } else {
                         match content["type"].as_str() {
                             Some("text") => content["text"].is_string(),
@@ -142,6 +225,9 @@ impl StreamEvent {
                 "content-start" | "content-delta" => {
                     value["index"] = raw["index"].clone();
                     value["delta"] = serde_json::json!({ "message": { "content": raw["delta"]["message"]["content"] } });
+                    if raw["type"] == "content-delta" && raw.get("logprobs").is_some() {
+                        value["logprobs"] = raw["logprobs"].clone();
+                    }
                 }
                 "content-end" => value["index"] = raw["index"].clone(),
                 "message-start" => value["id"] = raw["id"].clone(),
@@ -163,5 +249,14 @@ impl StreamEvent {
         Err(aimux_provider::error::AiMuxError::invalid_response_data(
             format!("Invalid Cohere stream event: {raw}"),
         ))
+    }
+}
+
+/// `cohereLogprobsSchema().nullish()`: absent, `null` and a valid object are
+/// accepted.
+fn logprobs_is_valid(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => true,
+        Some(value) => serde_json::from_value::<CohereLogprob>(value.clone()).is_ok(),
     }
 }

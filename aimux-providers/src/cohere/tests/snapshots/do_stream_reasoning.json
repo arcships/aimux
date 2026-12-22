@@ -275,6 +275,14 @@
           "output_tokens": 54
         }
       }
+    },
+    "providerMetadata": {
+      "cohere": {
+        "billedUnits": {
+          "inputTokens": 8,
+          "outputTokens": 50
+        }
+      }
     }
   }
 ]
