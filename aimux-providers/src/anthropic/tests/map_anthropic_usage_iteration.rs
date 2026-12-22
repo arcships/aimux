@@ -1,4 +1,4 @@
-//! Tests ported from `@ai-sdk/anthropic` 4.0.117
+//! Tests ported from `@ai-sdk/anthropic` 4.0.127
 //! `map-anthropic-usage-iteration.test.ts`.
 
 use serde_json::{Value, json};
@@ -23,7 +23,7 @@ fn advisor() -> Value {
 mod map_anthropic_usage_iteration {
     use super::*;
 
-    /// upstream: @ai-sdk/anthropic src/map-anthropic-usage-iteration.test.ts › mapAnthropicUsageIteration › maps a 13/7 cache-write split
+    /// upstream: @ai-sdk/anthropic src/map-anthropic-usage-iteration.test.ts › mapAnthropicUsageIteration › maps a $fiveMinutes/$oneHour cache-write split
     #[test]
     fn should_map_a_13_7_cache_write_split() {
         for (five_minutes, one_hour) in [(13, 7), (0, 20)] {
@@ -52,7 +52,7 @@ mod map_anthropic_usage_iteration {
         }
     }
 
-    /// upstream: @ai-sdk/anthropic src/map-anthropic-usage-iteration.test.ts › mapAnthropicUsageIteration › omits a missing/null/all zero/malformed/negative breakdown
+    /// upstream: @ai-sdk/anthropic src/map-anthropic-usage-iteration.test.ts › mapAnthropicUsageIteration › omits a $label breakdown
     #[test]
     fn should_omit_invalid_or_zero_cache_creation() {
         let missing = advisor();
@@ -87,10 +87,14 @@ mod map_anthropic_usage_iteration {
         }
     }
 
-    /// upstream: @ai-sdk/anthropic src/map-anthropic-usage-iteration.test.ts › mapAnthropicUsageIteration › treats integral JSON floats as safe integers
+    // Upstream (@ai-sdk/anthropic): the source uses Number.isSafeInteger, so
+    // integral JSON floats count as tokens. Local boundary test for that rule
+    // across the cache-write fields.
     #[test]
     fn should_accept_integral_json_floats_as_safe_integers() {
         let mut iteration = advisor();
+        iteration["cache_creation_input_tokens"] = json!(20.0);
+        iteration["cache_read_input_tokens"] = json!(0.0);
         iteration["cache_creation"] = json!({
             "ephemeral_5m_input_tokens": 10.0,
             "ephemeral_1h_input_tokens": 0.0,
@@ -98,6 +102,8 @@ mod map_anthropic_usage_iteration {
 
         let mapped = map_iteration(iteration);
 
+        assert_eq!(mapped["cacheCreationInputTokens"], json!(20));
+        assert!(mapped.get("cacheReadInputTokens").is_none(), "{mapped}");
         assert_eq!(
             mapped["cacheCreation"],
             json!({ "ephemeral5mInputTokens": 10, "ephemeral1hInputTokens": 0 })

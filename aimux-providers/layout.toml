@@ -862,6 +862,7 @@ status = "mapped"
 upstream = "src/cohere-chat-language-model.ts"
 rust = "cohere/chat_language_model.rs"
 status = "mapped"
+version = "4.0.103"
 
 [cohere.files.tests]
 
@@ -960,11 +961,6 @@ status = "mapped"
 upstream = "src/version.ts"
 status = "not-applicable"
 reason = "the crate version is used instead (RFC-0046 §4.2)"
-
-[[cohere.files]]
-rust = "cohere/reranking/tests.rs"
-status = "aimux"
-reason = "unit tests for the Rerank 5 options and relevant spans metadata of cohere-reranking-model.ts"
 
 [[cohere.files]]
 rust = "cohere/api_types.rs"
@@ -1959,6 +1955,7 @@ reason = "no OpenAI realtime speech-to-speech model; aimux has realtime transcri
 upstream = "src/remove-unsupported-prompt-cache-breakpoints.ts"
 rust = "openai/remove_unsupported_prompt_cache_breakpoints.rs"
 status = "mapped"
+version = "4.0.143"
 
 [openai.files.tests]
 
@@ -3109,6 +3106,7 @@ status = "mapped"
 upstream = "src/anthropic-language-model.ts"
 rust = "anthropic/language_model.rs"
 status = "mapped"
+version = "4.0.127"
 
 [anthropic.files.tests]
 sub-feature = [
@@ -3455,6 +3453,7 @@ status = "mapped"
 upstream = "src/deepgram-transcription-model.ts"
 rust = "deepgram/transcription_model.rs"
 status = "mapped"
+version = "3.1.72"
 
 [deepgram.files.tests]
 sub-feature = [

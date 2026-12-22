@@ -25,11 +25,12 @@ pub(crate) fn map_anthropic_usage_iteration(iteration: &Value) -> Value {
         ("cache_creation_input_tokens", "cacheCreationInputTokens"),
         ("cache_read_input_tokens", "cacheReadInputTokens"),
     ] {
-        if let Some(value) = iteration
+        if let Some(tokens) = iteration
             .get(wire)
-            .filter(|value| value.as_u64().is_some_and(|tokens| tokens != 0))
+            .and_then(safe_token_count)
+            .filter(|&tokens| tokens != 0)
         {
-            mapped[key] = value.clone();
+            mapped[key] = json!(tokens);
         }
     }
     if let Some(cache_creation) = iteration.get("cache_creation").and_then(map_cache_creation) {

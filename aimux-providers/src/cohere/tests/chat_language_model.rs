@@ -944,7 +944,7 @@ mod do_generate {
             .to_string()
         }
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › usage › should report reasoning tokens
+        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › usage › should report reasoning tokens and exclude them from the text tokens
         #[tokio::test]
         async fn should_report_reasoning_tokens() {
             let usage = json!({
@@ -971,7 +971,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › usage › should clamp text tokens when reasoning exceeds output tokens
+        // Upstream (@ai-sdk/cohere): local boundary case for clamping text tokens when reasoning exceeds output tokens.
         #[tokio::test]
         async fn should_clamp_text_tokens_when_reasoning_exceeds_output_tokens() {
             let usage = json!({
@@ -994,7 +994,7 @@ mod do_generate {
             assert!(result.provider_metadata.is_none());
         }
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › usage › should report reasoning tokens without output tokens
+        // Upstream (@ai-sdk/cohere): local boundary case for reasoning tokens without output tokens.
         #[tokio::test]
         async fn should_report_reasoning_tokens_without_output_tokens() {
             let usage = json!({
@@ -1032,7 +1032,7 @@ mod do_generate {
             .to_string()
         }
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › metadata › should report search units and classifications
+        // Upstream (@ai-sdk/cohere): local boundary case for search units and classifications in billedUnits.
         #[tokio::test]
         async fn should_report_search_units_and_classifications() {
             let usage = json!({
@@ -1051,7 +1051,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › metadata › should omit billed units without known units
+        // Upstream (@ai-sdk/cohere): local boundary case for omitting billedUnits without known units.
         #[tokio::test]
         async fn should_omit_billed_units_without_known_units() {
             for billed_units in [json!({}), json!({"billing_tier": "standard"}), json!(null)] {
@@ -1086,7 +1086,7 @@ mod do_generate {
             .to_string()
         }
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › logprobs › should report logprobs in provider metadata
+        // Upstream (@ai-sdk/cohere): local boundary case for reporting response logprobs in provider metadata.
         #[tokio::test]
         async fn should_report_logprobs_in_provider_metadata() {
             let fetch = json_fetch(
@@ -1110,7 +1110,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › logprobs › should report an empty logprobs array
+        // Upstream (@ai-sdk/cohere): local boundary case for an empty logprobs array.
         #[tokio::test]
         async fn should_report_an_empty_logprobs_array() {
             let fetch = json_fetch(&response(json!([])), &[]);
@@ -1125,7 +1125,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › logprobs › should reject invalid logprobs
+        // Upstream (@ai-sdk/cohere): local boundary case for rejecting invalid response logprobs.
         #[tokio::test]
         async fn should_reject_invalid_logprobs() {
             for logprobs in [json!("bad"), json!([null]), json!([{"text": 1}])] {
@@ -1155,7 +1155,7 @@ mod do_generate {
             })
         }
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › provider options › should pass the chat provider options
+        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › provider options › should send the safety mode, citation options, strict tools and priority
         #[tokio::test]
         async fn should_pass_the_chat_provider_options() {
             let fetch = json_fetch(TEXT_FIXTURE, &[]);
@@ -1182,7 +1182,7 @@ mod do_generate {
             assert_eq!(fetch.seen()[0].json_body(), expected);
         }
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › provider options › should send an empty citation options object
+        // Upstream (@ai-sdk/cohere): local boundary case for an empty citationOptions object.
         #[tokio::test]
         async fn should_send_an_empty_citation_options_object() {
             let fetch = json_fetch(TEXT_FIXTURE, &[]);
@@ -1201,7 +1201,7 @@ mod do_generate {
             assert_eq!(fetch.seen()[0].json_body(), expected);
         }
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doStream › provider options › should pass the chat provider options
+        // Upstream (@ai-sdk/cohere): local boundary case for chat provider options in streaming requests.
         #[tokio::test]
         async fn should_pass_the_chat_provider_options_in_streaming_requests() {
             let fetch = stream_fetch(&chunks_frames(TEXT_CHUNKS), &[]);
@@ -1688,7 +1688,7 @@ mod do_stream {
     mod provider_metadata {
         use super::super::*;
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doStream › provider metadata › should report reasoning tokens and billed units
+        // Upstream (@ai-sdk/cohere): local boundary case for reasoning tokens and billed units in the streamed finish part.
         #[tokio::test]
         async fn should_report_reasoning_tokens_and_billed_units() {
             let raw_usage = json!({
@@ -1724,7 +1724,7 @@ mod do_stream {
             );
         }
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doStream › provider metadata › should collect logprobs from content-delta events
+        // Upstream (@ai-sdk/cohere): local boundary case for collecting logprobs from content-delta events.
         #[tokio::test]
         async fn should_collect_logprobs_from_content_delta_events() {
             let chunks = [
@@ -1784,7 +1784,7 @@ mod do_stream {
             );
         }
 
-        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doStream › provider metadata › should reject invalid streamed logprobs
+        // Upstream (@ai-sdk/cohere): local boundary case for rejecting invalid streamed logprobs.
         #[tokio::test]
         async fn should_reject_invalid_streamed_logprobs() {
             for logprobs in [json!("bad"), json!([]), json!({"text": 1})] {

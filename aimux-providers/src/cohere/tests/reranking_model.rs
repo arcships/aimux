@@ -1,5 +1,9 @@
 //! Unit tests for Rerank 5 options and relevant spans metadata
 //! (`@ai-sdk/cohere` `src/reranking/cohere-reranking-*.ts`).
+//!
+//! Supplementary boundary tests beyond the upstream
+//! `cohere-reranking-model.test.ts` cases, kept beside the rest of the
+//! `@ai-sdk/cohere` unit tests under `cohere/tests/`.
 
 use std::sync::Arc;
 

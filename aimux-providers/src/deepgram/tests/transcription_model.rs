@@ -286,7 +286,7 @@ mod do_generate {
             assert_eq!(query_param(seen, "replace").as_deref(), Some("[redacted]"));
         }
 
-        /// upstream: @ai-sdk/deepgram src/deepgram-transcription-model.test.ts › doGenerate › transcription › should pass redactUsage as redact_usage query parameter
+        /// upstream: @ai-sdk/deepgram src/deepgram-transcription-model.test.ts › doGenerate › transcription › should pass redactUsage %s as the redact_usage query parameter
         #[tokio::test]
         async fn should_pass_redact_usage_as_redact_usage_query_parameter() {
             let fetch = fixture_fetch();
@@ -302,7 +302,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/deepgram src/deepgram-transcription-model.test.ts › doGenerate › transcription › should send each keyterm list entry as a repeated query parameter
+        /// upstream: @ai-sdk/deepgram src/deepgram-transcription-model.test.ts › doGenerate › transcription › should send each keyterm entry as its own query parameter
         #[tokio::test]
         async fn should_send_keyterm_list_as_repeated_query_parameters_and_skip_blank_entries() {
             let fetch = fixture_fetch();
@@ -324,7 +324,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/deepgram src/deepgram-transcription-model.test.ts › doGenerate › transcription › should send no keyterm when every list entry is blank
+        /// upstream: @ai-sdk/deepgram src/deepgram-transcription-model.test.ts › doGenerate › transcription › should skip empty and whitespace-only keyterm entries in %j
         #[tokio::test]
         async fn should_send_no_keyterm_when_every_list_entry_is_blank() {
             let fetch = fixture_fetch();
@@ -345,7 +345,7 @@ mod do_generate {
     mod provider_metadata {
         use super::*;
 
-        /// upstream: @ai-sdk/deepgram src/deepgram-transcription-provider-metadata.test.ts
+        // Upstream (@ai-sdk/deepgram): src/deepgram-transcription-model.test.ts › doGenerate › provider metadata (local boundary variant: entities, speakers, and usage).
         #[tokio::test]
         async fn should_extract_audio_intelligence_entities_speakers_and_usage() {
             let fetch = MockFetch::new(vec![json_response(
@@ -569,7 +569,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/deepgram src/deepgram-transcription-provider-metadata.test.ts
+        // Upstream (@ai-sdk/deepgram): src/deepgram-transcription-model.test.ts › doGenerate › provider metadata (local boundary variant: malformed metadata is dropped).
         #[tokio::test]
         async fn should_leave_out_malformed_metadata_without_failing_the_call() {
             let fetch = MockFetch::new(vec![json_response(
@@ -596,7 +596,7 @@ mod do_generate {
             assert_eq!(deepgram_metadata(&result), None);
         }
 
-        /// upstream: @ai-sdk/deepgram src/deepgram-transcription-provider-metadata.test.ts
+        /// upstream: @ai-sdk/deepgram src/deepgram-transcription-model.test.ts › doGenerate › provider metadata › should keep an entity whose raw_value is %s, with rawValue only for a string
         #[tokio::test]
         async fn should_keep_an_entity_when_raw_value_is_not_a_string() {
             let fetch = MockFetch::new(vec![json_response(
@@ -634,7 +634,7 @@ mod do_generate {
             );
         }
 
-        /// upstream: @ai-sdk/deepgram src/deepgram-transcription-provider-metadata.test.ts
+        // Upstream (@ai-sdk/deepgram): src/deepgram-transcription-model.test.ts › doGenerate › provider metadata (local boundary variant: warnings and control-character sanitization).
         #[tokio::test]
         async fn should_extract_response_warnings_and_sanitize_text() {
             let fetch = MockFetch::new(vec![json_response(
