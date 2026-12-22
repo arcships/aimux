@@ -74,11 +74,21 @@ fn map_results(entries: Vec<ParallelAiResult>) -> Vec<SearchResultItem> {
 /// A Parallel AI search model.
 pub struct ParallelAiSearchModel {
     config: EndpointConfig,
+    path: &'static str,
 }
 
 impl ParallelAiSearchModel {
-    pub(crate) fn from_config(config: EndpointConfig) -> Self {
-        Self { config }
+    pub(crate) fn from_config(config: EndpointConfig, base_url: &str) -> Self {
+        // The provider's shared base URL is the Decisions root
+        // (`https://api.parallel.ai/v1`, the `@ai-sdk/parallel` default);
+        // search lives at that root's `/search`, while a host-root base URL
+        // (the historical search-only usage) gets the `/v1` prefix.
+        let path = if base_url.trim_end_matches('/').ends_with("/v1") {
+            "/search"
+        } else {
+            "/v1/search"
+        };
+        Self { config, path }
     }
 }
 
@@ -96,7 +106,7 @@ impl SearchModel for ParallelAiSearchModel {
         let body = build_request_body(options);
         post_json_search(
             &self.config,
-            "/v1/search",
+            self.path,
             options,
             body,
             parallel_ai_failed_response_handler(),
