@@ -3,6 +3,8 @@
 
 use std::sync::Arc;
 
+use crate::cohere::chat_language_model_options::NAMESPACE;
+
 use aimux_provider::error::AiMuxError;
 use aimux_provider::reranking_model::{
     RerankingCallOptions, RerankingDocuments, RerankingModel, RerankingResult,
@@ -46,6 +48,12 @@ fn documents() -> RerankingDocuments {
     }
 }
 
+fn options_with_cohere(cohere_options: &Value) -> SharedProviderOptions {
+    let mut options = serde_json::Map::new();
+    options.insert(NAMESPACE.to_owned(), cohere_options.clone());
+    serde_json::from_value(Value::Object(options)).unwrap()
+}
+
 async fn rerank_with(
     cohere_options: Option<Value>,
     response: Value,
@@ -53,10 +61,7 @@ async fn rerank_with(
     let fetch = MockFetch::new(vec![Canned::json(&response)]);
     let mut options = RerankingCallOptions::new("rainy day", documents());
     if let Some(cohere_options) = cohere_options {
-        options.provider_options = Some(
-            serde_json::from_value::<SharedProviderOptions>(json!({ "cohere": cohere_options }))
-                .unwrap(),
-        );
+        options.provider_options = Some(options_with_cohere(&cohere_options));
     }
     let result = provider(&fetch)
         .reranking("rerank-v5.0-pro")
@@ -106,23 +111,26 @@ async fn returns_relevant_spans_in_provider_metadata_in_response_order() {
     let metadata = result
         .provider_metadata
         .expect("provider metadata is present");
+    let mut expected = serde_json::Map::new();
+    expected.insert(
+        NAMESPACE.to_owned(),
+        json!({
+            "relevantSpans": [
+                {
+                    "index": 1,
+                    "spans": [
+                        { "start": 0, "end": 5, "score": 0.8 },
+                        { "start": 6, "end": 9, "score": 0.4 }
+                    ]
+                },
+                { "index": 0, "spans": [] },
+                { "index": 2, "spans": [] }
+            ]
+        }),
+    );
     assert_eq!(
         serde_json::to_value(metadata).unwrap(),
-        json!({
-            "cohere": {
-                "relevantSpans": [
-                    {
-                        "index": 1,
-                        "spans": [
-                            { "start": 0, "end": 5, "score": 0.8 },
-                            { "start": 6, "end": 9, "score": 0.4 }
-                        ]
-                    },
-                    { "index": 0, "spans": [] },
-                    { "index": 2, "spans": [] }
-                ]
-            }
-        })
+        Value::Object(expected)
     );
 }
 
@@ -141,9 +149,7 @@ async fn rejects_values_outside_the_relevant_spans_schema_before_sending() {
     ] {
         let fetch = MockFetch::new(Vec::new());
         let mut options = RerankingCallOptions::new("rainy day", documents());
-        options.provider_options = Some(
-            serde_json::from_value::<SharedProviderOptions>(json!({ "cohere": cohere })).unwrap(),
-        );
+        options.provider_options = Some(options_with_cohere(&cohere));
         let Err(error) = provider(&fetch)
             .reranking("rerank-v5.0-pro")
             .do_rerank(&options)
