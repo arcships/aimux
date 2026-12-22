@@ -22,6 +22,7 @@ mod get_cache_control;
 pub(crate) mod internal;
 mod language_model;
 mod language_model_options;
+mod map_anthropic_usage_iteration;
 mod map_stop_reason;
 mod message_metadata;
 pub mod prepare_tools;
