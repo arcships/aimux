@@ -248,6 +248,13 @@ impl ChatToolCalls {
         self.calls.is_empty()
     }
 
+    /// Whether any started call still has incomplete structured arguments.
+    pub(crate) fn has_incomplete_arguments(&self) -> bool {
+        self.calls
+            .iter()
+            .any(|call| !call.argument_state.has_complete_structured_value())
+    }
+
     /// End every call with `ToolInputEnd` and `ToolCall`, ordered by index
     /// when every call has one, otherwise by arrival.
     pub(crate) fn finish(mut self, controller: &mut Controller) {

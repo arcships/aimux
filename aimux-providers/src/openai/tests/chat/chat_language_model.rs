@@ -3268,13 +3268,18 @@ mod older_stream {
 
     use crate::openai::chat::chat_language_model::*;
     use aimux_provider::error::AiMuxError;
+    use aimux_provider_utils::SseFrame;
     use serde_json::Value;
 
-    fn delta(delta: Value) -> Result<String, AiMuxError> {
-        Ok(json!({ "choices": [{ "delta": delta }] }).to_string())
+    fn frame(value: Value) -> Result<SseFrame<String>, AiMuxError> {
+        Ok(SseFrame::Data(value.to_string()))
     }
 
-    fn tool_calls(tool_calls: Value) -> Result<String, AiMuxError> {
+    fn delta(delta: Value) -> Result<SseFrame<String>, AiMuxError> {
+        frame(json!({ "choices": [{ "delta": delta }] }))
+    }
+
+    fn tool_calls(tool_calls: Value) -> Result<SseFrame<String>, AiMuxError> {
         delta(json!({ "tool_calls": tool_calls }))
     }
 
@@ -3295,10 +3300,7 @@ mod older_stream {
                     { "index": 1, "function": { "arguments": "}" } },
                     { "index": 0, "function": { "arguments": "\"Paris\"}" } }
                 ])),
-                Ok(
-                    json!({ "choices": [{ "delta": {}, "finish_reason": "tool_calls" }] })
-                        .to_string(),
-                ),
+                frame(json!({ "choices": [{ "delta": {}, "finish_reason": "tool_calls" }] })),
             ],
         );
         assert_eq!(
@@ -3327,10 +3329,7 @@ mod older_stream {
             OpenAIChatStream::default(),
             [
                 delta(json!({ "content": "Hi" })),
-                Ok(
-                    json!({ "error": { "message": "overloaded", "type": "server_error" } })
-                        .to_string(),
-                ),
+                frame(json!({ "error": { "message": "overloaded", "type": "server_error" } })),
             ],
         );
         assert_eq!(parts.len(), 6, "{parts:?}");
