@@ -336,7 +336,14 @@ impl Transformer for OpenAICompatibleCompletionStream {
     fn transform(&mut self, event: Result<Value, AiMuxError>, controller: &mut Controller) {
         let event = match event {
             Ok(event) => event,
-            Err(error) => return self.report_error(error, controller),
+            Err(error) => {
+                let recoverable = error.is_recoverable_stream_error();
+                self.report_error(error, controller);
+                if !recoverable {
+                    controller.terminate();
+                }
+                return;
+            }
         };
         self.ctx.raw(&event, controller);
         if let Some(error) = event.get("error").filter(|error| !error.is_null()) {

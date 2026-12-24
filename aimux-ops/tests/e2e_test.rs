@@ -123,26 +123,12 @@ async fn e2e_openai_stream_text() {
     assert_eq!(text, "Hello world");
 }
 
-/// Strict stream mode (#403) ends `stream_text` at the failure: the strict
-/// error is terminal, so no `FinishStep` or `Finish` follows it. The same
-/// reply without strict mode finishes as usual.
+/// Strict stream mode (#403, #568): a bare EOF without `finish_reason` or
+/// `[DONE]` ends `stream_text` at the strict failure (no `FinishStep` or
+/// `Finish` follows it), while a clean `data: [DONE]` after text output
+/// recovers with `FinishReasonUnified::Interrupted` and preserves the text.
 #[tokio::test]
 async fn e2e_openai_stream_text_ends_at_a_strict_failure() {
-    let server = MockServer::start().await;
-    let sse_body = concat!(
-        "data: {\"id\":\"1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n",
-        "data: [DONE]\n\n"
-    );
-    Mock::given(method("POST"))
-        .and(path("/chat/completions"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .insert_header("content-type", "text/event-stream")
-                .set_body_string(sse_body),
-        )
-        .mount(&server)
-        .await;
-    let model = openai_at(server.uri(), "test-key").chat("gpt-4o");
     let is_finish = |item: &Result<TextStreamPart, AiMuxError>| {
         matches!(
             item,
@@ -150,7 +136,21 @@ async fn e2e_openai_stream_text_ends_at_a_strict_failure() {
         )
     };
 
-    let lenient: Vec<_> = stream_text(&model, "Say hello", GenerateTextOptions::default())
+    // 1. Bare EOF without `[DONE]` or `finish_reason` fails in strict mode.
+    let eof_server = MockServer::start().await;
+    let eof_body = "data: {\"id\":\"1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n";
+    Mock::given(method("POST"))
+        .and(path("/chat/completions"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/event-stream")
+                .set_body_string(eof_body),
+        )
+        .mount(&eof_server)
+        .await;
+    let eof_model = openai_at(eof_server.uri(), "test-key").chat("gpt-4o");
+
+    let lenient: Vec<_> = stream_text(&eof_model, "Say hello", GenerateTextOptions::default())
         .await
         .expect("stream_text should start")
         .stream
@@ -158,8 +158,8 @@ async fn e2e_openai_stream_text_ends_at_a_strict_failure() {
         .await;
     assert!(lenient.iter().any(is_finish), "{lenient:?}");
 
-    let strict: Vec<_> = stream_text(
-        &model,
+    let strict_eof: Vec<_> = stream_text(
+        &eof_model,
         "Say hello",
         GenerateTextOptions {
             strict_stream: Some(true),
@@ -171,12 +171,12 @@ async fn e2e_openai_stream_text_ends_at_a_strict_failure() {
     .stream
     .collect()
     .await;
-    let Some(Err(AiMuxError::Other { message, cause })) = strict.last() else {
-        panic!("expected the strict failure to end the stream: {strict:?}");
+    let Some(Err(AiMuxError::Other { message, cause })) = strict_eof.last() else {
+        panic!("expected the strict failure to end the stream: {strict_eof:?}");
     };
     assert_eq!(
         message,
-        "Strict stream: the stream ended without a finish_reason"
+        "Strict stream: the stream ended without a finish_reason or [DONE]"
     );
     assert!(
         matches!(
@@ -186,11 +186,48 @@ async fn e2e_openai_stream_text_ends_at_a_strict_failure() {
         ),
         "{cause:?}"
     );
-    assert!(!strict.iter().any(is_finish), "{strict:?}");
+    assert!(!strict_eof.iter().any(is_finish), "{strict_eof:?}");
     assert_eq!(
-        strict.iter().filter(|item| item.is_err()).count(),
+        strict_eof.iter().filter(|item| item.is_err()).count(),
         1,
-        "{strict:?}"
+        "{strict_eof:?}"
+    );
+
+    // 2. Clean `data: [DONE]` after text without `finish_reason` completes
+    // with `FinishReasonUnified::Interrupted` and preserves the text.
+    let done_server = MockServer::start().await;
+    let done_body = concat!(
+        "data: {\"id\":\"1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n",
+        "data: [DONE]\n\n"
+    );
+    Mock::given(method("POST"))
+        .and(path("/chat/completions"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/event-stream")
+                .set_body_string(done_body),
+        )
+        .mount(&done_server)
+        .await;
+    let done_model = openai_at(done_server.uri(), "test-key").chat("gpt-4o");
+
+    let strict_done = stream_text(
+        &done_model,
+        "Say hello",
+        GenerateTextOptions {
+            strict_stream: Some(true),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("stream_text should start")
+    .consume()
+    .await
+    .expect("clean [DONE] with text should complete in strict mode");
+    assert_eq!(strict_done.text(), "Hello");
+    assert_eq!(
+        strict_done.finish_reason(),
+        FinishReasonUnified::Interrupted
     );
 }
 
