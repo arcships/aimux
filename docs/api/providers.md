@@ -9,7 +9,7 @@
 
 | category | count |
 |----------|-------|
-| Registry-backed OpenAI-compatible (`provider.create` + `provider.model`) | 284 |
+| Registry-backed OpenAI-compatible (`provider.create` + `provider.model`) | 285 |
 | Non-registry: Native protocol providers | 14 |
 | Non-registry: Speech-only providers (TTS) | 4 |
 | Non-registry: Transcription-only providers (STT) | 5 |
@@ -24,11 +24,11 @@
 | Non-registry: Stability image provider (image modality only) | 1 |
 | Non-registry: Video-only provider (runwayml) | 1 |
 | Non-registry: Search-only providers (web search modality) | 11 |
-| **Total providers** | **331** |
+| **Total providers** | **332** |
 
-**284 registry-backed OpenAI-compatible providers** (create presets by name via `provider.create` + `provider.model`) + **47 non-registry providers** (construct via the typed factories listed below).
+**285 registry-backed OpenAI-compatible providers** (create presets by name via `provider.create` + `provider.model`) + **47 non-registry providers** (construct via the typed factories listed below).
 
-## Registry-backed (OpenAI-compatible) — 284
+## Registry-backed (OpenAI-compatible) — 285
 
 | name | display | auth | env var | base_url |
 |------|---------|------|---------|----------|
@@ -243,6 +243,7 @@
 | `qihang_ai` | QiHang（启航 AI） | api_key | `QIHANG_API_KEY` | `https://api.qhaigc.net/v1` |
 | `qihoo360` | 360 AI | api_key | `AI360_API_KEY` | `https://api.360.cn/v1` |
 | `qiniu_ai` | Qiniu AI | api_key | `QINIU_API_KEY` | `https://api.qiniu.com/v1` |
+| `rapid_mlx` | Rapid-MLX | none | `RAPID_MLX_API_KEY` | `http://127.0.0.1:8000/v1` (URL from `RAPID_MLX_BASE_URL`) |
 | `regolo_ai` | Regolo AI | api_key | `REGOLO_API_KEY` | `https://api.regolo.ai/v1` |
 | `reka_ai` | Reka AI | api_key | `REKA_API_KEY` | `https://api.reka.ai/v1` |
 | `requesty` | Requesty | api_key | `REQUESTY_API_KEY` | `https://api.requesty.ai/v1` |

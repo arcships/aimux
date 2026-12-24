@@ -1570,6 +1570,15 @@
     "profile": {}
   },
   {
+    "name": "rapid_mlx",
+    "display": "Rapid-MLX",
+    "base_url": "http://127.0.0.1:8000/v1",
+    "env_var": "RAPID_MLX_API_KEY",
+    "auth": "none",
+    "base_url_env": "RAPID_MLX_BASE_URL",
+    "profile": {}
+  },
+  {
     "name": "regolo_ai",
     "display": "Regolo AI",
     "base_url": "https://api.regolo.ai/v1",

@@ -99,7 +99,7 @@ binding READMEs.
 
 ## Providers
 
-There are 331 provider names: 284 registry-backed OpenAI-compatible presets and
+There are 332 provider names: 285 registry-backed OpenAI-compatible presets and
 47 vendor packages. The generated catalogue is
 [api/providers.md](api/providers.md).
 
