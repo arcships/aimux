@@ -7,7 +7,7 @@ use aimux_provider::search_model::{
     SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
 };
 
-use crate::shared::{EndpointConfig, post_json_search};
+use crate::shared::{EndpointConfig, SearchOption, post_json_search};
 
 /// Failed-response handler of the Serper endpoint: `message`, and `type`
 /// else `code` as the provider code, from the body's `error` object, or from
@@ -86,6 +86,7 @@ impl SearchModel for SerperSearchModel {
             &self.config,
             "/search",
             options,
+            &[SearchOption::MaxResults],
             body,
             serper_failed_response_handler(),
             |parsed: SerperResponse| (map_results(parsed.organic), None),

@@ -41,7 +41,9 @@ pub(crate) use results::{
     image_response, speech_response, task_failed, transcription_response, unsupported,
     video_response,
 };
-pub(crate) use search::{get_query_search, get_query_search_with_exchange, post_json_search};
+pub(crate) use search::{
+    SearchOption, get_query_search, get_query_search_with_exchange, post_json_search,
+};
 
 use std::sync::Arc;
 

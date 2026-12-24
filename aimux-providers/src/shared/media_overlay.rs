@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use aimux_provider::provider::ProviderDiscovery;
+use aimux_provider::provider::{LanguageApi, ProviderDiscovery};
 
 use aimux_provider::{
     AiMuxError, DecisionModel, EmbeddingModel, Files, ImageModel, LanguageModel, Provider,
@@ -82,6 +82,14 @@ impl Provider for MediaOverlay {
         self.base.language_model(id)
     }
 
+    fn language_model_with_api(
+        &self,
+        api: LanguageApi,
+        id: &str,
+    ) -> Option<Result<Arc<dyn LanguageModel>, AiMuxError>> {
+        self.base.language_model_with_api(api, id)
+    }
+
     fn embedding_model(&self, id: &str) -> Result<Arc<dyn EmbeddingModel>, AiMuxError> {
         self.base.embedding_model(id)
     }
@@ -135,5 +143,71 @@ impl Provider for MediaOverlay {
 
     fn discovery(&self) -> Option<&dyn ProviderDiscovery> {
         self.base.discovery()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MediaOverlay;
+    use aimux_provider::{
+        AiMuxError, EmbeddingModel, ImageModel, LanguageApi, LanguageModel, Provider,
+    };
+    use std::sync::Arc;
+
+    struct StubProvider {
+        with_api: bool,
+    }
+
+    impl Provider for StubProvider {
+        fn language_model(&self, id: &str) -> Result<Arc<dyn LanguageModel>, AiMuxError> {
+            Err(AiMuxError::NoSuchModel {
+                model_id: id.to_string(),
+                model_type: "languageModel".to_string(),
+            })
+        }
+
+        fn embedding_model(&self, id: &str) -> Result<Arc<dyn EmbeddingModel>, AiMuxError> {
+            Err(AiMuxError::NoSuchModel {
+                model_id: id.to_string(),
+                model_type: "embeddingModel".to_string(),
+            })
+        }
+
+        fn image_model(&self, id: &str) -> Result<Arc<dyn ImageModel>, AiMuxError> {
+            Err(AiMuxError::NoSuchModel {
+                model_id: id.to_string(),
+                model_type: "imageModel".to_string(),
+            })
+        }
+
+        fn language_model_with_api(
+            &self,
+            api: LanguageApi,
+            id: &str,
+        ) -> Option<Result<Arc<dyn LanguageModel>, AiMuxError>> {
+            self.with_api.then(|| {
+                Err(AiMuxError::NoSuchModel {
+                    model_id: format!("{id}:{}", api.as_str()),
+                    model_type: "languageModel".to_string(),
+                })
+            })
+        }
+    }
+
+    #[test]
+    fn language_model_with_api_delegates_to_base() {
+        let overlay = MediaOverlay::new(
+            Arc::new(StubProvider { with_api: true }),
+            Arc::new(StubProvider { with_api: false }),
+        );
+        let Some(Err(AiMuxError::NoSuchModel {
+            model_id,
+            model_type,
+        })) = overlay.language_model_with_api(LanguageApi::Responses, "gpt-5")
+        else {
+            panic!("MediaOverlay did not delegate language_model_with_api to base");
+        };
+        assert_eq!(model_id, "gpt-5:responses");
+        assert_eq!(model_type, "languageModel");
     }
 }

@@ -14,7 +14,10 @@ use aimux_provider_utils::{
 };
 
 use crate::codex::{CODEX_API_BASE_URL, CodexMode, CodexProviderSettings, create_codex};
-use crate::default_providers::{create_provider, provider_name, provider_names};
+use crate::default_providers::{
+    canonical_provider_name, create_provider, provider_name, provider_names,
+    provider_reads_ambient_credentials,
+};
 use crate::descriptors::native_default_base_url;
 use crate::jev::{JevConfig, JevProvider};
 use crate::preset::{self, PresetDescriptor, PresetSettings};
@@ -24,19 +27,15 @@ pub const OFFLINE_API_KEY: &str = "aimux-replay-offline";
 
 const OFFLINE_HOST_PLACEHOLDER: &str = "aimux-replay-offline";
 
-/// Built-in packages without offline recipes (SigV4, Vertex ADC, Azure token,
-/// Basic auth, search engine CX, or protocol-only without default URL).
-const EXCLUDED_PACKAGES: [&str; 9] = [
-    "amazon_bedrock",
-    "anthropic_aws",
-    "aws_polly",
-    "azure",
-    "dataforseo",
-    "google_pse",
-    "google_vertex",
-    "openai_compatible",
-    "searxng",
-];
+/// Built-in packages without an offline recipe because they have no
+/// credentials or no default endpoint: the protocol-only package and the
+/// local search client. Packages that read ambient credentials are excluded
+/// separately, driven by [`provider_reads_ambient_credentials`].
+const EXCLUDED_NO_ENDPOINT_PACKAGES: [&str; 2] = ["openai_compatible", "searxng"];
+
+fn is_offline_excluded(name: &str) -> bool {
+    EXCLUDED_NO_ENDPOINT_PACKAGES.contains(&name) || provider_reads_ambient_credentials(name)
+}
 
 const ANTHROPIC_POLICY: ExchangePolicy = ExchangePolicy {
     version: 1,
@@ -134,10 +133,11 @@ pub fn offline_provider_names() -> Vec<&'static str> {
 /// Returns `true` when `name` has an offline provider construction recipe.
 #[must_use]
 pub fn is_offline_provider_supported(name: &str) -> bool {
+    let name = canonical_provider_name(name);
     if name == "jev" || name == "codex" {
         return true;
     }
-    if EXCLUDED_PACKAGES.contains(&name) {
+    if is_offline_excluded(name) {
         return false;
     }
     if native_default_base_url(name).is_some() {
@@ -168,17 +168,13 @@ pub fn create_offline_provider(
     name: &str,
     fetch: FetchFunction,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
-    if EXCLUDED_PACKAGES.contains(&name) {
-        return Err(AiMuxError::UnsupportedFunctionality(format!(
-            "offline construction unavailable for provider '{name}'"
-        )));
-    }
-    if name == "jev" {
+    let canonical = canonical_provider_name(name);
+    if canonical == "jev" {
         return Ok(Arc::new(JevProvider::new(
             JevConfig::new(OFFLINE_API_KEY).with_fetch(fetch),
         )));
     }
-    if name == "codex" {
+    if canonical == "codex" {
         return Ok(Arc::new(create_codex(CodexProviderSettings {
             mode: CodexMode::ApiKey(Some(Resolvable::Value(OFFLINE_API_KEY.to_owned()))),
             base_url: Some(CODEX_API_BASE_URL.to_owned()),
@@ -186,9 +182,14 @@ pub fn create_offline_provider(
             ..Default::default()
         })?));
     }
-    if let Some(default_url) = native_default_base_url(name) {
+    if is_offline_excluded(canonical) {
+        return Err(AiMuxError::UnsupportedFunctionality(format!(
+            "offline construction unavailable for provider '{name}'"
+        )));
+    }
+    if let Some(default_url) = native_default_base_url(canonical) {
         return create_provider(
-            name,
+            canonical,
             PresetSettings {
                 api_key: Some(Resolvable::Value(OFFLINE_API_KEY.to_owned())),
                 base_url: Some(default_url.to_owned()),
@@ -197,14 +198,14 @@ pub fn create_offline_provider(
             },
         );
     }
-    if let Some(entry) = preset::lookup(name) {
+    if let Some(entry) = preset::lookup(canonical) {
         let Some(base_url) = preset_offline_base_url(entry.descriptor) else {
             return Err(AiMuxError::UnsupportedFunctionality(format!(
                 "offline construction unavailable for provider '{name}'"
             )));
         };
         return create_provider(
-            name,
+            canonical,
             PresetSettings {
                 api_key: Some(Resolvable::Value(OFFLINE_API_KEY.to_owned())),
                 base_url: Some(base_url),

@@ -78,13 +78,39 @@ pub fn provider_names() -> Vec<&'static str> {
     names
 }
 
-/// `name` as [`create_provider`] accepts it, or `None`.
-pub(crate) fn provider_name(name: &str) -> Option<&'static str> {
+/// The canonical built-in name for `name`: a hyphenated AI SDK package
+/// spelling is accepted for the snake_case built-in package it names
+/// (`"amazon-bedrock"` -> `"amazon_bedrock"`). Other names pass through
+/// unchanged.
+pub(crate) fn canonical_provider_name(name: &str) -> &str {
+    if !name.as_bytes().contains(&b'-') {
+        return name;
+    }
+    PACKAGES
+        .iter()
+        .copied()
+        .find(|package| {
+            package.len() == name.len()
+                && package.bytes().zip(name.bytes()).all(|(canonical, given)| {
+                    canonical == given || (given == b'-' && canonical == b'_')
+                })
+        })
+        .unwrap_or(name)
+}
+
+/// `name` as an exact built-in package or registry row, without alias
+/// normalization.
+pub(crate) fn provider_name_exact(name: &str) -> Option<&'static str> {
     PACKAGES
         .iter()
         .copied()
         .chain(preset::names())
         .find(|candidate| *candidate == name)
+}
+
+/// `name` as [`create_provider`] accepts it, or `None`.
+pub(crate) fn provider_name(name: &str) -> Option<&'static str> {
+    provider_name_exact(canonical_provider_name(name))
 }
 
 /// Create the built-in provider `name` with `settings` (key, base URL, extra
@@ -100,6 +126,7 @@ pub fn create_provider(
     name: &str,
     settings: PresetSettings,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
+    let name = canonical_provider_name(name);
     if !PACKAGES.contains(&name) {
         // Checked here, not left to `preset::create`: its error lists only the
         // registry rows, and a misspelled package name must list the packages.
@@ -431,6 +458,7 @@ pub fn create_provider(
 /// console's `env:VAR`) use it to allow only the provider's own variable.
 #[must_use]
 pub fn provider_api_key_env(name: &str) -> Option<&'static str> {
+    let name = canonical_provider_name(name);
     if PACKAGES.contains(&name) {
         return crate::descriptors::native_api_key_env(name);
     }
@@ -450,12 +478,28 @@ pub fn provider_api_key_env(name: &str) -> Option<&'static str> {
 /// to tell the provider's own endpoint from one the caller picked.
 #[must_use]
 pub fn provider_default_base_url(name: &str) -> Option<&'static str> {
+    let name = canonical_provider_name(name);
     if PACKAGES.contains(&name) {
         return crate::descriptors::native_default_base_url(name);
     }
     preset::lookup(name)
         .filter(|entry| entry.descriptor.params.is_empty())
         .map(|entry| entry.descriptor.base_url.as_str())
+}
+
+/// Whether `name` may read credentials other than its `api_key` setting from
+/// the process environment: the packages whose authentication or request
+/// settings include ambient vendor credentials (AWS SigV4 credentials, the
+/// Azure resource name and Entra token, the Vertex access token and project,
+/// the Codex sign-in, the DataForSEO login, the Google PSE search-engine ID
+/// and key). An empty `api_key` does not stop those reads, so a host that lets
+/// a caller choose a base URL must not call these packages at it.
+///
+/// `canonical_provider_name` normalizes hyphenated package spellings first.
+#[must_use]
+pub fn provider_reads_ambient_credentials(name: &str) -> bool {
+    let name = canonical_provider_name(name);
+    PACKAGES.contains(&name) && crate::descriptors::native_reads_ambient_credentials(name)
 }
 
 /// Every built-in provider with default settings, keyed by name: pass it to

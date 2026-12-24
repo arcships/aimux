@@ -7,7 +7,7 @@ use aimux_provider::search_model::{
     SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
 };
 
-use crate::shared::{EndpointConfig, post_json_search};
+use crate::shared::{EndpointConfig, SearchOption, post_json_search};
 
 const MODEL_ID: &str = "firecrawl-search";
 
@@ -105,6 +105,11 @@ impl SearchModel for FirecrawlSearchModel {
             &self.config,
             "/v2/search",
             options,
+            &[
+                SearchOption::MaxResults,
+                SearchOption::IncludeDomains,
+                SearchOption::ExcludeDomains,
+            ],
             body,
             firecrawl_failed_response_handler(),
             |parsed: FirecrawlResponse| (map_results(parsed.data.web), None),

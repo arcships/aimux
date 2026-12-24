@@ -313,7 +313,9 @@ mod stream {
         AudioChunk, TranscriptionRequest, TranscriptionStreamOptions, TranscriptionStreamPart,
         TranscriptionStreamResult,
     };
-    use aimux_provider_utils::ws::{WebSocketRequest, WsConnection, WsMessage, ws_connect};
+    use aimux_provider_utils::ws::{
+        WebSocketRequest, WsConnection, WsMessage, peer_close, ws_connect,
+    };
     use futures::StreamExt;
 
     use super::*;
@@ -326,6 +328,14 @@ mod stream {
         async fn close(&mut self) {
             if let Some(mut ws) = self.0.take() {
                 ws.close().await;
+            }
+        }
+
+        async fn close_if_aborted(&mut self, error: &AiMuxError) {
+            if let Some(ws) = self.0.as_mut()
+                && ws.close_if_aborted(error).await
+            {
+                self.0 = None;
             }
         }
     }
@@ -524,6 +534,7 @@ mod stream {
                             }
                         };
                         if let Err(e) = sent {
+                            ws.close_if_aborted(&e).await;
                             yield Err(e);
                             break;
                         }
@@ -533,9 +544,10 @@ mod stream {
                         let text = match event {
                             // The peer closed before `transcript.done`: the stream just ends.
                             None => break,
-                            Some(Err(AiMuxError::ApiCall(e))) if e.message.starts_with("websocket closed by peer") => break,
-                            Some(Err(e)) => {
-                                yield Err(e);
+                            Some(Err(error)) if peer_close(&error).is_some() => break,
+                            Some(Err(error)) => {
+                                ws.close_if_aborted(&error).await;
+                                yield Err(error);
                                 break;
                             }
                             Some(Ok(WsMessage::Binary(_))) => continue,

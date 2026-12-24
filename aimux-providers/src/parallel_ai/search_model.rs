@@ -98,6 +98,7 @@ impl SearchModel for ParallelAiSearchModel {
             &self.config,
             "/v1/search",
             options,
+            &[],
             body,
             parallel_ai_failed_response_handler(),
             |data: ParallelAiResponse| (map_results(data.results), None),

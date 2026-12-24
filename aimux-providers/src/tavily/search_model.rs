@@ -7,7 +7,7 @@ use aimux_provider::search_model::{
     SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
 };
 
-use crate::shared::{EndpointConfig, post_json_search};
+use crate::shared::{EndpointConfig, SearchOption, post_json_search};
 
 const MODEL_ID: &str = "tavily-search";
 
@@ -41,7 +41,7 @@ fn build_request_body(options: &SearchCallOptions) -> Value {
         body["exclude_domains"] = json!(exclude);
     }
     if let Some(raw) = options.include_raw_content {
-        body["include_raw_contents"] = json!(raw);
+        body["include_raw_content"] = json!(raw);
     }
     body
 }
@@ -109,6 +109,12 @@ impl SearchModel for TavilySearchModel {
             &self.config,
             "/search",
             options,
+            &[
+                SearchOption::MaxResults,
+                SearchOption::IncludeRawContent,
+                SearchOption::IncludeDomains,
+                SearchOption::ExcludeDomains,
+            ],
             body,
             tavily_failed_response_handler(),
             |parsed: TavilyResponse| (map_results(parsed.results), parsed.answer),

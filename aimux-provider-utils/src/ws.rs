@@ -865,6 +865,28 @@ impl WsConnection {
         }
     }
 
+    /// Return the cancellation error immediately if the connection's abort
+    /// signal has already fired.
+    #[must_use]
+    pub fn check_aborted(&self) -> Option<AiMuxError> {
+        self.abort
+            .as_ref()
+            .filter(|signal| signal.is_aborted())
+            .map(|_| abort_error(&self.abort))
+    }
+
+    /// Close the connection with a normal-completion frame when `error` is an
+    /// abort, returning whether it closed. Cancellation is the caller's own
+    /// shutdown, so every provider drains the socket the same way; other
+    /// errors leave the socket to its owner.
+    pub async fn close_if_aborted(&mut self, error: &AiMuxError) -> bool {
+        if !matches!(error, AiMuxError::Aborted(_)) {
+            return false;
+        }
+        self.close().await;
+        true
+    }
+
     /// After an inbound event: the first-chunk deadline is spent. The
     /// chunk-idle window naturally restarts on the next `next()` call.
     fn on_event(&mut self) {

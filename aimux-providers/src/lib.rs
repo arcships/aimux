@@ -191,7 +191,7 @@ pub use config_loader::{
 };
 pub use default_providers::{
     create_provider, default_providers, provider_api_key_env, provider_default_base_url,
-    provider_names,
+    provider_names, provider_reads_ambient_credentials,
 };
 pub use descriptors::{package_descriptor, package_descriptors};
 pub mod preset;

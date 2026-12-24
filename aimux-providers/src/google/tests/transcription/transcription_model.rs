@@ -397,6 +397,40 @@ mod do_stream {
         assert!(error.to_string().contains("quota exceeded"), "{error}");
     }
 
+    /// aimux's own: aborting an established session cancels the stream and
+    /// closes the socket before surfacing the cancellation error.
+    #[tokio::test]
+    async fn aborts_mid_stream_and_closes_the_socket() {
+        let (model, mut instances) = create_model("gemini-3.5-transcribe-live", None);
+        let abort = aimux_provider::AbortSignal::new();
+        let mut options =
+            stream_options(Box::pin(futures::stream::pending()), 16000, empty_options());
+        options.abort_signal = Some(abort.clone());
+        let parts = start_stream(&model, options).await;
+        let (_, mut ws) = instances.recv().await.unwrap();
+        message(&mut ws, json!({"setupComplete": {}})).await;
+        // Let the session settle into its receive loop before aborting.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+
+        abort.abort();
+
+        let parts = parts_of(parts).await;
+        let error = parts.last().unwrap().as_ref().unwrap_err();
+        assert!(matches!(error, AiMuxError::Aborted(_)), "{error:?}");
+
+        let closed = tokio::time::timeout(Duration::from_secs(5), async {
+            while let Some(frame) = ws.next().await {
+                if let Ok(Message::Close(_)) = frame {
+                    return true;
+                }
+            }
+            false
+        })
+        .await
+        .expect("the client closes the socket");
+        assert!(closed, "expected the client to send a Close frame");
+    }
+
     /// upstream: @ai-sdk/google src/transcription/google-transcription-model.test.ts › doStream › emits raw chunks when includeRawChunks is set
     #[tokio::test]
     async fn emits_raw_chunks_when_include_raw_chunks_is_set() {
@@ -421,6 +455,159 @@ mod do_stream {
 
         let parts = json_parts(&parts_of(parts).await);
         assert!(parts.iter().filter(|part| part["type"] == "raw").count() > 0);
+    }
+
+    /// An injected transport whose outbound sink is always ready (zero
+    /// backpressure) while inbound frames are queued ready for immediate
+    /// polling.
+    struct AlwaysReadyTransport {
+        inbound: std::collections::VecDeque<Result<Message, tokio_tungstenite::tungstenite::Error>>,
+        sent: Arc<std::sync::Mutex<Vec<Message>>>,
+    }
+
+    impl futures::Stream for AlwaysReadyTransport {
+        type Item = Result<Message, tokio_tungstenite::tungstenite::Error>;
+
+        fn poll_next(
+            mut self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Option<Self::Item>> {
+            match self.inbound.pop_front() {
+                Some(item) => std::task::Poll::Ready(Some(item)),
+                None => std::task::Poll::Pending,
+            }
+        }
+    }
+
+    impl futures::Sink<Message> for AlwaysReadyTransport {
+        type Error = tokio_tungstenite::tungstenite::Error;
+
+        fn poll_ready(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Result<(), Self::Error>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+
+        fn start_send(self: std::pin::Pin<&mut Self>, item: Message) -> Result<(), Self::Error> {
+            self.sent.lock().unwrap().push(item);
+            Ok(())
+        }
+
+        fn poll_flush(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Result<(), Self::Error>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+
+        fn poll_close(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Result<(), Self::Error>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+
+    struct ReadyTransportConnector {
+        inbound: std::sync::Mutex<Vec<Result<Message, tokio_tungstenite::tungstenite::Error>>>,
+        sent: Arc<std::sync::Mutex<Vec<Message>>>,
+    }
+
+    #[async_trait::async_trait]
+    impl WsConnector for ReadyTransportConnector {
+        async fn connect(&self, request: &WebSocketRequest) -> Result<WsConnection, AiMuxError> {
+            let inbound = std::mem::take(&mut *self.inbound.lock().unwrap())
+                .into_iter()
+                .collect();
+            Ok(WsConnection::from_transport(
+                Box::new(AlwaysReadyTransport {
+                    inbound,
+                    sent: Arc::clone(&self.sent),
+                }),
+                request,
+            ))
+        }
+    }
+
+    /// aimux's own: fair full-duplex polling delivers ready inbound transcript
+    /// and peer-close frames even when the audio input stream is continuously
+    /// ready (never yields `Pending` or reaches EOF) and the outbound transport
+    /// has zero send backpressure.
+    #[tokio::test]
+    async fn processes_ready_inbound_transcript_and_peer_close_while_audio_stays_ready() {
+        let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let connector = Arc::new(ReadyTransportConnector {
+            inbound: std::sync::Mutex::new(vec![
+                Ok(Message::Text(json!({"setupComplete": {}}).to_string())),
+                Ok(Message::Text(
+                    json!({
+                        "serverContent": {
+                            "inputTranscription": {
+                                "text": "live while sending",
+                                "finished": true
+                            }
+                        }
+                    })
+                    .to_string(),
+                )),
+                Ok(Message::Close(Some(CloseFrame {
+                    code: CloseCode::Error,
+                    reason: "peer stop".into(),
+                }))),
+            ]),
+            sent: Arc::clone(&sent),
+        });
+        let model = create_google(GoogleProviderSettings {
+            api_key: Some("test-api-key".into()),
+            web_socket: Some(connector),
+            ..Default::default()
+        })
+        .unwrap()
+        .transcription("gemini-3.5-transcribe-live");
+
+        // Infinite, always-ready audio stream: never yields Pending and never reaches EOF.
+        let infinite_audio = Box::pin(futures::stream::repeat(AudioChunk::Binary(vec![
+            1, 2, 3, 4,
+        ])));
+        let result = model
+            .do_stream(stream_options(infinite_audio, 16000, empty_options()))
+            .expect("the model streams")
+            .await
+            .unwrap();
+        let parts: Parts = tokio::time::timeout(Duration::from_secs(2), result.stream.collect())
+            .await
+            .expect(
+                "inbound transcript and peer close are processed without waiting for audio EOF",
+            );
+
+        let saw_final = parts.iter().any(|part| {
+            matches!(
+                part,
+                Ok(TranscriptionStreamPart::TranscriptFinal { text, .. }) if text == "live while sending"
+            )
+        });
+        assert!(
+            saw_final,
+            "expected TranscriptFinal before peer close, got {parts:?}"
+        );
+
+        let error = parts.last().unwrap().as_ref().unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("closed unexpectedly before finishing (code 1011, reason: peer stop)"),
+            "expected peer close error before input EOF, got {error}"
+        );
+
+        let sent_frames = sent.lock().unwrap();
+        let sent_eof = sent_frames
+            .iter()
+            .any(|msg| matches!(msg, Message::Text(t) if t.contains("\"audioStreamEnd\":true")));
+        assert!(
+            !sent_eof,
+            "audio stream never ended, so audioStreamEnd must not have been sent"
+        );
     }
 }
 

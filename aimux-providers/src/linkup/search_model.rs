@@ -8,7 +8,7 @@ use aimux_provider::search_model::{
 };
 use aimux_provider::shared::SharedProviderOptions;
 
-use crate::shared::{EndpointConfig, namespaced_options, post_json_search};
+use crate::shared::{EndpointConfig, SearchOption, namespaced_options, post_json_search};
 
 /// The providerOptions key, read whatever the provider is named.
 pub(crate) const NAMESPACE: &str = "linkup";
@@ -138,6 +138,14 @@ impl SearchModel for LinkupSearchModel {
             &self.config,
             "/v1/search",
             options,
+            &[
+                SearchOption::IncludeDomains,
+                SearchOption::ExcludeDomains,
+                SearchOption::ProviderOptions {
+                    namespace: NAMESPACE,
+                    keys: &["depth", "outputType"],
+                },
+            ],
             body,
             linkup_failed_response_handler(),
             |data: LinkupResponse| {

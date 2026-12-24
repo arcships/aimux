@@ -320,8 +320,9 @@ fn closed_before_finishing(label: &str, frame: Option<(u16, String)>) -> AiMuxEr
 
 /// The Gemini Live transcription session, shared with Vertex: waits for
 /// `setupComplete`, sends the audio, accumulates transcript segments and
-/// finishes on the idle signal, a server close after the audio ended, or after
-/// a quiet grace window. `label` names the service in error messages.
+/// finishes on the idle signal, a server close after the audio ended, after a
+/// quiet grace window, or when the caller aborts. `label` names the service in
+/// error messages.
 #[cfg(feature = "realtime")]
 pub(crate) fn live_stream(
     mut socket: aimux_provider_utils::ws::WsConnection,
@@ -341,7 +342,7 @@ pub(crate) fn live_stream(
     >,
 > {
     use aimux_provider::transcription_model::{AudioChunk, TranscriptionStreamPart};
-    use aimux_provider_utils::ws::WsMessage;
+    use aimux_provider_utils::ws::{WsMessage, peer_close};
     use futures::StreamExt;
     use std::time::Duration;
     use tokio::time::Instant;
@@ -363,7 +364,12 @@ pub(crate) fn live_stream(
         let mut language = None;
         let mut usage_metadata = None;
         let mut complete = false;
+        let mut aborted: Option<AiMuxError> = None;
         loop {
+            if let Some(error) = socket.check_aborted() {
+                aborted = Some(error);
+                break;
+            }
             tokio::select! {
                 chunk = audio.next(), if ready && !audio_ended => {
                     let message = match chunk {
@@ -381,6 +387,10 @@ pub(crate) fn live_stream(
                         }
                     };
                     if let Err(error) = socket.send_text(&message.to_string()).await {
+                        if matches!(&error, AiMuxError::Aborted(_)) {
+                            aborted = Some(error);
+                            break;
+                        }
                         yield Err(error); break;
                     }
                 }
@@ -389,9 +399,10 @@ pub(crate) fn live_stream(
                         Some(Ok(incoming)) => incoming,
                         // A close frame after the input audio ended means the server
                         // delivered everything it will deliver.
-                        Some(Err(error)) => match aimux_provider_utils::ws::peer_close(&error) {
+                        Some(Err(error)) => match peer_close(&error) {
                             Some(_) if audio_ended => { complete = true; break; }
                             Some(frame) => { yield Err(closed_before_finishing(label, frame)); break; }
+                            None if matches!(&error, AiMuxError::Aborted(_)) => { aborted = Some(error); break; }
                             None => { yield Err(error); break; }
                         },
                         None if audio_ended => { complete = true; break; }
@@ -449,23 +460,35 @@ pub(crate) fn live_stream(
                 }
                 _ = async {
                     match deadline { Some(deadline) => tokio::time::sleep_until(deadline).await, None => std::future::pending().await }
-                } => { complete = true; break; }
+                } => {
+                    if let Some(error) = socket.check_aborted() {
+                        aborted = Some(error);
+                        break;
+                    }
+                    complete = true;
+                    break;
+                }
             }
         }
-        if complete {
-            if segment_buffer.is_empty() { segment_buffer = latest_interim; }
-            if !segment_buffer.is_empty() {
-                if !full_text.is_empty() { full_text.push(' '); }
-                full_text.push_str(&segment_buffer);
-                yield Ok(TranscriptionStreamPart::TranscriptFinal {
-                    id: Some(format!("google-segment-{segment_counter}")), text: segment_buffer, start_second: None, end_second: None, channel_index: None, provider_metadata: None,
+        if let Some(error) = aborted {
+            socket.close_if_aborted(&error).await;
+            yield Err(error);
+        } else {
+            if complete {
+                if segment_buffer.is_empty() { segment_buffer = latest_interim; }
+                if !segment_buffer.is_empty() {
+                    if !full_text.is_empty() { full_text.push(' '); }
+                    full_text.push_str(&segment_buffer);
+                    yield Ok(TranscriptionStreamPart::TranscriptFinal {
+                        id: Some(format!("google-segment-{segment_counter}")), text: segment_buffer, start_second: None, end_second: None, channel_index: None, provider_metadata: None,
+                    });
+                }
+                yield Ok(TranscriptionStreamPart::Finish {
+                    text: full_text, segments: Vec::new(), language, duration_in_seconds: None,
+                    provider_metadata: usage_metadata.map(|usage| google_metadata(json!({"usageMetadata": usage}))),
                 });
             }
-            yield Ok(TranscriptionStreamPart::Finish {
-                text: full_text, segments: Vec::new(), language, duration_in_seconds: None,
-                provider_metadata: usage_metadata.map(|usage| google_metadata(json!({"usageMetadata": usage}))),
-            });
+            socket.close().await;
         }
-        socket.close().await;
     })
 }

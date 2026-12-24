@@ -73,6 +73,7 @@ impl SearchModel for SearxngSearchModel {
             &self.config,
             Some("/search"),
             options,
+            &[],
             |url| {
                 url.query_pairs_mut()
                     .append_pair("q", &options.query)

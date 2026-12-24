@@ -49,10 +49,10 @@ fn parse_provider_aliases(raw_json: &str) -> Result<BTreeMap<String, &'static st
         if from.is_empty() {
             return Err("provider_aliases.json contains an empty alias key".to_string());
         }
-        if crate::default_providers::provider_name(&from).is_some() {
+        if crate::default_providers::provider_name_exact(&from).is_some() {
             return Err(format!("{from} is itself a provider name"));
         }
-        let canonical = crate::default_providers::provider_name(&to)
+        let canonical = crate::default_providers::provider_name_exact(&to)
             .ok_or_else(|| format!("{from} -> {to}: not a provider name"))?;
         if !targets.insert(canonical) {
             return Err(format!("{to} is the target of two aliases"));
@@ -81,7 +81,7 @@ pub fn normalize_provider_name(anya2a_id: &str) -> Option<&'static str> {
     provider_aliases()
         .get(anya2a_id)
         .copied()
-        .or_else(|| crate::default_providers::provider_name(anya2a_id))
+        .or_else(|| crate::default_providers::provider_name_exact(anya2a_id))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -177,7 +177,7 @@ pub fn parse_anya2a_all_owned(mut json: Value) -> Result<Catalogue, AiMuxError> 
     };
     let listed: std::collections::HashSet<&'static str> = providers
         .keys()
-        .filter_map(|id| crate::default_providers::provider_name(id))
+        .filter_map(|id| crate::default_providers::provider_name_exact(id))
         .collect();
     for (anya2a_id, mut provider_val) in providers {
         let aimux_name = normalize_provider_name(&anya2a_id)
@@ -230,9 +230,9 @@ pub fn parse_anya2a_all(json: &Value) -> Result<Catalogue, AiMuxError> {
     };
     // Names the catalogue lists under their own id; an alias to one of them
     // goes to `unmapped` instead of overwriting it.
-    let listed: std::collections::HashSet<&str> = providers
+    let listed: std::collections::HashSet<&'static str> = providers
         .keys()
-        .filter_map(|id| crate::default_providers::provider_name(id))
+        .filter_map(|id| crate::default_providers::provider_name_exact(id))
         .collect();
     for (anya2a_id, provider_val) in providers {
         let aimux_name = normalize_provider_name(anya2a_id)
@@ -578,6 +578,26 @@ mod tests {
         assert!(cat.lookup("fireworks", "own").is_some());
         assert!(cat.lookup("fireworks", "alias").is_none());
         assert_eq!(cat.unmapped["fireworks-ai"]["alias"].provider, None);
+    }
+
+    #[test]
+    fn a_hyphenated_builtin_id_is_not_treated_as_already_listed() {
+        let raw = json!({
+            "updated_at": "0",
+            "providers": {
+                "google-vertex": { "models": [{ "id": "gemini-2.5-pro", "type": "chat" }] }
+            }
+        });
+        for cat in [
+            parse_anya2a_all(&raw).unwrap(),
+            parse_anya2a_all_owned(raw.clone()).unwrap(),
+        ] {
+            let spec = cat
+                .lookup("google_vertex", "gemini-2.5-pro")
+                .expect("google-vertex maps to google_vertex");
+            assert_eq!(spec.provider.as_deref(), Some("google_vertex"));
+            assert!(cat.unmapped.is_empty());
+        }
     }
 
     #[test]
