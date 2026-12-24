@@ -269,4 +269,107 @@ mod convert_mistral_usage {
             })
         );
     }
+
+    #[test]
+    fn should_map_reasoning_tokens_from_completion_tokens_details() {
+        let usage = json!({
+            "prompt_tokens": 100,
+            "completion_tokens": 50,
+            "total_tokens": 150,
+            "completion_tokens_details": { "reasoning_tokens": 10 }
+        });
+
+        assert_eq!(
+            converted(usage.clone()),
+            json!({
+                "inputTokens": {
+                    "total": 100,
+                    "noCache": 100
+                },
+                "outputTokens": {
+                    "total": 50,
+                    "text": 40,
+                    "reasoning": 10
+                },
+                "raw": usage
+            })
+        );
+    }
+
+    #[test]
+    fn should_report_zero_reasoning_tokens() {
+        let usage = json!({
+            "prompt_tokens": 100,
+            "completion_tokens": 50,
+            "total_tokens": 150,
+            "completion_tokens_details": { "reasoning_tokens": 0 }
+        });
+
+        assert_eq!(
+            converted(usage.clone()),
+            json!({
+                "inputTokens": {
+                    "total": 100,
+                    "noCache": 100
+                },
+                "outputTokens": {
+                    "total": 50,
+                    "text": 50,
+                    "reasoning": 0
+                },
+                "raw": usage
+            })
+        );
+    }
+
+    #[test]
+    fn should_ignore_null_reasoning_tokens() {
+        let usage = json!({
+            "prompt_tokens": 100,
+            "completion_tokens": 50,
+            "total_tokens": 150,
+            "completion_tokens_details": { "reasoning_tokens": null }
+        });
+
+        assert_eq!(
+            converted(usage.clone()),
+            json!({
+                "inputTokens": {
+                    "total": 100,
+                    "noCache": 100
+                },
+                "outputTokens": {
+                    "total": 50,
+                    "text": 50
+                },
+                "raw": usage
+            })
+        );
+    }
+
+    #[test]
+    fn should_clamp_text_tokens_when_reasoning_exceeds_completion() {
+        let usage = json!({
+            "prompt_tokens": 20,
+            "completion_tokens": 2,
+            "total_tokens": 22,
+            "completion_tokens_details": { "reasoning_tokens": 7 }
+        });
+
+        assert_eq!(
+            converted(usage.clone()),
+            json!({
+                "inputTokens": {
+                    "total": 20,
+                    "noCache": 20
+                },
+                "outputTokens": {
+                    "total": 2,
+                    "text": 0,
+                    "reasoning": 7
+                },
+                "raw": usage
+            })
+        );
+    }
 }

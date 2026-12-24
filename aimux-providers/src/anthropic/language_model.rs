@@ -47,6 +47,7 @@ use super::get_cache_control::CacheControlValidator;
 use super::language_model_options::{CANONICAL, anthropic_options_in, parse_anthropic_namespaces};
 use super::map_stop_reason::parse_stop_reason;
 use super::prepare_tools::{AnthropicTool, prepare_tools_with_validator};
+use super::redact_anthropic_request_credentials::with_anthropic_request_telemetry_redaction;
 use crate::stream::{Controller, Emit, FINISH_OTHER, StreamContext};
 
 /// The call's tool name mapping, with the provider tool names of
@@ -1404,7 +1405,9 @@ pub(crate) async fn anthropic_generate_core(
             headers: Some(resp.response_headers),
             body: response_body,
         }),
-        request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
+        request: Some(aimux_provider::shared::RequestInfo {
+            body: Some(with_anthropic_request_telemetry_redaction(&body)),
+        }),
     })
 }
 
@@ -1430,6 +1433,52 @@ enum BlockState {
         toolset_member_name: Option<String>,
     },
     Thinking,
+}
+
+/// Finish a tool-call block from its accumulated input: emit `tool-input-end`
+/// and the `tool-call` (upstream `finishToolCall`). Used by both
+/// `content_block_stop` and the `max_tokens` truncation path in
+/// `message_delta`, where Anthropic can omit `content_block_stop`.
+fn finish_tool_call(state: BlockState, controller: &mut Controller) {
+    let BlockState::ToolUse {
+        id,
+        name,
+        mut accumulated_json,
+        provider_executed,
+        dynamic,
+        provider_tool_name,
+        provider_metadata,
+        toolset_member_name,
+        ..
+    } = state
+    else {
+        return;
+    };
+    if let Some(member_name) = toolset_member_name {
+        // Upstream parses with secureJsonParse and keeps the raw
+        // input when that fails (anthropic-language-model.ts:2606-2632).
+        let parsed = if accumulated_json.is_empty() {
+            Some(json!({}))
+        } else {
+            serde_json::from_str::<Value>(&accumulated_json)
+                .ok()
+                .filter(|input| !contains_forbidden_prototype(input))
+        };
+        if let Some(input) = parsed {
+            accumulated_json = toolset_member_input(&member_name, &input).to_string();
+        }
+        controller.tool_input_delta(id.clone(), accumulated_json.clone());
+    }
+    controller.tool_input_end(id.clone());
+    let input = finalize_streamed_tool_input(accumulated_json, provider_tool_name.as_deref());
+    controller.enqueue(StreamPart::ToolCall(RawToolCall {
+        tool_call_id: id,
+        tool_name: name,
+        input,
+        provider_executed,
+        dynamic,
+        provider_metadata,
+    }));
 }
 
 /// Shared Anthropic streaming core.
@@ -1516,7 +1565,9 @@ pub(crate) async fn anthropic_stream_core(
     let mut result = crate::stream::strict_guard(
         StreamResult {
             stream: Box::pin(stream),
-            request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
+            request: Some(aimux_provider::shared::RequestInfo {
+                body: Some(with_anthropic_request_telemetry_redaction(&body)),
+            }),
             response: Some(aimux_provider::shared::StreamResponseInfo {
                 headers: Some(response_headers),
                 body: None,
@@ -1704,11 +1755,15 @@ impl AnthropicMessagesStream {
                 self.effective_usage = json!({});
             }
             if let Value::Object(effective) = &mut self.effective_usage {
-                for key in [
-                    "input_tokens",
-                    "cache_read_input_tokens",
-                    "cache_creation_input_tokens",
-                ] {
+                match usage.0.get("input_tokens").filter(|value| !value.is_null()) {
+                    Some(value) => {
+                        effective.insert("input_tokens".to_string(), value.clone());
+                    }
+                    None => {
+                        effective.remove("input_tokens");
+                    }
+                }
+                for key in ["cache_read_input_tokens", "cache_creation_input_tokens"] {
                     let value = usage.0.get(key).filter(|value| !value.is_null());
                     effective.insert(key.to_string(), value.cloned().unwrap_or(json!(0)));
                 }
@@ -2063,44 +2118,7 @@ impl AnthropicMessagesStream {
             BlockState::Thinking => {
                 controller.reasoning_end(index.to_string());
             }
-            BlockState::ToolUse {
-                id,
-                name,
-                mut accumulated_json,
-                provider_executed,
-                dynamic,
-                provider_tool_name,
-                provider_metadata,
-                toolset_member_name,
-                ..
-            } => {
-                if let Some(member_name) = toolset_member_name {
-                    // Upstream parses with secureJsonParse and keeps the raw
-                    // input when that fails (anthropic-language-model.ts:2606-2632).
-                    let parsed = if accumulated_json.is_empty() {
-                        Some(json!({}))
-                    } else {
-                        serde_json::from_str::<Value>(&accumulated_json)
-                            .ok()
-                            .filter(|input| !contains_forbidden_prototype(input))
-                    };
-                    if let Some(input) = parsed {
-                        accumulated_json = toolset_member_input(&member_name, &input).to_string();
-                    }
-                    controller.tool_input_delta(id.clone(), accumulated_json.clone());
-                }
-                controller.tool_input_end(id.clone());
-                let input =
-                    finalize_streamed_tool_input(accumulated_json, provider_tool_name.as_deref());
-                controller.enqueue(StreamPart::ToolCall(RawToolCall {
-                    tool_call_id: id,
-                    tool_name: name,
-                    input,
-                    provider_executed,
-                    dynamic,
-                    provider_metadata,
-                }));
-            }
+            BlockState::ToolUse { .. } => finish_tool_call(state, controller),
         }
     }
 
@@ -2110,7 +2128,32 @@ impl AnthropicMessagesStream {
         usage: Option<AnthropicUsage>,
         edits: Option<Value>,
         transformations: Option<Value>,
+        controller: &mut Controller,
     ) {
+        // At the output limit Anthropic can omit content_block_stop. Preserve
+        // partial client inputs for validation and reporting.
+        if delta.stop_reason.as_deref() == Some("max_tokens") {
+            let mut truncated: Vec<usize> = self
+                .blocks
+                .iter()
+                .filter_map(|(index, state)| match state {
+                    BlockState::ToolUse {
+                        provider_executed,
+                        toolset_member_name,
+                        ..
+                    } if *provider_executed != Some(true) && toolset_member_name.is_none() => {
+                        Some(*index)
+                    }
+                    _ => None,
+                })
+                .collect();
+            truncated.sort_unstable();
+            for index in truncated {
+                if let Some(state) = self.blocks.remove(&index) {
+                    finish_tool_call(state, controller);
+                }
+            }
+        }
         if let Some(reason) = delta.stop_reason {
             self.final_finish_reason = Some(parse_stop_reason(&reason));
         }
@@ -2196,7 +2239,7 @@ impl Transformer for AnthropicMessagesStream {
                 usage,
                 context_management: edits,
                 input_transformations: transformations,
-            } => self.message_delta(delta, usage, edits, transformations),
+            } => self.message_delta(delta, usage, edits, transformations, controller),
             StreamEvent::MessageStop => {
                 // Each message finishes on its own; a later `message_start`
                 // opens the next one in the same stream.

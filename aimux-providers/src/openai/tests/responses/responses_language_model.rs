@@ -23,7 +23,8 @@ use aimux_provider_utils::Resolvable;
 
 const GENERATE_BASE_URL: &str = "https://api.openai.com/v1";
 const GENERATE_API_KEY: &str = "APIKEY";
-const AZURE_RESPONSES: ResponsesNamespace = ResponsesNamespace::new(&["azure", "openai"], "azure");
+const AZURE_RESPONSES: ResponsesNamespace =
+    ResponsesNamespace::new(&["azure", "openai"], "azure").with_openai_option_fallback();
 
 /// An upstream `__fixtures__/<name>.json` response body.
 macro_rules! json_fixture {
@@ -3003,6 +3004,75 @@ mod openai_responses_language_model {
                 assert_json_eq(&r.warnings(), &json!([]));
             }
 
+            fn prompt_with_breakpoint() -> Value {
+                json!([{
+                    "role": "user",
+                    "content": [{
+                        "type": "text",
+                        "text": "Hello",
+                        "providerOptions": {
+                            "openai": { "promptCacheBreakpoint": { "mode": "explicit" } },
+                        },
+                    }],
+                }])
+            }
+
+            #[tokio::test]
+            async fn should_remove_unsupported_prompt_cache_breakpoints() {
+                let r = run("gpt-5.5", json!({ "prompt": prompt_with_breakpoint() })).await;
+                assert_json_eq(
+                    &r.body,
+                    &json!({
+                      "model": "gpt-5.5",
+                      "input": [
+                        {
+                          "role": "user",
+                          "content": [
+                            {
+                              "type": "input_text",
+                              "text": "Hello"
+                            }
+                          ]
+                        }
+                      ]
+                    }),
+                );
+                assert_json_eq(
+                    &r.warnings(),
+                    &json!([
+                      {
+                        "type": "unsupported",
+                        "feature": "promptCacheBreakpoint",
+                        "details": "This model does not support prompt cache breakpoints, so they were not sent."
+                      }
+                    ]),
+                );
+            }
+
+            #[tokio::test]
+            async fn should_keep_prompt_cache_breakpoints_for_supported_models() {
+                let r = run("gpt-5.6", json!({ "prompt": prompt_with_breakpoint() })).await;
+                assert_json_eq(
+                    &r.body,
+                    &json!({
+                      "model": "gpt-5.6",
+                      "input": [
+                        {
+                          "role": "user",
+                          "content": [
+                            {
+                              "type": "input_text",
+                              "text": "Hello",
+                              "prompt_cache_breakpoint": { "mode": "explicit" }
+                            }
+                          ]
+                        }
+                      ]
+                    }),
+                );
+                assert_json_eq(&r.warnings(), &json!([]));
+            }
+
             /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › basic text response › should insert a reasoning effort configuration update before the prompt
             #[tokio::test]
             async fn should_insert_a_reasoning_effort_configuration_update_before_the_prompt() {
@@ -5446,6 +5516,35 @@ mod openai_responses_language_model {
         mod tool_search_tool {
             use super::*;
 
+            #[tokio::test]
+            async fn should_keep_existing_finish_reason_for_hosted_tool_search_call() {
+                let r = generate(
+                    "gpt-5.4",
+                    json!({
+                      "id": "resp_hosted_tool_search",
+                      "object": "response",
+                      "created_at": 1741362087,
+                      "status": "completed",
+                      "error": null,
+                      "incomplete_details": null,
+                      "model": "gpt-5.4",
+                      "output": [
+                        {
+                          "id": "tsc_hosted_1",
+                          "type": "tool_search_call",
+                          "status": "completed",
+                          "arguments": { "paths": ["get_weather"] },
+                          "call_id": null,
+                          "execution": "server"
+                        }
+                      ]
+                    }),
+                    json!({ "prompt": test_prompt(), "tools": hosted_tool_search_tools() }),
+                )
+                .await;
+                assert_json_eq(&r.finish_reason(), &json!({ "unified": "stop" }));
+            }
+
             /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › tool search tool › should map hosted tool search call and output to provider-executed tool parts
             #[tokio::test]
             async fn should_map_hosted_tool_search_call_and_output_to_provider_executed_tool_parts()
@@ -5572,6 +5671,12 @@ mod openai_responses_language_model {
                     .filter(|part| part["type"] == "tool-call" && part["toolName"] == "toolSearch")
                     .cloned()
                     .collect()
+            }
+
+            #[tokio::test]
+            async fn should_return_tool_calls_finish_reason_for_client_tool_search_call() {
+                let r = run().await;
+                assert_json_eq(&r.finish_reason(), &json!({ "unified": "tool-calls" }));
             }
 
             /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doGenerate › client tool search tool › should map client tool search call to non-provider-executed tool parts
@@ -10039,6 +10144,19 @@ mod openai_responses_language_model {
         mod tool_search_tool {
             use super::*;
 
+            #[tokio::test]
+            async fn should_keep_existing_finish_reason_for_hosted_tool_search_call() {
+                let mock = sse_mock(vec![
+                    "data:{\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"id\":\"tsc_hosted_1\",\"type\":\"tool_search_call\",\"status\":\"in_progress\",\"arguments\":{},\"call_id\":null,\"execution\":\"server\"}}\n\n".to_string(),
+                    "data:{\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"id\":\"tsc_hosted_1\",\"type\":\"tool_search_call\",\"status\":\"completed\",\"arguments\":{\"paths\":[\"get_weather\"]},\"call_id\":null,\"execution\":\"server\"}}\n\n".to_string(),
+                    "data:{\"type\":\"response.completed\",\"response\":{\"id\":\"resp_hosted_tool_search\",\"object\":\"response\",\"created_at\":1741362087,\"status\":\"completed\",\"error\":null,\"incomplete_details\":null,\"model\":\"gpt-5.4\",\"output\":[{\"id\":\"tsc_hosted_1\",\"type\":\"tool_search_call\",\"status\":\"completed\",\"arguments\":{\"paths\":[\"get_weather\"]},\"call_id\":null,\"execution\":\"server\"}],\"usage\":{\"input_tokens\":1,\"output_tokens\":1,\"total_tokens\":2}}}\n\n".to_string(),
+                ]);
+                let stream = stream_do(&mock, "gpt-5.4", json!({"prompt": stream_test_prompt(), "tools": stream_hosted_tool_search_tools()})).await.unwrap();
+                let parts = stream_collect(stream).await;
+                let finish = stream_find(&parts, "finish").expect("finish part");
+                assert_json_eq(&finish["finishReason"], &json!({ "unified": "stop" }));
+            }
+
             /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doStream › tool search tool › should stream hosted tool search call and output as provider-executed tool parts
             #[tokio::test]
             async fn should_stream_hosted_tool_search_call_and_output_as_provider_executed_tool_parts()
@@ -10216,6 +10334,17 @@ mod openai_responses_language_model {
 
         mod client_tool_search_tool {
             use super::*;
+
+            #[tokio::test]
+            async fn should_return_tool_calls_finish_reason_for_client_tool_search_call() {
+                let mock = sse_fixture_mock(include_str!(
+                    "fixtures/openai-client-tool-search.1.chunks.txt"
+                ));
+                let stream = stream_do(&mock, "gpt-5.4", json!({"prompt": stream_test_prompt(), "tools": stream_client_tool_search_tools()})).await.unwrap();
+                let parts = stream_collect(stream).await;
+                let finish = stream_find(&parts, "finish").expect("finish part");
+                assert_json_eq(&finish["finishReason"], &json!({ "unified": "tool-calls" }));
+            }
 
             /// upstream: @ai-sdk/openai src/responses/openai-responses-language-model.test.ts › OpenAIResponsesLanguageModel › doStream › client tool search tool › should stream client tool search call as non-provider-executed tool parts
             #[tokio::test]

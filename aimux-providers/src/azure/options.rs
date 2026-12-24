@@ -17,7 +17,7 @@ pub(crate) const NAMESPACE: &str = "azure";
 /// `openai`; metadata under `azure`. Both present namespaces are merged, so
 /// `azure` wins key by key and `openai` supplies the rest.
 pub(crate) const RESPONSES: ResponsesNamespace =
-    ResponsesNamespace::merged(&[NAMESPACE, "openai"], NAMESPACE);
+    ResponsesNamespace::merged(&[NAMESPACE, "openai"], NAMESPACE).with_openai_option_fallback();
 
 /// Chat uses the same option schema as the OpenAI package, with `openai` and
 /// `azure` merged (later wins, so `azure` wins key by key).

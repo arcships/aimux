@@ -862,6 +862,7 @@ status = "mapped"
 upstream = "src/cohere-chat-language-model.ts"
 rust = "cohere/chat_language_model.rs"
 status = "mapped"
+version = "4.0.103"
 
 [cohere.files.tests]
 
@@ -1949,6 +1950,14 @@ upstream = "src/realtime/openai-realtime-model.ts"
 status = "missing"
 issue = 275
 reason = "no OpenAI realtime speech-to-speech model; aimux has realtime transcription only (#275)"
+
+[[openai.files]]
+upstream = "src/remove-unsupported-prompt-cache-breakpoints.ts"
+rust = "openai/remove_unsupported_prompt_cache_breakpoints.rs"
+status = "mapped"
+version = "4.0.143"
+
+[openai.files.tests]
 
 [[openai.files]]
 upstream = "src/responses/convert-openai-responses-usage.ts"
@@ -3097,6 +3106,7 @@ status = "mapped"
 upstream = "src/anthropic-language-model.ts"
 rust = "anthropic/language_model.rs"
 status = "mapped"
+version = "4.0.127"
 
 [anthropic.files.tests]
 sub-feature = [
@@ -3184,6 +3194,22 @@ status = "mapped"
 upstream = "src/map-anthropic-stop-reason.ts"
 rust = "anthropic/map_stop_reason.rs"
 status = "mapped"
+
+[anthropic.files.tests]
+
+[[anthropic.files]]
+upstream = "src/map-anthropic-usage-iteration.ts"
+rust = "anthropic/map_anthropic_usage_iteration.rs"
+status = "mapped"
+version = "4.0.127"
+
+[anthropic.files.tests]
+
+[[anthropic.files]]
+upstream = "src/redact-anthropic-request-credentials.ts"
+rust = "anthropic/redact_anthropic_request_credentials.rs"
+status = "mapped"
+version = "4.0.127"
 
 [anthropic.files.tests]
 
@@ -3427,6 +3453,7 @@ status = "mapped"
 upstream = "src/deepgram-transcription-model.ts"
 rust = "deepgram/transcription_model.rs"
 status = "mapped"
+version = "3.1.72"
 
 [deepgram.files.tests]
 sub-feature = [

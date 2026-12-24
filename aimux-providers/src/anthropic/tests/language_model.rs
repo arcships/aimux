@@ -4682,6 +4682,44 @@ mod anthropic_language_model {
                 );
             }
 
+            /// The MCP authorization token still reaches Anthropic, while the
+            /// body copy exposed in `result.request.body` is redacted.
+            #[tokio::test]
+            async fn should_redact_mcp_authorization_token_from_result_request_body() {
+                let (result, seen) = anthropic_generate_default(
+                    anthropic_json_response(&anthropic_json_fixture!("anthropic-mcp.1")),
+                    json!({
+                        "prompt": anthropic_test_prompt(),
+                        "providerOptions": {
+                            CANONICAL: {
+                                "mcpServers": [{
+                                    "type": "url",
+                                    "name": "echo",
+                                    "url": "https://echo.mcp.inevitable.fyi/mcp",
+                                    "authorizationToken": "secret-token",
+                                }],
+                            },
+                        },
+                    }),
+                )
+                .await;
+
+                assert_eq!(
+                    anthropic_request_body(&seen)["mcp_servers"][0]["authorization_token"],
+                    json!("secret-token")
+                );
+                let request_body = result
+                    .request
+                    .as_ref()
+                    .and_then(|request| request.body.as_ref())
+                    .expect("result request body");
+                assert_eq!(
+                    request_body["mcp_servers"][0]["authorization_token"],
+                    json!("[redacted]")
+                );
+                assert_eq!(request_body["mcp_servers"][0]["name"], json!("echo"));
+            }
+
             /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doGenerate › mcp servers › should include mcp tool call and result in content
             #[tokio::test]
             async fn should_include_mcp_tool_call_and_result_in_content() {
@@ -9670,6 +9708,48 @@ mod anthropic_language_model {
                     &snapshot(include_str!("snapshots/stream_mcp_servers.json")),
                 );
             }
+
+            /// The MCP authorization token still reaches Anthropic, while the
+            /// body copy exposed in `result.request.body` is redacted.
+            #[tokio::test]
+            async fn should_redact_mcp_authorization_token_from_stream_request_body() {
+                let mock = server(vec![sse_fixture(include_str!(
+                    "fixtures/anthropic-mcp.1.chunks.txt"
+                ))]);
+                let result = test_model(&mock)
+                    .do_stream(&call_options(json!({
+                        "prompt": test_prompt(),
+                        "providerOptions": {
+                            CANONICAL: {
+                                "mcpServers": [{
+                                    "type": "url",
+                                    "name": "echo",
+                                    "url": "https://echo.mcp.inevitable.fyi/mcp",
+                                    "authorizationToken": "secret-token",
+                                }],
+                            },
+                        },
+                    })))
+                    .await
+                    .expect("doStream");
+                let telemetry_body = result
+                    .request
+                    .as_ref()
+                    .and_then(|request| request.body.as_ref())
+                    .expect("result request body")
+                    .clone();
+                let _ = collect_parts(result).await;
+
+                assert_eq!(
+                    request_body(&mock, 0)["mcp_servers"][0]["authorization_token"],
+                    json!("secret-token")
+                );
+                assert_eq!(
+                    telemetry_body["mcp_servers"][0]["authorization_token"],
+                    json!("[redacted]")
+                );
+                assert_eq!(telemetry_body["mcp_servers"][0]["name"], json!("echo"));
+            }
         }
 
         mod agent_skills {
@@ -11388,6 +11468,84 @@ mod anthropic_language_model {
             let chunks = stream_parts(&test_model(&mock), json!({ "prompt": test_prompt() })).await;
             let error_part = find_part(&chunks, "error").expect("Expected an error part");
             assert_match_object(&error_part["error"], &error);
+        }
+
+        mod max_tokens_tool_call_truncation {
+            use super::*;
+
+            /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doStream › reports a tool input cut off at max_tokens (%s)
+            #[tokio::test]
+            async fn should_finish_the_input_stream_for_a_client_tool_call_cut_short_by_max_tokens()
+            {
+                let mock = server(vec![sse_data(&[
+                    r#"{"type":"message_start","message":{"id":"msg_01KfpJoAEabmH2iHRRFjQMAG","type":"message","role":"assistant","content":[],"model":"claude-3-haiku-20240307","stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":17,"output_tokens":1}}}"#,
+                    r#"{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_01Truncated","name":"get_weather","input":{}}}"#,
+                    r#"{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"city\":"}}"#,
+                    r#"{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" \"San"}}"#,
+                    r#"{"type":"message_delta","delta":{"stop_reason":"max_tokens","stop_sequence":null},"usage":{"output_tokens":10}}"#,
+                    r#"{"type":"message_stop"}"#,
+                ])]);
+                let parts = stream_parts(
+                    &test_model(&mock),
+                    json!({
+                        "prompt": test_prompt(),
+                        "tools": [{
+                            "type": "function",
+                            "name": "get_weather",
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": { "city": { "type": "string" } },
+                            },
+                        }],
+                    }),
+                )
+                .await;
+
+                let tool_parts: Vec<Value> = parts
+                    .iter()
+                    .filter(|part| {
+                        part["type"]
+                            .as_str()
+                            .is_some_and(|kind| kind.starts_with("tool-"))
+                    })
+                    .cloned()
+                    .collect();
+                assert_equals(
+                    &json!(tool_parts),
+                    &json!([
+                        {
+                            "id": "toolu_01Truncated",
+                            "toolName": "get_weather",
+                            "type": "tool-input-start",
+                        },
+                        {
+                            "delta": "{\"city\":",
+                            "id": "toolu_01Truncated",
+                            "type": "tool-input-delta",
+                        },
+                        {
+                            "delta": " \"San",
+                            "id": "toolu_01Truncated",
+                            "type": "tool-input-delta",
+                        },
+                        {
+                            "id": "toolu_01Truncated",
+                            "type": "tool-input-end",
+                        },
+                        {
+                            "input": "{\"city\": \"San",
+                            "toolCallId": "toolu_01Truncated",
+                            "toolName": "get_weather",
+                            "type": "tool-call",
+                        },
+                    ]),
+                );
+                let finish = find_part(&parts, "finish").expect("a finish part");
+                assert_equals(
+                    &finish["finishReason"],
+                    &json!({ "raw": "max_tokens", "unified": "length" }),
+                );
+            }
         }
     }
 
@@ -15783,5 +15941,104 @@ mod stream_metadata_and_lifecycle {
             &anthropic_to_json(&result.provider_metadata)[CANONICAL]["serviceTier"],
             &json!("priority"),
         );
+    }
+
+    #[tokio::test]
+    async fn should_preserve_valid_top_level_usage_when_iteration_fields_are_malformed_across_generate_and_stream()
+     {
+        // 1. doGenerate: valid executor input sum (600 + 300 = 900), malformed executor output
+        //    -> inputTokens uses executor sum (900), outputTokens preserves top-level (50).
+        let (gen_res_1, _) = anthropic_generate(
+            "claude-3-haiku-20240307",
+            anthropic_json_response(&json!({
+                "id": "msg_iter_1",
+                "type": "message",
+                "role": "assistant",
+                "content": [{ "type": "text", "text": "Hello" }],
+                "model": "claude-3-haiku-20240307",
+                "stop_reason": "end_turn",
+                "stop_sequence": null,
+                "usage": {
+                    "input_tokens": 300,
+                    "output_tokens": 50,
+                    "cache_creation_input_tokens": 10,
+                    "cache_read_input_tokens": 5,
+                    "iterations": [
+                        { "type": "compaction", "input_tokens": 600, "output_tokens": null },
+                        { "type": "message", "input_tokens": 300, "output_tokens": "bad" },
+                    ],
+                },
+            })),
+            json!({ "prompt": anthropic_test_prompt() }),
+        )
+        .await;
+        assert_eq!(gen_res_1.usage.input_tokens.no_cache, Some(900));
+        assert_eq!(gen_res_1.usage.input_tokens.total, Some(915));
+        assert_eq!(gen_res_1.usage.output_tokens.total, Some(50));
+
+        // 2. doGenerate vice versa: malformed executor input, valid executor output sum (35 + 45 = 80)
+        //    -> inputTokens preserves top-level (300), outputTokens uses executor sum (80).
+        let (gen_res_2, _) = anthropic_generate(
+            "claude-3-haiku-20240307",
+            anthropic_json_response(&json!({
+                "id": "msg_iter_2",
+                "type": "message",
+                "role": "assistant",
+                "content": [{ "type": "text", "text": "Hello" }],
+                "model": "claude-3-haiku-20240307",
+                "stop_reason": "end_turn",
+                "stop_sequence": null,
+                "usage": {
+                    "input_tokens": 300,
+                    "output_tokens": 45,
+                    "iterations": [
+                        { "type": "compaction", "input_tokens": "bad", "output_tokens": 35 },
+                        { "type": "message", "input_tokens": 300, "output_tokens": 45 },
+                    ],
+                },
+            })),
+            json!({ "prompt": anthropic_test_prompt() }),
+        )
+        .await;
+        assert_eq!(gen_res_2.usage.input_tokens.no_cache, Some(300));
+        assert_eq!(gen_res_2.usage.input_tokens.total, Some(300));
+        assert_eq!(gen_res_2.usage.output_tokens.total, Some(80));
+
+        // 3. doStream: valid executor input sum with malformed executor output, and vice versa.
+        let stream_mock_1 = server(vec![sse_data(&[
+            r#"{"type":"message_start","message":{"id":"msg_s1","type":"message","role":"assistant","content":[],"model":"claude-3-haiku-20240307","stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":300,"output_tokens":1}}}"#,
+            TEXT_BLOCK[0],
+            TEXT_BLOCK[1],
+            TEXT_BLOCK[2],
+            r#"{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":50,"iterations":[{"type":"compaction","input_tokens":600,"output_tokens":null},{"type":"message","input_tokens":300,"output_tokens":"bad"}]}}"#,
+            r#"{"type":"message_stop"}"#,
+        ])]);
+        let parts_1 = stream_parts(
+            &test_model(&stream_mock_1),
+            json!({ "prompt": test_prompt() }),
+        )
+        .await;
+        let finish_1 = find_part(&parts_1, "finish").expect("finish part");
+        assert_equals(&finish_1["usage"]["inputTokens"]["noCache"], &json!(900));
+        assert_equals(&finish_1["usage"]["inputTokens"]["total"], &json!(900));
+        assert_equals(&finish_1["usage"]["outputTokens"]["total"], &json!(50));
+
+        let stream_mock_2 = server(vec![sse_data(&[
+            r#"{"type":"message_start","message":{"id":"msg_s2","type":"message","role":"assistant","content":[],"model":"claude-3-haiku-20240307","stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":300,"output_tokens":1}}}"#,
+            TEXT_BLOCK[0],
+            TEXT_BLOCK[1],
+            TEXT_BLOCK[2],
+            r#"{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":45,"iterations":[{"type":"compaction","input_tokens":-1,"output_tokens":35},{"type":"message","input_tokens":300,"output_tokens":45}]}}"#,
+            r#"{"type":"message_stop"}"#,
+        ])]);
+        let parts_2 = stream_parts(
+            &test_model(&stream_mock_2),
+            json!({ "prompt": test_prompt() }),
+        )
+        .await;
+        let finish_2 = find_part(&parts_2, "finish").expect("finish part");
+        assert_equals(&finish_2["usage"]["inputTokens"]["noCache"], &json!(300));
+        assert_equals(&finish_2["usage"]["inputTokens"]["total"], &json!(300));
+        assert_equals(&finish_2["usage"]["outputTokens"]["total"], &json!(80));
     }
 }

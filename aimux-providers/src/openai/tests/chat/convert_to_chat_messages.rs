@@ -19,8 +19,21 @@ fn convert_with(
     prompt: &LanguageModelPrompt,
     mode: SystemMessageMode,
 ) -> Result<Value, AiMuxError> {
-    convert_prompt_to_openai_messages_with_mode_fallible(prompt, mode, &mut Vec::new())
-        .map(Value::Array)
+    convert_with_namespaces(prompt, mode, &["openai"])
+}
+
+fn convert_with_namespaces(
+    prompt: &LanguageModelPrompt,
+    mode: SystemMessageMode,
+    provider_options_names: &[&str],
+) -> Result<Value, AiMuxError> {
+    convert_prompt_to_openai_messages_with_mode_fallible(
+        prompt,
+        mode,
+        provider_options_names,
+        &mut Vec::new(),
+    )
+    .map(Value::Array)
 }
 
 fn convert(prompt: &LanguageModelPrompt) -> Result<Value, AiMuxError> {
@@ -849,6 +862,140 @@ mod tool_calls {
     }
 }
 
+mod azure_dual_provider_options {
+    use super::*;
+
+    /// Azure chat reads `promptCacheBreakpoint` and `imageDetail` from both
+    /// `azure` and `openai`, with `azure` winning key by key.
+    #[test]
+    fn should_read_breakpoint_and_image_detail_from_both_namespaces() {
+        let breakpoint = json!({ "mode": "explicit" });
+        let result = convert_with_namespaces(
+            &prompt(json!([{
+                "role": "user",
+                "content": [{
+                    "type": "file",
+                    "mediaType": "image/png",
+                    "data": { "type": "url", "url": "https://example.com/image.png" },
+                    "providerOptions": {
+                        "azure": { "imageDetail": "high" },
+                        "openai": { "promptCacheBreakpoint": breakpoint },
+                    },
+                }],
+            }])),
+            SystemMessageMode::System,
+            &["openai", "azure"],
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            json!([{
+                "role": "user",
+                "content": [{
+                    "type": "image_url",
+                    "image_url": {
+                        "url": "https://example.com/image.png",
+                        "detail": "high",
+                    },
+                    "prompt_cache_breakpoint": breakpoint,
+                }],
+            }])
+        );
+
+        let result = convert_with_namespaces(
+            &prompt(json!([{
+                "role": "user",
+                "content": [{
+                    "type": "file",
+                    "mediaType": "image/png",
+                    "data": { "type": "url", "url": "https://example.com/image.png" },
+                    "providerOptions": {
+                        "azure": { "promptCacheBreakpoint": breakpoint },
+                        "openai": { "imageDetail": "low" },
+                    },
+                }],
+            }])),
+            SystemMessageMode::System,
+            &["openai", "azure"],
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            json!([{
+                "role": "user",
+                "content": [{
+                    "type": "image_url",
+                    "image_url": {
+                        "url": "https://example.com/image.png",
+                        "detail": "low",
+                    },
+                    "prompt_cache_breakpoint": breakpoint,
+                }],
+            }])
+        );
+
+        let result = convert_with_namespaces(
+            &prompt(json!([{
+                "role": "user",
+                "content": [{
+                    "type": "file",
+                    "mediaType": "image/png",
+                    "data": { "type": "url", "url": "https://example.com/image.png" },
+                    "providerOptions": {
+                        "azure": { "imageDetail": "high" },
+                        "openai": { "imageDetail": "low" },
+                    },
+                }],
+            }])),
+            SystemMessageMode::System,
+            &["openai", "azure"],
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            json!([{
+                "role": "user",
+                "content": [{
+                    "type": "image_url",
+                    "image_url": {
+                        "url": "https://example.com/image.png",
+                        "detail": "high",
+                    },
+                }],
+            }])
+        );
+    }
+
+    /// A system message breakpoint is read from `openai` under Azure too.
+    #[test]
+    fn should_read_system_breakpoint_from_openai_under_azure() {
+        let result = convert_with_namespaces(
+            &prompt(json!([{
+                "role": "system",
+                "content": "Hello",
+                "providerOptions": {
+                    "azure": { "systemMessageMode": "system" },
+                    "openai": { "promptCacheBreakpoint": { "mode": "explicit" } },
+                },
+            }])),
+            SystemMessageMode::System,
+            &["openai", "azure"],
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            json!([{
+                "role": "system",
+                "content": [{
+                    "type": "text",
+                    "text": "Hello",
+                    "prompt_cache_breakpoint": { "mode": "explicit" },
+                }],
+            }])
+        );
+    }
+}
+
 // ── Older ports (previously the inline tests of `src/openai/convert.rs`) ──
 mod older_convert {
     use aimux_provider::language_model_message::ToolCallPart;
@@ -874,6 +1021,7 @@ mod older_convert {
         let messages = convert_prompt_to_openai_messages_with_mode_fallible(
             &prompt,
             SystemMessageMode::System,
+            &["openai"],
             &mut Vec::new(),
         )
         .unwrap();

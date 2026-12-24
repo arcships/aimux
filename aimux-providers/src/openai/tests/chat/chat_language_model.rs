@@ -1714,6 +1714,65 @@ mod do_generate {
         .await;
     }
 
+    fn prompt_with_breakpoint() -> Value {
+        json!([{
+            "role": "user",
+            "content": [{
+                "type": "text",
+                "text": "Hello",
+                "providerOptions": {
+                    "openai": { "promptCacheBreakpoint": { "mode": "explicit" } },
+                },
+            }],
+        }])
+    }
+
+    #[tokio::test]
+    async fn should_remove_unsupported_prompt_cache_breakpoints() {
+        let (result, mock) = generate(
+            "gpt-5.5",
+            openai_text_json(),
+            json!({ "prompt": prompt_with_breakpoint() }),
+        )
+        .await;
+
+        assert_eq!(request_body(&mock), hello_body("gpt-5.5"));
+        assert_eq!(
+            warnings(&result),
+            json!([{
+                "type": "unsupported",
+                "feature": "promptCacheBreakpoint",
+                "details": "This model does not support prompt cache breakpoints, so they were not sent.",
+            }])
+        );
+    }
+
+    #[tokio::test]
+    async fn should_keep_prompt_cache_breakpoints_for_supported_models() {
+        let (result, mock) = generate(
+            "gpt-5.6",
+            openai_text_json(),
+            json!({ "prompt": prompt_with_breakpoint() }),
+        )
+        .await;
+
+        assert_eq!(
+            request_body(&mock),
+            json!({
+                "model": "gpt-5.6",
+                "messages": [{
+                    "role": "user",
+                    "content": [{
+                        "type": "text",
+                        "text": "Hello",
+                        "prompt_cache_breakpoint": { "mode": "explicit" },
+                    }],
+                }],
+            })
+        );
+        assert_eq!(warnings(&result), json!([]));
+    }
+
     /// upstream: @ai-sdk/openai src/chat/openai-chat-language-model.test.ts › doGenerate › should omit legacy prompt cache retention for GPT-6 models
     #[tokio::test]
     async fn should_omit_legacy_prompt_cache_retention_for_gpt_6_models() {

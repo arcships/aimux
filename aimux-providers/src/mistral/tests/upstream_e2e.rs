@@ -87,7 +87,7 @@ mod do_generate {
             serde_json::to_value(result.usage).unwrap(),
             json!({
                 "inputTokens": {"total": 20, "noCache": 20},
-                "outputTokens": {"total": 2, "text": 2},
+                "outputTokens": {"total": 2, "text": 0, "reasoning": 7},
                 "raw": body["usage"]
             })
         );

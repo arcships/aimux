@@ -5,4 +5,5 @@ mod convert_to_chat_prompt;
 mod embedding_model;
 mod prepare_tools;
 mod reranking;
+mod reranking_model;
 mod upstream_e2e;

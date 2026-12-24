@@ -928,6 +928,308 @@ mod do_generate {
             assert!(response.model_id.is_none());
         }
     }
+
+    mod reasoning_usage {
+        use super::super::*;
+
+        fn response(usage: &Value) -> String {
+            json!({
+                "message": {
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": "Hi"}]
+                },
+                "finish_reason": "COMPLETE",
+                "usage": usage
+            })
+            .to_string()
+        }
+
+        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › usage › should report reasoning tokens and exclude them from the text tokens
+        #[tokio::test]
+        async fn should_report_reasoning_tokens() {
+            let usage = json!({
+                "billed_units": {"input_tokens": 5, "output_tokens": 7},
+                "tokens": {"input_tokens": 20, "output_tokens": 18, "reasoning_tokens": 8}
+            });
+            let fetch = json_fetch(&response(&usage), &[]);
+            let result = provider(&fetch)
+                .chat(MODEL)
+                .do_generate(&options())
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::to_value(&result.usage).unwrap(),
+                json!({
+                    "inputTokens": {"total": 20, "noCache": 20},
+                    "outputTokens": {"total": 18, "text": 10, "reasoning": 8},
+                    "raw": usage
+                })
+            );
+            assert_eq!(
+                serde_json::to_value(&result.provider_metadata).unwrap(),
+                json!({"cohere": {"billedUnits": {"inputTokens": 5, "outputTokens": 7}}})
+            );
+        }
+
+        // Upstream (@ai-sdk/cohere): local boundary case for clamping text tokens when reasoning exceeds output tokens.
+        #[tokio::test]
+        async fn should_clamp_text_tokens_when_reasoning_exceeds_output_tokens() {
+            let usage = json!({
+                "tokens": {"input_tokens": 10, "output_tokens": 5, "reasoning_tokens": 12}
+            });
+            let fetch = json_fetch(&response(&usage), &[]);
+            let result = provider(&fetch)
+                .chat(MODEL)
+                .do_generate(&options())
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::to_value(&result.usage).unwrap(),
+                json!({
+                    "inputTokens": {"total": 10, "noCache": 10},
+                    "outputTokens": {"total": 5, "text": 0, "reasoning": 12},
+                    "raw": usage
+                })
+            );
+            assert!(result.provider_metadata.is_none());
+        }
+
+        // Upstream (@ai-sdk/cohere): local boundary case for reasoning tokens without output tokens.
+        #[tokio::test]
+        async fn should_report_reasoning_tokens_without_output_tokens() {
+            let usage = json!({
+                "tokens": {"input_tokens": 10, "reasoning_tokens": 12}
+            });
+            let fetch = json_fetch(&response(&usage), &[]);
+            let result = provider(&fetch)
+                .chat(MODEL)
+                .do_generate(&options())
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::to_value(&result.usage).unwrap(),
+                json!({
+                    "inputTokens": {"total": 10, "noCache": 10},
+                    "outputTokens": {"reasoning": 12},
+                    "raw": usage
+                })
+            );
+        }
+    }
+
+    mod billed_units {
+        use super::super::*;
+
+        fn response(usage: &Value) -> String {
+            json!({
+                "message": {
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": "Hi"}]
+                },
+                "finish_reason": "COMPLETE",
+                "usage": usage
+            })
+            .to_string()
+        }
+
+        // Upstream (@ai-sdk/cohere): local boundary case for search units and classifications in billedUnits.
+        #[tokio::test]
+        async fn should_report_search_units_and_classifications() {
+            let usage = json!({
+                "billed_units": {"search_units": 2, "classifications": 3},
+                "tokens": {"input_tokens": 20, "output_tokens": 18}
+            });
+            let fetch = json_fetch(&response(&usage), &[]);
+            let result = provider(&fetch)
+                .chat(MODEL)
+                .do_generate(&options())
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::to_value(&result.provider_metadata).unwrap(),
+                json!({"cohere": {"billedUnits": {"searchUnits": 2, "classifications": 3}}})
+            );
+        }
+
+        // Upstream (@ai-sdk/cohere): local boundary case for omitting billedUnits without known units.
+        #[tokio::test]
+        async fn should_omit_billed_units_without_known_units() {
+            for billed_units in [json!({}), json!({"billing_tier": "standard"}), json!(null)] {
+                let usage = json!({
+                    "billed_units": billed_units,
+                    "tokens": {"input_tokens": 20, "output_tokens": 18}
+                });
+                let fetch = json_fetch(&response(&usage), &[]);
+                let result = provider(&fetch)
+                    .chat(MODEL)
+                    .do_generate(&options())
+                    .await
+                    .unwrap();
+                assert!(result.provider_metadata.is_none(), "{billed_units}");
+            }
+        }
+    }
+
+    mod logprobs {
+        use super::super::*;
+
+        fn response(logprobs: Value) -> String {
+            json!({
+                "message": {
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": "Hi"}]
+                },
+                "finish_reason": "COMPLETE",
+                "usage": {"tokens": {"input_tokens": 20, "output_tokens": 18}},
+                "logprobs": logprobs
+            })
+            .to_string()
+        }
+
+        // Upstream (@ai-sdk/cohere): local boundary case for reporting response logprobs in provider metadata.
+        #[tokio::test]
+        async fn should_report_logprobs_in_provider_metadata() {
+            let fetch = json_fetch(
+                &response(json!([
+                    {"text": "Hi", "token_ids": [1, 2], "logprobs": [-0.25, 1], "ignored": true},
+                    {"text": null, "token_ids": null}
+                ])),
+                &[],
+            );
+            let result = provider(&fetch)
+                .chat(MODEL)
+                .do_generate(&options())
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::to_value(&result.provider_metadata).unwrap(),
+                json!({"cohere": {"logprobs": [
+                    {"text": "Hi", "token_ids": [1, 2], "logprobs": [-0.25, 1]},
+                    {"text": null, "token_ids": null}
+                ]}})
+            );
+        }
+
+        // Upstream (@ai-sdk/cohere): local boundary case for an empty logprobs array.
+        #[tokio::test]
+        async fn should_report_an_empty_logprobs_array() {
+            let fetch = json_fetch(&response(json!([])), &[]);
+            let result = provider(&fetch)
+                .chat(MODEL)
+                .do_generate(&options())
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::to_value(&result.provider_metadata).unwrap(),
+                json!({"cohere": {"logprobs": []}})
+            );
+        }
+
+        // Upstream (@ai-sdk/cohere): local boundary case for rejecting invalid response logprobs.
+        #[tokio::test]
+        async fn should_reject_invalid_logprobs() {
+            for logprobs in [json!("bad"), json!([null]), json!([{"text": 1}])] {
+                let fetch = json_fetch(&response(logprobs.clone()), &[]);
+                assert!(
+                    provider(&fetch)
+                        .chat(MODEL)
+                        .do_generate(&options())
+                        .await
+                        .is_err(),
+                    "{logprobs}"
+                );
+            }
+        }
+    }
+
+    mod provider_options {
+        use super::super::*;
+
+        fn request_body() -> Value {
+            json!({
+                "messages": [
+                    {"content": "you are a friendly bot!", "role": "system"},
+                    {"content": "Hello", "role": "user"}
+                ],
+                "model": "command-r-plus"
+            })
+        }
+
+        /// upstream: @ai-sdk/cohere src/cohere-chat-language-model.test.ts › doGenerate › provider options › should send the safety mode, citation options, strict tools and priority
+        #[tokio::test]
+        async fn should_pass_the_chat_provider_options() {
+            let fetch = json_fetch(TEXT_FIXTURE, &[]);
+            provider(&fetch)
+                .chat(MODEL)
+                .do_generate(&CallOptions {
+                    provider_options: Some(provider_options(json!({"cohere": {
+                        "safetyMode": "STRICT",
+                        "citationOptions": {"mode": "ACCURATE"},
+                        "strictTools": false,
+                        "logprobs": true,
+                        "priority": 0
+                    }}))),
+                    ..options()
+                })
+                .await
+                .unwrap();
+            let mut expected = request_body();
+            expected["safety_mode"] = json!("STRICT");
+            expected["citation_options"] = json!({"mode": "ACCURATE"});
+            expected["strict_tools"] = json!(false);
+            expected["logprobs"] = json!(true);
+            expected["priority"] = json!(0);
+            assert_eq!(fetch.seen()[0].json_body(), expected);
+        }
+
+        // Upstream (@ai-sdk/cohere): local boundary case for an empty citationOptions object.
+        #[tokio::test]
+        async fn should_send_an_empty_citation_options_object() {
+            let fetch = json_fetch(TEXT_FIXTURE, &[]);
+            provider(&fetch)
+                .chat(MODEL)
+                .do_generate(&CallOptions {
+                    provider_options: Some(provider_options(json!({
+                        "cohere": {"citationOptions": {}}
+                    }))),
+                    ..options()
+                })
+                .await
+                .unwrap();
+            let mut expected = request_body();
+            expected["citation_options"] = json!({});
+            assert_eq!(fetch.seen()[0].json_body(), expected);
+        }
+
+        // Upstream (@ai-sdk/cohere): local boundary case for chat provider options in streaming requests.
+        #[tokio::test]
+        async fn should_pass_the_chat_provider_options_in_streaming_requests() {
+            let fetch = stream_fetch(&chunks_frames(TEXT_CHUNKS), &[]);
+            let result = provider(&fetch)
+                .chat(MODEL)
+                .do_stream(&CallOptions {
+                    provider_options: Some(provider_options(json!({"cohere": {
+                        "safetyMode": "OFF",
+                        "citationOptions": {"mode": "OFF"},
+                        "strictTools": true,
+                        "logprobs": false,
+                        "priority": 999
+                    }}))),
+                    include_raw_chunks: Some(false),
+                    ..options()
+                })
+                .await
+                .unwrap();
+            let mut expected = request_body();
+            expected["stream"] = json!(true);
+            expected["safety_mode"] = json!("OFF");
+            expected["citation_options"] = json!({"mode": "OFF"});
+            expected["strict_tools"] = json!(true);
+            expected["logprobs"] = json!(false);
+            expected["priority"] = json!(999);
+            assert_eq!(result.request.unwrap().body, Some(expected));
+        }
+    }
 }
 
 // ── doStream ────────────────────────────────────────────────────────────────
@@ -1040,6 +1342,11 @@ mod do_stream {
                         "inputTokens": {"total": 507, "noCache": 59, "cacheRead": 448},
                         "outputTokens": {"total": 10, "text": 10},
                         "raw": raw_usage
+                    },
+                    "providerMetadata": {
+                        "cohere": {
+                            "billedUnits": {"inputTokens": 12, "outputTokens": 7}
+                        }
                     }
                 })
             );
@@ -1377,6 +1684,136 @@ mod do_stream {
             );
         }
     }
+
+    mod provider_metadata {
+        use super::super::*;
+
+        // Upstream (@ai-sdk/cohere): local boundary case for reasoning tokens and billed units in the streamed finish part.
+        #[tokio::test]
+        async fn should_report_reasoning_tokens_and_billed_units() {
+            let raw_usage = json!({
+                "billed_units": {"input_tokens": 5, "output_tokens": 4},
+                "tokens": {"input_tokens": 20, "output_tokens": 18, "reasoning_tokens": 8}
+            });
+            let fetch = stream_fetch(&chunk_frames(&[message_end(raw_usage.clone())]), &[]);
+            let result = provider(&fetch)
+                .chat(MODEL)
+                .do_stream(&CallOptions {
+                    include_raw_chunks: Some(false),
+                    ..options()
+                })
+                .await
+                .unwrap();
+            let parts = stream_parts(result).await;
+            assert_eq!(
+                parts.last().unwrap(),
+                &json!({
+                    "type": "finish",
+                    "finishReason": {"unified": "stop", "raw": "COMPLETE"},
+                    "usage": {
+                        "inputTokens": {"total": 20, "noCache": 20},
+                        "outputTokens": {"total": 18, "text": 10, "reasoning": 8},
+                        "raw": raw_usage
+                    },
+                    "providerMetadata": {
+                        "cohere": {
+                            "billedUnits": {"inputTokens": 5, "outputTokens": 4}
+                        }
+                    }
+                })
+            );
+        }
+
+        // Upstream (@ai-sdk/cohere): local boundary case for collecting logprobs from content-delta events.
+        #[tokio::test]
+        async fn should_collect_logprobs_from_content_delta_events() {
+            let chunks = [
+                json!({
+                    "type": "content-start",
+                    "index": 0,
+                    "delta": {"message": {"content": {"type": "text", "text": ""}}}
+                }),
+                json!({
+                    "type": "content-delta",
+                    "index": 0,
+                    "delta": {"message": {"content": {"text": "Hi"}}},
+                    "logprobs": {"text": "Hi", "token_ids": [1, 2], "logprobs": [-0.25, 1]}
+                }),
+                json!({
+                    "type": "content-delta",
+                    "index": 0,
+                    "delta": {"message": {"content": {"text": "!"}}},
+                    "logprobs": null
+                }),
+                json!({
+                    "type": "content-delta",
+                    "index": 0,
+                    "delta": {"message": {"content": {"text": "?"}}}
+                }),
+                json!({"type": "content-end", "index": 0}),
+                message_end(json!({"tokens": {"input_tokens": 20, "output_tokens": 2}})),
+            ];
+            let fetch = stream_fetch(&chunk_frames(&chunks), &[]);
+            let result = provider(&fetch)
+                .chat(MODEL)
+                .do_stream(&CallOptions {
+                    include_raw_chunks: Some(false),
+                    ..options()
+                })
+                .await
+                .unwrap();
+            let parts = stream_parts(result).await;
+            assert_eq!(
+                parts.last().unwrap(),
+                &json!({
+                    "type": "finish",
+                    "finishReason": {"unified": "stop", "raw": "COMPLETE"},
+                    "usage": {
+                        "inputTokens": {"total": 20, "noCache": 20},
+                        "outputTokens": {"total": 2, "text": 2},
+                        "raw": {"tokens": {"input_tokens": 20, "output_tokens": 2}}
+                    },
+                    "providerMetadata": {
+                        "cohere": {
+                            "logprobs": [
+                                {"text": "Hi", "token_ids": [1, 2], "logprobs": [-0.25, 1]}
+                            ]
+                        }
+                    }
+                })
+            );
+        }
+
+        // Upstream (@ai-sdk/cohere): local boundary case for rejecting invalid streamed logprobs.
+        #[tokio::test]
+        async fn should_reject_invalid_streamed_logprobs() {
+            for logprobs in [json!("bad"), json!([]), json!({"text": 1})] {
+                let chunks = [json!({
+                    "type": "content-delta",
+                    "index": 0,
+                    "delta": {"message": {"content": {"text": "Hi"}}},
+                    "logprobs": logprobs
+                })];
+                let fetch = stream_fetch(&chunk_frames(&chunks), &[]);
+                let result = provider(&fetch)
+                    .chat(MODEL)
+                    .do_stream(&CallOptions {
+                        include_raw_chunks: Some(false),
+                        ..options()
+                    })
+                    .await
+                    .unwrap();
+                let parts = stream_parts(result).await;
+                assert_eq!(parts.len(), 3, "{logprobs}");
+                assert_eq!(parts[1]["type"], "error", "{logprobs}");
+                assert_eq!(
+                    parts[2]["finishReason"],
+                    json!({"unified": "error"}),
+                    "{logprobs}"
+                );
+            }
+        }
+    }
 }
 
 /// aimux's own: `providerOptions.cohere` is parsed against
@@ -1395,6 +1832,14 @@ mod provider_options_schema {
             json!({ "thinking": { "type": "auto" } }),
             json!({ "thinking": { "tokenBudget": "1000" } }),
             json!({ "thinking": null }),
+            json!({ "safetyMode": "SAFE" }),
+            json!({ "safetyMode": null }),
+            json!({ "citationOptions": null }),
+            json!({ "citationOptions": { "mode": "on" } }),
+            json!({ "citationOptions": { "mode": null } }),
+            json!({ "strictTools": "true" }),
+            json!({ "logprobs": 1 }),
+            json!({ "priority": "1" }),
         ] {
             let fetch = MockFetch::new(Vec::new());
             let call = CallOptions {

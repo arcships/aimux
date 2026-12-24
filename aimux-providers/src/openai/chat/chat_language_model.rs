@@ -1202,9 +1202,16 @@ pub(crate) fn build_request_body_with_chat_options(
             });
         }
     }
-    let messages = convert_prompt_to_openai_messages_with_mode_fallible(
+    let prompt = crate::openai::remove_unsupported_prompt_cache_breakpoints::remove_unsupported_prompt_cache_breakpoints(
         &options.prompt,
+        chat_options.namespaces,
+        caps.supports_prompt_cache_breakpoints,
+        &mut warnings,
+    );
+    let messages = convert_prompt_to_openai_messages_with_mode_fallible(
+        prompt.as_ref(),
         system_message_mode,
+        chat_options.namespaces,
         &mut warnings,
     )?;
 
