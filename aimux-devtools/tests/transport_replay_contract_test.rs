@@ -10,11 +10,15 @@ use aimux_devtools::recording::{
     RecordingTarget, Replayability, ResponseChunk, TransportErrorKind, TruncationInfo,
 };
 use aimux_devtools::replay::{
-    EXACT_NORMALIZER_VERSION, ExchangeMatcher, ReplayError, ReplaySession,
+    EXACT_NORMALIZER_VERSION, ExchangeMatcher, ReplayError, ReplaySession, input_has_url_media,
+    replay_decision_with_model_with_input,
 };
-use aimux_provider::AbortSignal;
+use aimux_provider::decision_model::{
+    DecisionAnswer, DecisionCallOptions, DecisionModel, DecisionQuestionType, DecisionResult,
+};
 use aimux_provider::language_model_message::{FilePart, LanguageModelMessage, UserPart};
 use aimux_provider::shared::FileData;
+use aimux_provider::{AbortSignal, AiMuxError};
 use aimux_provider_utils::{
     BASELINE_EXCHANGE_POLICY, ExchangePolicy, FetchError, FetchRequest, baseline_exchange_policy,
 };
@@ -1159,5 +1163,202 @@ fn replay_session_rejects_unreplayable_and_url_download_recordings() {
     assert!(
         matches!(err, ReplayError::ReplayNotPossible { .. }),
         "{err:?}"
+    );
+}
+
+#[test]
+fn input_has_url_media_detects_external_urls_inside_decision_state_parts() {
+    let record_with_state = |state: serde_json::Value| InputRecord {
+        prompt: Vec::new(),
+        options: json!({
+            "state": state,
+            "questions": {
+                "flag": { "type": "boolean", "instructions": "Yes?" }
+            }
+        }),
+    };
+
+    for external in [
+        json!([
+            {
+                "type": "file",
+                "mediaType": "image/png",
+                "data": { "type": "url", "url": "https://example.invalid/cat.png" }
+            }
+        ]),
+        json!([
+            {
+                "type": "file",
+                "mediaType": "image/png",
+                "data": "https://example.invalid/cat.png"
+            }
+        ]),
+        json!([
+            {
+                "type": "file",
+                "mediaType": "image/png",
+                "data": "HTTP://example.invalid/cat.png"
+            }
+        ]),
+    ] {
+        assert!(
+            input_has_url_media(&record_with_state(external.clone())),
+            "expected external URL detection for {external}"
+        );
+    }
+
+    for local in [
+        json!("Visit https://example.invalid/cat.png"),
+        json!({ "url": "https://example.invalid/cat.png" }),
+        json!([
+            { "type": "text", "text": "See https://example.invalid/cat.png" },
+            { "type": "json", "value": { "href": "https://example.invalid/cat.png" } },
+            { "type": "file", "mediaType": "image/png", "data": "data:image/png;base64,iVBORw==" },
+            { "type": "file", "mediaType": "image/png", "data": "iVBORw==" },
+            {
+                "type": "file",
+                "mediaType": "image/png",
+                "data": { "type": "data", "data": "iVBORw==" }
+            },
+            {
+                "type": "file",
+                "mediaType": "image/png",
+                "data": { "openai": "file-123" }
+            }
+        ]),
+    ] {
+        assert!(
+            !input_has_url_media(&record_with_state(local.clone())),
+            "unexpected external URL detection for {local}"
+        );
+    }
+}
+
+struct MockReplayDecisionModel;
+
+#[async_trait::async_trait]
+impl DecisionModel for MockReplayDecisionModel {
+    fn provider(&self) -> &str {
+        "test.decision"
+    }
+    fn model_id(&self) -> &str {
+        "test-model"
+    }
+    fn supported_question_types(&self) -> &[DecisionQuestionType] {
+        DecisionQuestionType::ALL
+    }
+    async fn do_decide(
+        &self,
+        _options: &DecisionCallOptions,
+    ) -> Result<DecisionResult, AiMuxError> {
+        Ok(DecisionResult {
+            answers: indexmap::IndexMap::from([(
+                "flag".into(),
+                DecisionAnswer::Boolean { probability: 0.75 },
+            )]),
+            rounding: None,
+            usage: None,
+            warnings: Vec::new(),
+            provider_metadata: None,
+            response: None,
+        })
+    }
+}
+
+#[tokio::test]
+async fn decision_offline_replay_blocks_url_downloads_and_allows_inline_files() {
+    let (resp, chunks) = ok_json_response(b"{}");
+    let mut rec = recording_with(
+        "test.decision",
+        single_call("test.decision"),
+        vec![exchange(
+            (0, 1, 1),
+            RecordedExchangePhase::Model,
+            ex_req(
+                "POST",
+                "https://api.example.invalid/v1/decisions",
+                vec![],
+                Captured::NotApplicable,
+            ),
+            (
+                resp,
+                chunks,
+                Some(ExchangeTerminal::Completed {
+                    by: CompletionReason::Eof,
+                }),
+            ),
+        )],
+    );
+    rec.operation = RecordingOperation::Decision;
+    rec.outcome.decision_result = Captured::Captured {
+        value: json!({
+            "answers": { "flag": { "type": "boolean", "probability": 0.75 } }
+        }),
+    };
+
+    let url_input = InputRecord {
+        prompt: Vec::new(),
+        options: json!({
+            "state": [
+                {
+                    "type": "file",
+                    "mediaType": "image/png",
+                    "data": "https://example.invalid/package.png"
+                }
+            ],
+            "questions": {
+                "flag": { "type": "boolean", "instructions": "Damaged?" }
+            }
+        }),
+    };
+    let mut url_rec = rec.clone();
+    url_rec.input = Captured::Captured {
+        value: url_input.clone(),
+    };
+    assert!(matches!(
+        ReplaySession::new(url_rec.clone(), ExchangeMatcher::Exact, baseline_exchange_policy),
+        Err(ReplayError::ReplayNotPossible { reasons })
+            if reasons == vec!["input:url-download-unsupported".to_owned()]
+    ));
+
+    let blocked =
+        replay_decision_with_model_with_input(&url_rec, &MockReplayDecisionModel, None, None, true)
+            .await
+            .unwrap_err();
+    assert!(
+        matches!(&blocked, AiMuxError::UnsupportedFunctionality(msg)
+            if msg == "offline replay does not support URL downloads"),
+        "got {blocked:?}"
+    );
+
+    // Inline file parts do not trigger downloads and replay cleanly with block_downloads=true.
+    let inline_input = InputRecord {
+        prompt: Vec::new(),
+        options: json!({
+            "state": [
+                { "type": "text", "text": "Inspect." },
+                {
+                    "type": "file",
+                    "mediaType": "image/png",
+                    "data": "iVBORw0KGgo="
+                }
+            ],
+            "questions": {
+                "flag": { "type": "boolean", "instructions": "Damaged?" }
+            }
+        }),
+    };
+    let res = replay_decision_with_model_with_input(
+        &rec,
+        &MockReplayDecisionModel,
+        Some(&inline_input),
+        None,
+        true,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        res.answers["flag"],
+        DecisionAnswer::Boolean { probability: 0.75 }
     );
 }

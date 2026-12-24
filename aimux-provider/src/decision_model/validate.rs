@@ -10,10 +10,12 @@ fn invalid_input(parameter: &str, message: &str) -> AiMuxError {
 }
 
 /// Reject a request no model can answer
-/// (`ai@7.0.128 src/decide/validate-decision.ts:50-125`). The state,
-/// instructions and descriptions are JSON inputs by type, and Boolean
-/// criteria cannot carry other keys; what remains is the question map and
-/// the criteria sizes.
+/// (`ai@7.1.1 src/decide/validate-decision.ts:68-135`). The state,
+/// instructions and descriptions are validated JSON inputs by type (and
+/// `ai@7.1.1` explicitly allows an empty `state: []` parts array); Boolean
+/// criteria cannot carry other keys; what remains is the question map,
+/// criteria sizes, and requiring instructions or a non-null criterion on
+/// Boolean questions.
 ///
 /// # Errors
 ///
@@ -38,6 +40,18 @@ pub fn validate_decision_input(questions: &DecisionQuestions) -> Result<(), AiMu
                 return Err(invalid_input(
                     &parameter,
                     "score criteria must contain at least one ordered level",
+                ));
+            }
+            DecisionQuestion::Boolean {
+                instructions: None,
+                criteria,
+            } if !criteria.as_ref().is_some_and(|criteria| {
+                matches!(criteria.true_, Some(Some(_))) || matches!(criteria.false_, Some(Some(_)))
+            }) =>
+            {
+                return Err(invalid_input(
+                    &parameter,
+                    "boolean questions require instructions or at least one non-null criterion",
                 ));
             }
             _ => {}
@@ -136,7 +150,10 @@ pub fn validate_decision_answers(
                     let keys: Vec<String> = criteria.keys().cloned().collect();
                     validate_distribution(probabilities, &keys, id, probability_error)?;
                     let selected = probabilities[choice];
-                    if probabilities.values().any(|p| *p > selected + TOLERANCE) {
+                    if probabilities
+                        .values()
+                        .any(|p| *p > selected + TOLERANCE + 2.0 * probability_error)
+                    {
                         return Err(invalid_answer(format!(
                             "Question \"{id}\" did not select a highest-probability option."
                         )));

@@ -61,6 +61,8 @@ enum DtoVectorTypes {
         case "DecisionInput": return try encoder.encode(decoder.decode(DecisionInput.self, from: data))
         case "DecisionQuestion": return try encoder.encode(decoder.decode(DecisionQuestion.self, from: data))
         case "DecisionRounding": return try encoder.encode(decoder.decode(DecisionRounding.self, from: data))
+        case "DecisionState": return try encoder.encode(decoder.decode(DecisionState.self, from: data))
+        case "DecisionStatePart": return try encoder.encode(decoder.decode(DecisionStatePart.self, from: data))
         case "EmbeddingCallOptions": return try encoder.encode(decoder.decode(EmbeddingCallOptions.self, from: data))
         case "EmbeddingResponse": return try encoder.encode(decoder.decode(EmbeddingResponse.self, from: data))
         case "EmbeddingResult": return try encoder.encode(decoder.decode(EmbeddingResult.self, from: data))

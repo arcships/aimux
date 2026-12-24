@@ -73,7 +73,14 @@ impl DecisionModel for JevDecisionModel {
                 )));
             }
         }
-        let body = request_body(&self.model_id, options);
+        let (wire_state, state_images) =
+            crate::decision::support::extract_state_wire_and_images(&options.state)?;
+        if !state_images.is_empty() {
+            return Err(AiMuxError::UnsupportedFunctionality(
+                "Jev decisions do not accept file state parts".into(),
+            ));
+        }
+        let body = request_body(&self.model_id, &wire_state, options);
         let mut headers = self.config.headers.clone();
         if !self.config.api_key.is_empty() {
             headers.insert(

@@ -150,11 +150,12 @@ impl RuntimeDecisionModel {
     fn systemone_request(
         &self,
         request: &DecisionCallOptions,
+        wire_state: &Value,
         mut options: Map<String, Value>,
         images: &[DecisionImage],
     ) -> Result<(String, Value), AiMuxError> {
         let provider = self.provider();
-        let mut body = crate::jev::internal::request_body(&self.model_id, request);
+        let mut body = crate::jev::internal::request_body(&self.model_id, wire_state, request);
         if matches!(provider, "vllm" | "sglang") {
             for question in request.questions.values() {
                 let valid = match question {
@@ -174,8 +175,8 @@ impl RuntimeDecisionModel {
             }
         }
         if provider == "laya" {
-            let state_len = match &request.state {
-                DecisionInput::Text(text) => text.chars().count(),
+            let state_len = match wire_state {
+                Value::String(text) => text.chars().count(),
                 state => serde_json::to_string(state)?.chars().count(),
             };
             let count: usize = request.questions.values().map(candidate_count).sum();
@@ -440,6 +441,7 @@ impl RuntimeDecisionModel {
     fn sglang_request(
         &self,
         request: &DecisionCallOptions,
+        wire_state: &Value,
         options: Map<String, Value>,
         images: &[DecisionImage],
     ) -> Result<Value, AiMuxError> {
@@ -501,7 +503,7 @@ impl RuntimeDecisionModel {
             };
             questions.push(wire);
         }
-        let mut body = json!({"model":self.model_id,"input":request.state,"questions":questions});
+        let mut body = json!({"model":self.model_id,"input":wire_state,"questions":questions});
         copy_options(
             &mut body,
             options,
@@ -724,11 +726,13 @@ impl DecisionModel for RuntimeDecisionModel {
     async fn do_decide(&self, request: &DecisionCallOptions) -> Result<DecisionResult, AiMuxError> {
         let mut options = support::options(request, self.provider())?;
         let protocol = options.remove("protocol").unwrap_or(json!("systemone"));
-        let images = support::take_images(&mut options)?;
+        let (wire_state, state_images) = support::extract_state_wire_and_images(&request.state)?;
+        let mut images = support::take_images(&mut options)?;
+        images.extend(state_images);
         self.preflight(request, &images)?;
         match (self.provider(), protocol.as_str()) {
             ("sglang", Some("decisions")) => {
-                let body = self.sglang_request(request, options, &images)?;
+                let body = self.sglang_request(request, &wire_state, options, &images)?;
                 let url = format!("{}/decisions", self.config.base_url()?);
                 support::post(&self.config, request, &url, body, |raw, headers| {
                     sglang_response(request, raw, headers)
@@ -739,7 +743,7 @@ impl DecisionModel for RuntimeDecisionModel {
                 super::scoring::score(self, request, options, &images).await
             }
             (_, Some("systemone")) => {
-                let (url, body) = self.systemone_request(request, options, &images)?;
+                let (url, body) = self.systemone_request(request, &wire_state, options, &images)?;
                 support::post(&self.config, request, &url, body, |raw, headers| {
                     self.systemone_response(request, raw, headers)
                 })

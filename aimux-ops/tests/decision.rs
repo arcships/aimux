@@ -167,7 +167,7 @@ async fn decide_matches_core_for_all_state_shapes_and_question_types() {
     for state in [
         json!("文本 🦀"),
         json!({"key":[1,null,true]}),
-        json!(["state",{"n":2}]),
+        json!([{"type":"text","text":"state"},{"type":"json","value":["state",{"n":2}]}]),
     ] {
         let fixture = Fixture::new(Reply::Valid);
         let mut options = options();

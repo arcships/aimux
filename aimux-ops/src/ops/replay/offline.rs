@@ -197,6 +197,7 @@ pub(super) fn offline(ctx: Ctx, target: Target, params: Params<'_>) -> CallFutur
                 model.as_ref(),
                 params.input.as_ref(),
                 abort,
+                true,
             )
             .await
             .map(ReplayLiveResult::Decision),

@@ -15,6 +15,6 @@
       "type": "array"
     }
   ],
-  "description": "Shared state or structured instructions for a decision\n(`DecisionModelV4Input`: a string, a JSON object or a JSON array).",
+  "description": "Content for decision instructions and criteria descriptions\n(`DecisionModelV4Input`, `@ai-sdk/provider@4.0.40 src/decision-model/v4/decision-model-v4-question.ts:4-7`:\na string, a JSON object or a JSON array).",
   "x-aimux-codec": "ordered-untagged"
 }

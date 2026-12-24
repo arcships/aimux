@@ -6,7 +6,8 @@ use serde_json::{Value, json};
 use crate::openai::{OpenAIProviderSettings, create_openai};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
 use aimux_provider::decision_model::{
-    DecisionCallOptions, DecisionModel, DecisionQuestionType, DecisionQuestions,
+    DecisionCallOptions, DecisionModel, DecisionModelV4StatePart, DecisionQuestionType,
+    DecisionQuestions,
 };
 use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::DecisionLanguageModel;
@@ -37,7 +38,9 @@ fn base_questions() -> Value {
 /// The upstream `options`.
 fn options() -> DecisionCallOptions {
     DecisionCallOptions::new(
-        "A billing issue with a workaround.",
+        vec![DecisionModelV4StatePart::text(
+            "A billing issue with a workaround.",
+        )],
         questions(base_questions()),
     )
 }
@@ -161,7 +164,7 @@ async fn evaluates_through_the_configured_responses_api_with_strict_structured_o
             "text": {
                 "format": {
                     "type": "json_schema",
-                    "name": "evaluation",
+                    "name": "decision",
                     "strict": true,
                     "schema": {
                         "type": "object",
@@ -297,8 +300,17 @@ mod older_decision {
         )))
         .unwrap()
     }
+    fn call_options_from_fixture(mut value: Value) -> DecisionCallOptions {
+        let state = value["state"].take();
+        value["state"] = match state {
+            Value::String(text) => json!([{ "type": "text", "text": text }]),
+            Value::Array(_) => state,
+            other => json!([{ "type": "json", "value": other }]),
+        };
+        serde_json::from_value(value).unwrap()
+    }
     fn options() -> DecisionCallOptions {
-        serde_json::from_value(fixture()["options"].clone()).unwrap()
+        call_options_from_fixture(fixture()["options"].clone())
     }
     fn provider(server: &MockServer, api_key: &str) -> OpenAIProvider {
         create_openai(OpenAIProviderSettings {
@@ -404,28 +416,17 @@ mod older_decision {
         );
     }
 
-    /// A decision returns every answer or none (`ai@7.0.128
-    /// src/decide/validate-decision.ts:197-202`): a refused question fails the
-    /// call, with the exchange's HTTP context.
+    /// `@ai-sdk/provider@4.0.40 src/decision-model/v4/decision-model-v4-result.ts:34-37`:
+    /// a provider reports a refused question as `DecisionAnswer::Refusal`, and
+    /// `aimux_core::decide::decide()` surfaces the refusal error without retrying.
     #[tokio::test]
-    async fn a_refused_question_fails_the_decision() {
+    async fn a_refused_question_returns_refusal_answer() {
         let server = MockServer::start().await;
         let mut response = fixture()["response"].clone();
         response["answers"][0] = json!({"name": "urgent", "type": "refusal"});
         mount(&server, response).await;
-        let AiMuxError::ApiCall(error) = model(&server).do_decide(&options()).await.unwrap_err()
-        else {
-            panic!("expected HTTP context");
-        };
-        assert_eq!(error.status_code, Some(200));
-        assert!(!error.is_retryable);
-        assert!(
-            error
-                .message
-                .ends_with("OpenAI declined to answer question \"urgent\""),
-            "{}",
-            error.message
-        );
+        let result = model(&server).do_decide(&options()).await.unwrap();
+        assert_eq!(result.answers["urgent"], DecisionAnswer::Refusal);
         assert_eq!(server.received_requests().await.unwrap().len(), 1);
     }
 
@@ -463,17 +464,13 @@ mod older_decision {
         let server = MockServer::start().await;
         mount(&server, fixture()["response"].clone()).await;
         let mut request = options();
-        request.state =
-            serde_json::from_value(json!({"messages":[{"role":"user","content":"ordinary JSON"}]}))
-                .unwrap();
+        let state = json!({"messages":[{"role":"user","content":"ordinary JSON"}]});
+        request.state = vec![DecisionModelV4StatePart::json(state.clone())];
         model(&server).do_decide(&request).await.unwrap();
         let body: Value = server.received_requests().await.unwrap()[0]
             .body_json()
             .unwrap();
-        assert_eq!(
-            body["input"],
-            serde_json::to_string(&request.state).unwrap()
-        );
+        assert_eq!(body["input"], serde_json::to_string(&state).unwrap());
     }
 
     #[tokio::test]
@@ -493,7 +490,6 @@ mod older_decision {
             ("/answers/2/score", json!(0.1)),
             ("/answers/2/name", json!("urgent")),
             ("/answers/2/type", json!("skipped")),
-            ("/answers/2/type", json!("refusal")),
         ] {
             let mut response = fixture()["response"].clone();
             *response.pointer_mut(pointer).unwrap() = value;
@@ -558,7 +554,7 @@ mod older_decision {
             cases.push(options);
         }
         for request in cases {
-            let request: DecisionCallOptions = serde_json::from_value(request).unwrap();
+            let request = call_options_from_fixture(request);
             assert!(model(&server).do_decide(&request).await.is_err());
         }
         assert!(server.received_requests().await.unwrap().is_empty());
@@ -657,7 +653,7 @@ mod older_decision {
         let body: Value = server.received_requests().await.unwrap()[0]
             .body_json()
             .unwrap();
-        assert_eq!(body["text"]["format"]["name"], "evaluation");
+        assert_eq!(body["text"]["format"]["name"], "decision");
     }
 
     #[tokio::test]
@@ -727,10 +723,44 @@ mod older_decision {
         ] {
             let mut request = contract["options"].clone();
             *request.pointer_mut(pointer).unwrap() = value;
-            let request: DecisionCallOptions = serde_json::from_value(request).unwrap();
+            let request = call_options_from_fixture(request);
             assert!(model(&server).do_decide(&request).await.is_err());
         }
         assert!(server.received_requests().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn multimodal_v4_file_state_maps_to_input_image() {
+        let server = MockServer::start().await;
+        mount(&server, fixture()["response"].clone()).await;
+        let mut request = options();
+        request.state = vec![
+            DecisionModelV4StatePart::text("Inspect package"),
+            DecisionModelV4StatePart::File(aimux_provider::language_model_message::FilePart {
+                data: aimux_provider::shared::FileData::Data {
+                    data: aimux_provider::shared::FileBytes::Base64("iVBORw0KGgo=".into()),
+                },
+                media_type: "image/png".into(),
+                filename: None,
+                provider_options: Some(
+                    serde_json::from_value(json!({ "openai": { "detail": "high" } })).unwrap(),
+                ),
+            }),
+        ];
+        model(&server).do_decide(&request).await.unwrap();
+        let body: Value = server.received_requests().await.unwrap()[0]
+            .body_json()
+            .unwrap();
+        assert_eq!(
+            body["input"],
+            json!([{
+                "role": "user",
+                "content": [
+                    { "type": "input_text", "text": "Inspect package" },
+                    { "type": "input_image", "image_url": "data:image/png;base64,iVBORw0KGgo=", "detail": "high" }
+                ]
+            }])
+        );
     }
 }
 

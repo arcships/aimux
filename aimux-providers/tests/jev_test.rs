@@ -57,10 +57,17 @@ async fn official_choice_requires_a_maximum_probability_and_accepts_ties() {
             "technical",
             false,
         ),
+        // ai@7.1.1 validate-decision.ts:241: 0.35 - 0.33 > 2 * 0.005 (not a rounded tie).
+        (
+            json!({"billing":0.35,"technical":0.33,"sales":0.32}),
+            "technical",
+            false,
+        ),
+        // ai@7.1.1 validate-decision.ts:241: 0.34 - 0.33 <= 2 * 0.005 (valid rounded tie).
         (
             json!({"billing":0.34,"technical":0.33,"sales":0.33}),
             "technical",
-            false,
+            true,
         ),
         (
             json!({"billing":0.5,"technical":0.5,"sales":0.0}),
@@ -129,8 +136,12 @@ fn questions() -> DecisionQuestions {
 }
 
 fn options() -> DecisionCallOptions {
-    let state: DecisionInput = serde_json::from_value(json!({"ticket": "Billed twice"})).unwrap();
-    DecisionCallOptions::new(state, questions())
+    DecisionCallOptions::new(
+        vec![DecisionModelV4StatePart::json(
+            json!({"ticket": "Billed twice"}),
+        )],
+        questions(),
+    )
 }
 
 fn model(server: &MockServer) -> Arc<dyn DecisionModel> {
@@ -360,7 +371,7 @@ async fn official_requests_accept_single_and_255_choices_and_more_than_20_questi
             );
             answers.insert(id, json!({"type":"noul", "noul":1.0}));
         }
-        let state: DecisionInput = serde_json::from_value(json!([{"ticket": "Help"}])).unwrap();
+        let state = vec![DecisionModelV4StatePart::json(json!([{"ticket": "Help"}]))];
         mount(
             &server,
             200,
@@ -390,7 +401,10 @@ async fn structured_official_fields_and_legends_survive_without_stringification(
         "../../contract-tests/fixtures/decision-native.json"
     ))
     .unwrap();
-    let request: DecisionCallOptions = serde_json::from_value(fixture["request"].clone()).unwrap();
+    let mut req = fixture["request"].clone();
+    let state = req["state"].take();
+    req["state"] = json!([{ "type": "json", "value": state }]);
+    let request: DecisionCallOptions = serde_json::from_value(req).unwrap();
     let server = MockServer::start().await;
     mount(&server, 200, fixture["response"].clone()).await;
     let model = model(&server);

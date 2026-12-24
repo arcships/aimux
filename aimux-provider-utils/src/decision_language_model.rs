@@ -1,5 +1,5 @@
 //! Adapts structured language-model output to Choice, Score and Boolean
-//! decisions (`@ai-sdk/provider-utils@5.0.55 src/decision-language-model.ts`).
+//! decisions (`@ai-sdk/provider-utils@5.0.88 src/decision-language-model.ts`).
 
 use std::sync::Arc;
 
@@ -8,8 +8,8 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use aimux_provider::decision_model::{
-    DecisionAnswer, DecisionCallOptions, DecisionModel, DecisionQuestion, DecisionQuestionType,
-    DecisionResult, DecisionUsage, unsupported_question_type_error,
+    DecisionAnswer, DecisionCallOptions, DecisionModel, DecisionModelV4StatePart, DecisionQuestion,
+    DecisionQuestionType, DecisionResult, DecisionUsage, unsupported_question_type_error,
 };
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
@@ -75,6 +75,16 @@ impl DecisionModel for DecisionLanguageModel {
             _ => Ok(()),
         };
         check_abort()?;
+        for part in &options.state {
+            if let DecisionModelV4StatePart::File(file) = part
+                && crate::get_top_level_media_type(&file.media_type) != "image"
+            {
+                return Err(AiMuxError::UnsupportedFunctionality(format!(
+                    "'Decision file media type: {}' functionality not supported.",
+                    file.media_type
+                )));
+            }
+        }
         let entries: Vec<(&String, &DecisionQuestion)> = options.questions.iter().collect();
         for (id, question) in &entries {
             if !self
@@ -175,26 +185,47 @@ impl DecisionModel for DecisionLanguageModel {
             "additionalProperties": false,
         });
 
-        let user_text = json!({ "state": options.state, "questions": rubrics }).to_string();
+        let mut user_content = Vec::with_capacity(2 + options.state.len());
+        user_content.push(UserPart::Text(TextPart {
+            text: json!({ "questions": rubrics }).to_string(),
+            provider_options: None,
+        }));
+        user_content.push(UserPart::Text(TextPart {
+            text: "Shared state:".to_string(),
+            provider_options: None,
+        }));
+        for part in &options.state {
+            match part {
+                DecisionModelV4StatePart::Text(text) => {
+                    user_content.push(UserPart::Text(text.clone()));
+                }
+                DecisionModelV4StatePart::File(file) => {
+                    user_content.push(UserPart::File(file.clone()));
+                }
+                DecisionModelV4StatePart::Json { value } => {
+                    user_content.push(UserPart::Text(TextPart {
+                        text: serde_json::to_string(value)?,
+                        provider_options: None,
+                    }));
+                }
+            }
+        }
         let mut call = CallOptions::new(vec![
             LanguageModelMessage::System {
                 content: SYSTEM_PROMPT.to_string(),
                 provider_options: None,
             },
             LanguageModelMessage::User {
-                content: vec![UserPart::Text(TextPart {
-                    text: user_text,
-                    provider_options: None,
-                })],
+                content: user_content,
                 provider_options: None,
             },
         ]);
         call.reasoning = Some(options.reasoning.unwrap_or(ReasoningEffort::None));
         call.max_output_tokens = options.max_output_tokens;
-        // `@ai-sdk/openai@4.0.83 src/openai-evaluation.test.ts:77`.
+        // `@ai-sdk/provider-utils@5.0.88 src/decision-language-model.ts:161`.
         call.response_format = Some(ResponseFormat::Json {
             schema: Some(schema),
-            name: Some("evaluation".to_string()),
+            name: Some("decision".to_string()),
             description: None,
         });
         call.abort_signal.clone_from(&options.abort_signal);

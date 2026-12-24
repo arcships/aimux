@@ -108,11 +108,11 @@ pub async fn replay_decision_with_model(
     recording: &Recording,
     model: &dyn DecisionModel,
 ) -> Result<DecideResult, AiMuxError> {
-    replay_decision_with_model_with_input(recording, model, None, None).await
+    replay_decision_with_model_with_input(recording, model, None, None, false).await
 }
 
 /// Re-executes a decision recording against `model` with optional explicit
-/// [`InputRecord`] override and [`AbortSignal`].
+/// [`InputRecord`] override, [`AbortSignal`], and offline download guard.
 ///
 /// # Errors
 /// Returns [`AiMuxError`] if the recording is not a decision call, lacks input,
@@ -122,6 +122,7 @@ pub async fn replay_decision_with_model_with_input(
     model: &dyn DecisionModel,
     input_override: Option<&InputRecord>,
     abort_signal: Option<AbortSignal>,
+    block_downloads: bool,
 ) -> Result<DecideResult, AiMuxError> {
     if recording.operation != RecordingOperation::Decision {
         return Err(AiMuxError::invalid_argument(
@@ -145,11 +146,17 @@ pub async fn replay_decision_with_model_with_input(
     if abort_signal.is_some() {
         options.abort_signal = abort_signal;
     }
+    if block_downloads {
+        options.download = Some(reject_offline_download());
+    }
     decide(model, options).await
 }
 
 fn reject_offline_download() -> DownloadFunction {
-    DownloadFunction::new(|_requests| async {
+    DownloadFunction::new(|requests| async move {
+        if requests.is_empty() {
+            return Ok(Vec::new());
+        }
         Err(AiMuxError::UnsupportedFunctionality(
             "offline replay does not support URL downloads".into(),
         ))

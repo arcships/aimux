@@ -764,7 +764,7 @@ fn decisions_are_the_ai_sdk_json() {
         "team": { "type": "choice", "instructions": "Team?", "criteria": { "a": "A", "b": null } },
     });
     assert_json_back::<DecisionCallOptions>(json!({
-        "state": "text",
+        "state": [{ "type": "text", "text": "text" }],
         "questions": questions,
         "headers": { "x-a": "1" },
         "providerOptions": { "openai": { "safetyIdentifier": "u" } },
@@ -777,6 +777,14 @@ fn decisions_are_the_ai_sdk_json() {
         "providerOptions": { "jev": {} },
     }));
     assert_eq!(options.max_retries, Some(0));
+    assert_json_back::<DecideOptions>(json!({
+        "state": [
+            { "type": "text", "text": "Inspect" },
+            { "type": "json", "value": [1, null] },
+            { "type": "file", "data": "AAEC", "mediaType": "image/png" }
+        ],
+        "questions": questions,
+    }));
 
     let answers = json!({
         "urgent": { "type": "boolean", "probability": 0.75 },
