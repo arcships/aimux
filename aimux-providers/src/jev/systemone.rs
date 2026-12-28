@@ -82,8 +82,8 @@ pub(crate) struct WireResponse {
 
 #[derive(Deserialize)]
 struct WireUsage {
-    input_tokens: Option<u32>,
-    output_tokens: Option<u32>,
+    input_tokens: Option<u64>,
+    output_tokens: Option<u64>,
 }
 
 /// One V4 answer per requested question, from the wire's answer map.

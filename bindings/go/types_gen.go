@@ -3365,11 +3365,11 @@ type ChatCompletionToolCall struct {
 }
 
 type ChatCompletionUsage struct {
-	CompletionTokens        uint32                   `json:"completion_tokens"`
+	CompletionTokens        uint64                   `json:"completion_tokens"`
 	CompletionTokensDetails *CompletionTokensDetails `json:"completion_tokens_details,omitzero"`
-	PromptTokens            uint32                   `json:"prompt_tokens"`
+	PromptTokens            uint64                   `json:"prompt_tokens"`
 	PromptTokensDetails     *PromptTokensDetails     `json:"prompt_tokens_details,omitzero"`
-	TotalTokens             uint32                   `json:"total_tokens"`
+	TotalTokens             uint64                   `json:"total_tokens"`
 }
 
 // Access mode for the `codex` package in declarative configuration.
@@ -3573,7 +3573,7 @@ func (v *CompletionReason) UnmarshalJSON(data []byte) error {
 }
 
 type CompletionTokensDetails struct {
-	ReasoningTokens *uint32 `json:"reasoning_tokens,omitzero"`
+	ReasoningTokens *uint64 `json:"reasoning_tokens,omitzero"`
 }
 
 // A part of the content text generation returns: the AI SDK's core
@@ -4434,9 +4434,9 @@ type DecideResult struct {
 // (`ai@7.0.128 src/decide/decision-result.ts:27-31`): an unknown count is
 // `undefined` there, so it is omitted.
 type DecideUsage struct {
-	InputTokens  *uint32 `json:"inputTokens,omitzero"`
-	OutputTokens *uint32 `json:"outputTokens,omitzero"`
-	TotalTokens  *uint32 `json:"totalTokens,omitzero"`
+	InputTokens  *uint64 `json:"inputTokens,omitzero"`
+	OutputTokens *uint64 `json:"outputTokens,omitzero"`
+	TotalTokens  *uint64 `json:"totalTokens,omitzero"`
 }
 
 // The answer to one question (`DecisionModelV4Answer`).
@@ -4926,7 +4926,7 @@ type EmbeddingResult struct {
 // Token usage for an embedding call. Embeddings only report input tokens.
 type EmbeddingUsage struct {
 	// Number of input tokens consumed.
-	Tokens uint32 `json:"tokens"`
+	Tokens uint64 `json:"tokens"`
 }
 
 type EmptyParams struct{}
@@ -6765,11 +6765,11 @@ type ImageResult struct {
 // Aligned with V4 `ImageModelV4Usage`.
 type ImageUsage struct {
 	// Number of input (prompt) tokens used.
-	InputTokens *uint32 `json:"inputTokens,omitzero"`
+	InputTokens *uint64 `json:"inputTokens,omitzero"`
 	// Number of output tokens used, if reported.
-	OutputTokens *uint32 `json:"outputTokens,omitzero"`
+	OutputTokens *uint64 `json:"outputTokens,omitzero"`
 	// Total tokens as reported by the provider.
-	TotalTokens *uint32 `json:"totalTokens,omitzero"`
+	TotalTokens *uint64 `json:"totalTokens,omitzero"`
 }
 
 // Controls which raw body fields are exposed in generation results.
@@ -6889,11 +6889,11 @@ func (v *InputRecord) UnmarshalJSON(data []byte) error {
 // `LanguageModelUsage.inputTokenDetails`.
 type InputTokenDetails struct {
 	// Input tokens read from a cache.
-	CacheReadTokens *uint32 `json:"cacheReadTokens,omitzero"`
+	CacheReadTokens *uint64 `json:"cacheReadTokens,omitzero"`
 	// Input tokens written to a cache.
-	CacheWriteTokens *uint32 `json:"cacheWriteTokens,omitzero"`
+	CacheWriteTokens *uint64 `json:"cacheWriteTokens,omitzero"`
 	// Input tokens that were not read from or written to a cache.
-	NoCacheTokens *uint32 `json:"noCacheTokens,omitzero"`
+	NoCacheTokens *uint64 `json:"noCacheTokens,omitzero"`
 }
 
 // Language-model API variant exposed on a [`Provider`] alongside the default
@@ -7228,15 +7228,15 @@ type LanguageModelUsage struct {
 	// Breakdown of the input tokens.
 	InputTokenDetails InputTokenDetails `json:"inputTokenDetails"`
 	// Total input (prompt) tokens.
-	InputTokens *uint32 `json:"inputTokens,omitzero"`
+	InputTokens *uint64 `json:"inputTokens,omitzero"`
 	// Breakdown of the output tokens.
 	OutputTokenDetails OutputTokenDetails `json:"outputTokenDetails"`
 	// Total output (completion) tokens.
-	OutputTokens *uint32 `json:"outputTokens,omitzero"`
+	OutputTokens *uint64 `json:"outputTokens,omitzero"`
 	// The provider's raw usage object, passed through unchanged.
 	Raw map[string]json.RawMessage `json:"raw,omitzero"`
 	// Input plus output tokens, when either is known.
-	TotalTokens *uint32 `json:"totalTokens,omitzero"`
+	TotalTokens *uint64 `json:"totalTokens,omitzero"`
 }
 
 // Token usage of a generation step or a whole call: the AI SDK's
@@ -7251,15 +7251,15 @@ type LanguageModelUsageInput struct {
 	// Breakdown of the input tokens.
 	InputTokenDetails *InputTokenDetails `json:"inputTokenDetails,omitzero"`
 	// Total input (prompt) tokens.
-	InputTokens *uint32 `json:"inputTokens,omitzero"`
+	InputTokens *uint64 `json:"inputTokens,omitzero"`
 	// Breakdown of the output tokens.
 	OutputTokenDetails *OutputTokenDetails `json:"outputTokenDetails,omitzero"`
 	// Total output (completion) tokens.
-	OutputTokens *uint32 `json:"outputTokens,omitzero"`
+	OutputTokens *uint64 `json:"outputTokens,omitzero"`
 	// The provider's raw usage object, passed through unchanged.
 	Raw map[string]json.RawMessage `json:"raw,omitzero"`
 	// Input plus output tokens, when either is known.
-	TotalTokens *uint32 `json:"totalTokens,omitzero"`
+	TotalTokens *uint64 `json:"totalTokens,omitzero"`
 }
 
 // How a model call should choose tools: the V4 `LanguageModelV4ToolChoice`
@@ -8864,9 +8864,9 @@ type OutputChunkTimingStats struct {
 // `LanguageModelUsage.outputTokenDetails`.
 type OutputTokenDetails struct {
 	// Output tokens spent on reasoning.
-	ReasoningTokens *uint32 `json:"reasoningTokens,omitzero"`
+	ReasoningTokens *uint64 `json:"reasoningTokens,omitzero"`
 	// Output tokens of text.
-	TextTokens *uint32 `json:"textTokens,omitzero"`
+	TextTokens *uint64 `json:"textTokens,omitzero"`
 }
 
 // Authentication mechanism implemented by a provider package.
@@ -8988,8 +8988,8 @@ type PrefixBreak struct {
 }
 
 type PromptTokensDetails struct {
-	CacheWriteTokens *uint32 `json:"cache_write_tokens,omitzero"`
-	CachedTokens     uint32  `json:"cached_tokens"`
+	CacheWriteTokens *uint64 `json:"cache_write_tokens,omitzero"`
+	CachedTokens     uint64  `json:"cached_tokens"`
 }
 
 // Declarative provider registry configuration document.

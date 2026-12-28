@@ -19,19 +19,19 @@ use aimux_provider::types::Usage;
 pub struct LanguageModelUsage {
     /// Total input (prompt) tokens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub input_tokens: Option<u32>,
+    pub input_tokens: Option<u64>,
     /// Breakdown of the input tokens.
     #[serde(default)]
     pub input_token_details: InputTokenDetails,
     /// Total output (completion) tokens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output_tokens: Option<u32>,
+    pub output_tokens: Option<u64>,
     /// Breakdown of the output tokens.
     #[serde(default)]
     pub output_token_details: OutputTokenDetails,
     /// Input plus output tokens, when either is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub total_tokens: Option<u32>,
+    pub total_tokens: Option<u64>,
     /// The provider's raw usage object, passed through unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw: Option<serde_json::Map<String, Value>>,
@@ -43,13 +43,13 @@ pub struct LanguageModelUsage {
 pub struct InputTokenDetails {
     /// Input tokens that were not read from or written to a cache.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub no_cache_tokens: Option<u32>,
+    pub no_cache_tokens: Option<u64>,
     /// Input tokens read from a cache.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cache_read_tokens: Option<u32>,
+    pub cache_read_tokens: Option<u64>,
     /// Input tokens written to a cache.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cache_write_tokens: Option<u32>,
+    pub cache_write_tokens: Option<u64>,
 }
 
 /// `LanguageModelUsage.outputTokenDetails`.
@@ -58,15 +58,15 @@ pub struct InputTokenDetails {
 pub struct OutputTokenDetails {
     /// Output tokens of text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_tokens: Option<u32>,
+    pub text_tokens: Option<u64>,
     /// Output tokens spent on reasoning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reasoning_tokens: Option<u32>,
+    pub reasoning_tokens: Option<u64>,
 }
 
 /// The AI SDK's `addTokenCounts` (`types/usage.ts:157-164`): `None` only when
 /// both counts are unknown.
-fn add_token_counts(a: Option<u32>, b: Option<u32>) -> Option<u32> {
+fn add_token_counts(a: Option<u64>, b: Option<u64>) -> Option<u64> {
     match (a, b) {
         (None, None) => None,
         (a, b) => Some(a.unwrap_or(0).saturating_add(b.unwrap_or(0))),

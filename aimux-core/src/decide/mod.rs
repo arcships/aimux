@@ -69,11 +69,11 @@ impl DecideOptions {
 #[serde(rename_all = "camelCase")]
 pub struct DecideUsage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub input_tokens: Option<u32>,
+    pub input_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output_tokens: Option<u32>,
+    pub output_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub total_tokens: Option<u32>,
+    pub total_tokens: Option<u64>,
 }
 
 /// The result of [`decide`] (`DecisionResult` of

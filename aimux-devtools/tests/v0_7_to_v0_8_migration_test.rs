@@ -30,7 +30,7 @@ use aimux_provider::types::{
     FinishReason, FinishReasonUnified, InputTokenUsage, OutputTokenUsage, Usage,
 };
 
-fn usage_totals(input: u32, output: u32) -> Usage {
+fn usage_totals(input: u64, output: u64) -> Usage {
     Usage {
         input_tokens: InputTokenUsage {
             total: Some(input),

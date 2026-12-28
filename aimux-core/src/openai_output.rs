@@ -169,9 +169,9 @@ pub struct ChatCompletionChunkFunction {
 
 #[derive(Debug, Clone, Default, Serialize, JsonSchema)]
 pub struct ChatCompletionUsage {
-    pub prompt_tokens: u32,
-    pub completion_tokens: u32,
-    pub total_tokens: u32,
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub total_tokens: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt_tokens_details: Option<PromptTokensDetails>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -180,15 +180,15 @@ pub struct ChatCompletionUsage {
 
 #[derive(Debug, Clone, Default, Serialize, JsonSchema)]
 pub struct PromptTokensDetails {
-    pub cached_tokens: u32,
+    pub cached_tokens: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_write_tokens: Option<u32>,
+    pub cache_write_tokens: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, JsonSchema)]
 pub struct CompletionTokensDetails {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub reasoning_tokens: Option<u32>,
+    pub reasoning_tokens: Option<u64>,
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

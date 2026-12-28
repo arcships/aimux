@@ -77,7 +77,7 @@ impl EmbeddingCallOptions {
 #[serde(rename_all = "camelCase")]
 pub struct EmbeddingUsage {
     /// Number of input tokens consumed.
-    pub tokens: u32,
+    pub tokens: u64,
 }
 
 /// The result of [`EmbeddingModel::do_embed`].

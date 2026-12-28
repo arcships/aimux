@@ -1,9 +1,13 @@
 //! `convert-xai-responses-usage.ts`.
 
+#![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
+
 use super::responses_api::XaiResponsesUsage;
 
 #[must_use]
-pub fn convert_xai_responses_usage(usage: &XaiResponsesUsage) -> aimux_provider::types::Usage {
+pub fn convert_xai_responses_usage(usage: &XaiResponsesUsage) -> Usage {
     let cache_read = usage
         .input_tokens_details
         .as_ref()
@@ -15,38 +19,21 @@ pub fn convert_xai_responses_usage(usage: &XaiResponsesUsage) -> aimux_provider:
         .and_then(|d| d.reasoning_tokens)
         .unwrap_or(0);
 
-    let input_includes_cached = cache_read <= usage.input_tokens;
-    let input_total = if input_includes_cached {
-        usage.input_tokens
+    let input_tokens = if cache_read <= usage.input_tokens {
+        InputTokenUsage::from_inclusive_total(Some(usage.input_tokens), Some(cache_read), None)
     } else {
-        usage.input_tokens.saturating_add(cache_read)
+        InputTokenUsage::from_parts(Some(usage.input_tokens), Some(cache_read), None)
     };
-    let input_no_cache = if input_includes_cached {
-        usage.input_tokens.saturating_sub(cache_read)
-    } else {
-        usage.input_tokens
-    };
-    let output_text = usage.output_tokens.saturating_sub(reasoning);
 
-    aimux_provider::types::Usage {
-        input_tokens: aimux_provider::types::InputTokenUsage {
-            total: Some(clamp_u32(input_total)),
-            no_cache: Some(clamp_u32(input_no_cache)),
-            cache_read: Some(clamp_u32(cache_read)),
-            cache_write: None,
-        },
-        output_tokens: aimux_provider::types::OutputTokenUsage {
-            total: Some(clamp_u32(usage.output_tokens)),
-            text: Some(clamp_u32(output_text)),
-            reasoning: Some(clamp_u32(reasoning)),
-        },
+    Usage {
+        input_tokens,
+        output_tokens: OutputTokenUsage::from_inclusive_total(
+            Some(usage.output_tokens),
+            Some(reasoning),
+        ),
         // RFC-0015 P0-3: keep the raw provider usage payload.
         raw: serde_json::to_value(usage)
             .ok()
             .and_then(|value| value.as_object().cloned()),
     }
-}
-
-fn clamp_u32(value: u64) -> u32 {
-    u32::try_from(value).unwrap_or(u32::MAX)
 }

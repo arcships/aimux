@@ -108,13 +108,13 @@ pub struct StepResultPerformance {
 /// The AI SDK's `calculateTokensPerSecond`
 /// (`generate-text/calculate-tokens-per-second.ts`): a non-finite rate is 0.
 #[must_use]
-pub fn tokens_per_second(tokens: Option<u32>, duration_ms: f64) -> f64 {
-    let rate = 1000.0 * f64::from(tokens.unwrap_or(0)) / duration_ms;
+pub fn tokens_per_second(tokens: Option<u64>, duration_ms: f64) -> f64 {
+    let rate = 1000.0 * (tokens.unwrap_or(0) as f64) / duration_ms;
     if rate.is_finite() { rate } else { 0.0 }
 }
 
 /// The AI SDK's `sumTokenCounts` (`generate-text/sum-token-counts.ts`).
-fn sum_token_counts(a: Option<u32>, b: Option<u32>) -> Option<u32> {
+fn sum_token_counts(a: Option<u64>, b: Option<u64>) -> Option<u64> {
     match (a, b) {
         (None, None) => None,
         (a, b) => Some(a.unwrap_or(0).saturating_add(b.unwrap_or(0))),

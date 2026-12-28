@@ -192,13 +192,15 @@ impl VertexImageModel {
 
         let usage = Some(
             if let Some(u) = rb.get("usageMetadata").filter(|u| !u.is_null()) {
-                let count = |name| u.get(name).and_then(Value::as_u64).unwrap_or(0) as u32;
-                let input_tokens = count("promptTokenCount") + count("toolUsePromptTokenCount");
-                let output_tokens = count("candidatesTokenCount") + count("thoughtsTokenCount");
+                let count = |name| u.get(name).and_then(Value::as_u64).unwrap_or(0);
+                let input_tokens =
+                    count("promptTokenCount").saturating_add(count("toolUsePromptTokenCount"));
+                let output_tokens =
+                    count("candidatesTokenCount").saturating_add(count("thoughtsTokenCount"));
                 ImageUsage {
                     input_tokens: Some(input_tokens),
                     output_tokens: Some(output_tokens),
-                    total_tokens: Some(input_tokens + output_tokens),
+                    total_tokens: Some(input_tokens.saturating_add(output_tokens)),
                 }
             } else {
                 ImageUsage {

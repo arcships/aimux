@@ -1,5 +1,9 @@
 //! Convert Bedrock usage to the core usage (convert-amazon-bedrock-usage.ts).
 
+#![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
+
 use super::api_types::BedrockUsage;
 
 /// Convert Bedrock usage to the core `Usage` type.
@@ -9,9 +13,7 @@ use super::api_types::BedrockUsage;
 /// `Usage` (the TS `undefined` fields). The original provider payload is
 /// retained in `raw`; `outputTokens.text` mirrors the TS field.
 #[must_use]
-pub fn convert_usage(usage: Option<&BedrockUsage>) -> aimux_provider::types::Usage {
-    use aimux_provider::types::Usage;
-
+pub fn convert_usage(usage: Option<&BedrockUsage>) -> Usage {
     let Some(usage) = usage else {
         return Usage::default();
     };
@@ -22,17 +24,8 @@ pub fn convert_usage(usage: Option<&BedrockUsage>) -> aimux_provider::types::Usa
     let cache_write = usage.cache_write_input_tokens.unwrap_or(0);
 
     Usage {
-        input_tokens: aimux_provider::types::InputTokenUsage {
-            total: Some(input + cache_read + cache_write),
-            no_cache: Some(input),
-            cache_read: Some(cache_read),
-            cache_write: Some(cache_write),
-        },
-        output_tokens: aimux_provider::types::OutputTokenUsage {
-            total: Some(output),
-            text: Some(output),
-            ..Default::default()
-        },
+        input_tokens: InputTokenUsage::from_parts(Some(input), Some(cache_read), Some(cache_write)),
+        output_tokens: OutputTokenUsage::from_inclusive_total(Some(output), None),
         // RFC-0015 P0-3: keep the raw provider usage payload.
         raw: usage.raw.clone().or_else(|| {
             serde_json::to_value(usage)

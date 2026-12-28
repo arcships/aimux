@@ -396,7 +396,7 @@ fn token_body(system_tokens: u64, conv_tokens: u64, conv_start: u64) -> Value {
     })
 }
 
-fn usage(claimed: u32, prompt_tokens: u32) -> Usage {
+fn usage(claimed: u64, prompt_tokens: u64) -> Usage {
     Usage {
         input_tokens: InputTokenUsage {
             total: Some(prompt_tokens),
@@ -451,7 +451,7 @@ struct MockModel {
 }
 
 impl MockModel {
-    fn new(body: Value, claimed: u32, prompt_tokens: u32) -> Self {
+    fn new(body: Value, claimed: u64, prompt_tokens: u64) -> Self {
         Self::with_identity("mock", "mock-1", body, claimed, prompt_tokens)
     }
 
@@ -460,8 +460,8 @@ impl MockModel {
         provider: &'static str,
         model: &'static str,
         body: Value,
-        claimed: u32,
-        prompt_tokens: u32,
+        claimed: u64,
+        prompt_tokens: u64,
     ) -> Self {
         Self {
             provider,

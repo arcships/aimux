@@ -1076,11 +1076,11 @@ class ChatCompletionToolCall(_Wire):
 
 
 class ChatCompletionUsage(_Wire):
-    completion_tokens: U32 = Field(alias="completion_tokens")
+    completion_tokens: U64 = Field(alias="completion_tokens")
     completion_tokens_details: Optional["_dto.CompletionTokensDetails"] = Field(default=None, alias="completion_tokens_details")
-    prompt_tokens: U32 = Field(alias="prompt_tokens")
+    prompt_tokens: U64 = Field(alias="prompt_tokens")
     prompt_tokens_details: Optional["_dto.PromptTokensDetails"] = Field(default=None, alias="prompt_tokens_details")
-    total_tokens: U32 = Field(alias="total_tokens")
+    total_tokens: U64 = Field(alias="total_tokens")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["completion_tokens_details", "prompt_tokens_details"])
 
 
@@ -1127,7 +1127,7 @@ class CodexTokens(_Wire):
 CompletionReason = TypeAliasType("CompletionReason", Literal["eof", "protocol-marker", "redirect"])
 
 class CompletionTokensDetails(_Wire):
-    reasoning_tokens: Optional[U32] = Field(default=None, alias="reasoning_tokens")
+    reasoning_tokens: Optional[U64] = Field(default=None, alias="reasoning_tokens")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["reasoning_tokens"])
 
 
@@ -1475,9 +1475,9 @@ class DecideResult(_Wire):
 #: (`ai@7.0.128 src/decide/decision-result.ts:27-31`): an unknown count is
 #: `undefined` there, so it is omitted.
 class DecideUsage(_Wire):
-    input_tokens: Optional[U32] = Field(default=None, alias="inputTokens")
-    output_tokens: Optional[U32] = Field(default=None, alias="outputTokens")
-    total_tokens: Optional[U32] = Field(default=None, alias="totalTokens")
+    input_tokens: Optional[U64] = Field(default=None, alias="inputTokens")
+    output_tokens: Optional[U64] = Field(default=None, alias="outputTokens")
+    total_tokens: Optional[U64] = Field(default=None, alias="totalTokens")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["input_tokens", "output_tokens", "total_tokens"])
 
 
@@ -1652,7 +1652,7 @@ class EmbeddingResult(_Wire):
 #: Token usage for an embedding call. Embeddings only report input tokens.
 class EmbeddingUsage(_Wire):
     #: Number of input tokens consumed.
-    tokens: U32 = Field(alias="tokens")
+    tokens: U64 = Field(alias="tokens")
 
 
 class EmptyParams(_Wire):
@@ -2358,11 +2358,11 @@ class ImageResult(_Wire):
 #: Aligned with V4 `ImageModelV4Usage`.
 class ImageUsage(_Wire):
     #: Number of input (prompt) tokens used.
-    input_tokens: Optional[U32] = Field(default=None, alias="inputTokens")
+    input_tokens: Optional[U64] = Field(default=None, alias="inputTokens")
     #: Number of output tokens used, if reported.
-    output_tokens: Optional[U32] = Field(default=None, alias="outputTokens")
+    output_tokens: Optional[U64] = Field(default=None, alias="outputTokens")
     #: Total tokens as reported by the provider.
-    total_tokens: Optional[U32] = Field(default=None, alias="totalTokens")
+    total_tokens: Optional[U64] = Field(default=None, alias="totalTokens")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["input_tokens", "output_tokens", "total_tokens"])
 
 
@@ -2396,11 +2396,11 @@ class InputRecord(_Wire):
 #: `LanguageModelUsage.inputTokenDetails`.
 class InputTokenDetails(_Wire):
     #: Input tokens read from a cache.
-    cache_read_tokens: Optional[U32] = Field(default=None, alias="cacheReadTokens")
+    cache_read_tokens: Optional[U64] = Field(default=None, alias="cacheReadTokens")
     #: Input tokens written to a cache.
-    cache_write_tokens: Optional[U32] = Field(default=None, alias="cacheWriteTokens")
+    cache_write_tokens: Optional[U64] = Field(default=None, alias="cacheWriteTokens")
     #: Input tokens that were not read from or written to a cache.
-    no_cache_tokens: Optional[U32] = Field(default=None, alias="noCacheTokens")
+    no_cache_tokens: Optional[U64] = Field(default=None, alias="noCacheTokens")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["cache_read_tokens", "cache_write_tokens", "no_cache_tokens"])
 
 
@@ -2530,15 +2530,15 @@ class LanguageModelUsage(_Wire):
     #: Breakdown of the input tokens.
     input_token_details: "_dto.InputTokenDetails" = Field(alias="inputTokenDetails")
     #: Total input (prompt) tokens.
-    input_tokens: Optional[U32] = Field(default=None, alias="inputTokens")
+    input_tokens: Optional[U64] = Field(default=None, alias="inputTokens")
     #: Breakdown of the output tokens.
     output_token_details: "_dto.OutputTokenDetails" = Field(alias="outputTokenDetails")
     #: Total output (completion) tokens.
-    output_tokens: Optional[U32] = Field(default=None, alias="outputTokens")
+    output_tokens: Optional[U64] = Field(default=None, alias="outputTokens")
     #: The provider's raw usage object, passed through unchanged.
     raw: Optional[Dict[str, Any]] = Field(default=None, alias="raw")
     #: Input plus output tokens, when either is known.
-    total_tokens: Optional[U32] = Field(default=None, alias="totalTokens")
+    total_tokens: Optional[U64] = Field(default=None, alias="totalTokens")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["input_tokens", "output_tokens", "raw", "total_tokens"])
 
 
@@ -2554,15 +2554,15 @@ class LanguageModelUsageInput(_Wire):
     #: Breakdown of the input tokens.
     input_token_details: Optional["_dto.InputTokenDetails"] = Field(default=None, alias="inputTokenDetails")
     #: Total input (prompt) tokens.
-    input_tokens: Optional[U32] = Field(default=None, alias="inputTokens")
+    input_tokens: Optional[U64] = Field(default=None, alias="inputTokens")
     #: Breakdown of the output tokens.
     output_token_details: Optional["_dto.OutputTokenDetails"] = Field(default=None, alias="outputTokenDetails")
     #: Total output (completion) tokens.
-    output_tokens: Optional[U32] = Field(default=None, alias="outputTokens")
+    output_tokens: Optional[U64] = Field(default=None, alias="outputTokens")
     #: The provider's raw usage object, passed through unchanged.
     raw: Optional[Dict[str, Any]] = Field(default=None, alias="raw")
     #: Input plus output tokens, when either is known.
-    total_tokens: Optional[U32] = Field(default=None, alias="totalTokens")
+    total_tokens: Optional[U64] = Field(default=None, alias="totalTokens")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["input_token_details", "input_tokens", "output_token_details", "output_tokens", "raw", "total_tokens"])
 
 
@@ -3012,9 +3012,9 @@ class OutputChunkTimingStats(_Wire):
 #: `LanguageModelUsage.outputTokenDetails`.
 class OutputTokenDetails(_Wire):
     #: Output tokens spent on reasoning.
-    reasoning_tokens: Optional[U32] = Field(default=None, alias="reasoningTokens")
+    reasoning_tokens: Optional[U64] = Field(default=None, alias="reasoningTokens")
     #: Output tokens of text.
-    text_tokens: Optional[U32] = Field(default=None, alias="textTokens")
+    text_tokens: Optional[U64] = Field(default=None, alias="textTokens")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["reasoning_tokens", "text_tokens"])
 
 
@@ -3055,8 +3055,8 @@ class PrefixBreak(_Wire):
 
 
 class PromptTokensDetails(_Wire):
-    cache_write_tokens: Optional[U32] = Field(default=None, alias="cache_write_tokens")
-    cached_tokens: U32 = Field(alias="cached_tokens")
+    cache_write_tokens: Optional[U64] = Field(default=None, alias="cache_write_tokens")
+    cached_tokens: U64 = Field(alias="cached_tokens")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["cache_write_tokens"])
 
 

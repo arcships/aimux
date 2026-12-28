@@ -1,6 +1,8 @@
 //! Convert Responses usage to the core usage (convert-openai-responses-usage.ts).
 
-use aimux_provider::types::Usage;
+#![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 use serde_json::Value;
 
 use crate::openai::responses::responses_api::ResponsesUsage;
@@ -47,23 +49,16 @@ pub fn convert_responses_usage(usage: Option<&ResponsesUsage>, raw: Option<Value
         .and_then(|d| d.reasoning_tokens)
         .unwrap_or(0);
 
-    let no_cache = input_tokens
-        .saturating_sub(cached_tokens)
-        .saturating_sub(cache_write.unwrap_or(0));
-    let text_tokens = output_tokens.saturating_sub(reasoning_tokens);
-
     Usage {
-        input_tokens: aimux_provider::types::InputTokenUsage {
-            total: Some(input_tokens),
-            no_cache: Some(no_cache),
-            cache_read: Some(cached_tokens),
+        input_tokens: InputTokenUsage::from_inclusive_total(
+            Some(input_tokens),
+            Some(cached_tokens),
             cache_write,
-        },
-        output_tokens: aimux_provider::types::OutputTokenUsage {
-            total: Some(output_tokens),
-            text: Some(text_tokens),
-            reasoning: Some(reasoning_tokens),
-        },
+        ),
+        output_tokens: OutputTokenUsage::from_inclusive_total(
+            Some(output_tokens),
+            Some(reasoning_tokens),
+        ),
         raw: raw.and_then(into_object),
     }
 }

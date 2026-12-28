@@ -72,11 +72,11 @@ pub(crate) struct FunctionCallResponse {
 #[derive(Debug, Deserialize, Clone, Serialize, Default)]
 pub(crate) struct UsageResponse {
     #[serde(default)]
-    pub prompt_tokens: Option<u32>,
+    pub prompt_tokens: Option<u64>,
     #[serde(default)]
-    pub completion_tokens: Option<u32>,
+    pub completion_tokens: Option<u64>,
     #[serde(default)]
-    pub total_tokens: Option<u32>,
+    pub total_tokens: Option<u64>,
     #[serde(default)]
     pub prompt_tokens_details: Option<PromptTokensDetails>,
     #[serde(default)]
@@ -86,21 +86,21 @@ pub(crate) struct UsageResponse {
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub(crate) struct PromptTokensDetails {
     #[serde(default)]
-    pub cached_tokens: Option<u32>,
+    pub cached_tokens: Option<u64>,
     /// Tokens written to the prompt cache (the OpenAI wire field that
     /// OpenAI-compatible gateways also return).
     #[serde(default)]
-    pub cache_write_tokens: Option<u32>,
+    pub cache_write_tokens: Option<u64>,
 }
 
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub(crate) struct CompletionTokensDetails {
     #[serde(default)]
-    pub reasoning_tokens: Option<u32>,
+    pub reasoning_tokens: Option<u64>,
     #[serde(default)]
-    pub accepted_prediction_tokens: Option<u32>,
+    pub accepted_prediction_tokens: Option<u64>,
     #[serde(default)]
-    pub rejected_prediction_tokens: Option<u32>,
+    pub rejected_prediction_tokens: Option<u64>,
 }
 
 // ── Streaming response ──

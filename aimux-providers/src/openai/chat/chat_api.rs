@@ -89,11 +89,11 @@ impl<'de> Deserialize<'de> for UsageWithRaw {
 #[derive(Debug, Default, Deserialize, Clone, Serialize)]
 pub struct UsageResponse {
     #[serde(default)]
-    pub prompt_tokens: Option<u32>,
+    pub prompt_tokens: Option<u64>,
     #[serde(default)]
-    pub completion_tokens: Option<u32>,
+    pub completion_tokens: Option<u64>,
     #[serde(default)]
-    pub total_tokens: Option<u32>,
+    pub total_tokens: Option<u64>,
     #[serde(default)]
     pub prompt_tokens_details: Option<PromptTokensDetails>,
     #[serde(default)]
@@ -103,22 +103,22 @@ pub struct UsageResponse {
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub struct PromptTokensDetails {
     #[serde(default)]
-    pub cached_tokens: Option<u32>,
+    pub cached_tokens: Option<u64>,
     /// Cache-write token count. Alibaba (DashScope) reports this under the
     /// field name `cache_creation_input_tokens`; the alias makes both wire
     /// shapes parse into the same field.
     #[serde(default, alias = "cache_creation_input_tokens")]
-    pub cache_write_tokens: Option<u32>,
+    pub cache_write_tokens: Option<u64>,
 }
 
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub struct CompletionTokensDetails {
     #[serde(default)]
-    pub reasoning_tokens: Option<u32>,
+    pub reasoning_tokens: Option<u64>,
     #[serde(default)]
-    pub accepted_prediction_tokens: Option<u32>,
+    pub accepted_prediction_tokens: Option<u64>,
     #[serde(default)]
-    pub rejected_prediction_tokens: Option<u32>,
+    pub rejected_prediction_tokens: Option<u64>,
 }
 
 // ── Streaming response ──

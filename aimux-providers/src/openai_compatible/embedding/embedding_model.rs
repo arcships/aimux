@@ -107,9 +107,7 @@ impl EmbeddingModel for OpenAICompatibleEmbeddingModel {
             .get("usage")
             .and_then(|u| u.get("prompt_tokens"))
             .and_then(Value::as_u64)
-            .map(|tokens| EmbeddingUsage {
-                tokens: tokens as u32,
-            });
+            .map(|tokens| EmbeddingUsage { tokens });
 
         Ok(EmbeddingResult {
             embeddings,

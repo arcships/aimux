@@ -11,7 +11,7 @@
     },
     "inputTokens": {
       "description": "Total input (prompt) tokens.",
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",
@@ -25,7 +25,7 @@
     },
     "outputTokens": {
       "description": "Total output (completion) tokens.",
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",
@@ -42,7 +42,7 @@
     },
     "totalTokens": {
       "description": "Input plus output tokens, when either is known.",
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",

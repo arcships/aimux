@@ -451,7 +451,7 @@ mod older_decision {
                 result.answers.keys().collect::<Vec<_>>(),
                 ["urgent", "team", "severity"]
             );
-            let count = |key: &str| usage.get(key).and_then(Value::as_u64).map(|n| n as u32);
+            let count = |key: &str| usage.get(key).and_then(Value::as_u64);
             let parsed_usage = result.usage.unwrap_or_default();
             assert_eq!(parsed_usage.input_tokens, count("input_tokens"));
             assert_eq!(parsed_usage.output_tokens, count("output_tokens"));

@@ -6,7 +6,7 @@
   "properties": {
     "reasoningTokens": {
       "description": "Output tokens spent on reasoning.",
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",
@@ -15,7 +15,7 @@
     },
     "textTokens": {
       "description": "Output tokens of text.",
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",

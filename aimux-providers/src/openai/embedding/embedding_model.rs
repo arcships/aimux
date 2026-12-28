@@ -103,7 +103,7 @@ impl EmbeddingModel for OpenAIEmbeddingModel {
             })?;
         let embeddings = parsed.data.into_iter().map(|item| item.embedding).collect();
         let usage = parsed.usage.map(|usage| EmbeddingUsage {
-            tokens: usage.prompt_tokens as u32,
+            tokens: aimux_provider::types::clamp_token_count_f64(usage.prompt_tokens).unwrap_or(0),
         });
 
         Ok(EmbeddingResult {

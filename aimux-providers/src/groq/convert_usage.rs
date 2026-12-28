@@ -1,5 +1,7 @@
 //! Mirrors `convert-groq-usage.ts`.
 
+#![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+
 use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 
 use super::api_types::GroqUsage;
@@ -23,22 +25,10 @@ pub(crate) fn convert_groq_usage(usage: Option<&GroqUsage>) -> Usage {
         .completion_tokens_details
         .as_ref()
         .and_then(|details| details.reasoning_tokens);
-    let text_tokens =
-        completion_tokens.map(|total| total.saturating_sub(reasoning_tokens.unwrap_or(0)));
 
     Usage {
-        input_tokens: InputTokenUsage {
-            total: prompt_tokens,
-            no_cache: prompt_tokens
-                .map(|total| total.saturating_sub(cache_read_tokens.unwrap_or(0))),
-            cache_read: cache_read_tokens,
-            cache_write: None,
-        },
-        output_tokens: OutputTokenUsage {
-            total: completion_tokens,
-            text: text_tokens,
-            reasoning: reasoning_tokens,
-        },
+        input_tokens: InputTokenUsage::from_inclusive_total(prompt_tokens, cache_read_tokens, None),
+        output_tokens: OutputTokenUsage::from_inclusive_total(completion_tokens, reasoning_tokens),
         raw: Some(usage.raw.clone()),
     }
 }

@@ -1,6 +1,8 @@
 //! Convert Chat Completions usage to the core usage (convert-openai-chat-usage.ts).
 
-use aimux_provider::types::Usage;
+#![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 use serde_json::Value;
 
 use crate::openai::chat::chat_api::UsageResponse;
@@ -37,37 +39,15 @@ pub(crate) fn convert_usage(usage: &UsageResponse, usage_raw: Option<&Value>) ->
         .as_ref()
         .and_then(|d| d.cache_write_tokens);
 
-    // Use saturating subtraction: some OpenAI-compatible servers (e.g. vLLM
-    // serving Qwen3 reasoning models via Doubleword) report
-    // `reasoning_tokens > completion_tokens`, and cached + cache-write tokens
-    // can exceed `prompt_tokens`. Saturating to 0 avoids a panic on these
-    // real-world responses; the non-underflow path is unchanged.
-    let no_cache = prompt_tokens.map(|total| {
-        total
-            .saturating_sub(cached.unwrap_or(0))
-            .saturating_sub(cache_write.unwrap_or(0))
-    });
-
     // Reasoning tokens from completion_tokens_details.
     let reasoning_tokens = usage
         .completion_tokens_details
         .as_ref()
         .and_then(|d| d.reasoning_tokens);
-    let text_tokens =
-        completion_tokens.map(|total| total.saturating_sub(reasoning_tokens.unwrap_or(0)));
 
     Usage {
-        input_tokens: aimux_provider::types::InputTokenUsage {
-            total: prompt_tokens,
-            no_cache,
-            cache_read: cached,
-            cache_write,
-        },
-        output_tokens: aimux_provider::types::OutputTokenUsage {
-            total: completion_tokens,
-            text: text_tokens,
-            reasoning: reasoning_tokens,
-        },
+        input_tokens: InputTokenUsage::from_inclusive_total(prompt_tokens, cached, cache_write),
+        output_tokens: OutputTokenUsage::from_inclusive_total(completion_tokens, reasoning_tokens),
         // M10 (RFC-0016): keep the provider's original usage JSON verbatim —
         // vendor-specific fields (e.g. a top-level `cached_tokens`, prompt-cache
         // `prompt_cache_hit_tokens`) are otherwise lost for audit/billing.

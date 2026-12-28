@@ -659,8 +659,8 @@ fn moonshotai_usage(raw: Option<&Value>) -> Usage {
 }
 
 /// A token count of a raw usage object.
-fn tokens(value: &Value) -> Option<u32> {
-    value.as_u64().and_then(|value| u32::try_from(value).ok())
+fn tokens(value: &Value) -> Option<u64> {
+    value.as_u64()
 }
 
 #[cfg(test)]

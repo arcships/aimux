@@ -153,11 +153,11 @@ pub(super) fn clear_bedrock_env() {
 }
 
 pub(super) fn bedrock_usage_with_total(
-    input: u32,
-    output: u32,
-    total: Option<u32>,
-    cache_read: Option<u32>,
-    cache_write: Option<u32>,
+    input: u64,
+    output: u64,
+    total: Option<u64>,
+    cache_read: Option<u64>,
+    cache_write: Option<u64>,
 ) -> BedrockUsage {
     BedrockUsage {
         input_tokens: Some(input),

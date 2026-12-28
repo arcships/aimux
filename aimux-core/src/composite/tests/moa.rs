@@ -133,7 +133,7 @@ fn retry_child(
     )
 }
 
-fn mk(name: &'static str, text: &str, fail: bool, total: u32) -> ChildModel {
+fn mk(name: &'static str, text: &str, fail: bool, total: u64) -> ChildModel {
     Arc::new(MockChild {
         name,
         text: text.into(),
@@ -497,11 +497,11 @@ async fn stream_continues_after_recoverable_aggregator_frame_error() {
 fn mk_full(
     name: &'static str,
     text: &str,
-    total: u32,
-    cache_read: u32,
-    cache_write: u32,
-    text_tokens: u32,
-    reasoning_tokens: u32,
+    total: u64,
+    cache_read: u64,
+    cache_write: u64,
+    text_tokens: u64,
+    reasoning_tokens: u64,
 ) -> ChildModel {
     Arc::new(MockChild {
         name,

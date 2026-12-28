@@ -932,7 +932,7 @@ mod older_factory {
             expected_finish["rawFinishReason"].as_str()
         );
         let total = &expected_finish["totalUsage"];
-        let n = |v: &Value| v.as_u64().map(|n| u32::try_from(n).unwrap());
+        let n = |v: &Value| v.as_u64();
         assert_eq!(usage.input_tokens.total, n(&total["inputTokens"]));
         assert_eq!(
             usage.input_tokens.no_cache,
@@ -1040,9 +1040,7 @@ mod older_factory {
         assert_eq!(result.embeddings, recorded);
         assert_eq!(
             result.usage.map(|u| u.tokens),
-            fixture.json["result"]["usage"]["tokens"]
-                .as_u64()
-                .map(|v| v as u32)
+            fixture.json["result"]["usage"]["tokens"].as_u64()
         );
     }
 

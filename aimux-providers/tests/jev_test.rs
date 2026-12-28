@@ -31,8 +31,8 @@ async fn optional_usage_counts_do_not_discard_valid_answers() {
         mount(&server, 200, response).await;
         let result = model(&server).do_decide(&options()).await.unwrap();
         assert_eq!(result.answers.len(), 3);
-        let input = usage["input_tokens"].as_u64().map(|n| n as u32);
-        let output = usage["output_tokens"].as_u64().map(|n| n as u32);
+        let input = usage["input_tokens"].as_u64();
+        let output = usage["output_tokens"].as_u64();
         assert_eq!(
             result.usage,
             Some(DecisionUsage {

@@ -14,8 +14,8 @@ use serde_json::{Map, Value};
 /// `usage.raw`: a `null` field stays `null` and unknown keys are dropped.
 #[derive(Debug, Default)]
 pub(crate) struct GroqUsage {
-    pub prompt_tokens: Option<u32>,
-    pub completion_tokens: Option<u32>,
+    pub prompt_tokens: Option<u64>,
+    pub completion_tokens: Option<u64>,
     pub prompt_tokens_details: Option<PromptTokensDetails>,
     pub completion_tokens_details: Option<CompletionTokensDetails>,
     pub raw: Map<String, Value>,
@@ -24,13 +24,13 @@ pub(crate) struct GroqUsage {
 #[derive(Debug, Deserialize)]
 pub(crate) struct PromptTokensDetails {
     #[serde(default)]
-    pub cached_tokens: Option<u32>,
+    pub cached_tokens: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct CompletionTokensDetails {
     #[serde(default)]
-    pub reasoning_tokens: Option<u32>,
+    pub reasoning_tokens: Option<u64>,
 }
 
 impl<'de> Deserialize<'de> for GroqUsage {
@@ -47,13 +47,13 @@ impl<'de> Deserialize<'de> for GroqUsage {
         #[derive(Deserialize)]
         struct Counts {
             #[serde(default)]
-            prompt_tokens: Option<u32>,
+            prompt_tokens: Option<u64>,
             #[serde(default)]
-            completion_tokens: Option<u32>,
+            completion_tokens: Option<u64>,
             // Checked to be a number, not read.
             #[serde(default)]
             #[allow(dead_code)]
-            total_tokens: Option<u32>,
+            total_tokens: Option<u64>,
             #[serde(default)]
             prompt_tokens_details: Option<PromptTokensDetails>,
             #[serde(default)]

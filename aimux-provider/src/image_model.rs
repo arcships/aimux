@@ -97,13 +97,13 @@ impl<'de> Deserialize<'de> for ImageOutputs {
 pub struct ImageUsage {
     /// Number of input (prompt) tokens used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub input_tokens: Option<u32>,
+    pub input_tokens: Option<u64>,
     /// Number of output tokens used, if reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output_tokens: Option<u32>,
+    pub output_tokens: Option<u64>,
     /// Total tokens as reported by the provider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub total_tokens: Option<u32>,
+    pub total_tokens: Option<u64>,
 }
 
 /// Options passed to [`ImageModel::do_generate`].

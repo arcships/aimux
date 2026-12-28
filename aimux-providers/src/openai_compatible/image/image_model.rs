@@ -216,18 +216,9 @@ impl ImageModel for OpenAICompatibleImageModel {
                 .get("usage")
                 .filter(|usage| !usage.is_null())
                 .map(|usage| ImageUsage {
-                    input_tokens: usage
-                        .get("input_tokens")
-                        .and_then(Value::as_u64)
-                        .map(|tokens| tokens as u32),
-                    output_tokens: usage
-                        .get("output_tokens")
-                        .and_then(Value::as_u64)
-                        .map(|tokens| tokens as u32),
-                    total_tokens: usage
-                        .get("total_tokens")
-                        .and_then(Value::as_u64)
-                        .map(|tokens| tokens as u32),
+                    input_tokens: usage.get("input_tokens").and_then(Value::as_u64),
+                    output_tokens: usage.get("output_tokens").and_then(Value::as_u64),
+                    total_tokens: usage.get("total_tokens").and_then(Value::as_u64),
                 }),
         })
     }
