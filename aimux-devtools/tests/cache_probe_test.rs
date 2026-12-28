@@ -363,6 +363,98 @@ fn scenario_r15_bedrock_equality() {
     assert_eq!(vb.kind, VerdictKind::SuspectOverclaim);
 }
 
+#[test]
+fn provider_equality_invariants_hold_above_i64_max_without_wrapping() {
+    let i64_max = i64::MAX as u64;
+
+    let mut anthropic_ok = base_input(spec_for("anthropic", "claude-3-5-sonnet"));
+    anthropic_ok.prompt_tokens = i64_max + 1;
+    anthropic_ok.claimed = 1;
+    anthropic_ok.input_no_cache = Some(i64_max);
+    anthropic_ok.input_cache_read = Some(1);
+    anthropic_ok.input_cache_write = Some(0);
+    let v_anthropic = judge(&anthropic_ok);
+    assert!(
+        !v_anthropic.violated.iter().any(|r| r == "R-1.4"),
+        "{}",
+        v_anthropic.describe()
+    );
+
+    let mut anthropic_bad = base_input(spec_for("anthropic", "claude-3-5-sonnet"));
+    anthropic_bad.prompt_tokens = u64::MAX;
+    anthropic_bad.input_no_cache = Some(u64::MAX);
+    anthropic_bad.input_cache_read = Some(10);
+    anthropic_bad.input_cache_write = Some(0);
+    let v_anthropic_bad = judge(&anthropic_bad);
+    assert!(v_anthropic_bad.violated.iter().any(|r| r == "R-1.4"));
+    assert_eq!(v_anthropic_bad.kind, VerdictKind::SuspectOverclaim);
+
+    let mut bedrock_ok = base_input(spec_for("bedrock", "claude-3-5-sonnet-v2"));
+    bedrock_ok.prompt_tokens = i64_max + 1;
+    bedrock_ok.claimed = 1;
+    bedrock_ok.input_no_cache = Some(i64_max);
+    bedrock_ok.input_cache_read = Some(1);
+    bedrock_ok.input_cache_write = Some(0);
+    let v_bedrock = judge(&bedrock_ok);
+    assert!(
+        !v_bedrock.violated.iter().any(|r| r == "R-1.5"),
+        "{}",
+        v_bedrock.describe()
+    );
+
+    let mut bedrock_bad = base_input(spec_for("bedrock", "claude-3-5-sonnet-v2"));
+    bedrock_bad.prompt_tokens = u64::MAX;
+    bedrock_bad.input_no_cache = Some(u64::MAX);
+    bedrock_bad.input_cache_read = Some(10);
+    bedrock_bad.input_cache_write = Some(0);
+    let v_bedrock_bad = judge(&bedrock_bad);
+    assert!(v_bedrock_bad.violated.iter().any(|r| r == "R-1.5"));
+    assert_eq!(v_bedrock_bad.kind, VerdictKind::SuspectOverclaim);
+
+    let mut deepseek_ok = base_input(spec_for("deepseek", "deepseek-chat"));
+    deepseek_ok.prompt_tokens = i64_max + 1;
+    deepseek_ok.claimed = 0;
+    deepseek_ok.hit = Some(i64_max);
+    deepseek_ok.miss = Some(1);
+    let v_deepseek = judge(&deepseek_ok);
+    assert!(
+        !v_deepseek.violated.iter().any(|r| r == "R-1.3"),
+        "{}",
+        v_deepseek.describe()
+    );
+
+    let mut deepseek_bad = base_input(spec_for("deepseek", "deepseek-chat"));
+    deepseek_bad.prompt_tokens = u64::MAX;
+    deepseek_bad.hit = Some(u64::MAX);
+    deepseek_bad.miss = Some(10);
+    assert!(judge(&deepseek_bad).violated.iter().any(|r| r == "R-1.3"));
+
+    let mut openai56_ok = base_input(spec_for("openai", "gpt-5.6"));
+    openai56_ok.prompt_tokens = i64_max + 1;
+    openai56_ok.claimed = 1;
+    openai56_ok.write = Some(0);
+    openai56_ok.no_cache = Some(i64_max);
+    let v_openai56 = judge(&openai56_ok);
+    assert!(
+        !v_openai56.violated.iter().any(|r| r == "R-1.7"),
+        "{}",
+        v_openai56.describe()
+    );
+
+    let mut openai56_wrap = base_input(spec_for("openai", "gpt-5.6"));
+    openai56_wrap.prompt_tokens = 1;
+    openai56_wrap.claimed = u64::MAX;
+    openai56_wrap.write = Some(1);
+    openai56_wrap.no_cache = Some(1);
+    let v_openai56_wrap = judge(&openai56_wrap);
+    assert!(
+        v_openai56_wrap.violated.iter().any(|r| r == "R-1.7"),
+        "{}",
+        v_openai56_wrap.describe()
+    );
+    assert_eq!(v_openai56_wrap.kind, VerdictKind::SuspectOverclaim);
+}
+
 /// R-5.1: usage missing → Unknown.
 #[test]
 fn missing_usage_is_unknown() {
@@ -1140,4 +1232,49 @@ fn trace_layer_keeps_the_raw_usage_object() {
     model.usage.raw = raw.as_object().cloned();
     generate_in(&traced(model, &store), None, opts()).unwrap();
     assert_eq!(records(&store)[0].usage.raw, Some(raw));
+}
+
+#[test]
+fn trace_layer_audits_widened_u64_counts_above_i64_max_and_preserves_raw_usage() {
+    let store = Arc::new(RingTraceStore::new());
+    let i64_max = i64::MAX as u64;
+    let body = token_body(1024, 512, 0);
+
+    let mut warm =
+        MockModel::with_identity("anthropic", "claude-3-5-sonnet", body.clone(), 0, 1536);
+    warm.usage.input_tokens = InputTokenUsage::from_parts(Some(1536), Some(0), Some(0));
+    let warm_layer = audited(warm, &store);
+    generate_in(&warm_layer, None, opts()).unwrap();
+
+    let raw = json!({
+        "input_tokens": i64_max,
+        "cache_read_input_tokens": 1u64,
+        "cache_creation_input_tokens": 0u64,
+    });
+    let mut high = MockModel::with_identity("anthropic", "claude-3-5-sonnet", body, 1, i64_max + 1);
+    high.usage.input_tokens = InputTokenUsage::from_parts(Some(i64_max), Some(1), Some(0));
+    high.usage.raw = raw.as_object().cloned();
+    let high_layer = audited(high, &store);
+    generate_in(&high_layer, None, opts()).unwrap();
+    drain(stream_in(&high_layer, None, opts()).unwrap());
+
+    let recs = records(&store);
+    assert_eq!(recs.len(), 3);
+    for rec in &recs[1..] {
+        assert_eq!(rec.usage.input_total, Some(i64_max + 1));
+        assert_eq!(rec.usage.input_no_cache, Some(i64_max));
+        assert_eq!(rec.usage.cache_read, Some(1));
+        assert_eq!(rec.usage.cache_write, Some(0));
+        assert_eq!(rec.usage.raw, Some(raw.clone()));
+        let verdict = rec.verdict.as_ref().expect("auditor attached");
+        assert!(
+            !verdict.violated.iter().any(|r| r == "R-1.4"),
+            "{}",
+            verdict.describe()
+        );
+    }
+
+    let stats = store.aggregate(&Default::default());
+    assert_eq!(stats.len(), 1);
+    assert_eq!(stats[0].input_tokens_total, u64::MAX);
 }

@@ -509,9 +509,15 @@ impl RingTraceStore {
                 ..Default::default()
             });
             g.requests += 1;
-            g.input_tokens_total += rec.usage.input_total.unwrap_or(0);
-            g.claimed_cache_read_total += rec.usage.cache_read.unwrap_or(0);
-            g.claimed_cache_write_total += rec.usage.cache_write.unwrap_or(0);
+            g.input_tokens_total = g
+                .input_tokens_total
+                .saturating_add(rec.usage.input_total.unwrap_or(0));
+            g.claimed_cache_read_total = g
+                .claimed_cache_read_total
+                .saturating_add(rec.usage.cache_read.unwrap_or(0));
+            g.claimed_cache_write_total = g
+                .claimed_cache_write_total
+                .saturating_add(rec.usage.cache_write.unwrap_or(0));
             if let Some(kind) = rec.verdict.as_ref().map(|v| kind_name(v.kind)) {
                 *g.verdict_counts.entry(kind.to_string()).or_insert(0) += 1;
             }
@@ -535,7 +541,7 @@ impl RingTraceStore {
                     .iter()
                     .filter(|r| r.provider == key.0 && r.model == key.1 && matches_filter(r, f))
                     .map(|r| r.lcp_token_upper.unwrap_or(0))
-                    .sum();
+                    .fold(0u64, u64::saturating_add);
                 if est > 0 {
                     g.client_upper_bound_hit_rate = Some(est as f64 / total as f64);
                 }

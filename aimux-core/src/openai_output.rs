@@ -1306,7 +1306,7 @@ fn usage_to_openai(usage: &LanguageModelUsage) -> ChatCompletionUsage {
     ChatCompletionUsage {
         prompt_tokens,
         completion_tokens,
-        total_tokens: prompt_tokens + completion_tokens,
+        total_tokens: prompt_tokens.saturating_add(completion_tokens),
         prompt_tokens_details: Some(PromptTokensDetails {
             cached_tokens,
             cache_write_tokens: cache_write,
@@ -1701,6 +1701,48 @@ mod tests {
                 .unwrap()
                 .reasoning_tokens,
             Some(20)
+        );
+    }
+
+    #[test]
+    fn chat_completion_usage_saturates_total_at_u64_max() {
+        let raw_obj = serde_json::json!({
+            "input_tokens": u64::MAX,
+            "output_tokens": 1u64,
+        });
+        let usage = Usage {
+            input_tokens: InputTokenUsage::from_inclusive_total(Some(u64::MAX), Some(8), None),
+            output_tokens: OutputTokenUsage::from_inclusive_total(Some(1), Some(1)),
+            raw: raw_obj.as_object().cloned(),
+        };
+        let lm_usage = as_language_model_usage(&usage);
+        assert_eq!(lm_usage.total_tokens, Some(u64::MAX));
+        assert_eq!(lm_usage.raw, raw_obj.as_object().cloned());
+
+        let mut result = make_result(vec![]);
+        result.usage = usage;
+
+        let completion = to_chat_completion(&result, "gpt-4o");
+        assert_eq!(completion.usage.prompt_tokens, u64::MAX);
+        assert_eq!(completion.usage.completion_tokens, 1);
+        assert_eq!(completion.usage.total_tokens, u64::MAX);
+        assert_eq!(
+            completion
+                .usage
+                .prompt_tokens_details
+                .as_ref()
+                .unwrap()
+                .cached_tokens,
+            8
+        );
+        assert_eq!(
+            completion
+                .usage
+                .completion_tokens_details
+                .as_ref()
+                .unwrap()
+                .reasoning_tokens,
+            Some(1)
         );
     }
 
@@ -2102,6 +2144,51 @@ mod tests {
         assert_eq!(last.usage.as_ref().unwrap().prompt_tokens, 42);
         assert_eq!(last.usage.as_ref().unwrap().completion_tokens, 10);
         assert_eq!(last.usage.as_ref().unwrap().total_tokens, 52);
+    }
+
+    #[tokio::test]
+    async fn stream_final_chunk_usage_saturates_total_at_u64_max() {
+        let raw_obj = serde_json::json!({
+            "input_tokens": u64::MAX,
+            "output_tokens": 1u64,
+        });
+        let usage = Usage {
+            input_tokens: InputTokenUsage::from_inclusive_total(Some(u64::MAX), None, None),
+            output_tokens: OutputTokenUsage::from_inclusive_total(Some(1), None),
+            raw: raw_obj.as_object().cloned(),
+        };
+        let total_usage = as_language_model_usage(&usage);
+        assert_eq!(total_usage.raw, raw_obj.as_object().cloned());
+
+        let parts: Vec<Result<TextStreamPart, AiMuxError>> = vec![
+            Ok(TextStreamPart::Start {}),
+            Ok(TextStreamPart::TextDelta {
+                id: "0".to_string(),
+                text: "Hi".to_string(),
+                provider_metadata: None,
+            }),
+            Ok(TextStreamPart::Finish {
+                finish_reason: FinishReasonUnified::Stop,
+                raw_finish_reason: None,
+                total_usage,
+            }),
+        ];
+
+        let input_stream = Box::pin(futures::stream::iter(parts));
+        let result = to_chat_completion_stream(
+            input_stream,
+            "gpt-4o",
+            OpenAiStreamOptions {
+                include_usage: true,
+                include_reasoning: true,
+            },
+        );
+        let chunks = collect_stream(result).await;
+
+        let last_usage = chunks.last().unwrap().usage.as_ref().unwrap();
+        assert_eq!(last_usage.prompt_tokens, u64::MAX);
+        assert_eq!(last_usage.completion_tokens, 1);
+        assert_eq!(last_usage.total_tokens, u64::MAX);
     }
 
     #[tokio::test]
