@@ -195,12 +195,12 @@ impl TraceMiddleware {
 
 #[async_trait]
 impl LanguageModelMiddleware for TraceMiddleware {
-    async fn wrap_generate(
+    async fn wrap_generate<'a, 'b>(
         &self,
         _params: &CallOptions,
         model: &dyn LanguageModel,
-        do_generate: &(dyn Fn() -> BoxFuture<'_, Result<GenerateResult, AiMuxError>> + Send + Sync),
-        _do_stream: &(dyn Fn() -> BoxFuture<'_, Result<StreamResult, AiMuxError>> + Send + Sync),
+        do_generate: &(dyn Fn() -> BoxFuture<'a, Result<GenerateResult, AiMuxError>> + Send + Sync),
+        _do_stream: &(dyn Fn() -> BoxFuture<'b, Result<StreamResult, AiMuxError>> + Send + Sync),
     ) -> Result<GenerateResult, AiMuxError> {
         let mut rec_ctx = self.make_record_ctx(model, Arc::new(AtomicU64::new(u64::MAX)));
         match do_generate().await {
@@ -227,14 +227,14 @@ impl LanguageModelMiddleware for TraceMiddleware {
         }
     }
 
-    async fn wrap_stream(
+    async fn wrap_stream<'a, 'b>(
         &self,
         _params: &CallOptions,
         model: &dyn LanguageModel,
         _do_generate: &(
-             dyn Fn() -> BoxFuture<'_, Result<GenerateResult, AiMuxError>> + Send + Sync
+             dyn Fn() -> BoxFuture<'a, Result<GenerateResult, AiMuxError>> + Send + Sync
          ),
-        do_stream: &(dyn Fn() -> BoxFuture<'_, Result<StreamResult, AiMuxError>> + Send + Sync),
+        do_stream: &(dyn Fn() -> BoxFuture<'b, Result<StreamResult, AiMuxError>> + Send + Sync),
     ) -> Result<StreamResult, AiMuxError> {
         let ttft = Arc::new(AtomicU64::new(u64::MAX));
         let mut rec_ctx = self.make_record_ctx(model, Arc::clone(&ttft));
