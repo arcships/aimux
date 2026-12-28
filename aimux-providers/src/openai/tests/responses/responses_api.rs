@@ -306,4 +306,31 @@ mod open_ai_responses_usage_schemas {
         }))
         .await;
     }
+
+    #[test]
+    fn saturates_usage_subtractions_when_parts_exceed_totals() {
+        let raw = json!({
+            "input_tokens": 10,
+            "input_tokens_details": {
+                "cached_tokens": 15,
+                "cache_write_tokens": 5
+            },
+            "output_tokens": 4,
+            "output_tokens_details": {
+                "reasoning_tokens": 20
+            },
+            "total_tokens": 14
+        });
+        let parsed = parse_usage(&raw).expect("usage parses");
+        let converted = convert_responses_usage(Some(&parsed), Some(raw.clone()));
+
+        assert_eq!(converted.input_tokens.total, Some(10));
+        assert_eq!(converted.input_tokens.no_cache, Some(0));
+        assert_eq!(converted.input_tokens.cache_read, Some(15));
+        assert_eq!(converted.input_tokens.cache_write, Some(5));
+        assert_eq!(converted.output_tokens.total, Some(4));
+        assert_eq!(converted.output_tokens.text, Some(0));
+        assert_eq!(converted.output_tokens.reasoning, Some(20));
+        assert_eq!(json!(converted.raw), raw);
+    }
 }

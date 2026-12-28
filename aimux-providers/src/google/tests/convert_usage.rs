@@ -62,4 +62,20 @@ mod convert_google_usage {
             })
         );
     }
+
+    #[test]
+    fn saturates_uncached_input_when_cached_tokens_exceed_prompt() {
+        assert_eq!(
+            convert_usage_json(json!({
+                "promptTokenCount": 20,
+                "toolUsePromptTokenCount": 10,
+                "cachedContentTokenCount": 50,
+            }))["inputTokens"],
+            json!({
+                "total": 30,
+                "noCache": 0,
+                "cacheRead": 50,
+            })
+        );
+    }
 }

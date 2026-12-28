@@ -3574,3 +3574,36 @@ async fn stream_sends_no_raw_chunks_by_default() {
     assert!(stream_raw_values(None).await.0.is_empty());
     assert!(stream_raw_values(Some(false)).await.0.is_empty());
 }
+
+#[tokio::test]
+async fn saturates_usage_subtractions_when_parts_exceed_totals() {
+    let (model, _mock) = create_model(
+        "test-model",
+        vec![Canned::json(&json!({
+            "id": "resp_1",
+            "object": "response",
+            "created_at": 0,
+            "model": "test-model",
+            "status": "completed",
+            "output": [],
+            "usage": {
+                "input_tokens": 12,
+                "input_tokens_details": { "cached_tokens": 30 },
+                "output_tokens": 7,
+                "output_tokens_details": { "reasoning_tokens": 50 },
+                "total_tokens": 19,
+            },
+        }))],
+    );
+    let result = model
+        .do_generate(&call(json!({ "prompt": test_prompt() })))
+        .await
+        .expect("usage conversion should saturate without panicking");
+
+    assert_eq!(result.usage.input_tokens.total, Some(12));
+    assert_eq!(result.usage.input_tokens.no_cache, Some(0));
+    assert_eq!(result.usage.input_tokens.cache_read, Some(30));
+    assert_eq!(result.usage.output_tokens.total, Some(7));
+    assert_eq!(result.usage.output_tokens.text, Some(0));
+    assert_eq!(result.usage.output_tokens.reasoning, Some(50));
+}

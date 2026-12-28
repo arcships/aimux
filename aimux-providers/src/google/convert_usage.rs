@@ -13,8 +13,10 @@ pub fn convert_usage(
 ) -> aimux_provider::types::Usage {
     use aimux_provider::types::Usage;
 
-    let prompt =
-        usage.prompt_token_count.unwrap_or(0) + usage.tool_use_prompt_token_count.unwrap_or(0);
+    let prompt = usage
+        .prompt_token_count
+        .unwrap_or(0)
+        .saturating_add(usage.tool_use_prompt_token_count.unwrap_or(0));
     let candidates = usage.candidates_token_count.unwrap_or(0);
     let cached = usage.cached_content_token_count.unwrap_or(0);
     let thoughts = usage.thoughts_token_count.unwrap_or(0);
@@ -22,12 +24,12 @@ pub fn convert_usage(
     Usage {
         input_tokens: aimux_provider::types::InputTokenUsage {
             total: Some(prompt),
-            no_cache: Some(prompt - cached),
+            no_cache: Some(prompt.saturating_sub(cached)),
             cache_read: Some(cached),
             cache_write: None,
         },
         output_tokens: aimux_provider::types::OutputTokenUsage {
-            total: Some(candidates + thoughts),
+            total: Some(candidates.saturating_add(thoughts)),
             text: Some(candidates),
             reasoning: Some(thoughts),
         },

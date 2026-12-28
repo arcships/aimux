@@ -269,4 +269,30 @@ mod convert_mistral_usage {
             })
         );
     }
+
+    #[test]
+    fn saturates_uncached_input_when_cached_tokens_exceed_prompt_tokens() {
+        let usage = json!({
+            "prompt_tokens": 20,
+            "completion_tokens": 10,
+            "total_tokens": 30,
+            "num_cached_tokens": 45
+        });
+
+        assert_eq!(
+            converted(usage.clone()),
+            json!({
+                "inputTokens": {
+                    "total": 20,
+                    "noCache": 0,
+                    "cacheRead": 45
+                },
+                "outputTokens": {
+                    "total": 10,
+                    "text": 10
+                },
+                "raw": usage
+            })
+        );
+    }
 }
