@@ -171,4 +171,57 @@ mod convert_xai_responses_usage {
 
         assert_eq!(result.raw, raw_usage.as_object().cloned());
     }
+
+    #[test]
+    fn saturates_output_text_when_reasoning_exceeds_output_tokens() {
+        let raw_usage = json!({
+            "input_tokens": 32,
+            "output_tokens": 9,
+            "output_tokens_details": {
+                "reasoning_tokens": 110,
+            },
+            "total_tokens": 151,
+        });
+
+        let result = convert(raw_usage.clone());
+
+        assert_eq!(
+            serde_json::to_value(&result).expect("usage serializes"),
+            json!({
+                "inputTokens": {
+                    "cacheRead": 0,
+                    "noCache": 32,
+                    "total": 32,
+                },
+                "outputTokens": {
+                    "reasoning": 110,
+                    "text": 0,
+                    "total": 9,
+                },
+                "raw": raw_usage,
+            })
+        );
+    }
+
+    #[test]
+    fn clamps_u64_token_counts_above_u32_max() {
+        let huge = u64::from(u32::MAX) + 100;
+        let result = convert(json!({
+            "input_tokens": huge,
+            "output_tokens": huge,
+            "input_tokens_details": {
+                "cached_tokens": 10,
+            },
+            "output_tokens_details": {
+                "reasoning_tokens": 50,
+            },
+        }));
+
+        assert_eq!(result.input_tokens.total, Some(u32::MAX));
+        assert_eq!(result.input_tokens.no_cache, Some(u32::MAX));
+        assert_eq!(result.input_tokens.cache_read, Some(10));
+        assert_eq!(result.output_tokens.total, Some(u32::MAX));
+        assert_eq!(result.output_tokens.text, Some(u32::MAX));
+        assert_eq!(result.output_tokens.reasoning, Some(50));
+    }
 }

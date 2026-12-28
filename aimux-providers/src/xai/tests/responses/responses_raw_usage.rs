@@ -245,4 +245,32 @@ mod xai_responses_language_model_raw_usage {
             "doGenerate should reject a string input_tokens"
         );
     }
+
+    #[tokio::test]
+    async fn streams_to_finish_when_reasoning_exceeds_output_tokens() {
+        let usage = json!({
+            "input_tokens": 32,
+            "output_tokens": 9,
+            "output_tokens_details": { "reasoning_tokens": 110 },
+            "total_tokens": 151
+        });
+        let fetch = stream_fetch(vec![json!({
+            "type": "response.completed",
+            "response": create_response(usage.clone())
+        })]);
+
+        let parts = run_stream(&fetch, DEFAULT_MODEL_ID, &CallOptions::new(test_prompt())).await;
+
+        let finish = first_part(&parts, "finish");
+        assert!(!finish.is_null(), "finish part missing");
+        assert_js_eq(&finish["usage"]["raw"], usage);
+        assert_js_eq(
+            &finish["usage"]["inputTokens"],
+            json!({ "total": 32, "noCache": 32, "cacheRead": 0 }),
+        );
+        assert_js_eq(
+            &finish["usage"]["outputTokens"],
+            json!({ "total": 9, "text": 0, "reasoning": 110 }),
+        );
+    }
 }
