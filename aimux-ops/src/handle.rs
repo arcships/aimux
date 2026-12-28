@@ -456,6 +456,33 @@ pub fn test_exhaust_process_handle_allocator() -> ExhaustionGuard {
     ExhaustionGuard { _private: () }
 }
 
+/// Built-in modality-specific middleware, with no host callback bridge.
+#[derive(Clone)]
+pub enum Middleware {
+    Language(Arc<dyn aimux_provider::language_model_middleware::LanguageModelMiddleware>),
+    Image(Arc<dyn aimux_provider::image_model_middleware::ImageModelMiddleware>),
+}
+
+/// Decimal strings in the u64 range, without leading zeroes.
+fn decimal_u64_pattern() -> String {
+    let maximum = u64::MAX.to_string();
+    let mut alternatives = vec!["0".into(), "[1-9][0-9]{0,18}".into()];
+    for (i, digit) in maximum.bytes().enumerate() {
+        let minimum = if i == 0 { b'1' } else { b'0' };
+        if digit > minimum {
+            alternatives.push(format!(
+                "{}[{}-{}][0-9]{{{}}}",
+                &maximum[..i],
+                char::from(minimum),
+                char::from(digit - 1),
+                maximum.len() - i - 1
+            ));
+        }
+    }
+    alternatives.push(maximum);
+    format!("^({})$", alternatives.join("|"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -575,31 +602,4 @@ mod tests {
             assert!(serde_json::from_str::<HandleId>(invalid).is_err());
         }
     }
-}
-
-/// Built-in modality-specific middleware, with no host callback bridge.
-#[derive(Clone)]
-pub enum Middleware {
-    Language(Arc<dyn aimux_provider::language_model_middleware::LanguageModelMiddleware>),
-    Image(Arc<dyn aimux_provider::image_model_middleware::ImageModelMiddleware>),
-}
-
-/// Decimal strings in the u64 range, without leading zeroes.
-fn decimal_u64_pattern() -> String {
-    let maximum = u64::MAX.to_string();
-    let mut alternatives = vec!["0".into(), "[1-9][0-9]{0,18}".into()];
-    for (i, digit) in maximum.bytes().enumerate() {
-        let minimum = if i == 0 { b'1' } else { b'0' };
-        if digit > minimum {
-            alternatives.push(format!(
-                "{}[{}-{}][0-9]{{{}}}",
-                &maximum[..i],
-                char::from(minimum),
-                char::from(digit - 1),
-                maximum.len() - i - 1
-            ));
-        }
-    }
-    alternatives.push(maximum);
-    format!("^({})$", alternatives.join("|"))
 }
