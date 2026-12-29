@@ -12,7 +12,8 @@ use aimux_provider_utils::{
 };
 use aimux_providers::{
     JevConfig, JevProvider, OFFLINE_API_KEY, create_offline_provider, exchange_policy,
-    offline_provider_name, offline_provider_names,
+    is_known_provider, is_offline_provider_supported, offline_provider_name,
+    offline_provider_names,
 };
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -76,7 +77,7 @@ impl Drop for EnvGuard {
 }
 
 const EXCLUDED_PROVIDERS: &[&str] = &[
-    // 9 excluded packages (SigV4 / ADC / Azure token / Basic / cx / no default URL)
+    // 10 excluded packages (SigV4 / ADC / Azure token / Basic / cx / no default URL)
     "amazon_bedrock",
     "anthropic_aws",
     "aws_polly",
@@ -84,6 +85,7 @@ const EXCLUDED_PROVIDERS: &[&str] = &[
     "dataforseo",
     "google_pse",
     "google_vertex",
+    "open_responses",
     "openai_compatible",
     "searxng",
     // 12 path-parameterized presets
@@ -143,6 +145,11 @@ fn offline_provider_catalog_includes_expected_entries_and_excludes_unavailable_o
         );
     }
 
+    assert!(is_known_provider("open_responses"));
+    assert!(is_known_provider("open-responses"));
+    assert!(!is_offline_provider_supported("open_responses"));
+    assert!(!is_offline_provider_supported("open-responses"));
+
     let dummy_fetch: FetchFunction = CaptureFetch::new(b"{}");
     for name in &names {
         create_offline_provider(name, dummy_fetch.clone())
@@ -157,6 +164,13 @@ fn offline_provider_catalog_includes_expected_entries_and_excludes_unavailable_o
             "{excluded}: expected UnsupportedFunctionality, got {err:?}"
         );
     }
+    let alias = create_offline_provider("open-responses", dummy_fetch.clone())
+        .err()
+        .expect("hyphenated protocol alias must be excluded");
+    assert!(
+        matches!(alias, AiMuxError::UnsupportedFunctionality(_)),
+        "open-responses: {alias:?}"
+    );
     let unknown = create_offline_provider("no_such_offline_vendor", dummy_fetch)
         .err()
         .expect("unknown provider must error");
@@ -286,6 +300,9 @@ fn offline_provider_name_and_exchange_policy_tables_cover_packages_and_presets()
         ("jev", Some("jev")),
         ("typesafe", Some("typesafe")),
         ("typesafe.decision", Some("typesafe")),
+        ("parallel_ai.search", Some("parallel_ai")),
+        ("parallel.decision", Some("parallel_ai")),
+        ("parallel_ai.decision", Some("parallel_ai")),
         ("openrouter.chat", Some("openrouter")),
         ("openrouter", Some("openrouter")),
         ("openrouter.completion", Some("openrouter")),

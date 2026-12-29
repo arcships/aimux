@@ -519,6 +519,8 @@ const TRANSCRIPTION_ONLY: &[ModalityKind] = &[ModalityKind::TranscriptionModel];
 const RERANKING_ONLY: &[ModalityKind] = &[ModalityKind::RerankingModel];
 const VIDEO_ONLY: &[ModalityKind] = &[ModalityKind::VideoModel];
 const SEARCH_ONLY: &[ModalityKind] = &[ModalityKind::SearchModel];
+const PARALLEL_AI_MODALITIES: &[ModalityKind] =
+    &[ModalityKind::SearchModel, ModalityKind::Decision];
 const DECISION_ONLY: &[ModalityKind] = &[ModalityKind::Decision];
 
 const NATIVE_SPECS: &[NativeSpec] = &[
@@ -1014,7 +1016,7 @@ const NATIVE_SPECS: &[NativeSpec] = &[
         base_url_env: None,
         default_base_url: Some(parallel_ai::DEFAULT_BASE_URL),
         default_method: Some(ModalityKind::SearchModel),
-        modalities: SEARCH_ONLY,
+        modalities: PARALLEL_AI_MODALITIES,
         language_apis: &[],
         supports_discovery: false,
         supports_files: false,
@@ -1269,9 +1271,58 @@ fn build_native_descriptor(spec: &NativeSpec) -> PackageDescriptor {
     }
 }
 
+fn build_open_responses_descriptor() -> PackageDescriptor {
+    PackageDescriptor {
+        id: crate::open_responses::PACKAGE_ID.to_owned(),
+        kind: PackageKind::Protocol,
+        auth_kind: PackageAuthKind::OptionalBearer,
+        api_key_env: None,
+        base_url_env: None,
+        default_base_url: None,
+        supports_default_instance: false,
+        default_method: Some(ModalityKind::LanguageModel),
+        modalities: vec![ModalityKind::LanguageModel],
+        language_apis: vec![LanguageApi::Responses],
+        supports_discovery: false,
+        supports_files: false,
+        supports_skills: false,
+        settings: vec![
+            SettingFieldSpec {
+                name: "name".into(),
+                kind: SettingFieldKind::String,
+                required: false,
+                credential: false,
+                env_var: None,
+            },
+            SettingFieldSpec {
+                name: "baseUrl".into(),
+                kind: SettingFieldKind::String,
+                required: true,
+                credential: false,
+                env_var: None,
+            },
+            SettingFieldSpec {
+                name: "apiKey".into(),
+                kind: SettingFieldKind::Credential,
+                required: false,
+                credential: true,
+                env_var: None,
+            },
+            SettingFieldSpec {
+                name: "headers".into(),
+                kind: SettingFieldKind::HeaderMap,
+                required: false,
+                credential: true,
+                env_var: None,
+            },
+        ],
+        template_params: Vec::new(),
+    }
+}
+
 fn build_openai_compatible_descriptor() -> PackageDescriptor {
     PackageDescriptor {
-        id: "openai_compatible".into(),
+        id: crate::openai_compatible::PACKAGE_ID.to_owned(),
         kind: PackageKind::Protocol,
         auth_kind: PackageAuthKind::OptionalBearer,
         api_key_env: None,
@@ -1430,9 +1481,13 @@ fn descriptors_table() -> &'static [PackageDescriptor] {
         let mut list: Vec<PackageDescriptor> =
             NATIVE_SPECS.iter().map(build_native_descriptor).collect();
         list.push(build_openai_compatible_descriptor());
+        list.push(build_open_responses_descriptor());
         for entry in preset::entries() {
             let name = entry.descriptor.name.as_str();
-            if native_spec(name).is_some() || name == "openai_compatible" {
+            if native_spec(name).is_some()
+                || name == crate::openai_compatible::PACKAGE_ID
+                || name == crate::open_responses::PACKAGE_ID
+            {
                 continue;
             }
             list.push(build_preset_descriptor(*entry));
@@ -1442,17 +1497,52 @@ fn descriptors_table() -> &'static [PackageDescriptor] {
     })
 }
 
+/// The canonical package id for `id`: hyphenated AI SDK package spellings
+/// resolve to their snake_case descriptor id (`"amazon-bedrock"` ->
+/// `"amazon_bedrock"`, `"open-responses"` -> `"open_responses"`). Other names
+/// pass through unchanged.
+pub(crate) fn canonical_package_id(id: &str) -> &str {
+    if id == "open-responses" {
+        return crate::open_responses::PACKAGE_ID;
+    }
+    if !id.as_bytes().contains(&b'-') {
+        return id;
+    }
+    NATIVE_SPECS
+        .iter()
+        .map(|spec| spec.id)
+        .find(|package| {
+            package.len() == id.len()
+                && package.bytes().zip(id.bytes()).all(|(canonical, given)| {
+                    canonical == given || (given == b'-' && canonical == b'_')
+                })
+        })
+        .unwrap_or(id)
+}
+
 /// Static descriptors for every supported package id (native vendors,
-/// `"openai_compatible"`, `"jev"`, and registry presets), sorted by `id`.
+/// `"openai_compatible"`, `"open_responses"`, `"jev"`, and registry presets),
+/// sorted by `id`.
 #[must_use]
 pub fn package_descriptors() -> Vec<PackageDescriptor> {
     descriptors_table().to_vec()
 }
 
+/// Every supported package id, sorted. Mirrors the `id` of every entry in
+/// [`package_descriptors`] and is the single source of truth for package
+/// enumeration by upper layers.
+#[must_use]
+pub fn package_ids() -> Vec<&'static str> {
+    descriptors_table()
+        .iter()
+        .map(|descriptor| descriptor.id.as_str())
+        .collect()
+}
+
 /// Look up the static descriptor for `id`.
 #[must_use]
 pub fn package_descriptor(id: &str) -> Option<PackageDescriptor> {
-    let id = crate::default_providers::canonical_provider_name(id);
+    let id = canonical_package_id(id);
     let table = descriptors_table();
     table
         .binary_search_by(|candidate| candidate.id.as_str().cmp(id))
@@ -1513,13 +1603,35 @@ mod tests {
 
     #[test]
     fn package_descriptor_accepts_hyphenated_package_spellings() {
-        assert_eq!(
-            package_descriptor("amazon-bedrock").map(|descriptor| descriptor.id),
-            Some("amazon_bedrock".to_owned())
-        );
-        assert_eq!(
-            package_descriptor("google-vertex").map(|descriptor| descriptor.id),
-            Some("google_vertex".to_owned())
-        );
+        for (alias, canonical) in [
+            ("amazon-bedrock", "amazon_bedrock"),
+            ("google-vertex", "google_vertex"),
+            ("open-responses", "open_responses"),
+        ] {
+            assert_eq!(
+                package_descriptor(alias).map(|descriptor| descriptor.id),
+                Some(canonical.to_owned())
+            );
+            assert_eq!(
+                provider_reads_ambient_credentials(alias),
+                provider_reads_ambient_credentials(canonical),
+                "ambient credential flag disagreed for {alias}"
+            );
+            assert_eq!(
+                crate::default_providers::provider_api_key_env(alias),
+                crate::default_providers::provider_api_key_env(canonical),
+                "api_key_env disagreed for {alias}"
+            );
+            assert_eq!(
+                crate::default_providers::provider_default_base_url(alias),
+                crate::default_providers::provider_default_base_url(canonical),
+                "default_base_url disagreed for {alias}"
+            );
+            assert_eq!(
+                crate::offline::is_offline_provider_supported(alias),
+                crate::offline::is_offline_provider_supported(canonical),
+                "offline support disagreed for {alias}"
+            );
+        }
     }
 }

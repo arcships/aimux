@@ -8,7 +8,7 @@ use aimux_provider_utils::fetch::{Fetch, FetchError, FetchRequest, FetchResponse
 use aimux_provider_utils::{ModalityKind, PackageKind, StringOrEnv};
 use aimux_providers::{
     CodexModeSpec, EnvLookupPolicy, ProviderConfigDocument, ProviderConfigSettings,
-    ProviderEntrySpec, package_descriptor, package_descriptors, provider_api_key_env,
+    ProviderEntrySpec, package_descriptor, package_descriptors, package_ids, provider_api_key_env,
     provider_default_base_url, provider_from_config, provider_from_config_with_policy,
     provider_from_config_with_transport, provider_names, providers_from_config,
     providers_from_config_with_policy,
@@ -87,13 +87,17 @@ impl Fetch for CaptureFetch {
 #[test]
 fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
     let descriptors = package_descriptors();
-    assert_eq!(descriptors.len(), 332);
+    assert_eq!(descriptors.len(), 333);
     assert!(descriptors.windows(2).all(|pair| pair[0].id < pair[1].id));
 
     let ids: BTreeSet<&str> = descriptors.iter().map(|d| d.id.as_str()).collect();
     assert_eq!(ids.len(), descriptors.len());
     assert!(ids.contains("openai_compatible"));
     assert!(ids.contains("jev"));
+    let mut expected_ids = provider_names();
+    expected_ids.push("openai_compatible");
+    expected_ids.sort_unstable();
+    assert_eq!(package_ids(), expected_ids);
     for name in provider_names() {
         assert!(ids.contains(name), "missing descriptor for {name}");
         let desc = package_descriptor(name).expect("descriptor present");
@@ -153,6 +157,31 @@ fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
             .any(|s| s.name == "name" && !s.required)
     );
 
+    let responses = package_descriptor("open_responses").unwrap();
+    assert_eq!(responses.kind, PackageKind::Protocol);
+    assert!(!responses.supports_default_instance);
+    assert_eq!(responses.default_method, Some(ModalityKind::LanguageModel));
+    assert_eq!(
+        responses.language_apis,
+        vec![aimux_provider_utils::LanguageApi::Responses]
+    );
+    assert!(
+        responses
+            .settings
+            .iter()
+            .any(|s| s.name == "baseUrl" && s.required)
+    );
+    assert!(
+        responses
+            .settings
+            .iter()
+            .any(|s| s.name == "name" && !s.required)
+    );
+    assert_eq!(
+        package_descriptor("open-responses").map(|d| d.id),
+        Some("open_responses".to_string())
+    );
+
     let azure = package_descriptor("azure").unwrap();
     assert!(azure.modalities.contains(&ModalityKind::Decision));
 
@@ -190,6 +219,11 @@ fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
         typesafe.default_base_url.as_deref(),
         Some("https://api.typesafe.ai/v1")
     );
+
+    let parallel_ai = package_descriptor("parallel_ai").unwrap();
+    assert!(parallel_ai.supports_default_instance);
+    assert_eq!(parallel_ai.default_method, Some(ModalityKind::SearchModel));
+    assert!(parallel_ai.modalities.contains(&ModalityKind::Decision));
 
     let vertex = package_descriptor("google_vertex").unwrap();
     assert!(vertex.modalities.contains(&ModalityKind::Decision));
@@ -453,6 +487,147 @@ async fn env_references_respect_policy_and_do_not_parse_env_prefix_strings() {
 }
 
 #[test]
+fn open_responses_config_defaults_name_and_requires_base_url_and_normalizes_hyphen_alias() {
+    use aimux_provider_utils::LanguageApi;
+
+    let provider = provider_from_config(&ProviderEntrySpec {
+        package: "open_responses".into(),
+        settings: ProviderConfigSettings {
+            name: Some("lmstudio".into()),
+            base_url: Some("http://localhost:1234/v1".into()),
+            api_key: Some("local-key".into()),
+            ..Default::default()
+        },
+    })
+    .unwrap();
+    let model = provider
+        .language_model_with_api(LanguageApi::Responses, "m")
+        .unwrap()
+        .unwrap();
+    assert_eq!(model.provider(), "lmstudio.responses");
+    assert!(
+        provider
+            .language_model_with_api(LanguageApi::Chat, "m")
+            .is_none()
+    );
+
+    let hyphen = provider_from_config(&ProviderEntrySpec {
+        package: "open-responses".into(),
+        settings: ProviderConfigSettings {
+            name: Some("hyphen".into()),
+            base_url: Some("http://localhost:1234/v1".into()),
+            ..Default::default()
+        },
+    })
+    .unwrap();
+    assert_eq!(
+        hyphen.language_model("m").unwrap().provider(),
+        "hyphen.responses"
+    );
+
+    let default_name = provider_from_config(&ProviderEntrySpec {
+        package: "open_responses".into(),
+        settings: ProviderConfigSettings {
+            base_url: Some("http://localhost:1234/v1".into()),
+            ..Default::default()
+        },
+    })
+    .unwrap();
+    assert_eq!(
+        default_name.language_model("m").unwrap().provider(),
+        "open_responses.responses"
+    );
+
+    let missing_base_url = provider_from_config(&ProviderEntrySpec {
+        package: "open_responses".into(),
+        settings: ProviderConfigSettings {
+            name: Some("only-name".into()),
+            ..Default::default()
+        },
+    });
+    assert!(matches!(
+        missing_base_url,
+        Err(AiMuxError::InvalidArgument { .. })
+    ));
+
+    // The built-in factory accepts the protocol package with an explicit base_url.
+    let builtin = aimux_providers::create_provider(
+        "open-responses",
+        aimux_providers::preset::PresetSettings {
+            base_url: Some("http://localhost:1234/v1".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        builtin.language_model("m").unwrap().provider(),
+        "open_responses.responses"
+    );
+    assert!(matches!(
+        aimux_providers::create_provider("open_responses", Default::default()),
+        Err(AiMuxError::InvalidArgument { .. })
+    ));
+}
+
+#[test]
+fn config_loader_media_presets_keep_native_image_and_video_overlays() {
+    let bytedance = provider_from_config(&ProviderEntrySpec {
+        package: "bytedance".into(),
+        settings: ProviderConfigSettings {
+            api_key: Some("ark-key".into()),
+            base_url: Some("https://ark.example/api/v3".into()),
+            ..Default::default()
+        },
+    })
+    .unwrap();
+    assert_eq!(
+        bytedance
+            .image_model("seedream")
+            .unwrap()
+            .max_images_per_call(),
+        Some(1)
+    );
+    assert!(bytedance.video_model("seedance").unwrap().is_ok());
+
+    for package in [
+        "minimax",
+        "minimax_cn",
+        "minimax_coding_plan",
+        "minimax_cn_coding_plan",
+    ] {
+        let minimax = provider_from_config(&ProviderEntrySpec {
+            package: package.into(),
+            settings: ProviderConfigSettings {
+                api_key: Some("mm-key".into()),
+                ..Default::default()
+            },
+        })
+        .unwrap();
+        assert_eq!(
+            minimax
+                .image_model("MiniMax-H3-Image")
+                .unwrap()
+                .max_images_per_call(),
+            Some(1),
+            "{package}"
+        );
+        // Non-native image IDs keep the preset's OpenAI-compatible factory.
+        assert_eq!(
+            minimax
+                .image_model("relay-image")
+                .unwrap()
+                .max_images_per_call(),
+            Some(10),
+            "{package}"
+        );
+        assert!(
+            minimax.video_model("MiniMax-H3").unwrap().is_ok(),
+            "{package}"
+        );
+    }
+}
+
+#[test]
 fn supports_specialized_packages_modes_and_strict_validation() {
     let codex_sub = provider_from_config(&ProviderEntrySpec {
         package: "codex".into(),
@@ -610,17 +785,18 @@ fn supports_specialized_packages_modes_and_strict_validation() {
         Err(AiMuxError::InvalidArgument { .. })
     ));
 
-    let missing_name = provider_from_config(&ProviderEntrySpec {
+    let default_compat = provider_from_config(&ProviderEntrySpec {
         package: "openai_compatible".into(),
         settings: ProviderConfigSettings {
             base_url: Some("https://compat.example/v1".into()),
             ..Default::default()
         },
-    });
-    assert!(matches!(
-        missing_name,
-        Err(AiMuxError::InvalidArgument { .. })
-    ));
+    })
+    .unwrap();
+    assert_eq!(
+        default_compat.language_model("m").unwrap().provider(),
+        "openai_compatible.chat"
+    );
 
     let empty_key_doc = ProviderConfigDocument {
         providers: [(

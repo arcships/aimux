@@ -36,6 +36,9 @@ mod request_rewrite;
 mod utils;
 pub mod video;
 
+/// The package id of the OpenAI-compatible protocol package.
+pub(crate) const PACKAGE_ID: &str = "openai_compatible";
+
 pub use chat::{
     ConvertUsage, MetadataExtractor, OpenAICompatibleChatModel, StreamMetadataExtractor,
     SupportedUrlsFn,

@@ -15,10 +15,9 @@ use aimux_provider_utils::{
 
 use crate::codex::{CODEX_API_BASE_URL, CodexMode, CodexProviderSettings, create_codex};
 use crate::default_providers::{
-    canonical_provider_name, create_provider, provider_name, provider_names,
-    provider_reads_ambient_credentials,
+    create_provider, provider_names, provider_reads_ambient_credentials,
 };
-use crate::descriptors::native_default_base_url;
+use crate::descriptors::{canonical_package_id, native_default_base_url, package_descriptor};
 use crate::preset::{self, PresetDescriptor, PresetSettings};
 
 /// Fixed placeholder API key installed by [`create_offline_provider`].
@@ -27,10 +26,14 @@ pub const OFFLINE_API_KEY: &str = "aimux-replay-offline";
 const OFFLINE_HOST_PLACEHOLDER: &str = "aimux-replay-offline";
 
 /// Built-in packages without an offline recipe because they have no
-/// credentials or no default endpoint: the protocol-only package and the
+/// credentials or no default endpoint: the protocol-only packages and the
 /// local search client. Packages that read ambient credentials are excluded
 /// separately, driven by [`provider_reads_ambient_credentials`].
-const EXCLUDED_NO_ENDPOINT_PACKAGES: [&str; 2] = ["openai_compatible", "searxng"];
+const EXCLUDED_NO_ENDPOINT_PACKAGES: [&str; 3] = [
+    crate::open_responses::PACKAGE_ID,
+    crate::openai_compatible::PACKAGE_ID,
+    "searxng",
+];
 
 fn is_offline_excluded(name: &str) -> bool {
     EXCLUDED_NO_ENDPOINT_PACKAGES.contains(&name) || provider_reads_ambient_credentials(name)
@@ -142,7 +145,7 @@ pub fn offline_provider_names() -> Vec<&'static str> {
 /// Returns `true` when `name` has an offline provider construction recipe.
 #[must_use]
 pub fn is_offline_provider_supported(name: &str) -> bool {
-    let name = canonical_provider_name(name);
+    let name = canonical_package_id(name);
     if name == "codex" {
         return true;
     }
@@ -157,11 +160,11 @@ pub fn is_offline_provider_supported(name: &str) -> bool {
         .is_some()
 }
 
-/// Returns `true` when `name` is a known built-in package, preset, or
-/// `"openai_compatible"`.
+/// Returns `true` when `name` is a known built-in package, preset, or protocol
+/// package (`"openai_compatible"`, `"open_responses"`).
 #[must_use]
 pub fn is_known_provider(name: &str) -> bool {
-    name == "openai_compatible" || provider_name(name).is_some()
+    package_descriptor(name).is_some()
 }
 
 /// Builds an offline [`Provider`] instance for `name` using [`OFFLINE_API_KEY`],
@@ -177,7 +180,7 @@ pub fn create_offline_provider(
     name: &str,
     fetch: FetchFunction,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
-    let canonical = canonical_provider_name(name);
+    let canonical = canonical_package_id(name);
     if canonical == "codex" {
         return Ok(Arc::new(create_codex(CodexProviderSettings {
             mode: CodexMode::ApiKey(Some(Resolvable::Value(OFFLINE_API_KEY.to_owned()))),
@@ -192,11 +195,18 @@ pub fn create_offline_provider(
         )));
     }
     if let Some(default_url) = native_default_base_url(canonical) {
+        // Only override `base_url` when the package reads an environment
+        // fallback (e.g. `ANTHROPIC_BASE_URL`), so multi-modality packages with
+        // per-modality default roots (`parallel_ai`) keep each modality's
+        // canonical default endpoint.
+        let base_url = package_descriptor(canonical)
+            .and_then(|d| d.base_url_env)
+            .map(|_| default_url.to_owned());
         return create_provider(
             canonical,
             PresetSettings {
                 api_key: Some(Resolvable::Value(OFFLINE_API_KEY.to_owned())),
-                base_url: Some(default_url.to_owned()),
+                base_url,
                 fetch: Some(fetch),
                 ..Default::default()
             },
@@ -390,7 +400,7 @@ fn native_model_provider_package(model_provider: &str) -> Option<&'static str> {
         "linkup.search" => Some("linkup"),
         "lmnt.speech" => Some("lmnt"),
         "luma.image" => Some("luma"),
-        "parallel_ai.search" => Some("parallel_ai"),
+        "parallel_ai.search" | "parallel.decision" | "parallel_ai.decision" => Some("parallel_ai"),
         "prodia.image" | "prodia.video" => Some("prodia"),
         "recraft.image" => Some("recraft"),
         "replicate.image" | "replicate.video" => Some("replicate"),

@@ -4,7 +4,7 @@
 Single source of truth:
 - aimux-providers/src/provider_registry.json  (registry of OpenAI-compatible presets:
                                                name, display, base_url, env_var, auth,
-                                               base_url_env, params, profile)
+                                               base_url_env, params, profile, media_overlay)
 - aimux-providers/src/lib.rs                   (non-registry modules + categories)
 
 A `pub mod` in lib.rs counts as a provider module iff its `pub use` re-exports
@@ -30,6 +30,14 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 REGISTRY = ROOT / "aimux-providers" / "src" / "provider_registry.json"
 LIB_RS = ROOT / "aimux-providers" / "src" / "lib.rs"
 OUT = ROOT / "docs" / "api" / "providers.md"
+
+# Registry rows whose text models stay on the OpenAI-compatible preset while
+# a native module of the same name supplies the image/video MediaOverlay. The
+# single source is each row's `media_overlay` metadata.
+
+
+def overlay_modules(registry):
+    return {e["media_overlay"] for e in registry if e.get("media_overlay")}
 
 
 def load_registry():
@@ -158,11 +166,23 @@ def build_page():
     sections = [(title, mods) for title, mods in sections if mods]
 
     registry_names = {e["name"] for e in registry}
-    # Overlap sanity check: a module name should not also be a registry entry.
-    for _, mods in sections:
-        for m in mods:
-            if m in registry_names:
-                print(f"WARNING: module `{m}` also exists in provider_registry.json")
+    # Overlap sanity check: a module name must not also be a registry entry
+    # unless its rows declare `media_overlay` metadata for it.
+    overlays = overlay_modules(registry)
+    overlaps = sorted(
+        {
+            m
+            for _, mods in sections
+            for m in mods
+            if m in registry_names and m not in overlays
+        }
+    )
+    if overlaps:
+        listed = ", ".join(f"`{m}`" for m in overlaps)
+        raise SystemExit(
+            f"error: module(s) {listed} also exist in provider_registry.json "
+            "without `media_overlay` metadata"
+        )
 
     non_registry = sum(len(mods) for _, mods in sections)
     total = len(registry) + non_registry
