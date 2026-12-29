@@ -80,7 +80,7 @@ class CheckBudgetsTest(unittest.TestCase):
         self.assertEqual(devtools_spec["packed_bytes"], {"ceiling": 500_000, "target": None})
         self.assertEqual(devtools_spec["unpacked_bytes"], {"ceiling": 2_000_000, "target": None})
         staticlib_spec = self.cfg["rules_by_cat"]["staticlib"]["metrics"]["raw_bytes"]
-        self.assertEqual(staticlib_spec, {"ceiling": 75_000_000, "target": 70_000_000})
+        self.assertEqual(staticlib_spec, {"ceiling": 82_000_000, "target": 70_000_000})
 
     def test_ceiling_boundaries_target_warning_and_compare_delta(self) -> None:
         small_cfg = cb.validate_config(
@@ -122,11 +122,11 @@ class CheckBudgetsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             ad = root / "android"
-            for abi, sz in (("arm64-v8a", 12_950_000), ("armeabi-v7a", 8_950_000), ("x86_64", 16_950_000)):
+            for abi, sz in (("arm64-v8a", 14_950_000), ("armeabi-v7a", 9_950_000), ("x86_64", 19_450_000)):
                 p = ad / abi / "libaimux_ffi.so"
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_bytes(b"\x00" * sz)
-            # Each ABI is under its cap (13M/9M/17M), but sum is 38.85M > 38.6M!
+            # Each ABI is under its cap (15M/10M/19.5M), but sum is 44.35M > 44.0M!
             rep, rc = cb.evaluate(self.cfg, [ad])
             self.assertEqual(rc, 1)
             agg_rows = [r for r in rep["results"] if r["category"] == "android_total"]
