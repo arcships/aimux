@@ -1,6 +1,6 @@
 {
   "abiVersion": 65536,
-  "digest": "df0c41a38695b6be6b2c409c8640d032c10e2ea95ade84161f1ea6e16b5861e1",
+  "digest": "5eb792bdf3da7560e4975dcaacdd405c6dca912d0dab57e854bcf9588e2f77a4",
   "errorCodes": [
     {
       "aliases": [],
@@ -338,7 +338,7 @@
     "ReplaySession",
     "ReplayRun"
   ],
-  "inputHash": "df0c41a38695b6be6b2c409c8640d032c10e2ea95ade84161f1ea6e16b5861e1",
+  "inputHash": "5eb792bdf3da7560e4975dcaacdd405c6dca912d0dab57e854bcf9588e2f77a4",
   "manifestRevision": "1",
   "ops": [
     {
@@ -2717,6 +2717,7 @@
     "qihang_ai",
     "qihoo360",
     "qiniu_ai",
+    "rapid_mlx",
     "recraft",
     "regolo_ai",
     "reka_ai",

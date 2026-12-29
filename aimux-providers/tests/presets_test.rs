@@ -136,7 +136,7 @@ fn hello() -> CallOptions {
 #[test]
 fn every_registry_row_loads_and_creates_without_environment() {
     let entries: Vec<_> = preset::entries().collect();
-    assert_eq!(entries.len(), 284);
+    assert_eq!(entries.len(), 285);
     assert!(
         preset::names()
             .collect::<Vec<_>>()
@@ -190,6 +190,38 @@ async fn kunavo_uses_its_default_chat_url_and_api_key_variable() {
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].url, "https://api.kunavo.com/v1/chat/completions");
     assert_eq!(seen[0].headers["authorization"], "Bearer test-key");
+}
+
+#[tokio::test]
+#[serial]
+async fn rapid_mlx_is_keyless_on_port_8000_and_sends_an_optional_key() {
+    // Rapid-MLX listens on 127.0.0.1:8000 and only checks a key when started
+    // with --api-key, so the row sends RAPID_MLX_API_KEY only when it is set.
+    for (key, authorization) in [(None, None), (Some("test-key"), Some("Bearer test-key"))] {
+        let _key = EnvVar::set("RAPID_MLX_API_KEY", key);
+        let _url = EnvVar::set("RAPID_MLX_BASE_URL", None);
+        let mock = MockFetch::new(vec![chat_ok()]);
+        let provider = create_provider(
+            "rapid_mlx",
+            PresetSettings {
+                fetch: Some(mock.transport()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let model = provider
+            .language_model("mlx-community/Qwen3.5-4B-MLX-4bit")
+            .unwrap();
+        assert_eq!(model.provider(), "rapid_mlx.chat");
+        model.do_generate(&hello()).await.unwrap();
+        let seen = mock.seen();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].url, "http://127.0.0.1:8000/v1/chat/completions");
+        assert_eq!(
+            seen[0].headers.get("authorization").map(String::as_str),
+            authorization
+        );
+    }
 }
 
 #[tokio::test]
