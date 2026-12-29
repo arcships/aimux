@@ -131,6 +131,10 @@ Object? roundTripDto(String type, Object? value) {
       return DecisionQuestion.fromJson(value as Map<String, dynamic>).toJson();
     case 'DecisionRounding':
       return DecisionRounding.fromJson(value as Map<String, dynamic>).toJson();
+    case 'DecisionState':
+      return DecisionState.fromJson(value).toJson();
+    case 'DecisionStatePart':
+      return DecisionStatePart.fromJson(value as Map<String, dynamic>).toJson();
     case 'EmbeddingCallOptions':
       return EmbeddingCallOptions.fromJson(value as Map<String, dynamic>)
           .toJson();

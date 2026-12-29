@@ -123,6 +123,10 @@ public final class DtoTypes {
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, DecisionQuestion.class));
             case "DecisionRounding":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, DecisionRounding.class));
+            case "DecisionState":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, DecisionState.class));
+            case "DecisionStatePart":
+                return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, DecisionStatePart.class));
             case "EmbeddingCallOptions":
                 return DtoJson.MAPPER.valueToTree(DtoJson.MAPPER.treeToValue(value, EmbeddingCallOptions.class));
             case "EmbeddingResponse":

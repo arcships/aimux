@@ -5,7 +5,7 @@ use tokio::runtime::Runtime;
 
 use aimux_devtools::recording::{Recording, RecordingOperation};
 use aimux_devtools::replay::{
-    ExchangeMatcher, ReplayOverrides, ReplaySession, replay_decision_with_model,
+    ExchangeMatcher, ReplayOverrides, ReplaySession, replay_decision_with_model_with_input,
     replay_with_model_with_input,
 };
 use aimux_provider::language_model_message::LanguageModelMessage;
@@ -63,7 +63,13 @@ pub(crate) fn run_mock(
                 rec.target.model.provider
             );
         }
-        let result = match runtime.block_on(replay_decision_with_model(rec, model.as_ref())) {
+        let result = match runtime.block_on(replay_decision_with_model_with_input(
+            rec,
+            model.as_ref(),
+            None,
+            None,
+            true,
+        )) {
             Ok(res) => res,
             Err(err) => {
                 if let Some(engine_err) = session.first_error() {

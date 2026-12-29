@@ -12,14 +12,15 @@ use std::sync::Arc;
 use aimux_provider::AiMuxError;
 use aimux_provider::ErrorCause;
 use aimux_provider::decision_model::*;
+use aimux_provider::shared::FileData;
 use async_trait::async_trait;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::decision::support::{
-    DecisionConfig, DecisionEndpoint, DecisionImage, DecisionProbabilitySource, invalid,
-    provider_metadata, response_info,
+    DecisionConfig, DecisionEndpoint, DecisionImage, DecisionProbabilitySource, inline_image,
+    invalid, provider_metadata, response_info, state_file_to_decision_image,
 };
 use crate::openai::config::OpenAIModelConfig;
 
@@ -157,31 +158,15 @@ fn request_body(model: &str, options: &DecisionCallOptions) -> Result<Request, A
             }
         })?,
     };
-    let state = match &options.state {
-        DecisionInput::Text(text) => text.clone(),
-        other => serde_json::to_string(other)?,
-    };
-    if provider_options.images.len() > MAX_IMAGES {
+    let state_file_count = options
+        .state
+        .iter()
+        .filter(|part| matches!(part, DecisionModelV4StatePart::File(_)))
+        .count();
+    if provider_options.images.len() + state_file_count > MAX_IMAGES {
         return Err(AiMuxError::invalid_argument("too many decision images"));
     }
-    let input = if provider_options.images.is_empty() {
-        json!(state)
-    } else {
-        let mut content = Vec::new();
-        for image in &provider_options.images {
-            let inline = crate::decision::support::inline_image(image)?;
-            let mut part = json!({"type":"input_image", "image_url":inline.data_url});
-            if let Some(detail) = &image.detail {
-                if !matches!(detail.as_str(), "low" | "high" | "auto" | "original") {
-                    return Err(AiMuxError::invalid_argument("invalid OpenAI image detail"));
-                }
-                part["detail"] = json!(detail);
-            }
-            content.push(part);
-        }
-        content.push(json!({"type":"input_text", "text":state}));
-        json!([{"role":"user", "content":content}])
-    };
+    let input = build_input(&options.state, &provider_options.images)?;
     for (id, values) in &provider_options.choice_values {
         let Some(DecisionQuestion::Choice { criteria, .. }) = options.questions.get(id) else {
             return Err(AiMuxError::invalid_argument(format!(
@@ -286,6 +271,83 @@ fn request_body(model: &str, options: &DecisionCallOptions) -> Result<Request, A
     Ok(Request { body, values })
 }
 
+fn build_input(
+    state: &[DecisionModelV4StatePart],
+    legacy_images: &[DecisionImage],
+) -> Result<Value, AiMuxError> {
+    if legacy_images.is_empty() {
+        match state {
+            [] => return Ok(json!("")),
+            [DecisionModelV4StatePart::Text(part)] => return Ok(json!(part.text)),
+            [DecisionModelV4StatePart::Json { value }] => {
+                return Ok(json!(serde_json::to_string(value)?));
+            }
+            _ => {}
+        }
+    }
+
+    let validate_detail = |detail: &str| {
+        if !matches!(detail, "low" | "high" | "auto" | "original") {
+            return Err(AiMuxError::invalid_argument("invalid OpenAI image detail"));
+        }
+        Ok(())
+    };
+    let mut content = Vec::new();
+    for image in legacy_images {
+        let inline = inline_image(image)?;
+        let mut part = json!({"type": "input_image", "image_url": inline.data_url});
+        if let Some(detail) = &image.detail {
+            validate_detail(detail)?;
+            part["detail"] = json!(detail);
+        }
+        content.push(part);
+    }
+    for part in state {
+        match part {
+            DecisionModelV4StatePart::Text(part) => {
+                content.push(json!({"type": "input_text", "text": part.text}));
+            }
+            DecisionModelV4StatePart::Json { value } => {
+                content.push(json!({"type": "input_text", "text": serde_json::to_string(value)?}));
+            }
+            DecisionModelV4StatePart::File(file) => {
+                if aimux_provider_utils::get_top_level_media_type(&file.media_type) != "image" {
+                    return Err(AiMuxError::UnsupportedFunctionality(format!(
+                        "'Decision file media type: {}' functionality not supported.",
+                        file.media_type
+                    )));
+                }
+                let image_url = match &file.data {
+                    FileData::Url { url, .. } => url.clone(),
+                    FileData::Data { .. } => {
+                        let image = state_file_to_decision_image(file, None)?;
+                        inline_image(&image)?.data_url
+                    }
+                    FileData::Reference { .. } | FileData::Text { .. } => {
+                        return Err(AiMuxError::UnsupportedFunctionality(
+                            "OpenAI decisions require inline image data or URLs for file state parts"
+                                .into(),
+                        ));
+                    }
+                };
+                let mut wire = json!({"type": "input_image", "image_url": image_url});
+                if let Some(detail) = file
+                    .provider_options
+                    .as_ref()
+                    .and_then(|opts| opts.get("openai"))
+                    .and_then(|openai| openai.get("detail"))
+                    .and_then(Value::as_str)
+                {
+                    validate_detail(detail)?;
+                    wire["detail"] = json!(detail);
+                }
+                content.push(wire);
+            }
+        }
+    }
+    Ok(json!([{"role": "user", "content": content}]))
+}
+
 #[derive(Deserialize)]
 struct WireAnswer {
     name: String,
@@ -348,13 +410,7 @@ fn convert_response(
     for wire in data.answers {
         let question = request.questions.get(&wire.name).ok_or_else(mismatch)?;
         let answer = match (question, wire.answer) {
-            (_, WireAnswerKind::Refusal) => {
-                // V4 decisions return every answer or none.
-                return Err(invalid(format!(
-                    "OpenAI declined to answer question {:?}",
-                    wire.name
-                )));
-            }
+            (_, WireAnswerKind::Refusal) => DecisionAnswer::Refusal,
             (DecisionQuestion::Boolean { .. }, WireAnswerKind::Predicate { probability }) => {
                 DecisionAnswer::Boolean { probability }
             }

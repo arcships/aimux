@@ -10,7 +10,7 @@ use std::sync::{
 
 use aimux_core::decide::{DecideOptions, decide};
 use aimux_provider::decision_model::{
-    DecisionInput, DecisionModel, DecisionQuestion, DecisionQuestions,
+    DecisionModel, DecisionQuestion, DecisionQuestions, DecisionState,
 };
 use aimux_provider::{AiMuxError, Provider};
 use aimux_providers::openai::{OpenAIProviderSettings, create_openai};
@@ -73,7 +73,7 @@ fn jev_questions() -> DecisionQuestions {
 }
 
 fn jev_options() -> DecideOptions {
-    let state: DecisionInput = serde_json::from_value(json!({"ticket": "Billed twice"})).unwrap();
+    let state: DecisionState = serde_json::from_value(json!({"ticket": "Billed twice"})).unwrap();
     DecideOptions::new(state, jev_questions())
 }
 
@@ -211,4 +211,31 @@ async fn official_provider_failures_use_standard_retry_rules_and_preserve_codes(
         assert_eq!(error.provider_code.as_deref(), Some(code));
         assert_eq!(server.received_requests().await.unwrap().len(), attempts);
     }
+}
+
+/// `ai@7.1.1 src/decide/openai-decisions.test.ts:173-188`: OpenAI's wire
+/// refusal becomes `DecisionAnswer::Refusal` in the provider and surfaces the
+/// upstream refusal error in `decide()` without retrying.
+#[tokio::test]
+async fn openai_refusal_surfaces_refusal_error_without_retrying() {
+    let server = MockServer::start().await;
+    let mut response = openai_fixture()["response"].clone();
+    response["answers"][0] = json!({"name": "urgent", "type": "refusal"});
+    Mock::given(method("POST"))
+        .and(path("/v1/decisions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(response))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let mut request = openai_options();
+    request.max_retries = Some(2);
+    let error = decide(openai_model(&server).as_ref(), request)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&error, AiMuxError::Other { message, .. }
+            if message == r#"Decision model "gpt-6-luna" from provider "openai" refused question "urgent"."#),
+        "got {error:?}"
+    );
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
 }

@@ -81,6 +81,12 @@ fn dto_vectors_round_trip_through_rust() {
             "DecisionRounding" => {
                 round_trip::<aimux_provider::decision_model::DecisionRounding>(value.clone())
             }
+            "DecisionState" => {
+                round_trip::<aimux_provider::decision_model::DecisionState>(value.clone())
+            }
+            "DecisionStatePart" => {
+                round_trip::<aimux_provider::decision_model::DecisionStatePart>(value.clone())
+            }
             "EmbeddingCallOptions" => {
                 round_trip::<aimux_provider::embedding_model::EmbeddingCallOptions>(value.clone())
             }

@@ -1438,7 +1438,7 @@ class CustomPart(_Wire):
 
 
 #: Options of [`decide`]: the call options plus the operation settings
-#: (`ai@7.0.128 src/decide/decide.ts:53-61`).
+#: (`ai@7.1.1 src/decide/decide.ts:53-92`).
 class DecideOptions(_Wire):
     model_config = ConfigDict(extra="forbid")
     headers: Optional[Dict[str, str]] = Field(default=None, alias="headers")
@@ -1451,7 +1451,7 @@ class DecideOptions(_Wire):
     #: Reasoning effort for supported models. Language-model adapters default
     #: to `none`.
     reasoning: Optional["_dto.ReasoningEffort"] = Field(default=None, alias="reasoning")
-    state: "_dto.DecisionInput" = Field(alias="state")
+    state: "_dto.DecisionState" = Field(alias="state")
     #: Operation deadline (aimux extension).
     timeout: Optional["_dto.TimeoutConfiguration"] = Field(default=None, alias="timeout")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["headers", "max_output_tokens", "max_retries", "provider_options", "reasoning", "timeout"])
@@ -1549,8 +1549,9 @@ class DecisionDecideRequest(_Wire):
     _omit_null: ClassVar[frozenset[str]] = frozenset(["abort"])
 
 
-#: Shared state or structured instructions for a decision
-#: (`DecisionModelV4Input`: a string, a JSON object or a JSON array).
+#: Content for decision instructions and criteria descriptions
+#: (`DecisionModelV4Input`, `@ai-sdk/provider@4.0.40 src/decision-model/v4/decision-model-v4-question.ts:4-7`:
+#: a string, a JSON object or a JSON array).
 DecisionInput = TypeAliasType("DecisionInput", Annotated[Union[str, Dict[str, Any], List[Any]], Field(union_mode="left_to_right")])
 
 class DecisionQuestionChoice(_Wire):
@@ -1600,6 +1601,35 @@ class DecisionRounding(_Wire):
     score_decimals: Optional[U32] = Field(default=None, alias="scoreDecimals")
     _omit_null: ClassVar[frozenset[str]] = frozenset(["probability_decimals", "score_decimals"])
 
+
+#: Shared text, JSON object, or ordered multimodal parts for a decision
+#: (`ai@7.1.1 src/decide/decision-state.ts:14-17`).
+DecisionState = TypeAliasType("DecisionState", Annotated[Union[str, Dict[str, Any], List["_dto.DecisionStatePart"]], Field(union_mode="left_to_right")])
+
+class DecisionStatePartText(_Wire):
+    type: Literal["text"] = Field(default="text", alias="type")
+    provider_options: Optional[Dict[str, Dict[str, Any]]] = Field(default=None, alias="providerOptions")
+    text: str = Field(alias="text")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["provider_options"])
+
+
+class DecisionStatePartFile(_Wire):
+    type: Literal["file"] = Field(default="file", alias="type")
+    data: "_dto.FilePartData" = Field(alias="data")
+    filename: Optional[str] = Field(default=None, alias="filename")
+    media_type: str = Field(alias="mediaType")
+    provider_options: Optional[Dict[str, Dict[str, Any]]] = Field(default=None, alias="providerOptions")
+    _omit_null: ClassVar[frozenset[str]] = frozenset(["filename", "provider_options"])
+
+
+class DecisionStatePartJson(_Wire):
+    type: Literal["json"] = Field(default="json", alias="type")
+    value: Any = Field(alias="value")
+
+
+#: One part of a caller-facing [`DecisionState`]
+#: (`ai@7.1.1 src/decide/decision-state.ts:19-22`): text, a file, or JSON data.
+DecisionStatePart = TypeAliasType("DecisionStatePart", Annotated[Union["DecisionStatePartText", "DecisionStatePartFile", "DecisionStatePartJson"], Field(discriminator="type")])
 
 #: Options passed to [`EmbeddingModel::do_embed`].
 #:
@@ -6057,6 +6087,9 @@ DecisionQuestionScore.model_rebuild(_types_namespace=globals())
 DecisionQuestionBox.model_rebuild(_types_namespace=globals())
 DecisionQuestionBoolean.model_rebuild(_types_namespace=globals())
 DecisionRounding.model_rebuild(_types_namespace=globals())
+DecisionStatePartText.model_rebuild(_types_namespace=globals())
+DecisionStatePartFile.model_rebuild(_types_namespace=globals())
+DecisionStatePartJson.model_rebuild(_types_namespace=globals())
 EmbeddingCallOptions.model_rebuild(_types_namespace=globals())
 EmbeddingResponse.model_rebuild(_types_namespace=globals())
 EmbeddingResult.model_rebuild(_types_namespace=globals())
@@ -6467,6 +6500,8 @@ DTO_TYPES = {
     "DecisionInput": DecisionInput,
     "DecisionQuestion": DecisionQuestion,
     "DecisionRounding": DecisionRounding,
+    "DecisionState": DecisionState,
+    "DecisionStatePart": DecisionStatePart,
     "EmbeddingCallOptions": EmbeddingCallOptions,
     "EmbeddingResponse": EmbeddingResponse,
     "EmbeddingResult": EmbeddingResult,
@@ -6946,6 +6981,11 @@ __all__ = [
     "DecisionQuestionBox",
     "DecisionQuestionBoolean",
     "DecisionRounding",
+    "DecisionState",
+    "DecisionStatePart",
+    "DecisionStatePartText",
+    "DecisionStatePartFile",
+    "DecisionStatePartJson",
     "EmbeddingCallOptions",
     "EmbeddingResponse",
     "EmbeddingResult",

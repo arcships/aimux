@@ -66,6 +66,8 @@
     "bindings/java/generated/ai/arcships/aimux/types/DecisionInput.java",
     "bindings/java/generated/ai/arcships/aimux/types/DecisionQuestion.java",
     "bindings/java/generated/ai/arcships/aimux/types/DecisionRounding.java",
+    "bindings/java/generated/ai/arcships/aimux/types/DecisionState.java",
+    "bindings/java/generated/ai/arcships/aimux/types/DecisionStatePart.java",
     "bindings/java/generated/ai/arcships/aimux/types/DtoJson.java",
     "bindings/java/generated/ai/arcships/aimux/types/DtoTypes.java",
     "bindings/java/generated/ai/arcships/aimux/types/EmbeddingCallOptions.java",
@@ -441,6 +443,8 @@
     "schema/types/DecisionInput.json",
     "schema/types/DecisionQuestion.json",
     "schema/types/DecisionRounding.json",
+    "schema/types/DecisionState.json",
+    "schema/types/DecisionStatePart.json",
     "schema/types/EmbeddingCallOptions.json",
     "schema/types/EmbeddingResponse.json",
     "schema/types/EmbeddingResult.json",
@@ -753,5 +757,5 @@
     "tools/aimux-web/web/src/types/generated/WireOptions.ts",
     "tools/aimux-web/web/src/types/generated/WireTool.ts"
   ],
-  "manifestDigest": "8273957b75b89189f677d972b24883e73d8391532d132b5657895748b76a8e15"
+  "manifestDigest": "cc3ba2f01756dc982e1516567a9bf97d27060d3443b2a3b4c7356906eef36160"
 }

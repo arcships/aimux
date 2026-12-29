@@ -8,8 +8,9 @@ import java.math.BigDecimal;
 import java.util.*;
 
 /**
- * Shared state or structured instructions for a decision
- * (`DecisionModelV4Input`: a string, a JSON object or a JSON array).
+ * Content for decision instructions and criteria descriptions
+ * (`DecisionModelV4Input`, `@ai-sdk/provider@4.0.40 src/decision-model/v4/decision-model-v4-question.ts:4-7`:
+ * a string, a JSON object or a JSON array).
  */
 @JsonDeserialize(using = DecisionInput.Deserializer.class)
 public abstract class DecisionInput {

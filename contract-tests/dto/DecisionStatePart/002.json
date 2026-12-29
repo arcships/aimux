@@ -1,0 +1,10 @@
+{
+  "type": "json",
+  "value": [
+    1,
+    null,
+    {
+      "label": "package"
+    }
+  ]
+}

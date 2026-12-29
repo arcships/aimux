@@ -1,0 +1,22 @@
+[
+  {
+    "type": "text",
+    "text": "Inspect"
+  },
+  {
+    "type": "json",
+    "value": [
+      1,
+      null
+    ]
+  },
+  {
+    "type": "file",
+    "data": {
+      "type": "data",
+      "data": "iVBORw=="
+    },
+    "mediaType": "image/png",
+    "filename": "package.png"
+  }
+]
