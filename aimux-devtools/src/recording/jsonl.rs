@@ -176,10 +176,14 @@ impl JsonlRecorder {
     /// Returns [`RecordingError`] if the writer thread stopped, timed out, or hit an I/O write error.
     pub fn try_flush(&self) -> Result<(), RecordingError> {
         let Some(tx) = &self.tx else {
-            return Err(self.write_error.lock().unwrap().as_ref().map_or_else(
-                || RecordingError::WriterGone,
-                |msg| RecordingError::Write(msg.clone()),
-            ));
+            return Err(self
+                .write_error
+                .lock()
+                .unwrap()
+                .as_ref()
+                .map_or(RecordingError::WriterGone, |msg| {
+                    RecordingError::Write(msg.clone())
+                }));
         };
         let (ack_tx, ack_rx) = sync_channel::<Result<(), RecordingError>>(0);
         tx.send(RecordEvent::Flush { ack: ack_tx })

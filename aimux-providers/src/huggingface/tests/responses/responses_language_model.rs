@@ -3065,3 +3065,28 @@ mod provider_options_schema {
         assert_eq!(body["reasoning"], json!({ "effort": "low" }));
     }
 }
+
+#[tokio::test]
+async fn saturates_usage_subtractions_when_parts_exceed_totals() {
+    let mut response = basic_text_response();
+    response["usage"] = json!({
+        "input_tokens": 10,
+        "input_tokens_details": { "cached_tokens": 25 },
+        "output_tokens": 5,
+        "output_tokens_details": { "reasoning_tokens": 40 },
+        "total_tokens": 15
+    });
+    let fetch = json_fetch(&response);
+    let result = provider(&fetch)
+        .responses(MODEL)
+        .do_generate(&call_options(test_prompt()))
+        .await
+        .expect("usage conversion should saturate without panicking");
+
+    assert_eq!(result.usage.input_tokens.total, Some(10));
+    assert_eq!(result.usage.input_tokens.no_cache, Some(0));
+    assert_eq!(result.usage.input_tokens.cache_read, Some(25));
+    assert_eq!(result.usage.output_tokens.total, Some(5));
+    assert_eq!(result.usage.output_tokens.text, Some(0));
+    assert_eq!(result.usage.output_tokens.reasoning, Some(40));
+}

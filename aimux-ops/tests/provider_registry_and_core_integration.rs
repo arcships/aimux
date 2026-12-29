@@ -207,14 +207,14 @@ async fn generate_retains_raw_usage_and_request_when_response_body_is_omitted() 
 
     #[async_trait::async_trait]
     impl LanguageModelMiddleware for ObserveBodies {
-        async fn wrap_generate(
+        async fn wrap_generate<'a, 'b>(
             &self,
             _: &CallOptions,
             _: &dyn LanguageModel,
             generate: &(
-                 dyn Fn() -> BoxFuture<'_, Result<GenerateResult, AiMuxError>> + Send + Sync
+                 dyn Fn() -> BoxFuture<'a, Result<GenerateResult, AiMuxError>> + Send + Sync
              ),
-            _: &(dyn Fn() -> BoxFuture<'_, Result<StreamResult, AiMuxError>> + Send + Sync),
+            _: &(dyn Fn() -> BoxFuture<'b, Result<StreamResult, AiMuxError>> + Send + Sync),
         ) -> Result<GenerateResult, AiMuxError> {
             let result = generate().await?;
             assert!(result.request.as_ref().unwrap().body.is_some());

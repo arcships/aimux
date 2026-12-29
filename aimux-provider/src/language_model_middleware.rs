@@ -42,24 +42,24 @@ pub trait LanguageModelMiddleware: Send + Sync {
         Ok(params)
     }
 
-    async fn wrap_generate(
+    async fn wrap_generate<'a, 'b>(
         &self,
         _params: &CallOptions,
         _model: &dyn LanguageModel,
-        do_generate: &(dyn Fn() -> BoxFuture<'_, Result<GenerateResult, AiMuxError>> + Send + Sync),
-        _do_stream: &(dyn Fn() -> BoxFuture<'_, Result<StreamResult, AiMuxError>> + Send + Sync),
+        do_generate: &(dyn Fn() -> BoxFuture<'a, Result<GenerateResult, AiMuxError>> + Send + Sync),
+        _do_stream: &(dyn Fn() -> BoxFuture<'b, Result<StreamResult, AiMuxError>> + Send + Sync),
     ) -> Result<GenerateResult, AiMuxError> {
         do_generate().await
     }
 
-    async fn wrap_stream(
+    async fn wrap_stream<'a, 'b>(
         &self,
         _params: &CallOptions,
         _model: &dyn LanguageModel,
         _do_generate: &(
-             dyn Fn() -> BoxFuture<'_, Result<GenerateResult, AiMuxError>> + Send + Sync
+             dyn Fn() -> BoxFuture<'a, Result<GenerateResult, AiMuxError>> + Send + Sync
          ),
-        do_stream: &(dyn Fn() -> BoxFuture<'_, Result<StreamResult, AiMuxError>> + Send + Sync),
+        do_stream: &(dyn Fn() -> BoxFuture<'b, Result<StreamResult, AiMuxError>> + Send + Sync),
     ) -> Result<StreamResult, AiMuxError> {
         do_stream().await
     }

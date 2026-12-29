@@ -77,7 +77,7 @@ pub(super) fn convert_usage(usage: &UsageResponse) -> Usage {
         })
         .unwrap_or(0);
 
-    let no_cache = prompt_tokens - cache_read;
+    let no_cache = prompt_tokens.saturating_sub(cache_read);
 
     Usage {
         input_tokens: aimux_provider::types::InputTokenUsage {

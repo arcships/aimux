@@ -47,11 +47,11 @@ pub trait ImageModelMiddleware: Send + Sync {
     ///
     /// # Errors
     /// Returns a middleware error or the underlying generation error.
-    async fn wrap_generate(
+    async fn wrap_generate<'a>(
         &self,
         _params: &ImageCallOptions,
         _model: &dyn ImageModel,
-        do_generate: &(dyn Fn() -> BoxFuture<'_, Result<ImageResult, AiMuxError>> + Send + Sync),
+        do_generate: &(dyn Fn() -> BoxFuture<'a, Result<ImageResult, AiMuxError>> + Send + Sync),
     ) -> Result<ImageResult, AiMuxError> {
         do_generate().await
     }

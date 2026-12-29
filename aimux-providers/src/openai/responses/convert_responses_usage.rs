@@ -47,8 +47,10 @@ pub fn convert_responses_usage(usage: Option<&ResponsesUsage>, raw: Option<Value
         .and_then(|d| d.reasoning_tokens)
         .unwrap_or(0);
 
-    let no_cache = input_tokens - cached_tokens - cache_write.unwrap_or(0);
-    let text_tokens = output_tokens - reasoning_tokens;
+    let no_cache = input_tokens
+        .saturating_sub(cached_tokens)
+        .saturating_sub(cache_write.unwrap_or(0));
+    let text_tokens = output_tokens.saturating_sub(reasoning_tokens);
 
     Usage {
         input_tokens: aimux_provider::types::InputTokenUsage {
