@@ -466,7 +466,7 @@ mod tests {
         let value = manifest();
         assert_eq!(
             manifest_digest(),
-            "8194f1e0d751e090d59b709e1a09a92294e61d54fd456462cc6f5f1ac7d48e26",
+            "df0c41a38695b6be6b2c409c8640d032c10e2ea95ade84161f1ea6e16b5861e1",
         );
         assert_eq!(value["abiVersion"], 65536);
         assert_eq!(value["opsVersion"], "1.0");

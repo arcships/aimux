@@ -7,21 +7,131 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Target release: **0.9.0** (pre-1.0 breaking release; workspace crate version
-bump from `0.8.1` is handled in release prep). Pure Rust breaking changes
-extract developer-tooling modules into `aimux-devtools` with no compatibility
-re-exports, replace recording Schema 2 with strict Schema 3 (RFC-0048 Step 3),
-and update the `recorder.create` / `replay.*` / `Recording` DTO contract and
-`recording` error codes across all language bindings.
+## [0.9.0] - 2026-12-29
+
+Pre-1.0 breaking release. Extracts developer-tooling modules into the new
+`aimux-devtools` crate with zero process-wide globals (RFC-0051 / RFC-0044
+C5–C6), replaces recording Schema 1/2 with strict Schema 3 + transport-layer
+replay (RFC-0048), widens all public and wire token-usage counters from `u32`
+to `u64` with SSOT constructors (#591), upgrades Decision Models to V4
+multimodal `DecisionState` with native Google/Vertex, TypeSafe, Parallel, and
+open runtime/Azure routing (#580–#582, #587), and aligns 19+ providers with
+upstream Vercel AI SDK V4 (#566, #567, #586).
+
+### Breaking
+
+- **Widened token usage counters from `u32` to `u64`** across `aimux-provider`,
+  `aimux-core`, `aimux-providers`, `aimux-ffi`, `schema/`, and all generated
+  language bindings (#591):
+  - `InputTokenUsage`, `OutputTokenUsage`, `EmbeddingUsage`, `ImageUsage`,
+    `DecisionUsage` (`aimux-provider`), and `LanguageModelUsage`,
+    `InputTokenDetails`, `OutputTokenDetails`, `DecideUsage`,
+    `ChatCompletionUsage`, `PromptTokensDetails`, `CompletionTokensDetails`,
+    `tokens_per_second` (`aimux-core`).
+  - Added SSOT constructors (`InputTokenUsage::{from_inclusive_total, from_parts}`,
+    `OutputTokenUsage::{from_inclusive_total, from_parts}`,
+    `clamp_token_count_f64`) and closed downstream `u64` arithmetic across
+    OpenAI output projection and cache-audit consumers; added Rule 13 in
+    `scripts/check_crate_deps.py` denying unchecked usage arithmetic.
+  - Binding numeric-domain notes (RFC-0039 D13 & D15): Rust, Go, Swift, Python,
+    and C FFI represent `[0, u64::MAX]` losslessly; Node JS `number` rounds
+    integers above `2^53 - 1`; Java and Dart/Flutter use signed 64-bit integers
+    (`[0, i64::MAX]`).
+- **Upgraded Decision Model wire contract to V4 multimodal `DecisionState`**
+  (`@ai-sdk/provider@4.0.40`, `@ai-sdk/provider-utils@5.0.88`, `ai@7.1.1`)
+  (#580):
+  - `DecisionCallOptions.state` is now `DecisionModelV4State`
+    (`Vec<DecisionModelV4StatePart>`: `Text` | `File` | `Json`) and
+    `DecideOptions.state` is now `DecisionState` (`Text` | `Object` | `Parts`)
+    with `DecisionStatePart` (`Text` | `File` | `Json`).
+  - Added `#[serde(skip)] pub download: Option<DownloadFunction>` on
+    `DecideOptions`; remote HTTP(S) file URLs in state are rejected when
+    `download` is unset.
+  - Added `DecisionAnswer::Refusal` / `decision_refusal_error`, optional
+    `instructions` (boolean questions without instructions require at least one
+    non-null criterion), `max_output_tokens`, `reasoning`, and `WireAnswer::Box`
+    (#566, #580).
+- **Explicit callback future lifetimes on middleware traits** for
+  `async-trait 0.1.95` compatibility (#592):
+  - `LanguageModelMiddleware::{wrap_generate, wrap_stream}` now take `<'a, 'b>`
+    and `ImageModelMiddleware::wrap_generate` takes `<'a>`.
+- **Replaced recording Schema 1/2 with strict Schema 3 and removed legacy replay
+  types** (RFC-0048 Step 3, #574):
+  - `ReplaySet::load` rejects any recording whose `schema != 3` with
+    `ReplayError::UnsupportedRecordingSchema` (`code 106`) and enforces
+    `deny_unknown_fields` plus structural invariants (`InvalidFixture`, `code 107`).
+  - Replaced `CapturePolicy::Full` (`"full"`) with `CapturePolicy::Payload`
+    (`"payload"`) in `aimux-devtools` and `recorder.create`.
+  - Removed Schema 1/2 types and readers, `ProviderRecord`, `MockReplayModel`,
+    `MockDecisionReplayModel`, and `rebuild_provider` /
+    `rebuild_decision_provider` (live replay via registry now resolves
+    `Recording.target.modelRef` directly).
+- **Removed process-wide recording/session globals and `TraceLayer`** with no
+  compatibility re-exports (RFC-0051 / RFC-0044 C5b + C6a, #570, #573):
+  - Removed `RECORDER`, `SESSION_STORE`, `SESSION_INFERER`, `INFER_ENV_CHECKED`,
+    `AIMUX_SESSION_INFER`, global helpers (`recording::{init_recording,
+    detach_recording_if, recorder, attach_legacy_recorder,
+    RecordingOutcomeStream, StreamOutcome, RecordingStreamPart}`,
+    `session::{init_session_store, session_store, init_session_infer,
+    session_inferer, resolve_session_id, session_calls, list_sessions}`, and
+    `aimux_core::prelude` session re-exports), `aimux_core::trace::TraceLayer`,
+    and `aimux_provider::LanguageModelMiddleware::wrap_model`.
+  - Pure Rust callers should use `aimux_devtools::devtools::{Devtools,
+    SessionTracker}` (re-exported at the `aimux_devtools` root) with
+    `Devtools::scope(...)` and `aimux_devtools::trace::TraceMiddleware` with
+    `wrap_language_model`.
+- **Extracted developer-tooling modules into `aimux-devtools`** with no
+  compatibility re-exports (RFC-0051 / RFC-0044 C6a, #573):
+  - `aimux_core::devtools::*` → `aimux_devtools::devtools::*` (re-exported at `aimux_devtools::*`)
+  - `aimux_core::recording::*` (including `RecorderFetchObserver::new` / `for_call`) → `aimux_devtools::recording::*`
+  - `aimux_core::replay::*` → `aimux_devtools::replay::*`
+  - `aimux_core::session::*` → `aimux_devtools::session::*`
+  - `aimux_core::trace::*` (`TraceMiddleware`, `TraceOptions`, `DefaultSession`, `RingTraceStore`, etc.) → `aimux_devtools::trace::*`
+  - `aimux_provider_utils::logging::*` (`init_logging`, `configure_logging`, `auto_init_from_env`, `logging_initialized`, `requested_logging_level`, `LoggingFrozen`) → `aimux_devtools::logging::*`
+  - `aimux_core::generate_text::provider_response_body_preference` → `aimux_provider_utils::provider_response_body_preference`
 
 ### Added
 
-- Added Schema 3 transport replay, offline provider assembly, and ops/CLI/Web mock replay (RFC-0048 Step 4):
+- **Decision Model ecosystem expansion (#581, #582, #587)**:
+  - Decoupled shared `/v1/systemone` and `/v1/decisions` codecs into
+    `aimux_providers::decision`, unlocking dual-protocol Decision routing
+    across all `openai_compatible` runtimes and `AzureOpenAIProvider::decision_model()`,
+    and updated `vllm`, `sglang`, and `cloudflare` (`clef-omni`) runtime profiles (#581).
+  - Aligned TypeSafe (`@ai-sdk/typesafe-ai`, `"typesafe"` package + `jev` alias)
+    with multimodal `MultipartForm` image assets and `DecisionState` file parts,
+    and added native Google (`"google.decision"`, `v1beta/decisions`) and Vertex
+    AI (`"google.vertex.decision"`, `v1beta1/.../decisions`) Decision models (#582).
+  - Added Parallel AI `DecisionModelV4` (`@ai-sdk/parallel@3.0.26`:
+    `ParallelDecisionModel`, `ParallelDecisionModelId`,
+    `ParallelDecisionModelOptions`, `ParallelCitation`,
+    `ParallelDecisionProviderMetadata`, `parallel_model_capabilities`) (#587).
+- **Upstream Vercel AI SDK V4 specification & provider alignment (#566, #567, #586)**:
+  - Added `FinishReasonUnified::Interrupted`, `ReasoningEffort::Max`,
+    `StreamPart::Ping`, `VideoData::Uploaded`, `EmbeddingCallOptions.dimensions`,
+    `TranscriptionCallOptions.timestamp_granularities`, `TranscriptionResult.words`,
+    and `GenerateResult.structured_output_text` (#566).
+  - Upgraded 19 providers and bumped 22 Vercel AI SDK upstream pins across OpenAI,
+    Azure, Anthropic, Anthropic-AWS, Amazon Bedrock, Google, Vertex, Mistral,
+    Cohere, Deepgram, xAI, DeepSeek, Groq, and OpenAI-compatible families (#567, #586):
+    - OpenAI & Azure: `prompt_cache_breakpoint` catalog gating, client-side
+      `tool_search` finish-reason mapping, dual-key `providerOptions.{azure,openai}`
+      fallback, and `mai-transcribe-2.5` Azure Speech routing.
+    - Anthropic: fault-tolerant token parsing, per-iteration `cacheCreation`
+      (`ephemeral5mInputTokens` / `ephemeral1hInputTokens`) mapping, truncated
+      client tool-call emission on `max_tokens`, and MCP `authorization_token`
+      redaction in telemetry copies.
+    - Mistral (`mistral-5-flash` / `mistral-5-nano`, `reasoning_tokens`), Cohere
+      (Chat `reasoning_tokens` / `billedUnits` / Rerank 5 `relevantSpans`), and
+      Deepgram (repeated `redact` & multi-value `keyterm` query parameters).
+- **New OpenAI-compatible preset**: added `kunavo` (`create_provider("kunavo", …)`),
+  bringing the catalog to 331 provider names (284 registry presets + 47 vendor
+  packages) (#577).
+- Added Schema 3 transport replay, offline provider assembly, and ops/CLI/Web mock replay (RFC-0048 Step 4, #575):
   - `aimux_devtools::replay`: added `ReplaySession` (`new`, `fetch`, `verify_consumed`, `cancel`, `recording`, `first_error`), `ReplaySummary`, `EXACT_NORMALIZER_VERSION`, `input_has_url_media`, causal `(seq, attempt)` matching under `Exact` (RFC 8259 exact decimal JSON comparison without `f64` rounding, boundary-agnostic MIME multipart comparison, header/query policy normalization) and `Sequential`, and `Immediate` response/terminal replay (`Completed`, `Error` with preserved retryability, `Abandoned` returning `ReplayBeyondRecording` on reads past the recorded end).
   - `aimux_providers`: added `OFFLINE_API_KEY`, `create_offline_provider`, `offline_provider_name`, `offline_provider_names`, `exchange_policy`, and `JevConfig::with_fetch` (`JevConfig.fetch`) for env-isolated offline transport replay.
   - `aimux-ops`: added `HandleKind::ReplayRun` and `replay.session` / `replay.offlineModel` / `replay.offline`, promoted `replay.capabilities` to `Scope::Current`, and wired `aimux_providers::exchange_policy` into recorder and replay operations across all generated bindings.
   - `aimux-replay` / `aimux-web`: restored `aimux-replay --mock` (`--matcher exact|sequential`) and `POST /api/mock/load` + `POST /api/calls` (`mock: true`, `approximate: true` via `ReplaySet::select(Score)` + `Sequential`).
-- Added recording Schema 3 and `ReplaySet` (RFC-0048 Step 3, RFC-0051 §7.1):
+- Added recording Schema 3 and `ReplaySet` (RFC-0048 Step 3, RFC-0051 §7.1, #574):
   - `aimux_provider_utils`: added deny-by-default `ExchangePolicy`,
     `ExchangePolicyLookup`, `HeaderClass`, `baseline_exchange_policy`, and
     `json_would_redact` so recording and transport replay share header
@@ -58,7 +168,7 @@ and update the `recorder.create` / `replay.*` / `Recording` DTO contract and
   (`init_logging`, `configure_logging`, `auto_init_from_env`,
   `logging_initialized`, `requested_logging_level`, `LoggingFrozen`), with a
   dedicated `crate_devtools` budget rule in `quality/size-budgets.json` and
-  Rules 7–11 in `scripts/check_crate_deps.py` (RFC-0051 / RFC-0044 C5b + C6a).
+  Rules 7–11 in `scripts/check_crate_deps.py` (RFC-0051 / RFC-0044 C5b + C6a, #570, #573).
 - Added per-`Owner` `OwnerDevtools` in `aimux-ops` on `HandleRegistry`, closing
   RFC-0039 Gap G-a with owner-isolated recorder, session-store, and inference
   capture, shared `ActiveSessions` wiring for `middleware.create { kind: "trace" }`,
@@ -66,14 +176,14 @@ and update the `recorder.create` / `replay.*` / `Recording` DTO contract and
   offload across `handle.drop`, `recorder.attach`/`stop`, Node
   `drop_handle`/`remember`, and in-flight async call teardown on Tokio worker
   threads, plus deterministic cleanup on `HandleRegistry::release_owner`
-  (RFC-0051 / RFC-0044 C5b).
+  (RFC-0051 / RFC-0044 C5b, #570).
 - Added explicit call-layer observation in `aimux_core::observation` (`CallObserver`,
   `CallScope`, `CallTargetRef`, `OperationKind`, `CallStartEvent`, `CallInput`,
   `CallInputEvent`, `ModelCallEvent`, `CallOutcome`, `CallFinishEvent`) wired
   across all 11 primary operations (`generate_text`, `stream_text`, `decide`,
   `embed`, `generate_image`, `generate_speech`, `generate_video`, `transcribe`,
   `stream_transcribe`, `rerank`, `search`) and `util::retry` (RFC-0051 /
-  RFC-0044 C5a).
+  RFC-0044 C5a, #569).
 - Extended `aimux_provider_utils::DiagnosticScope` with composable RAII
   `with_on_close`, `with_operation_observers`, `inherited_observer_count`,
   `for_operation`, and `sync_scope`, fixed `next_attempt()` reusing `(seq, 1)`'s
@@ -82,70 +192,41 @@ and update the `recorder.create` / `replay.*` / `Recording` DTO contract and
   downloads, added full scoping and stream lifecycle tracking to
   `stream_transcribe`, moved pure redaction helpers into
   `aimux_provider_utils::redaction`, and gated `AIMUX_LOG_BODY` reads behind
-  `tracing::enabled!(TRACE)`.
+  `tracing::enabled!(TRACE)` (#569).
 
 ### Changed
 
+- Unified descriptor-driven registry SSOT across `aimux-providers` and
+  `aimux-ops`: moved `PACKAGE_ID_ALIASES`, `canonical_package_id`, and
+  `known_package_id` into `descriptors.rs`, unified `open_responses`
+  registration, drove `MediaOverlay` dispatch (`bytedance`, `minimax_*`) from
+  `provider_registry.json`, and centralized `reads_ambient_credentials` in
+  `descriptors.rs` (#585, #587).
 - Closed RFC-0039 `D12`, `G-b`, and `G-k`, narrowed `G-c` to `credential.create`
-  only in `aimux-ops` manifest `registeredGaps` (and regenerated manifest
-  artifacts / binding digests), updated RFC-0039 implementation / conformance /
-  coverage-ledger / ops / API / decision docs to reflect 79 operations, 24 handle
-  kinds (`ReplayRun`), `recording` codes `100..=116`, and Schema 3 transport
-  replay, and recorded RFC-0048 §9 non-goals and registered differences in
-  `docs/aisdk-architecture-alignment.md` §9.1 (RFC-0048 Step 5).
+  only in `aimux-ops` manifest `registeredGaps`, updated docs to reflect 79
+  operations, 24 handle kinds (`ReplayRun`), `recording` codes `100..=116`, and
+  Schema 3 transport replay, and recorded RFC-0048 §9 non-goals and registered
+  differences in `docs/aisdk-architecture-alignment.md` §9.1 (RFC-0048 Step 5, #576).
 - Removed `[dev-dependencies] aimux-core` and `tokio/test-util` from
-  `aimux-providers` by refactoring 13 pure protocol test files to call
-  `aimux-provider` traits directly, moving cross-layer `aimux-core` integration
-  tests and `examples/perf_data_plane.rs` into `aimux-ops` (switching the moved
-  `FetchResponse` helpers to `http = "1"` without adding `reqwest` to
-  `aimux-ops` dev-dependencies and adding `"examples/**"` to `aimux-ops`
-  `package.exclude`), removing `ALLOW_PROVIDERS_DEV_DEP_ON_CORE` in
-  `scripts/check_crate_deps.py` so Rule 9 permanently rejects any
-  `aimux-providers` normal/dev/build or transitive dependency on `aimux-core` or
-  `aimux-devtools`, and removing `aimux-core` from `aimux-providers`'s publish
-  wait dependencies in `.github/workflows/release.yml` (RFC-0051 / RFC-0044 C6b).
+  `aimux-providers` and permanently locked Rule 9 in
+  `scripts/check_crate_deps.py` so `aimux-providers` cannot depend on
+  `aimux-core` or `aimux-devtools` (RFC-0051 / RFC-0044 C6b, #573).
 
-### Breaking
+### Fixed
 
-- Replaced recording Schema 1/2 with strict Schema 3 and removed legacy replay
-  types (RFC-0048 Step 3):
-  - `ReplaySet::load` rejects any recording whose `schema != 3` with
-    `ReplayError::UnsupportedRecordingSchema` (`code 106`) and enforces
-    `deny_unknown_fields` plus structural invariants (`InvalidFixture`, `code 107`).
-  - Replaced `CapturePolicy::Full` (`"full"`) with `CapturePolicy::Payload`
-    (`"payload"`) in `aimux-devtools` and `recorder.create`.
-  - Removed Schema 1/2 types and readers, `ProviderRecord`, `MockReplayModel`,
-    `MockDecisionReplayModel`, and `rebuild_provider` /
-    `rebuild_decision_provider` (live replay via registry now resolves
-    `Recording.target.modelRef` directly).
-  - Temporarily removed `aimux-replay --mock` and `aimux-web` mock mode in Step 3
-    (restored via transport-layer `ReplaySession` in RFC-0048 Step 4 before
-    `0.9.0` release).
-- Removed process-wide recording/session globals (`RECORDER`, `SESSION_STORE`,
-  `SESSION_INFERER`, `INFER_ENV_CHECKED`, `AIMUX_SESSION_INFER`), global helpers
-  (`recording::{init_recording, detach_recording_if, recorder, attach_legacy_recorder, RecordingOutcomeStream, StreamOutcome, RecordingStreamPart}`,
-  `session::{init_session_store, session_store, init_session_infer, session_inferer, resolve_session_id, session_calls, list_sessions}`,
-  and `aimux_core::prelude` session re-exports), `aimux_core::trace::TraceLayer`,
-  and `aimux_provider::LanguageModelMiddleware::wrap_model` with no compatibility
-  re-exports (RFC-0051 / RFC-0044 C5b + C6a). Pure Rust callers should use
-  `aimux_devtools::devtools::{Devtools, SessionTracker}` (re-exported at the
-  `aimux_devtools` root) with `Devtools::scope(...)` and
-  `aimux_devtools::trace::TraceMiddleware` with `wrap_language_model`;
-  `aimux-ops` and all 7 language bindings keep wire and DTO compatibility
-  unchanged.
-- Extracted developer-tooling modules out of `aimux-core` and
-  `aimux-provider-utils` into `aimux-devtools`, moved provider rebuild helpers
-  out of `aimux-providers` into `aimux-ops`, and lowered
-  `provider_response_body_preference` into `aimux-provider-utils` with no
-  compatibility re-exports (RFC-0051 / RFC-0044 C6a):
-  - `aimux_core::devtools::*` → `aimux_devtools::devtools::*` (re-exported at `aimux_devtools::*`)
-  - `aimux_core::recording::*` (including `RecorderFetchObserver::new` / `for_call`) → `aimux_devtools::recording::*`
-  - `aimux_core::replay::*` → `aimux_devtools::replay::*`
-  - `aimux_core::session::*` → `aimux_devtools::session::*`
-  - `aimux_core::trace::*` (`TraceMiddleware`, `TraceOptions`, `DefaultSession`, `RingTraceStore`, etc.) → `aimux_devtools::trace::*`
-  - `aimux_provider_utils::logging::*` (`init_logging`, `configure_logging`, `auto_init_from_env`, `logging_initialized`, `requested_logging_level`, `LoggingFrozen`) → `aimux_devtools::logging::*`
-  - `aimux_providers::replay::{rebuild_provider, rebuild_decision_provider}` → moved to `aimux-ops` in C6a and subsequently removed in RFC-0048 Step 3 in favor of `target.modelRef` resolution in `replay.live`
-  - `aimux_core::generate_text::provider_response_body_preference` → `aimux_provider_utils::provider_response_body_preference`
+- Distinguished genuine SSE mid-stream truncation from OpenAI-style gateways
+  terminating cleanly with `data: [DONE]` without `finish_reason` under
+  `strict_stream: true` (`FinishReasonUnified::Interrupted`), and terminated
+  non-recoverable stream errors immediately before `flush()` (#568, #588).
+- Saturated usage token subtractions and clamped `u64` provider counts to avoid
+  underflow/overflow panics (#589, #590, #592).
+- Normalized arbitrary trailing dots in `download_guard` in linear time and
+  rejected empty/dot-only hosts before SSRF / domain-suffix checks (#586).
+- Fixed live transcription WebSocket abort handling in `google`, `vertex`, and
+  `xai`, fixed `MediaOverlay::language_model_with_api` forwarding, fixed Tavily
+  wire keys, and scoped `SearchCallOptions` unsupported-option warnings (#585).
+- Resolved Rust 1.101 `clippy`/`rustdoc` `-D warnings` lints across
+  `aimux-devtools`, `aimux-ops`, and `aimux-provider-utils` (#592).
 
 ## [0.8.1] - 2026-12-08
 
@@ -3425,7 +3506,8 @@ cancellation + timeout control. See [Removed](#removed) for migration.
 - RFC-0011 Go bindings (cgo static link + push callback → channel streaming)
 - RFC-0012 Source dedup (product source 68K → 51K lines, −25%)
 
-[Unreleased]: https://github.com/arcships/aimux/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/arcships/aimux/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/arcships/aimux/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/arcships/aimux/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/arcships/aimux/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/arcships/aimux/compare/v0.6.1...v0.7.0

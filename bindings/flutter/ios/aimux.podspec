@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name             = 'aimux'
-  s.version          = '0.8.1'
-  s.summary          = 'Flutter binding for aimux — unified LLM service layer (Rust core, 327 providers, dart:ffi C ABI)'
+  s.version          = '0.9.0'
+  s.summary          = 'Flutter binding for aimux — unified LLM service layer (Rust core, 331 providers, dart:ffi C ABI)'
   s.description      = <<-DESC
 Aimux is a Rust alternative to the Vercel AI SDK: a unified provider
 interface for LLM applications. This package ships the aimux-ffi dynamic
