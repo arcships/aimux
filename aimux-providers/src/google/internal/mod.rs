@@ -10,4 +10,4 @@ pub(crate) use super::provider::list_models_once;
 pub(crate) use super::transcription::{TranscriptionOptions, parse_offset_seconds};
 #[cfg(feature = "realtime")]
 pub(crate) use super::transcription::{live_stream, validate_live_input_audio_format};
-pub(crate) use super::{GoogleModel, GoogleSpeechModel};
+pub(crate) use super::{GoogleDecisionModel, GoogleModel, GoogleSpeechModel};

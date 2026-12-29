@@ -331,7 +331,7 @@ These providers are **not** name-addressable: `provider("anthropic", ...)` fails
 | `bedrock` | `AmazonBedrockProvider` / `AmazonBedrockProviderSettings` / `create_amazon_bedrock` |
 | `cohere` | `CohereProvider` / `CohereProviderSettings` / `create_cohere` |
 | `google` | `GoogleProvider` / `GoogleProviderSettings` / `create_google` |
-| `jev` | `JevConfig` / `JevProvider` |
+| `jev` | `JevConfig` / `JevProvider` / `TypeSafeAiProvider` / `TypeSafeAiProviderSettings` / `create_typesafe_ai` |
 | `mistral` | `MistralProvider` / `MistralProviderSettings` / `create_mistral` |
 | `openai` | `OpenAIProvider` / `OpenAIProviderSettings` / `create_openai` |
 | `vertex` | `VertexAnthropicProvider` / `VertexAnthropicProviderSettings` / `VertexMaasProviderSettings` / `VertexPartnerProviderSettings` / `VertexProvider` / `VertexProviderSettings` / `VertexXaiProvider` / `VertexXaiProviderSettings` / `create_google_vertex` / `create_google_vertex_anthropic` / `create_google_vertex_maas` / `create_google_vertex_xai` |

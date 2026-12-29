@@ -643,4 +643,138 @@ mod google_vertex_provider_base {
         let seen = only_request(&fetch);
         assert_base_url(&seen, CUSTOM_BASE_URL);
     }
+
+    #[tokio::test]
+    #[serial]
+    async fn should_create_a_decision_model_targeting_location_scoped_decisions_resource() {
+        use aimux_provider::decision_model::{DecisionCallOptions, DecisionModel};
+
+        let _env = clean_environment();
+        for (location, expected_url) in [
+            (
+                "global",
+                "https://aiplatform.googleapis.com/v1beta1/projects/test-project/locations/global/decisions",
+            ),
+            (
+                "us",
+                "https://aiplatform.us.rep.googleapis.com/v1beta1/projects/test-project/locations/us/decisions",
+            ),
+            (
+                "eu",
+                "https://aiplatform.eu.rep.googleapis.com/v1beta1/projects/test-project/locations/eu/decisions",
+            ),
+        ] {
+            let fetch = MockFetch::new(vec![]);
+            let model = provider(settings(location, &fetch)).decision("gemini-decision-2");
+            assert_eq!(model.provider(), "google.vertex.decision");
+            assert_eq!(model.model_id(), "gemini-decision-2");
+            let opts: DecisionCallOptions = serde_json::from_value(json!({
+                "state": [{ "type": "text", "text": "hello" }],
+                "questions": { "ok": { "type": "boolean", "instructions": "ok?" } }
+            }))
+            .unwrap();
+            let _ = model.do_decide(&opts).await;
+            let seen = only_request(&fetch);
+            assert_eq!(seen.url, expected_url);
+            assert_provider_headers(&seen);
+        }
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn should_reject_express_mode_for_decision_models() {
+        use aimux_provider::decision_model::{DecisionCallOptions, DecisionModel};
+
+        let _env = clean_environment();
+        let fetch = MockFetch::new(vec![]);
+        let model = provider(express_settings(&fetch)).decision("gemini-decision-2");
+        let opts: DecisionCallOptions = serde_json::from_value(json!({
+            "state": [{ "type": "text", "text": "hello" }],
+            "questions": { "ok": { "type": "boolean", "instructions": "ok?" } }
+        }))
+        .unwrap();
+        let error = model.do_decide(&opts).await.unwrap_err();
+        assert!(
+            matches!(&error, AiMuxError::InvalidArgument { .. }),
+            "{error:?}"
+        );
+        assert!(
+            error.to_string().contains(
+                "Google Vertex decision models do not support Express Mode API keys. Use standard Google Cloud credentials instead."
+            ),
+            "{error}"
+        );
+        assert!(fetch.seen().is_empty());
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn should_resolve_vertex_decision_namespaces_and_metadata() {
+        use aimux_provider::decision_model::DecisionCallOptions;
+        use aimux_provider::types::Warning;
+
+        let _env = clean_environment();
+        let response = json!({
+            "answers": {
+                "department": {
+                    "confidence": 0.86,
+                    "choice": "billing",
+                    "probabilities": { "billing": 0.86, "technical": 0.14 },
+                    "type": "choice"
+                }
+            },
+            "usage": { "total_input_tokens": 10, "total_output_tokens": 0, "total_tokens": 10 }
+        });
+        let fetch = MockFetch::new(vec![Canned::json(&response)]);
+        let vmodel = provider(settings("global", &fetch))
+            .decision_model("gemini-decision-2")
+            .expect("vertex provides decision models")
+            .unwrap();
+        assert_eq!(vmodel.provider(), "google.vertex.decision");
+
+        let opts: DecisionCallOptions = serde_json::from_value(json!({
+            "state": [{ "type": "text", "text": "Check files" }],
+            "questions": {
+                "department": {
+                    "type": "choice",
+                    "instructions": "Pick team",
+                    "criteria": { "billing": "Charges", "technical": "Bugs" }
+                }
+            },
+            "providerOptions": {
+                "googleVertex": {
+                    "mediaResolution": "low",
+                    "cachedContent": "cache-id",
+                    "files": [
+                        { "mediaType": "image/png", "data": "AQID" },
+                        { "mediaType": "image/png", "data": "AQID", "resolution": "ultra_high" }
+                    ]
+                },
+                "google": { "mediaResolution": "high" }
+            }
+        }))
+        .unwrap();
+        let result = vmodel.do_decide(&opts).await.unwrap();
+        let seen = only_request(&fetch);
+        assert_eq!(
+            seen.url,
+            "https://aiplatform.googleapis.com/v1beta1/projects/test-project/locations/global/decisions"
+        );
+        assert_eq!(seen.json_body()["input"][1]["resolution"], "low");
+        assert_eq!(seen.json_body()["input"][2]["resolution"], "ultra_high");
+        assert_eq!(
+            result.warnings,
+            vec![Warning::Unsupported {
+                feature: "providerOptions.googleVertex.cachedContent".into(),
+                details: None,
+            }]
+        );
+        let meta = result.provider_metadata.as_ref().unwrap();
+        assert!(meta.contains_key("googleVertex"));
+        assert!(meta.contains_key("vertex"));
+        assert_eq!(
+            meta["googleVertex"]["confidence"]["department"],
+            json!(0.86)
+        );
+    }
 }

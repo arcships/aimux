@@ -2,6 +2,7 @@
 
 mod convert_to_messages;
 mod convert_usage;
+mod decision;
 mod embedding_model;
 mod error;
 mod evaluation;
