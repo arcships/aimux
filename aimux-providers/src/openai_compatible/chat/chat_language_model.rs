@@ -27,7 +27,7 @@ use aimux_provider::shared::{
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::tool::RawToolCall;
 use aimux_provider::types::{FinishReason, FinishReasonUnified, Usage, Warning};
-use aimux_provider_utils::{Transformer, generate_id, pipe_through};
+use aimux_provider_utils::{SseFrame, Transformer, generate_id, pipe_through};
 use async_trait::async_trait;
 use futures::future::BoxFuture;
 use serde_json::{Map, Value, json};
@@ -36,8 +36,8 @@ use crate::openai_compatible::CompatModelConfig;
 use crate::openai_compatible::error::{ErrorStructure, default_error_structure};
 use crate::openai_compatible::utils::to_camel_case;
 use crate::stream::{
-    ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext, ToolCallDelta,
-    strict_error,
+    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
+    FINISH_OTHER, SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta, strict_error,
 };
 
 use super::api_types::{ChatCompletionResponse, StreamChunk, UsageResponse};
@@ -651,7 +651,7 @@ impl LanguageModel for OpenAICompatibleChatModel {
         let resp = aimux_provider_utils::post_json_to_api(
             http,
             body.clone(),
-            aimux_provider_utils::create_event_source_response_handler::<Value>(),
+            aimux_provider_utils::create_framed_event_source_response_handler::<Value>(),
             self.config.failed_response_handler(),
         )
         .await?;
@@ -703,6 +703,8 @@ struct OpenAICompatibleChatStream {
 
     text_started: bool,
     reasoning_started: bool,
+    has_output: bool,
+    sse_end: SseStreamEnd,
     final_usage_raw: Option<Value>,
     final_usage_parsed: Option<UsageResponse>,
     final_finish_reason: Option<FinishReason>,
@@ -725,11 +727,11 @@ pub(crate) fn chat_test_stream(
     metadata_key: &str,
     generate_id: std::sync::Arc<dyn Fn() -> String + Send + Sync>,
 ) -> impl Transformer<Input = Result<Value, AiMuxError>, Output = StreamPart> {
-    OpenAICompatibleChatStream {
+    crate::stream::testing::value_stream(OpenAICompatibleChatStream {
         metadata_key: metadata_key.to_string(),
         tool_calls: ChatToolCalls::new(generate_id),
         ..OpenAICompatibleChatStream::default()
-    }
+    })
 }
 
 impl OpenAICompatibleChatStream {
@@ -742,19 +744,35 @@ impl OpenAICompatibleChatStream {
 }
 
 impl Transformer for OpenAICompatibleChatStream {
-    type Input = Result<Value, AiMuxError>;
+    type Input = Result<SseFrame<Value>, AiMuxError>;
     type Output = StreamPart;
 
     fn start(&mut self, controller: &mut Controller) {
         self.ctx.start(controller);
     }
 
-    fn transform(&mut self, event: Result<Value, AiMuxError>, controller: &mut Controller) {
+    fn transform(
+        &mut self,
+        event: Result<SseFrame<Value>, AiMuxError>,
+        controller: &mut Controller,
+    ) {
         let parsed = match event {
-            Ok(parsed) => parsed,
+            Ok(SseFrame::Data(parsed)) => parsed,
+            Ok(SseFrame::Done) => {
+                self.sse_end = SseStreamEnd::Done;
+                return;
+            }
+            Ok(SseFrame::TruncatedFrame) => {
+                self.sse_end = SseStreamEnd::TruncatedFrame;
+                return;
+            }
             Err(error) => {
+                let recoverable = error.is_recoverable_stream_error();
                 self.final_finish_reason = Some(FINISH_ERROR);
                 controller.enqueue(StreamPart::Error { error });
+                if !recoverable {
+                    controller.terminate();
+                }
                 return;
             }
         };
@@ -861,6 +879,9 @@ impl Transformer for OpenAICompatibleChatStream {
             for part in delta_content {
                 match part {
                     GenerateContent::Reasoning(ReasoningOutput { text, .. }) => {
+                        if !text.is_empty() {
+                            self.has_output = true;
+                        }
                         if self.text_started {
                             controller.text_end(TEXT_ID);
                             self.text_started = false;
@@ -872,6 +893,9 @@ impl Transformer for OpenAICompatibleChatStream {
                         controller.reasoning_delta(REASONING_ID, text);
                     }
                     GenerateContent::Text { text, .. } => {
+                        if !text.is_empty() {
+                            self.has_output = true;
+                        }
                         if self.reasoning_started {
                             controller.reasoning_end(REASONING_ID);
                             self.reasoning_started = false;
@@ -976,11 +1000,17 @@ impl Transformer for OpenAICompatibleChatStream {
     }
 
     fn flush(mut self, controller: &mut Controller) {
-        if self.ctx.fail_without_terminal(
-            self.final_finish_reason.is_some(),
-            "a finish_reason",
+        let flush_mode = self.ctx.check_chat_stream_terminal(
+            ChatStreamTerminalState {
+                terminal_seen: self.final_finish_reason.is_some(),
+                sse_end: self.sse_end,
+                has_output: self.has_output,
+                has_tool_calls: !self.tool_calls.is_empty() || !self.pending.is_empty(),
+                has_incomplete_tool_arguments: self.tool_calls.has_incomplete_arguments(),
+            },
             controller,
-        ) {
+        );
+        if flush_mode == StrictChatFlush::Failed {
             return;
         }
         // Strict stream mode: the finish_reason agrees with the tool calls
@@ -1037,15 +1067,20 @@ impl Transformer for OpenAICompatibleChatStream {
             metadata.entry(self.metadata_key).or_default(),
         );
 
-        if self.final_finish_reason.is_none() {
-            controller.enqueue(StreamPart::Error {
-                error: AiMuxError::invalid_response_data(
-                    "Response stream ended without a finish reason.".to_string(),
-                ),
-            });
-        }
+        let finish_reason = match self.final_finish_reason {
+            Some(reason) => reason,
+            None if flush_mode == StrictChatFlush::RecoverInterrupted => FINISH_INTERRUPTED,
+            None => {
+                controller.enqueue(StreamPart::Error {
+                    error: AiMuxError::invalid_response_data(
+                        "Response stream ended without a finish reason.".to_string(),
+                    ),
+                });
+                FINISH_ERROR
+            }
+        };
         controller.enqueue(StreamPart::Finish {
-            finish_reason: self.final_finish_reason.unwrap_or(FINISH_ERROR),
+            finish_reason,
             usage: self.chat.convert_usage(self.final_usage_raw.as_ref()),
             provider_metadata: Some(metadata),
         });

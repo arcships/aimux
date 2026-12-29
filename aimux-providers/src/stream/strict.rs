@@ -11,7 +11,7 @@
 //!   an error part of its own;
 //! - a client tool call (not provider-executed) is held back until `Finish`
 //!   and delivered right before it, or dropped when the stream finishes
-//!   with an error or fails;
+//!   with `Error` or `Interrupted`, or fails;
 //! - a tool-input part for a client tool call that already completed fails
 //!   the stream (#474).
 //!
@@ -207,7 +207,10 @@ impl Transformer for StrictParts {
             StreamPart::Finish {
                 ref finish_reason, ..
             } => {
-                if finish_reason.unified == FinishReasonUnified::Error {
+                if matches!(
+                    finish_reason.unified,
+                    FinishReasonUnified::Error | FinishReasonUnified::Interrupted
+                ) {
                     self.held.clear();
                 } else {
                     for call in self.held.drain(..) {

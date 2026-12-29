@@ -8,9 +8,10 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use aimux_provider::{AbortSignal, AiMuxError};
 use aimux_provider_utils::{
-    HttpBody, HttpRequest, ProviderErrorParts, create_binary_response_handler,
-    create_event_source_response_handler, create_json_bytes_response_handler,
-    create_json_error_response_handler, create_json_response_handler, get_from_api,
+    HttpBody, HttpRequest, ProviderErrorParts, SseFrame, create_binary_response_handler,
+    create_event_source_response_handler, create_framed_event_source_response_handler,
+    create_json_bytes_response_handler, create_json_error_response_handler,
+    create_json_response_handler, create_raw_framed_event_source_response_handler, get_from_api,
     post_json_to_api, post_to_api,
 };
 
@@ -748,4 +749,177 @@ async fn oversize_json_success_body_is_rejected() {
         "expected the size-limit error, got: {}",
         detail.message
     );
+}
+
+#[tokio::test]
+async fn framed_event_source_distinguishes_done_clean_eof_and_truncated_frame() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    // 1. Clean `[DONE]` yields `SseFrame::Done` and stops without waiting for EOF (#396).
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (release, released) = tokio::sync::oneshot::channel::<()>();
+    tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = vec![0u8; 8192];
+        let _ = socket.read(&mut buffer).await;
+        let events = "data: {\"value\":\"one\"}\n\ndata: [DONE]\n\ndata: {\"value\":\"after\"}\n\n";
+        let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n";
+        let chunk = format!("{head}{:x}\r\n{events}\r\n", events.len());
+        socket.write_all(chunk.as_bytes()).await.unwrap();
+        socket.flush().await.unwrap();
+        let _ = released.await;
+    });
+
+    let output = post_to_api(
+        request(format!("http://{address}")),
+        HttpBody::Json(json!({})),
+        create_framed_event_source_response_handler::<Reply>(),
+        failed_response_handler(),
+    )
+    .await
+    .unwrap();
+    let frames = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        output.value.collect::<Vec<_>>(),
+    )
+    .await
+    .expect("framed stream must end at [DONE] without waiting for EOF")
+    .into_iter()
+    .collect::<Result<Vec<_>, _>>()
+    .unwrap();
+    let _ = release.send(());
+    assert_eq!(
+        frames,
+        vec![
+            SseFrame::Data(Reply {
+                value: "one".into()
+            }),
+            SseFrame::Done,
+        ]
+    );
+
+    // 2. Clean EOF at event boundary (including trailing comment or whitespace) emits neither Done nor TruncatedFrame.
+    for body in [
+        "data: {\"value\":\"one\"}\n\n",
+        "data: {\"value\":\"one\"}\n\n: keep-alive\n",
+        "data: {\"value\":\"one\"}\n\n   \n",
+        "data: {\"value\":\"one\"}\r\n\r\n: comment",
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-type", "text/event-stream")
+                    .set_body_string(body),
+            )
+            .mount(&server)
+            .await;
+        let output = post_json_to_api(
+            request(server.uri()),
+            json!({}),
+            create_framed_event_source_response_handler::<Reply>(),
+            failed_response_handler(),
+        )
+        .await
+        .unwrap();
+        let frames = output
+            .value
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(
+            frames,
+            vec![SseFrame::Data(Reply {
+                value: "one".into()
+            })],
+            "body: {body:?}"
+        );
+    }
+
+    // 3. Truncated trailing `data:` frame (mid-JSON, single newline, unterminated [DONE], or BOM + truncated) emits TruncatedFrame.
+    for (body, expect_first) in [
+        (
+            b"data: {\"value\":\"one\"}\n\ndata: {\"value\":\"two".as_slice(),
+            true,
+        ),
+        (
+            b"data: {\"value\":\"one\"}\n\ndata: {\"value\":\"two\"}\n".as_slice(),
+            true,
+        ),
+        (
+            b"data: {\"value\":\"one\"}\n\ndata: [DONE]".as_slice(),
+            true,
+        ),
+        (b"\xef\xbb\xbfdata: {\"value\":\"cut".as_slice(), false),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-type", "text/event-stream")
+                    .set_body_bytes(body),
+            )
+            .mount(&server)
+            .await;
+        let output = post_json_to_api(
+            request(server.uri()),
+            json!({}),
+            create_raw_framed_event_source_response_handler(),
+            failed_response_handler(),
+        )
+        .await
+        .unwrap();
+        let frames = output
+            .value
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        let expected = if expect_first {
+            vec![
+                SseFrame::Data("{\"value\":\"one\"}".into()),
+                SseFrame::TruncatedFrame,
+            ]
+        } else {
+            vec![SseFrame::TruncatedFrame]
+        };
+        assert_eq!(
+            frames,
+            expected,
+            "body: {:?}",
+            String::from_utf8_lossy(body)
+        );
+    }
+
+    // 4. Invalid UTF-8 in a complete frame ends with Err(ApiCall) and does not emit TruncatedFrame after it.
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/event-stream")
+                .set_body_bytes(
+                    b"data: {\"value\":\"one\"}\n\ndata: \xff\n\ndata: {\"cut".as_slice(),
+                ),
+        )
+        .mount(&server)
+        .await;
+    let output = post_json_to_api(
+        request(server.uri()),
+        json!({}),
+        create_raw_framed_event_source_response_handler(),
+        failed_response_handler(),
+    )
+    .await
+    .unwrap();
+    let items: Vec<_> = output.value.collect().await;
+    assert_eq!(items.len(), 2, "{items:?}");
+    assert_eq!(
+        items[0].as_ref().unwrap(),
+        &SseFrame::Data("{\"value\":\"one\"}".into())
+    );
+    assert!(matches!(items[1], Err(AiMuxError::ApiCall(_))));
 }

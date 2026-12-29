@@ -27,6 +27,8 @@
 use std::error::Error as StdError;
 use std::marker::PhantomData;
 use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll, ready};
 
 use bytes::Bytes;
@@ -115,6 +117,113 @@ enum SseInputError<E> {
     EventTooLarge { max_event_size: usize },
 }
 
+/// Tracks whether the current uncommitted SSE event block contains a non-empty
+/// `data:` line, so framed consumers can distinguish a truncated trailing frame
+/// from a clean EOF at an event boundary (or trailing comments/whitespace).
+#[derive(Default)]
+struct PendingDataTracker {
+    /// 0 = start of stream, 1 = saw 0xEF, 2 = saw 0xEF 0xBB, 3 = BOM checked.
+    bom_stage: u8,
+    after_cr: bool,
+    line: LineState,
+    block_has_data: bool,
+}
+
+#[derive(Default)]
+enum LineState {
+    #[default]
+    Empty,
+    /// Matched the prefix of `"data:"` (`1..=4` bytes).
+    MatchingData(u8),
+    /// Matched `"data:"`; waiting for non-whitespace payload bytes.
+    DataAfterColon,
+    /// Matched `"data:"` with non-whitespace payload.
+    DataNonEmpty,
+    /// Non-`data:` line (comment `:...`, `event:`, `id:`, whitespace, etc.).
+    Other,
+}
+
+impl PendingDataTracker {
+    fn feed(&mut self, bytes: &[u8]) {
+        const DATA_PREFIX: &[u8] = b"data:";
+        for &byte in bytes {
+            match self.bom_stage {
+                0 => {
+                    if byte == 0xEF {
+                        self.bom_stage = 1;
+                        continue;
+                    }
+                    self.bom_stage = 3;
+                }
+                1 => {
+                    if byte == 0xBB {
+                        self.bom_stage = 2;
+                        continue;
+                    }
+                    self.bom_stage = 3;
+                    self.line = LineState::Other;
+                }
+                2 => {
+                    if byte == 0xBF {
+                        self.bom_stage = 3;
+                        continue;
+                    }
+                    self.bom_stage = 3;
+                    self.line = LineState::Other;
+                }
+                _ => {}
+            }
+
+            if byte == b'\n' && self.after_cr {
+                self.after_cr = false;
+                continue;
+            }
+            if byte == b'\n' || byte == b'\r' {
+                self.after_cr = byte == b'\r';
+                if matches!(self.line, LineState::Empty) {
+                    self.block_has_data = false;
+                } else {
+                    self.line = LineState::Empty;
+                }
+                continue;
+            }
+
+            self.after_cr = false;
+            match self.line {
+                LineState::Empty => {
+                    self.line = if byte == b'd' {
+                        LineState::MatchingData(1)
+                    } else {
+                        LineState::Other
+                    };
+                }
+                LineState::MatchingData(matched) => {
+                    if byte == DATA_PREFIX[matched as usize] {
+                        self.line = if matched == 4 {
+                            LineState::DataAfterColon
+                        } else {
+                            LineState::MatchingData(matched + 1)
+                        };
+                    } else {
+                        self.line = LineState::Other;
+                    }
+                }
+                LineState::DataAfterColon => {
+                    if !byte.is_ascii_whitespace() {
+                        self.line = LineState::DataNonEmpty;
+                        self.block_has_data = true;
+                    }
+                }
+                LineState::DataNonEmpty | LineState::Other => {}
+            }
+        }
+    }
+
+    fn has_pending_data(&self) -> bool {
+        self.block_has_data
+    }
+}
+
 pin_project! {
     /// Tracks the bytes of the event currently being buffered and fails the
     /// input stream before they exceed `max_event_size`.
@@ -128,6 +237,8 @@ pin_project! {
         // The previous byte was `\r`, whose `\n` belongs to the same break.
         after_cr: bool,
         finished: bool,
+        tracker: PendingDataTracker,
+        pending_data: Option<Arc<AtomicBool>>,
     }
 }
 
@@ -144,12 +255,20 @@ where
             return Poll::Ready(None);
         }
         match ready!(this.inner.as_mut().poll_next(cx)) {
-            None => Poll::Ready(None),
+            None => {
+                if let Some(flag) = this.pending_data.as_ref() {
+                    flag.store(this.tracker.has_pending_data(), Ordering::Release);
+                }
+                Poll::Ready(None)
+            }
             Some(Err(error)) => {
                 *this.finished = true;
                 Poll::Ready(Some(Err(SseInputError::Transport(error))))
             }
             Some(Ok(bytes)) => {
+                if this.pending_data.is_some() {
+                    this.tracker.feed(&bytes);
+                }
                 let mut buffered = *this.buffered;
                 for byte in bytes.iter().copied() {
                     buffered += 1;
@@ -223,9 +342,32 @@ where
                 at_line_start: false,
                 after_cr: false,
                 finished: false,
+                tracker: PendingDataTracker::default(),
+                pending_data: None,
             }),
             _err: PhantomData,
         }
+    }
+
+    /// Decode with the default single-event limit and record whether a
+    /// non-empty `data:` frame remained buffered without a terminating blank
+    /// line when the input byte stream hit EOF.
+    pub(crate) fn new_with_truncation_flag(stream: S) -> (Self, Arc<AtomicBool>) {
+        let flag = Arc::new(AtomicBool::new(false));
+        let sse = Self {
+            inner: SseByteStream::new(SizeLimited {
+                inner: stream,
+                max_event_size: DEFAULT_MAX_EVENT_SIZE,
+                buffered: 0,
+                at_line_start: false,
+                after_cr: false,
+                finished: false,
+                tracker: PendingDataTracker::default(),
+                pending_data: Some(Arc::clone(&flag)),
+            }),
+            _err: PhantomData,
+        };
+        (sse, flag)
     }
 }
 

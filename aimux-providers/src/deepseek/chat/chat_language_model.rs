@@ -12,8 +12,8 @@ use aimux_provider::options::{CallOptions, ResponseFormat};
 use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
 use aimux_provider::shared::{RequestInfo, ResponseInfo, StreamResponseInfo, provider_namespace};
 use aimux_provider::stream_part::StreamPart;
-use aimux_provider::types::{FinishReason, FinishReasonUnified, ReasoningEffort, Warning};
-use aimux_provider_utils::{Transformer, generate_id, pipe_through};
+use aimux_provider::types::{FinishReason, ReasoningEffort, Warning};
+use aimux_provider_utils::{SseFrame, Transformer, generate_id, pipe_through};
 
 use super::chat_api_types::{ChatChunk, ChatResponse};
 use super::chat_language_model_options::{
@@ -25,7 +25,10 @@ use super::is_v4_model::is_deepseek_v4_model;
 use super::map_finish_reason::map_deepseek_finish_reason;
 use super::prepare_tools::prepare_tools;
 use crate::shared::EndpointConfig;
-use crate::stream::{ChatToolCalls, Controller, Emit, FINISH_ERROR, StreamContext, ToolCallDelta};
+use crate::stream::{
+    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
+    SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta,
+};
 
 /// What a DeepSeek chat model needs to talk to the API (`DeepSeekChatConfig`).
 pub(crate) struct DeepSeekChatConfig {
@@ -484,7 +487,7 @@ impl LanguageModel for DeepSeekChatLanguageModel {
         let resp = aimux_provider_utils::post_json_to_api(
             exchange.request(endpoint.clone(), options),
             body.clone(),
-            aimux_provider_utils::create_event_source_response_handler::<Value>(),
+            aimux_provider_utils::create_framed_event_source_response_handler::<Value>(),
             super::chat_api_types::deepseek_failed_response_handler(),
         )
         .await?;
@@ -526,6 +529,8 @@ struct DeepSeekChatStream {
     metadata_emitted: bool,
     is_active_reasoning: bool,
     is_active_text: bool,
+    has_output: bool,
+    sse_end: SseStreamEnd,
     response_object: Option<String>,
     choice_index: Option<u32>,
     message_role: Option<String>,
@@ -544,16 +549,28 @@ impl DeepSeekChatStream {
 }
 
 impl Transformer for DeepSeekChatStream {
-    type Input = Result<Value, AiMuxError>;
+    type Input = Result<SseFrame<Value>, AiMuxError>;
     type Output = StreamPart;
 
     fn start(&mut self, controller: &mut Controller) {
         self.ctx.start(controller);
     }
 
-    fn transform(&mut self, event: Result<Value, AiMuxError>, controller: &mut Controller) {
+    fn transform(
+        &mut self,
+        event: Result<SseFrame<Value>, AiMuxError>,
+        controller: &mut Controller,
+    ) {
         let parsed = match event {
-            Ok(parsed) => parsed,
+            Ok(SseFrame::Data(parsed)) => parsed,
+            Ok(SseFrame::Done) => {
+                self.sse_end = SseStreamEnd::Done;
+                return;
+            }
+            Ok(SseFrame::TruncatedFrame) => {
+                self.sse_end = SseStreamEnd::TruncatedFrame;
+                return;
+            }
             Err(error) => {
                 if error.is_recoverable_stream_error() {
                     controller.enqueue_error(error);
@@ -657,6 +674,7 @@ impl Transformer for DeepSeekChatStream {
             .reasoning_content
             .filter(|reasoning| !reasoning.is_empty())
         {
+            self.has_output = true;
             if !self.is_active_reasoning {
                 controller.reasoning_start("reasoning-0");
                 self.is_active_reasoning = true;
@@ -665,6 +683,7 @@ impl Transformer for DeepSeekChatStream {
         }
 
         if let Some(text) = delta.content.filter(|text| !text.is_empty()) {
+            self.has_output = true;
             if !self.is_active_text {
                 controller.text_start("txt-0");
                 self.is_active_text = true;
@@ -699,11 +718,17 @@ impl Transformer for DeepSeekChatStream {
     }
 
     fn flush(mut self, controller: &mut Controller) {
-        if self.ctx.fail_without_terminal(
-            self.finish_reason.is_some(),
-            "a finish_reason",
+        if self.ctx.check_chat_stream_terminal(
+            ChatStreamTerminalState {
+                terminal_seen: self.finish_reason.is_some(),
+                sse_end: self.sse_end,
+                has_output: self.has_output,
+                has_tool_calls: !self.tool_calls.is_empty(),
+                has_incomplete_tool_arguments: self.tool_calls.has_incomplete_arguments(),
+            },
             controller,
-        ) {
+        ) == StrictChatFlush::Failed
+        {
             return;
         }
         self.end_active_reasoning(controller);
@@ -758,10 +783,7 @@ impl Transformer for DeepSeekChatStream {
             metadata.insert("systemFingerprint".into(), json!(system_fingerprint));
         }
         controller.enqueue(StreamPart::Finish {
-            finish_reason: self.finish_reason.unwrap_or(FinishReason {
-                unified: FinishReasonUnified::Interrupted,
-                raw: None,
-            }),
+            finish_reason: self.finish_reason.unwrap_or(FINISH_INTERRUPTED),
             usage: convert_deepseek_usage(self.usage.as_ref()),
             provider_metadata: Some(
                 provider_namespace(&self.provider_options_name, Value::Object(metadata))

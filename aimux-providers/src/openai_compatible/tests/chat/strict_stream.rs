@@ -9,9 +9,42 @@ use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::LanguageModel;
 use aimux_provider::stream_part::StreamPart;
 
-use crate::test_support::mock_fetch::MockFetch;
+use crate::test_support::mock_fetch::{Canned, MockFetch};
 
 use super::super::support::{options, provider, stream_response};
+
+/// The parts of the stream for a raw SSE byte body.
+async fn run_raw(body: &[u8], strict: bool) -> Vec<String> {
+    let fetch = MockFetch::new(vec![Canned {
+        status: 200,
+        headers: vec![("content-type".into(), "text/event-stream".into())],
+        body: body.to_vec(),
+    }]);
+    let mut options = options();
+    options.strict_stream = Some(strict);
+    provider(&fetch)
+        .chat("test-model")
+        .do_stream(&options)
+        .await
+        .expect("stream")
+        .stream
+        .filter_map(|item| async move {
+            match item {
+                Ok(StreamPart::TextDelta { delta, .. }) => Some(format!("text {delta}")),
+                Ok(StreamPart::ReasoningDelta { delta, .. }) => Some(format!("reasoning {delta}")),
+                Ok(StreamPart::ToolCall(call)) => Some(format!("tool-call {}", call.tool_call_id)),
+                Ok(StreamPart::Finish { finish_reason, .. }) => {
+                    Some(format!("finish {:?}", finish_reason.unified))
+                }
+                Ok(StreamPart::StreamStart { .. }) => None,
+                Ok(part) => Some(serde_json::to_value(&part).unwrap()["type"].to_string()),
+                Err(AiMuxError::Other { message, .. }) => Some(format!("failed: {message}")),
+                Err(other) => Some(format!("other error: {other:?}")),
+            }
+        })
+        .collect()
+        .await
+}
 
 /// The parts of the stream for `chunks`, as part types; a text delta is
 /// `text <delta>`, a tool call `tool-call <id>` and a failure
@@ -192,4 +225,129 @@ async fn a_delta_after_the_finish_reason_fails() {
             ]
         );
     }
+}
+
+#[tokio::test]
+async fn strict_stream_recovers_clean_done_missing_finish_reason_for_text_and_reasoning() {
+    let text_done = concat!(
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello\"},\"finish_reason\":null}]}\n\n",
+        "data: [DONE]\n\n"
+    );
+    assert_eq!(
+        run_raw(text_done.as_bytes(), true).await,
+        [
+            "\"text-start\"",
+            "text Hello",
+            "\"text-end\"",
+            "finish Interrupted"
+        ]
+    );
+    // Non-strict keeps upstream @ai-sdk/openai-compatible Error + Finish(Error).
+    assert_eq!(
+        run_raw(text_done.as_bytes(), false).await,
+        [
+            "\"text-start\"",
+            "text Hello",
+            "\"text-end\"",
+            "\"error\"",
+            "finish Error"
+        ]
+    );
+
+    let reasoning_done = concat!(
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"think\"},\"finish_reason\":null}]}\n\n",
+        "data: [DONE]\n\n"
+    );
+    assert_eq!(
+        run_raw(reasoning_done.as_bytes(), true).await,
+        [
+            "\"reasoning-start\"",
+            "reasoning think",
+            "\"reasoning-end\"",
+            "finish Interrupted"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn strict_stream_fails_on_eof_truncation_empty_or_tool_calls_without_finish_reason() {
+    let text_chunk = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hello\"},\"finish_reason\":null}]}\n\n";
+
+    // Bare EOF (including trailing comment or whitespace) fails with missing [DONE].
+    for body in [
+        text_chunk.to_string(),
+        format!("{text_chunk}: keep-alive\n"),
+        format!("{text_chunk}   \n"),
+    ] {
+        assert_eq!(
+            last(&run_raw(body.as_bytes(), true).await),
+            "failed: Strict stream: the stream ended without a finish_reason or [DONE]",
+            "body: {body:?}"
+        );
+    }
+
+    // Truncated trailing SSE frame fails specifically as mid-SSE-frame.
+    for body in [
+        format!("{text_chunk}data: {{\"choices\":[{{\"delta\":{{\"content\":\"cut"),
+        format!("{text_chunk}data: {{\"choices\":[{{\"delta\":{{\"content\":\"cut\"}}]}}\n"),
+        format!("{text_chunk}data: [DONE]"),
+    ] {
+        assert_eq!(
+            last(&run_raw(body.as_bytes(), true).await),
+            "failed: Strict stream: the stream ended mid-SSE-frame without a finish_reason",
+            "body: {body:?}"
+        );
+    }
+
+    // Empty stream or empty content delta with [DONE] fails as no output.
+    for body in [
+        "data: [DONE]\n\n",
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: [DONE]\n\n",
+    ] {
+        assert_eq!(
+            last(&run_raw(body.as_bytes(), true).await),
+            "failed: Strict stream: the stream ended without output or a finish_reason",
+            "body: {body:?}"
+        );
+    }
+
+    // Tool call with complete arguments + [DONE] without finish_reason fails and drops the call.
+    let complete_tool_trace = run(&[tool_delta(0, Some("call-1"), Some("lookup"))], true).await;
+    assert_eq!(
+        last(&complete_tool_trace),
+        "failed: Strict stream: the stream ended without a finish_reason"
+    );
+    assert!(
+        !complete_tool_trace
+            .iter()
+            .any(|part| part.starts_with("tool-call")),
+        "{complete_tool_trace:?}"
+    );
+
+    // Tool call with incomplete JSON arguments + [DONE] without finish_reason fails and drops the call.
+    let incomplete_tool_chunk = json!({
+        "choices": [{
+            "index": 0,
+            "delta": {
+                "tool_calls": [{
+                    "index": 0,
+                    "id": "call-1",
+                    "type": "function",
+                    "function": {"name": "lookup", "arguments": "{\"city\":"}
+                }]
+            },
+            "finish_reason": null
+        }]
+    });
+    let incomplete_tool_trace = run(&[incomplete_tool_chunk], true).await;
+    assert_eq!(
+        last(&incomplete_tool_trace),
+        "failed: Strict stream: the stream ended with incomplete tool call arguments and without a finish_reason"
+    );
+    assert!(
+        !incomplete_tool_trace
+            .iter()
+            .any(|part| part.starts_with("tool-call")),
+        "{incomplete_tool_trace:?}"
+    );
 }

@@ -540,12 +540,26 @@ pub fn parse_sse_json<'a, T: serde::Deserialize<'a>>(data: &'a str) -> Result<T,
     serde_json::from_str(data).map_err(|error| event_json_parse_error(data, error))
 }
 
-fn raw_event_source_stream(
+/// One frame from a framed SSE response stream, preserving stream-ending
+/// provenance (`[DONE]` vs truncated trailing `data:` frame vs clean EOF).
+#[doc(hidden)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SseFrame<T> {
+    /// A parsed SSE `data:` payload.
+    Data(T),
+    /// An explicit `data: [DONE]` sentinel frame.
+    Done,
+    /// EOF reached while a non-empty `data:` frame remained buffered without
+    /// a terminating blank line.
+    TruncatedFrame,
+}
+
+fn raw_framed_event_source_stream(
     input: ResponseHandlerInput,
     body_source: RequestBodySource,
 ) -> (
     std::collections::HashMap<String, String>,
-    impl futures::Stream<Item = Result<String, AiMuxError>> + Send + 'static,
+    impl futures::Stream<Item = Result<SseFrame<String>, AiMuxError>> + Send + 'static,
 ) {
     let headers = extract_response_headers(input.response.headers());
     let output_headers = headers.clone();
@@ -574,14 +588,16 @@ fn raw_event_source_stream(
     let stream_url = url;
     let stream_request_values = redacted_body;
     let stream = async_stream::stream! {
-        let events = SseStream::new(body);
+        let (events, pending_data) = SseStream::new_with_truncation_flag(body);
         futures::pin_mut!(events);
+        let mut terminated = false;
         loop {
             let item = match signal.as_ref() {
                 Some(signal) => tokio::select! {
                     biased;
                     () = signal.cancelled() => {
                         yield Err(AiMuxError::from_abort_signal(signal));
+                        terminated = true;
                         break;
                     }
                     item = events.next() => item,
@@ -599,8 +615,12 @@ fn raw_event_source_stream(
                 // the connection open after it would otherwise hold the
                 // caller's last `next()` forever. The AI SDK skips the
                 // frame and waits for EOF (`parse-json-event-stream.ts`).
-                Ok(event) if event.data == "[DONE]" => break,
-                Ok(event) => yield Ok(event.data),
+                Ok(event) if event.data == "[DONE]" => {
+                    yield Ok(SseFrame::Done);
+                    terminated = true;
+                    break;
+                }
+                Ok(event) => yield Ok(SseFrame::Data(event.data)),
                 Err(SseError::Stream(error)) => {
                     // Preserve response transport failures as ApiCallError
                     // items, eligible for retry before output is emitted.
@@ -615,6 +635,7 @@ fn raw_event_source_stream(
                             (*stream_request_values).clone(),
                         )
                     })));
+                    terminated = true;
                     break;
                 }
                 Err(error) => {
@@ -632,12 +653,79 @@ fn raw_event_source_stream(
                             (*stream_request_values).clone(),
                         )
                     })));
+                    terminated = true;
                     break;
                 }
             }
         }
+        if !terminated && pending_data.load(std::sync::atomic::Ordering::Acquire) {
+            yield Ok(SseFrame::TruncatedFrame);
+        }
     };
     (output_headers, stream)
+}
+
+fn raw_event_source_stream(
+    input: ResponseHandlerInput,
+    body_source: RequestBodySource,
+) -> (
+    std::collections::HashMap<String, String>,
+    impl futures::Stream<Item = Result<String, AiMuxError>> + Send + 'static,
+) {
+    let (output_headers, framed) = raw_framed_event_source_stream(input, body_source);
+    let stream = framed.filter_map(|item| async move {
+        match item {
+            Ok(SseFrame::Data(data)) => Some(Ok(data)),
+            Ok(SseFrame::Done | SseFrame::TruncatedFrame) => None,
+            Err(error) => Some(Err(error)),
+        }
+    });
+    (output_headers, stream)
+}
+
+/// Stream framed SSE payloads so consumers can distinguish `data: [DONE]`
+/// from a truncated trailing frame or bare EOF while borrowing from each raw
+/// `data:` string during deserialization.
+#[doc(hidden)]
+#[must_use]
+pub fn create_raw_framed_event_source_response_handler()
+-> ResponseHandler<BoxStream<'static, Result<SseFrame<String>, AiMuxError>>> {
+    ResponseHandler::new_with_source(|input, body_source| async move {
+        let (response_headers, stream) = raw_framed_event_source_stream(input, body_source);
+        Ok(ResponseHandlerOutput {
+            value: Box::pin(stream) as BoxStream<'static, Result<SseFrame<String>, AiMuxError>>,
+            raw_value: None,
+            response_headers,
+        })
+    })
+    .streaming()
+}
+
+/// Stream framed SSE payloads deserialized as `T`, preserving `data: [DONE]`
+/// and truncated trailing frame provenance.
+#[doc(hidden)]
+#[must_use]
+pub fn create_framed_event_source_response_handler<T>()
+-> ResponseHandler<BoxStream<'static, Result<SseFrame<T>, AiMuxError>>>
+where
+    T: DeserializeOwned + Send + 'static,
+{
+    ResponseHandler::new_with_source(|input, body_source| async move {
+        let (output_headers, stream) = raw_framed_event_source_stream(input, body_source);
+        let value: BoxStream<'static, Result<SseFrame<T>, AiMuxError>> =
+            Box::pin(stream.map(|item| match item {
+                Ok(SseFrame::Data(data)) => parse_sse_json::<T>(&data).map(SseFrame::Data),
+                Ok(SseFrame::Done) => Ok(SseFrame::Done),
+                Ok(SseFrame::TruncatedFrame) => Ok(SseFrame::TruncatedFrame),
+                Err(error) => Err(error),
+            }));
+        Ok(ResponseHandlerOutput {
+            value,
+            raw_value: None,
+            response_headers: output_headers,
+        })
+    })
+    .streaming()
 }
 
 /// Stream the owned SSE data strings so the consuming transformer can borrow

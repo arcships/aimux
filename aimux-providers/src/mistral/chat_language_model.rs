@@ -20,12 +20,17 @@ use aimux_provider::language_model::LanguageModel;
 use aimux_provider::options::{CallOptions, LanguageModelV4ToolChoice, ResponseFormat};
 use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
 use aimux_provider::stream_part::StreamPart;
-use aimux_provider::types::{FinishReason, FinishReasonUnified, ReasoningEffort, Usage, Warning};
+use aimux_provider::types::{FinishReason, ReasoningEffort, Usage, Warning};
 
-use aimux_provider_utils::{Transformer, inject_json_instruction_into_messages, pipe_through};
+use aimux_provider_utils::{
+    SseFrame, Transformer, inject_json_instruction_into_messages, pipe_through,
+};
 
 use crate::shared::EndpointConfig;
-use crate::stream::{ChatToolCalls, Controller, Emit, FINISH_OTHER, StreamContext, ToolCallDelta};
+use crate::stream::{
+    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
+    FINISH_OTHER, SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta,
+};
 
 use super::api_types::{ChatCompletionResponse, StreamChunk};
 use super::convert_to_chat_messages::convert_prompt_to_mistral_messages;
@@ -242,7 +247,7 @@ impl LanguageModel for MistralModel {
         let resp = aimux_provider_utils::post_json_to_api(
             exchange.request(endpoint.clone(), options),
             body.clone(),
-            aimux_provider_utils::create_event_source_response_handler::<Value>(),
+            aimux_provider_utils::create_framed_event_source_response_handler::<Value>(),
             super::error::mistral_failed_response_handler(),
         )
         .await?;
@@ -283,6 +288,8 @@ struct MistralChatStream {
     text_started: bool,
     /// The open reasoning block.
     reasoning_id: Option<String>,
+    has_output: bool,
+    sse_end: SseStreamEnd,
     final_usage: Usage,
     final_finish_reason: Option<FinishReason>,
     response_metadata_emitted: bool,
@@ -297,10 +304,10 @@ struct MistralChatStream {
 pub(crate) fn chat_test_stream(
     generate_id: Arc<dyn Fn() -> String + Send + Sync>,
 ) -> impl Transformer<Input = Result<Value, AiMuxError>, Output = StreamPart> {
-    MistralChatStream::new(StreamContext {
+    crate::stream::testing::value_stream(MistralChatStream::new(StreamContext {
         generate_id,
         ..StreamContext::default()
-    })
+    }))
 }
 
 impl MistralChatStream {
@@ -370,6 +377,9 @@ impl MistralChatStream {
             .flatten()
             .filter_map(extract_reasoning_part)
         {
+            if !reasoning_delta.is_empty() {
+                self.has_output = true;
+            }
             if self.reasoning_id.is_none() {
                 // End any active text before starting reasoning.
                 if self.text_started {
@@ -389,6 +399,7 @@ impl MistralChatStream {
         if let Some(text_delta) = extract_text_content(&choice.delta.content)
             && !text_delta.is_empty()
         {
+            self.has_output = true;
             if !self.text_started {
                 // End reasoning before starting text.
                 if let Some(rid) = self.reasoning_id.take() {
@@ -426,30 +437,48 @@ impl MistralChatStream {
 }
 
 impl Transformer for MistralChatStream {
-    type Input = Result<Value, AiMuxError>;
+    type Input = Result<SseFrame<Value>, AiMuxError>;
     type Output = StreamPart;
 
     fn start(&mut self, controller: &mut Controller) {
         self.ctx.start(controller);
     }
 
-    fn transform(&mut self, event: Result<Value, AiMuxError>, controller: &mut Controller) {
+    fn transform(
+        &mut self,
+        event: Result<SseFrame<Value>, AiMuxError>,
+        controller: &mut Controller,
+    ) {
         match event {
-            Ok(parsed) => self.transform_chunk(parsed, controller),
+            Ok(SseFrame::Data(parsed)) => self.transform_chunk(parsed, controller),
+            Ok(SseFrame::Done) => self.sse_end = SseStreamEnd::Done,
+            Ok(SseFrame::TruncatedFrame) => self.sse_end = SseStreamEnd::TruncatedFrame,
             Err(error) => {
+                let recoverable = error.is_recoverable_stream_error();
                 self.stream_errored = true;
-                self.ctx.raw(&Value::Null, controller);
+                if recoverable {
+                    self.ctx.raw(&Value::Null, controller);
+                }
                 controller.enqueue(StreamPart::Error { error });
+                if !recoverable {
+                    controller.terminate();
+                }
             }
         }
     }
 
     fn flush(mut self, controller: &mut Controller) {
-        if self.ctx.fail_without_terminal(
-            self.final_finish_reason.is_some() || self.stream_errored,
-            "a finish_reason",
+        if self.ctx.check_chat_stream_terminal(
+            ChatStreamTerminalState {
+                terminal_seen: self.final_finish_reason.is_some() || self.stream_errored,
+                sse_end: self.sse_end,
+                has_output: self.has_output,
+                has_tool_calls: !self.tool_calls.is_empty(),
+                has_incomplete_tool_arguments: self.tool_calls.has_incomplete_arguments(),
+            },
             controller,
-        ) {
+        ) == StrictChatFlush::Failed
+        {
             return;
         }
         // Close any remaining open segments.
@@ -467,14 +496,8 @@ impl Transformer for MistralChatStream {
             // interrupted; an errored stream without one is an error.
             finish_reason: match self.final_finish_reason {
                 Some(reason) => reason,
-                None if self.stream_errored => FinishReason {
-                    unified: FinishReasonUnified::Error,
-                    raw: None,
-                },
-                None => FinishReason {
-                    unified: FinishReasonUnified::Interrupted,
-                    raw: None,
-                },
+                None if self.stream_errored => FINISH_ERROR,
+                None => FINISH_INTERRUPTED,
             },
             usage: self.final_usage,
             provider_metadata: None,

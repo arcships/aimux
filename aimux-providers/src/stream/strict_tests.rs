@@ -196,6 +196,17 @@ async fn a_tool_call_is_not_delivered_when_the_stream_fails_or_errors() {
         .await,
         ["finish"]
     );
+    assert_eq!(
+        run(
+            vec![
+                tool_call("call-1", None),
+                finish(FinishReasonUnified::Interrupted)
+            ],
+            true
+        )
+        .await,
+        ["finish"]
+    );
 }
 
 #[tokio::test]

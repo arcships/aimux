@@ -62,6 +62,51 @@ impl Default for StreamContext {
     }
 }
 
+/// How an SSE byte stream ended.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum SseStreamEnd {
+    /// EOF reached cleanly at an event boundary without `data: [DONE]`.
+    #[default]
+    CleanEof,
+    /// Explicit `data: [DONE]` sentinel received cleanly.
+    Done,
+    /// EOF reached while a non-empty `data:` frame remained buffered without
+    /// a terminating blank line.
+    TruncatedFrame,
+}
+
+/// Summary of what an OpenAI-style chat stream observed before `flush`.
+pub(crate) struct ChatStreamTerminalState {
+    /// A `finish_reason` was seen on a choice, or an error part was already
+    /// reported.
+    pub(crate) terminal_seen: bool,
+    /// How the SSE stream ended (`Done`, `TruncatedFrame`, or `CleanEof`).
+    pub(crate) sse_end: SseStreamEnd,
+    /// At least one non-empty text or reasoning delta was emitted.
+    pub(crate) has_output: bool,
+    /// At least one client tool call (started or pending) was observed.
+    pub(crate) has_tool_calls: bool,
+    /// At least one started client tool call has incomplete structured JSON
+    /// arguments.
+    pub(crate) has_incomplete_tool_arguments: bool,
+}
+
+/// Outcome of the strict missing-`finish_reason` check on an OpenAI-style
+/// chat stream at flush time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StrictChatFlush {
+    /// Proceed with the stream's normal flush (either not strict, or a
+    /// `finish_reason` / error was already observed).
+    Proceed,
+    /// `strict_stream: true` failed the stream via `controller.error(...)`;
+    /// flush must return immediately without emitting anything else.
+    Failed,
+    /// `strict_stream: true` saw a clean `[DONE]` with non-empty text or
+    /// reasoning output and no tool calls or errors; finish with
+    /// [`FINISH_INTERRUPTED`].
+    RecoverInterrupted,
+}
+
 impl StreamContext {
     pub(crate) fn new(
         options: &CallOptions,
@@ -106,6 +151,46 @@ impl StreamContext {
             return true;
         }
         false
+    }
+
+    /// In strict stream mode, evaluate an OpenAI-style chat stream at flush
+    /// time when `finish_reason` is absent.
+    ///
+    /// - Fails on truncated trailing SSE frames, bare EOF without `[DONE]`,
+    ///   client tool calls (including incomplete arguments), or empty streams
+    ///   with no text/reasoning output.
+    /// - Recovers cleanly to [`StrictChatFlush::RecoverInterrupted`] when
+    ///   `data: [DONE]` arrived cleanly after non-empty text/reasoning output
+    ///   with no tool calls or errors.
+    pub(crate) fn check_chat_stream_terminal(
+        &self,
+        state: ChatStreamTerminalState,
+        controller: &mut Controller,
+    ) -> StrictChatFlush {
+        if !self.strict || state.terminal_seen {
+            return StrictChatFlush::Proceed;
+        }
+        let problem = match state.sse_end {
+            SseStreamEnd::TruncatedFrame => {
+                Some("the stream ended mid-SSE-frame without a finish_reason")
+            }
+            SseStreamEnd::CleanEof => Some("the stream ended without a finish_reason or [DONE]"),
+            SseStreamEnd::Done if state.has_incomplete_tool_arguments => Some(
+                "the stream ended with incomplete tool call arguments and without a finish_reason",
+            ),
+            SseStreamEnd::Done if state.has_tool_calls => {
+                Some("the stream ended without a finish_reason")
+            }
+            SseStreamEnd::Done if !state.has_output => {
+                Some("the stream ended without output or a finish_reason")
+            }
+            SseStreamEnd::Done => None,
+        };
+        if let Some(problem) = problem {
+            controller.error(strict::strict_error(problem));
+            return StrictChatFlush::Failed;
+        }
+        StrictChatFlush::RecoverInterrupted
     }
 
     /// Forward `chunk` as a `raw` part when raw chunks were asked for.
@@ -164,6 +249,13 @@ where
 /// The finish reason of a stream that ended without one.
 pub(crate) const FINISH_OTHER: FinishReason = FinishReason {
     unified: FinishReasonUnified::Other,
+    raw: None,
+};
+
+/// The finish reason of a stream that ended cleanly without the provider's
+/// completion signal.
+pub(crate) const FINISH_INTERRUPTED: FinishReason = FinishReason {
+    unified: FinishReasonUnified::Interrupted,
     raw: None,
 };
 
@@ -267,9 +359,43 @@ impl Emit for Controller {
 pub(crate) mod testing {
     use aimux_provider::error::AiMuxError;
     use aimux_provider::stream_part::StreamPart;
-    use aimux_provider_utils::Transformer;
+    use aimux_provider_utils::{SseFrame, Transformer};
+    use serde_json::Value;
 
     use super::Controller;
+
+    /// Adapts a framed `Value` transformer into a plain `Result<Value, AiMuxError>`
+    /// transformer for synchronous chunk-by-chunk unit harnesses.
+    pub(crate) fn value_stream<T>(
+        stream: T,
+    ) -> impl Transformer<Input = Result<Value, AiMuxError>, Output = StreamPart>
+    where
+        T: Transformer<Input = Result<SseFrame<Value>, AiMuxError>, Output = StreamPart>,
+    {
+        struct ValueStream<T>(T);
+
+        impl<T> Transformer for ValueStream<T>
+        where
+            T: Transformer<Input = Result<SseFrame<Value>, AiMuxError>, Output = StreamPart>,
+        {
+            type Input = Result<Value, AiMuxError>;
+            type Output = StreamPart;
+
+            fn start(&mut self, controller: &mut Controller) {
+                self.0.start(controller);
+            }
+
+            fn transform(&mut self, event: Self::Input, controller: &mut Controller) {
+                self.0.transform(event.map(SseFrame::Data), controller);
+            }
+
+            fn flush(self, controller: &mut Controller) {
+                self.0.flush(controller);
+            }
+        }
+
+        ValueStream(stream)
+    }
 
     /// What `pipe_through` would emit for `input`, one line per item: `start`,
     /// `transform` per chunk until the stream is closed, then `flush` unless

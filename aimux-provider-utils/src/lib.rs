@@ -156,7 +156,11 @@ pub use response_handler::{
     invalid_response_api_call, parse_sse_json,
 };
 #[doc(hidden)]
-pub use response_handler::{provider_response_body_preference, scope_response_body_preference};
+pub use response_handler::{
+    SseFrame, create_framed_event_source_response_handler,
+    create_raw_framed_event_source_response_handler, provider_response_body_preference,
+    scope_response_body_preference,
+};
 pub use sigv4_fetch::{AwsCredentials, SigV4AuthFetch, SigV4Fetch, SigV4Signing};
 pub use strip_file_extension::strip_file_extension;
 pub use tool_result_to_content::{

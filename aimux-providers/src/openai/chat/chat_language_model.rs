@@ -18,8 +18,8 @@ use aimux_provider::result::{
 use aimux_provider::shared::{SharedProviderOptions, provider_namespace};
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::tool::{FunctionTool, RawToolCall, Tool};
-use aimux_provider::types::{FinishReason, FinishReasonUnified, ReasoningEffort, Usage, Warning};
-use aimux_provider_utils::{HttpRequest, Transformer, pipe_through};
+use aimux_provider::types::{FinishReason, ReasoningEffort, Usage, Warning};
+use aimux_provider_utils::{HttpRequest, SseFrame, Transformer, pipe_through};
 use async_trait::async_trait;
 use futures::StreamExt;
 use serde_json::{Value, json};
@@ -36,7 +36,8 @@ use crate::openai::language_model_capabilities::{
 };
 use crate::openai::normalize_json_schema::normalize_json_schema;
 use crate::stream::{
-    ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext, ToolCallDelta,
+    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
+    FINISH_OTHER, SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta,
 };
 
 /// An OpenAI chat-completions language model.
@@ -377,7 +378,7 @@ pub(crate) async fn execute_stream(
         http,
         header_layers,
         aimux_provider_utils::HttpBody::Json(body.clone()),
-        aimux_provider_utils::create_raw_event_source_response_handler(),
+        aimux_provider_utils::create_raw_framed_event_source_response_handler(),
         crate::openai::error::openai_failed_response_handler(),
     )
     .await?;
@@ -395,7 +396,7 @@ pub(crate) async fn execute_stream(
         Some(Err(error @ AiMuxError::ApiCall(_))) => return Err(error),
         first_event => first_event,
     };
-    if let Some(Ok(ref data)) = first_event
+    if let Some(Ok(SseFrame::Data(ref data))) = first_event
         && let Ok(event) = serde_json::from_str::<Value>(data)
         && let Some(err_obj) = event.get("error").filter(|error| !error.is_null())
     {
@@ -432,14 +433,6 @@ const TEXT_ID: &str = "0";
 
 const REASONING_ID: &str = "reasoning-0";
 
-/// A clean end of the stream without the provider's completion signal
-/// (openai-chat-language-model.ts:535-538). An explicitly unknown finish
-/// reason still maps to `Other`.
-pub(crate) const FINISH_INTERRUPTED: FinishReason = FinishReason {
-    unified: FinishReasonUnified::Interrupted,
-    raw: None,
-};
-
 /// The `TransformStream` of the Chat Completions stream ([`execute_stream`]):
 /// turns the parsed SSE events into stream parts.
 #[derive(Default)]
@@ -449,6 +442,8 @@ pub(crate) struct OpenAIChatStream {
     tool_calls: ChatToolCalls,
     text_started: bool,
     reasoning_started: bool,
+    has_output: bool,
+    sse_end: SseStreamEnd,
     final_usage: Usage,
     final_usage_raw: Option<UsageResponse>,
     final_finish_reason: Option<FinishReason>,
@@ -480,8 +475,10 @@ pub(crate) fn chat_test_stream(
         }
 
         fn transform(&mut self, event: Self::Input, controller: &mut Controller) {
-            self.0
-                .transform(event.map(|value| value.to_string()), controller);
+            self.0.transform(
+                event.map(|value| SseFrame::Data(value.to_string())),
+                controller,
+            );
         }
 
         fn flush(self, controller: &mut Controller) {
@@ -505,19 +502,31 @@ impl OpenAIChatStream {
 }
 
 impl Transformer for OpenAIChatStream {
-    type Input = Result<String, AiMuxError>;
+    type Input = Result<SseFrame<String>, AiMuxError>;
     type Output = StreamPart;
 
     fn start(&mut self, controller: &mut Controller) {
         self.ctx.start(controller);
     }
 
-    fn transform(&mut self, event: Result<String, AiMuxError>, controller: &mut Controller) {
+    fn transform(
+        &mut self,
+        event: Result<SseFrame<String>, AiMuxError>,
+        controller: &mut Controller,
+    ) {
         let (raw, chunk) = match event {
-            Ok(ref data) => crate::stream::decode_sse_event::<StreamChunk<'_>>(
+            Ok(SseFrame::Data(ref data)) => crate::stream::decode_sse_event::<StreamChunk<'_>>(
                 data,
                 self.ctx.include_raw_chunks,
             ),
+            Ok(SseFrame::Done) => {
+                self.sse_end = SseStreamEnd::Done;
+                return;
+            }
+            Ok(SseFrame::TruncatedFrame) => {
+                self.sse_end = SseStreamEnd::TruncatedFrame;
+                return;
+            }
             Err(error) => (None, Err(error)),
         };
         if let Some(raw) = &raw {
@@ -605,6 +614,7 @@ impl Transformer for OpenAIChatStream {
             if let Some(reasoning) = reasoning_delta
                 && !reasoning.is_empty()
             {
+                self.has_output = true;
                 if !self.reasoning_started {
                     self.reasoning_started = true;
                     controller.reasoning_start(REASONING_ID);
@@ -620,6 +630,9 @@ impl Transformer for OpenAIChatStream {
                 content => content.or(refusal),
             };
             if let Some(content) = text {
+                if !content.is_empty() {
+                    self.has_output = true;
+                }
                 self.end_reasoning(controller);
                 if !self.text_started {
                     self.text_started = true;
@@ -684,11 +697,17 @@ impl Transformer for OpenAIChatStream {
     }
 
     fn flush(mut self, controller: &mut Controller) {
-        if self.ctx.fail_without_terminal(
-            self.final_finish_reason.is_some() || self.stream_errored,
-            "a finish_reason",
+        if self.ctx.check_chat_stream_terminal(
+            ChatStreamTerminalState {
+                terminal_seen: self.final_finish_reason.is_some() || self.stream_errored,
+                sse_end: self.sse_end,
+                has_output: self.has_output,
+                has_tool_calls: !self.tool_calls.is_empty(),
+                has_incomplete_tool_arguments: self.tool_calls.has_incomplete_arguments(),
+            },
             controller,
-        ) {
+        ) == StrictChatFlush::Failed
+        {
             return;
         }
         // Close any remaining open reasoning and text segments.

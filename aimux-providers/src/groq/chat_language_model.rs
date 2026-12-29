@@ -16,11 +16,14 @@ use aimux_provider::options::{CallOptions, ResponseFormat};
 use aimux_provider::result::{GenerateContent, GenerateResult, ReasoningOutput, StreamResult};
 use aimux_provider::shared::{RequestInfo, ResponseInfo, StreamResponseInfo};
 use aimux_provider::stream_part::StreamPart;
-use aimux_provider::types::{FinishReason, FinishReasonUnified, ReasoningEffort, Warning};
-use aimux_provider_utils::{Transformer, generate_id, pipe_through};
+use aimux_provider::types::{FinishReason, ReasoningEffort, Warning};
+use aimux_provider_utils::{SseFrame, Transformer, generate_id, pipe_through};
 
 use crate::shared::EndpointConfig;
-use crate::stream::{ChatToolCalls, Controller, Emit, FINISH_ERROR, StreamContext, ToolCallDelta};
+use crate::stream::{
+    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
+    SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta,
+};
 
 use super::api_types::{GroqChatChunk, GroqChatResponse, GroqUsage};
 use super::chat_language_model_options::{
@@ -354,7 +357,7 @@ impl LanguageModel for GroqChatLanguageModel {
         let resp = aimux_provider_utils::post_json_to_api(
             exchange.request(endpoint.clone(), options),
             body.clone(),
-            aimux_provider_utils::create_event_source_response_handler::<Value>(),
+            aimux_provider_utils::create_framed_event_source_response_handler::<Value>(),
             groq_failed_response_handler(),
         )
         .await?;
@@ -393,6 +396,8 @@ struct GroqChatStream {
     metadata_emitted: bool,
     is_active_text: bool,
     is_active_reasoning: bool,
+    has_output: bool,
+    sse_end: SseStreamEnd,
 }
 
 /// A chat stream with an empty request context and tool-call ids from
@@ -401,10 +406,10 @@ struct GroqChatStream {
 pub(crate) fn chat_test_stream(
     generate_id: std::sync::Arc<dyn Fn() -> String + Send + Sync>,
 ) -> impl Transformer<Input = Result<Value, AiMuxError>, Output = StreamPart> {
-    GroqChatStream {
+    crate::stream::testing::value_stream(GroqChatStream {
         tool_calls: ChatToolCalls::new(generate_id),
         ..GroqChatStream::default()
-    }
+    })
 }
 
 impl GroqChatStream {
@@ -417,16 +422,28 @@ impl GroqChatStream {
 }
 
 impl Transformer for GroqChatStream {
-    type Input = Result<Value, AiMuxError>;
+    type Input = Result<SseFrame<Value>, AiMuxError>;
     type Output = StreamPart;
 
     fn start(&mut self, controller: &mut Controller) {
         self.ctx.start(controller);
     }
 
-    fn transform(&mut self, event: Result<Value, AiMuxError>, controller: &mut Controller) {
+    fn transform(
+        &mut self,
+        event: Result<SseFrame<Value>, AiMuxError>,
+        controller: &mut Controller,
+    ) {
         let parsed = match event {
-            Ok(parsed) => parsed,
+            Ok(SseFrame::Data(parsed)) => parsed,
+            Ok(SseFrame::Done) => {
+                self.sse_end = SseStreamEnd::Done;
+                return;
+            }
+            Ok(SseFrame::TruncatedFrame) => {
+                self.sse_end = SseStreamEnd::TruncatedFrame;
+                return;
+            }
             // a chunk that fails to parse is reported as an error part
             // (`chunk.success === false`); a transport failure ends the stream.
             Err(error) => {
@@ -500,6 +517,7 @@ impl Transformer for GroqChatStream {
         };
 
         if let Some(reasoning) = delta.reasoning.filter(|text| !text.is_empty()) {
+            self.has_output = true;
             if !self.is_active_reasoning {
                 controller.reasoning_start("reasoning-0");
                 self.is_active_reasoning = true;
@@ -508,6 +526,7 @@ impl Transformer for GroqChatStream {
         }
 
         if let Some(text) = delta.content.filter(|text| !text.is_empty()) {
+            self.has_output = true;
             // end the active reasoning block before text starts
             self.end_active_reasoning(controller);
             if !self.is_active_text {
@@ -538,11 +557,17 @@ impl Transformer for GroqChatStream {
     }
 
     fn flush(mut self, controller: &mut Controller) {
-        if self.ctx.fail_without_terminal(
-            self.finish_reason.is_some(),
-            "a finish_reason",
+        if self.ctx.check_chat_stream_terminal(
+            ChatStreamTerminalState {
+                terminal_seen: self.finish_reason.is_some(),
+                sse_end: self.sse_end,
+                has_output: self.has_output,
+                has_tool_calls: !self.tool_calls.is_empty(),
+                has_incomplete_tool_arguments: self.tool_calls.has_incomplete_arguments(),
+            },
             controller,
-        ) {
+        ) == StrictChatFlush::Failed
+        {
             return;
         }
         self.end_active_reasoning(controller);
@@ -552,10 +577,7 @@ impl Transformer for GroqChatStream {
         self.tool_calls.finish(controller);
 
         controller.enqueue(StreamPart::Finish {
-            finish_reason: self.finish_reason.unwrap_or(FinishReason {
-                unified: FinishReasonUnified::Interrupted,
-                raw: None,
-            }),
+            finish_reason: self.finish_reason.unwrap_or(FINISH_INTERRUPTED),
             usage: convert_groq_usage(self.usage.as_ref()),
             provider_metadata: None,
         });
