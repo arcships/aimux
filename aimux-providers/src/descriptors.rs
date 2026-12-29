@@ -1497,17 +1497,26 @@ fn descriptors_table() -> &'static [PackageDescriptor] {
     })
 }
 
-/// AI SDK package spellings accepted as aliases of an aimux package id. The
-/// descriptor layer owns them so assembly layers consume one mapping.
-const PACKAGE_ID_ALIASES: &[(&str, &str)] =
-    &[("open-responses", crate::open_responses::PACKAGE_ID)];
-
-/// The canonical package id for `id`: aliases resolve to their descriptor id,
-/// and any other spelling is returned unchanged.
+/// The canonical package id for `id`: hyphenated AI SDK package spellings
+/// resolve to their snake_case descriptor id (`"amazon-bedrock"` ->
+/// `"amazon_bedrock"`, `"open-responses"` -> `"open_responses"`). Other names
+/// pass through unchanged.
 pub(crate) fn canonical_package_id(id: &str) -> &str {
-    PACKAGE_ID_ALIASES
+    if id == "open-responses" {
+        return crate::open_responses::PACKAGE_ID;
+    }
+    if !id.as_bytes().contains(&b'-') {
+        return id;
+    }
+    NATIVE_SPECS
         .iter()
-        .find_map(|(alias, canonical)| (*alias == id).then_some(*canonical))
+        .map(|spec| spec.id)
+        .find(|package| {
+            package.len() == id.len()
+                && package.bytes().zip(id.bytes()).all(|(canonical, given)| {
+                    canonical == given || (given == b'-' && canonical == b'_')
+                })
+        })
         .unwrap_or(id)
 }
 
@@ -1594,13 +1603,35 @@ mod tests {
 
     #[test]
     fn package_descriptor_accepts_hyphenated_package_spellings() {
-        assert_eq!(
-            package_descriptor("amazon-bedrock").map(|descriptor| descriptor.id),
-            Some("amazon_bedrock".to_owned())
-        );
-        assert_eq!(
-            package_descriptor("google-vertex").map(|descriptor| descriptor.id),
-            Some("google_vertex".to_owned())
-        );
+        for (alias, canonical) in [
+            ("amazon-bedrock", "amazon_bedrock"),
+            ("google-vertex", "google_vertex"),
+            ("open-responses", "open_responses"),
+        ] {
+            assert_eq!(
+                package_descriptor(alias).map(|descriptor| descriptor.id),
+                Some(canonical.to_owned())
+            );
+            assert_eq!(
+                provider_reads_ambient_credentials(alias),
+                provider_reads_ambient_credentials(canonical),
+                "ambient credential flag disagreed for {alias}"
+            );
+            assert_eq!(
+                crate::default_providers::provider_api_key_env(alias),
+                crate::default_providers::provider_api_key_env(canonical),
+                "api_key_env disagreed for {alias}"
+            );
+            assert_eq!(
+                crate::default_providers::provider_default_base_url(alias),
+                crate::default_providers::provider_default_base_url(canonical),
+                "default_base_url disagreed for {alias}"
+            );
+            assert_eq!(
+                crate::offline::is_offline_provider_supported(alias),
+                crate::offline::is_offline_provider_supported(canonical),
+                "offline support disagreed for {alias}"
+            );
+        }
     }
 }

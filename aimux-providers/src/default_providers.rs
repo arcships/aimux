@@ -84,29 +84,6 @@ pub fn provider_names() -> Vec<&'static str> {
     names
 }
 
-/// The canonical built-in name for `name`: a hyphenated AI SDK package
-/// spelling is accepted for the snake_case built-in package it names
-/// (`"amazon-bedrock"` -> `"amazon_bedrock"`, `"open-responses"` ->
-/// `"open_responses"`). Other names pass through unchanged.
-pub(crate) fn canonical_provider_name(name: &str) -> &str {
-    if name == "open-responses" {
-        return "open_responses";
-    }
-    if !name.as_bytes().contains(&b'-') {
-        return name;
-    }
-    PACKAGES
-        .iter()
-        .copied()
-        .find(|package| {
-            package.len() == name.len()
-                && package.bytes().zip(name.bytes()).all(|(canonical, given)| {
-                    canonical == given || (given == b'-' && canonical == b'_')
-                })
-        })
-        .unwrap_or(name)
-}
-
 /// `name` as an exact built-in package or registry row, without alias
 /// normalization.
 pub(crate) fn provider_name_exact(name: &str) -> Option<&'static str> {
@@ -494,7 +471,7 @@ pub fn create_provider(
 /// console's `env:VAR`) use it to allow only the provider's own variable.
 #[must_use]
 pub fn provider_api_key_env(name: &str) -> Option<&'static str> {
-    let name = canonical_provider_name(name);
+    let name = crate::descriptors::canonical_package_id(name);
     if PACKAGES.contains(&name) {
         return crate::descriptors::native_api_key_env(name);
     }
@@ -514,7 +491,7 @@ pub fn provider_api_key_env(name: &str) -> Option<&'static str> {
 /// to tell the provider's own endpoint from one the caller picked.
 #[must_use]
 pub fn provider_default_base_url(name: &str) -> Option<&'static str> {
-    let name = canonical_provider_name(name);
+    let name = crate::descriptors::canonical_package_id(name);
     if PACKAGES.contains(&name) {
         return crate::descriptors::native_default_base_url(name);
     }
@@ -531,10 +508,10 @@ pub fn provider_default_base_url(name: &str) -> Option<&'static str> {
 /// and key). An empty `api_key` does not stop those reads, so a host that lets
 /// a caller choose a base URL must not call these packages at it.
 ///
-/// `canonical_provider_name` normalizes hyphenated package spellings first.
+/// `canonical_package_id` normalizes hyphenated package spellings first.
 #[must_use]
 pub fn provider_reads_ambient_credentials(name: &str) -> bool {
-    let name = canonical_provider_name(name);
+    let name = crate::descriptors::canonical_package_id(name);
     PACKAGES.contains(&name) && crate::descriptors::native_reads_ambient_credentials(name)
 }
 
