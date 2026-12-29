@@ -2773,6 +2773,178 @@ async fn responses_merges_openai_and_azure_provider_options_with_azure_winning()
     assert_eq!(body["user"], json!("from-openai"));
 }
 
+fn image_part_with_provider_options(provider_options: SharedProviderOptions) -> UserPart {
+    UserPart::File(FilePart {
+        data: FileData::Data {
+            data: FileBytes::Base64("AAECAw==".into()),
+        },
+        media_type: "image/png".into(),
+        filename: None,
+        provider_options: Some(provider_options),
+    })
+}
+
+/// Azure reads `imageDetail` and `promptCacheBreakpoint` from both `azure` and
+/// `openai` on chat parts; `azure` wins for the key it sets.
+#[tokio::test]
+async fn chat_reads_breakpoint_and_image_detail_from_azure_and_openai() {
+    let breakpoint = json!({ "mode": "explicit" });
+    let fetch = MockFetch::new(vec![Canned::json(&chat_response())]);
+    let options = user_prompt(vec![image_part_with_provider_options(
+        SharedProviderOptions::from([
+            (
+                "azure".to_string(),
+                json!({ "imageDetail": "high" })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            ),
+            (
+                "openai".to_string(),
+                json!({ "promptCacheBreakpoint": breakpoint })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            ),
+        ]),
+    )]);
+
+    e2e_provider(&fetch)
+        .chat("test-deployment")
+        .do_generate(&options)
+        .await
+        .unwrap();
+
+    let body = assert_request(&fetch, "chat/completions");
+    assert_eq!(
+        body["messages"][0]["content"][0],
+        json!({
+            "type": "image_url",
+            "image_url": {
+                "url": "data:image/png;base64,AAECAw==",
+                "detail": "high",
+            },
+            "prompt_cache_breakpoint": breakpoint,
+        })
+    );
+}
+
+/// Azure reads `imageDetail` and `promptCacheBreakpoint` from both `azure` and
+/// `openai` on Responses parts; `azure` wins for the key it sets.
+#[tokio::test]
+async fn responses_reads_breakpoint_and_image_detail_from_azure_and_openai() {
+    let breakpoint = json!({ "mode": "explicit" });
+    let fetch = MockFetch::new(vec![Canned::json(&text_fixture())]);
+    let options = user_prompt(vec![image_part_with_provider_options(
+        SharedProviderOptions::from([
+            (
+                "azure".to_string(),
+                json!({ "imageDetail": "high" })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            ),
+            (
+                "openai".to_string(),
+                json!({ "promptCacheBreakpoint": breakpoint })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            ),
+        ]),
+    )]);
+
+    e2e_provider(&fetch)
+        .responses("test-deployment")
+        .do_generate(&options)
+        .await
+        .unwrap();
+
+    let body = assert_request(&fetch, "responses");
+    assert_eq!(
+        body["input"][0]["content"][0],
+        json!({
+            "type": "input_image",
+            "image_url": "data:image/png;base64,AAECAw==",
+            "detail": "high",
+            "prompt_cache_breakpoint": breakpoint,
+        })
+    );
+}
+
+/// A model known not to support breakpoints (before GPT-5.6) drops them from
+/// Azure chat requests and warns.
+#[tokio::test]
+async fn chat_drops_unsupported_prompt_cache_breakpoints() {
+    let fetch = MockFetch::new(vec![Canned::json(&chat_response())]);
+    let model = e2e_provider(&fetch).chat_with_settings(
+        "my-deployment",
+        &AzureOpenAILanguageModelSettings {
+            model_id: Some("gpt-4o".into()),
+        },
+    );
+    let options = user_prompt(vec![UserPart::Text(TextPart {
+        text: "Hello".into(),
+        provider_options: Some(provider_options(
+            "openai",
+            json!({ "promptCacheBreakpoint": { "mode": "explicit" } }),
+        )),
+    })]);
+    let result = model.do_generate(&options).await.unwrap();
+
+    let body = assert_request(&fetch, "chat/completions");
+    assert_eq!(
+        body["messages"],
+        json!([{ "role": "user", "content": "Hello" }])
+    );
+    assert_eq!(
+        serde_json::to_value(&result.warnings).unwrap(),
+        json!([{
+            "type": "unsupported",
+            "feature": "promptCacheBreakpoint",
+            "details": "This model does not support prompt cache breakpoints, so they were not sent.",
+        }])
+    );
+}
+
+/// A model known not to support breakpoints (before GPT-5.6) drops them from
+/// Azure Responses requests and warns.
+#[tokio::test]
+async fn responses_drops_unsupported_prompt_cache_breakpoints() {
+    let fetch = MockFetch::new(vec![Canned::json(&text_fixture())]);
+    let model = e2e_provider(&fetch).responses_with_settings(
+        "my-deployment",
+        &AzureOpenAILanguageModelSettings {
+            model_id: Some("gpt-4o".into()),
+        },
+    );
+    let options = user_prompt(vec![UserPart::Text(TextPart {
+        text: "Hello".into(),
+        provider_options: Some(provider_options(
+            "openai",
+            json!({ "promptCacheBreakpoint": { "mode": "explicit" } }),
+        )),
+    })]);
+    let result = model.do_generate(&options).await.unwrap();
+
+    let body = assert_request(&fetch, "responses");
+    assert_eq!(
+        body["input"],
+        json!([{
+            "role": "user",
+            "content": [{ "type": "input_text", "text": "Hello" }],
+        }])
+    );
+    assert_eq!(
+        serde_json::to_value(&result.warnings).unwrap(),
+        json!([{
+            "type": "unsupported",
+            "feature": "promptCacheBreakpoint",
+            "details": "This model does not support prompt cache breakpoints, so they were not sent.",
+        }])
+    );
+}
+
 /// `settings.modelId` separates the model capabilities are read from from the
 /// deployment ID sent on the wire (`requestModelId`).
 #[tokio::test]

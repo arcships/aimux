@@ -312,11 +312,14 @@ mod api_routing {
     /// upstream: @ai-sdk/azure src/azure-transcription-model.test.ts › API routing › routes %s with api=%s to %s
     #[tokio::test]
     async fn routes_s_with_api_s_to_s() {
-        let rows: [(&str, Option<&str>, &str); 9] = [
+        let rows: [(&str, Option<&str>, &str); 12] = [
             ("mai-transcribe-2", None, "speech"),
             ("MAI-Transcribe-2", None, "speech"),
             ("MaI-TrAnScRiBe-2", None, "speech"),
+            ("mai-transcribe-2.5", None, "speech"),
+            ("MAI-Transcribe-2.5", None, "speech"),
             ("mai-transcribe-2-custom", None, "openai"),
+            ("mai-transcribe-2.5-custom", None, "openai"),
             ("whisper-1", None, "openai"),
             ("custom-deployment", None, "openai"),
             ("mai-transcribe-2", Some("openai"), "openai"),
@@ -338,10 +341,10 @@ mod api_routing {
             let url = harness.request().url;
             if expected == "speech" {
                 assert!(url.contains("/speechtotext/"), "{url}");
-                let model = if id.to_lowercase() == "mai-transcribe-2" {
-                    "MAI-Transcribe-2"
-                } else {
-                    id
+                let model = match id.to_lowercase().as_str() {
+                    "mai-transcribe-2" => "MAI-Transcribe-2",
+                    "mai-transcribe-2.5" => "MAI-Transcribe-2.5",
+                    _ => id,
                 };
                 assert_match_object(
                     &harness.definition()["enhancedMode"],

@@ -56,6 +56,8 @@ pub struct CompletionTokensDetails {
 /// - `input.noCache = prompt_tokens - cache_read_tokens`
 /// - `input.cacheRead = cache_read_tokens` (or undefined when 0)
 /// - `output.total = completion_tokens`
+/// - `output.text = completion_tokens - reasoning_tokens`, clamped at 0
+/// - `output.reasoning = completion_tokens_details.reasoning_tokens`
 pub(super) fn convert_usage(usage: &UsageResponse) -> Usage {
     let raw = usage.raw.clone();
     let usage = &usage.fields;
@@ -78,13 +80,30 @@ pub(super) fn convert_usage(usage: &UsageResponse) -> Usage {
         })
         .unwrap_or(0);
 
+    let reasoning_tokens = usage
+        .completion_tokens_details
+        .as_ref()
+        .and_then(|details| details.reasoning_tokens)
+        .map(|tokens| {
+            if !tokens.is_finite() || tokens <= 0.0 {
+                0
+            } else {
+                format!("{:.0}", tokens.trunc())
+                    .parse::<u64>()
+                    .unwrap_or(u64::MAX)
+            }
+        });
+
     Usage {
         input_tokens: InputTokenUsage::from_inclusive_total(
             Some(prompt_tokens),
             (cache_read > 0).then_some(cache_read),
             None,
         ),
-        output_tokens: OutputTokenUsage::from_inclusive_total(Some(completion_tokens), None),
+        output_tokens: OutputTokenUsage::from_inclusive_total(
+            Some(completion_tokens),
+            reasoning_tokens,
+        ),
         // RFC-0015 P0-3: keep the raw provider usage payload.
         raw: raw.as_object().cloned(),
     }

@@ -46,7 +46,9 @@ pub(super) struct DeepgramOptions {
     #[serde(default)]
     search: Option<String>,
     #[serde(default)]
-    keyterm: Option<String>,
+    redact_usage: Option<bool>,
+    #[serde(default)]
+    keyterm: Option<Keyterm>,
     #[serde(default)]
     diarize: Option<bool>,
     #[serde(default)]
@@ -84,22 +86,53 @@ impl Summarize {
     }
 }
 
-/// `redact`: `z.union([z.string(), z.array(z.string())])`.
+/// `redact`: boolean, singleton category string, or list of category strings.
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 enum Redact {
+    Bool(bool),
     One(String),
     Many(Vec<String>),
 }
 
 impl Redact {
-    /// `String(value)`: an array joins its items with commas.
-    fn to_query_value(&self) -> String {
+    /// Deepgram takes multiple redaction categories as repeated `redact`
+    /// query parameters (`redact=pci&redact=pii`), not a comma-joined value.
+    fn query_values(&self) -> Vec<&str> {
         match self {
-            Self::One(value) => value.clone(),
-            Self::Many(values) => values.join(","),
+            Self::Bool(true) => vec!["true"],
+            Self::Bool(false) => vec!["false"],
+            Self::One(value) => vec![value.as_str()],
+            Self::Many(values) => values.iter().map(String::as_str).collect(),
         }
     }
+}
+
+/// `keyterm`: `z.union([z.string(), z.array(z.string())])`.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum Keyterm {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl Keyterm {
+    /// `getDeepgramKeyterms`: a single string is sent as given; a list skips
+    /// empty and whitespace-only entries and sends nothing left as nothing.
+    fn query_values(&self) -> Vec<&str> {
+        match self {
+            Self::One(value) => vec![value.as_str()],
+            Self::Many(values) => values
+                .iter()
+                .filter(|value| !value.trim_matches(is_js_whitespace).is_empty())
+                .map(String::as_str)
+                .collect(),
+        }
+    }
+}
+
+pub(super) fn is_js_whitespace(character: char) -> bool {
+    character.is_whitespace() || character == '\u{FEFF}'
 }
 
 /// `parseProviderOptions({ provider: 'deepgram', providerOptions, schema:
@@ -119,31 +152,43 @@ pub(super) fn parse_deepgram_options(
 /// that is set, as `String(value)`.
 pub(super) fn query_params(model_id: &str, dg: &DeepgramOptions) -> Vec<(&'static str, String)> {
     let flag = |value: Option<bool>| value.map(|value| value.to_string());
-    [
-        ("model", Some(model_id.to_string())),
-        ("detect_entities", flag(dg.detect_entities)),
-        ("detect_language", flag(dg.detect_language)),
-        ("diarize", flag(dg.diarize)),
-        ("filler_words", flag(dg.filler_words)),
-        ("intents", flag(dg.intents)),
-        ("keyterm", dg.keyterm.clone()),
-        ("language", dg.language.clone()),
-        ("paragraphs", flag(dg.paragraphs)),
-        ("punctuate", flag(dg.punctuate)),
-        ("redact", dg.redact.as_ref().map(Redact::to_query_value)),
-        ("replace", dg.replace.clone()),
-        ("search", dg.search.clone()),
-        ("sentiment", flag(dg.sentiment)),
-        ("smart_format", flag(dg.smart_format)),
-        (
-            "summarize",
-            dg.summarize.map(|value| value.as_str().to_string()),
-        ),
-        ("topics", flag(dg.topics)),
-        ("utterances", flag(dg.utterances)),
-        ("utt_split", dg.utt_split.map(|value| value.to_string())),
-    ]
-    .into_iter()
-    .filter_map(|(key, value)| value.map(|value| (key, value)))
-    .collect()
+    let mut params: Vec<(&'static str, String)> = vec![("model", model_id.to_string())];
+    let mut push = |key: &'static str, value: Option<String>| {
+        if let Some(value) = value {
+            params.push((key, value));
+        }
+    };
+
+    push("detect_entities", flag(dg.detect_entities));
+    push("detect_language", flag(dg.detect_language));
+    push("diarize", flag(dg.diarize));
+    push("filler_words", flag(dg.filler_words));
+    push("intents", flag(dg.intents));
+    if let Some(keyterm) = &dg.keyterm {
+        for entry in keyterm.query_values() {
+            push("keyterm", Some(entry.to_string()));
+        }
+    }
+    push("language", dg.language.clone());
+    push("paragraphs", flag(dg.paragraphs));
+    push("punctuate", flag(dg.punctuate));
+    if let Some(redact) = &dg.redact {
+        for entry in redact.query_values() {
+            push("redact", Some(entry.to_string()));
+        }
+    }
+    push("redact_usage", flag(dg.redact_usage));
+    push("replace", dg.replace.clone());
+    push("search", dg.search.clone());
+    push("sentiment", flag(dg.sentiment));
+    push("smart_format", flag(dg.smart_format));
+    push(
+        "summarize",
+        dg.summarize.map(|value| value.as_str().to_string()),
+    );
+    push("topics", flag(dg.topics));
+    push("utterances", flag(dg.utterances));
+    push("utt_split", dg.utt_split.map(|value| value.to_string()));
+
+    params
 }

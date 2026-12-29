@@ -72,8 +72,17 @@ pub fn validate_download_url(url: &str) -> Result<url::Url, AiMuxError> {
     let host = parsed
         .host_str()
         .ok_or_else(|| AiMuxError::invalid_argument("download URL has no host"))?;
+    // Strip every trailing dot so a fully-qualified name like `localhost.`
+    // (which resolves identically to `localhost`) cannot bypass the hostname
+    // blocklist below. `trim_end_matches` scans once, so long dot runs such as
+    // `localhost....` stay linear rather than backtracking.
     let normalized_host = host.to_ascii_lowercase();
     let normalized_host = normalized_host.trim_end_matches('.');
+    if normalized_host.is_empty() {
+        return Err(AiMuxError::invalid_argument(
+            "download URL must have a hostname",
+        ));
+    }
     if normalized_host == "localhost"
         || normalized_host.ends_with(".local")
         || normalized_host.ends_with(".localhost")

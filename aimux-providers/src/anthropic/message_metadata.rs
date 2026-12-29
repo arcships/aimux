@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use aimux_provider::shared::provider_namespace;
 use aimux_provider::types::ProviderMetadata;
 
+use super::map_anthropic_usage_iteration::map_anthropic_usage_iteration;
 use crate::anthropic::language_model_options::CANONICAL as CANONICAL_KEY;
 
 /// The result-level `providerMetadata` of a response, as `@ai-sdk/anthropic`
@@ -33,28 +34,7 @@ pub(crate) fn result_provider_metadata(
                 Value::Array(
                     iterations
                         .iter()
-                        .map(|i| {
-                            let mut iteration = json!({
-                                "type": field(i, "type"),
-                                "inputTokens": field(i, "input_tokens"),
-                                "outputTokens": field(i, "output_tokens"),
-                            });
-                            if let Some(model) = i.get("model").filter(|value| !value.is_null()) {
-                                iteration["model"] = model.clone();
-                            }
-                            for (wire, key) in [
-                                ("cache_creation_input_tokens", "cacheCreationInputTokens"),
-                                ("cache_read_input_tokens", "cacheReadInputTokens"),
-                            ] {
-                                if let Some(value) = i
-                                    .get(wire)
-                                    .filter(|value| value.as_u64().is_some_and(|value| value != 0))
-                                {
-                                    iteration[key] = value.clone();
-                                }
-                            }
-                            iteration
-                        })
+                        .map(map_anthropic_usage_iteration)
                         .collect(),
                 )
             });

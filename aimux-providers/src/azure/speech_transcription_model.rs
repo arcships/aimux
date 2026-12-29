@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::options::NAMESPACE;
 use super::speech_transcription_model_options::Timestamps;
-use super::transcription_model_options::{AzureOptions, is_default_speech};
+use super::transcription_model_options::{AzureOptions, speech_model_name};
 use crate::openai::internal::OpenAIModelConfig;
 use crate::shared::audio_input_to_bytes;
 
@@ -65,7 +65,7 @@ pub(super) async fn do_generate(
     let audio = audio_input_to_bytes(&options.audio)?;
     let mut definition = json!({"enhancedMode": {
         "enabled": true,
-        "model": if is_default_speech(model_id) { "MAI-Transcribe-2" } else { model_id },
+        "model": speech_model_name(model_id).unwrap_or(model_id),
         "modelOptions": {"timestamps": azure.timestamps.take().unwrap_or(Timestamps::Segment)},
     }});
     if let Some(style) = azure.transcribe_style.take() {

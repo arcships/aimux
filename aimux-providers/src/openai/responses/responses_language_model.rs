@@ -935,9 +935,16 @@ fn build_validated_request_body(
         == Some(json!("pro"))
         || openai_option(ns, provider_opts, "contextManagement").is_some()
         || openai_option(ns, provider_opts, "truncation") == Some(json!("auto"));
+    let provider_options_names = ns.provider_options_names();
+    let prompt = crate::openai::remove_unsupported_prompt_cache_breakpoints::remove_unsupported_prompt_cache_breakpoints(
+        &options.prompt,
+        &provider_options_names,
+        caps.supports_prompt_cache_breakpoints,
+        &mut warnings,
+    );
     let mut input_result = convert_responses_input_with_conversation(
         ns,
-        &options.prompt,
+        prompt.as_ref(),
         system_message_mode,
         store_bool,
         has_previous_response_id,
@@ -1406,7 +1413,8 @@ pub(crate) fn build_responses_generate_result_with_tools(
                         .map(String::as_str),
                 );
                 has_function_call |= part["type"] == "apply_patch_call"
-                    || (part["type"] == "computer_call" && !part["call_id"].is_null());
+                    || (part["type"] == "computer_call" && !part["call_id"].is_null())
+                    || (part["type"] == "tool_search_call" && part["execution"] != "server");
                 content.extend(parts);
             }
         }
@@ -2937,7 +2945,9 @@ impl Transformer for OpenAIResponsesStream {
                                                         != Some(true)
                                                         && matches!(
                                                             item_type,
-                                                            "computer_call" | "apply_patch_call"
+                                                            "computer_call"
+                                                                | "apply_patch_call"
+                                                                | "tool_search_call"
                                                         );
                                                     if matches!(
                                                         item_type,
