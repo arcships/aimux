@@ -1,10 +1,11 @@
 # aimux API Documentation
 
-> **Current release: 0.8.0.** 0.8 restructures the Rust crate graph
-> (`aimux-stream` removed, `aimux-provider` added, spec layer out of
-> `aimux-core`); the C ABI, bindings, operations ABI (ABI 1 / ops 1.0) and wire
-> protocol are unchanged, apart from the compact text-result JSON (RFC-0049).
-> Start with the [0.8 upgrade guide](upgrading-to-0.8.md), the
+> **Current release: 0.9.0.** 0.9 extracts `aimux-devtools` with zero globals
+> (RFC-0051), moves recording to Schema 3 + transport replay (RFC-0048), widens
+> token usage counters to `u64` (#591), and upgrades Decision Models to V4
+> multimodal `DecisionState` (#580). Start with the
+> [0.9 upgrade guide](upgrading-to-0.9.md), the
+> [0.8 upgrade guide](upgrading-to-0.8.md), the
 > [0.7 upgrade guide](upgrading-to-0.7.md), or the
 > [0.6 upgrade guide](upgrading-to-0.6.md) if you are coming from 0.5.
 

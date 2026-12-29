@@ -1,6 +1,6 @@
 name: aimux
-description: Unified LLM service layer for Flutter/Dart (Rust core, 330 providers, C ABI via dart:ffi)
-version: 0.8.1
+description: Unified LLM service layer for Flutter/Dart (Rust core, 331 providers, C ABI via dart:ffi)
+version: 0.9.0
 homepage: https://github.com/arcships/aimux
 repository: https://github.com/arcships/aimux
 issue_tracker: https://github.com/arcships/aimux/issues
