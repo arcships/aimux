@@ -424,7 +424,6 @@ violation 'multiple const NAMESPACE declarations in one single-modality vendor p
 #   anthropic_aws, bedrock    -> crate::anthropic::internal
 #   vertex                    -> crate::{google,anthropic,openai_compatible}::internal
 #   preset                    -> crate::openai_compatible::internal
-#   decision                  -> crate::jev::internal (SystemOne wire codec)
 # No other vendor module (or test) reaches into another vendor module or uses a
 # crate-root vendor re-export (`crate::OpenAI*`, `use crate::{...}`).
 # `stream/chat_tool_calls_tests.rs` is the sole cross-vendor test file until it
@@ -434,7 +433,6 @@ require_paths \
     aimux-providers/src/anthropic/internal/mod.rs \
     aimux-providers/src/google/internal/mod.rs \
     aimux-providers/src/openai_compatible/internal/mod.rs \
-    aimux-providers/src/jev/internal/mod.rs \
     aimux-providers/src/stream/chat_tool_calls_tests.rs
 rule11_hits="$(
     python3 - <<'PY'
@@ -459,7 +457,6 @@ allowed_internal = {
     "bedrock": {"anthropic"},
     "vertex": {"google", "anthropic", "openai_compatible"},
     "preset": {"openai_compatible"},
-    "decision": {"jev"},
 }
 
 for path in sorted(glob.glob(f"{root}/**/*.rs", recursive=True)):

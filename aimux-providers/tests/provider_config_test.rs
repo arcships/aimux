@@ -139,6 +139,7 @@ fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
     let compat = package_descriptor("openai_compatible").unwrap();
     assert_eq!(compat.kind, PackageKind::Protocol);
     assert!(!compat.supports_default_instance);
+    assert!(compat.modalities.contains(&ModalityKind::Decision));
     assert!(
         compat
             .settings
@@ -152,17 +153,32 @@ fn package_descriptors_cover_all_packages_in_sorted_order_and_match_helpers() {
             .any(|s| s.name == "name" && !s.required)
     );
 
+    let azure = package_descriptor("azure").unwrap();
+    assert!(azure.modalities.contains(&ModalityKind::Decision));
+
     let jev = package_descriptor("jev").unwrap();
     assert_eq!(jev.kind, PackageKind::Specialized);
     assert!(!jev.supports_default_instance);
     assert_eq!(jev.default_method, Some(ModalityKind::Decision));
     assert_eq!(jev.api_key_env.as_deref(), Some("TYPESAFE_API_KEY"));
 
+    for preset in [
+        "cloudflare_workers_ai",
+        "openrouter",
+        "hosted_vllm",
+        "ollama_cloud",
+        "databricks",
+    ] {
+        let desc = package_descriptor(preset).unwrap();
+        assert_eq!(desc.kind, PackageKind::Preset);
+        assert!(
+            desc.modalities.contains(&ModalityKind::Decision),
+            "{preset} should advertise Decision modality"
+        );
+    }
     let cloudflare = package_descriptor("cloudflare_workers_ai").unwrap();
-    assert_eq!(cloudflare.kind, PackageKind::Preset);
     assert_eq!(cloudflare.template_params.len(), 1);
     assert_eq!(cloudflare.template_params[0].name, "account_id");
-    assert!(cloudflare.modalities.contains(&ModalityKind::Decision));
 
     let cartesia = package_descriptor("cartesia").unwrap();
     assert_eq!(cartesia.default_method, None);

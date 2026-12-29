@@ -222,7 +222,15 @@ async fn official_contract_round_trip_preserves_types_and_raw_metadata() {
         Value::Object(result.provider_metadata.as_ref().unwrap()["jev"].clone()),
         json!({
             "probabilitySource": "native",
-            "answers": {"department": {"confidence": 0.78}, "frustration": {"confidence": 1.0}}
+            "answers": {"department": {"confidence": 0.78}, "frustration": {"confidence": 1.0}},
+            "confidence": {"department": 0.78, "frustration": 1.0},
+            "legend": {
+                "frustration": {
+                    "0": "Calm, just stating facts",
+                    "1": "Frustrated but civil",
+                    "2": "Very angry, strong language"
+                }
+            }
         })
     );
     assert_eq!(
@@ -433,4 +441,115 @@ async fn structured_official_fields_and_legends_survive_without_stringification(
         serde_json::to_value(&result.answers["severity"]).unwrap(),
         json!({"type": "score", "score": 0.25, "probabilities": {"0": 0.75, "1": 0.25}})
     );
+    assert_eq!(
+        result.provider_metadata.as_ref().unwrap()["jev"]["legend"]["severity"],
+        fixture["response"]["answers"]["severity"]["legend"]
+    );
+    assert_eq!(
+        result.provider_metadata.as_ref().unwrap()["jev"]["confidence"],
+        json!({"department": 0.6, "severity": 0.5})
+    );
+}
+
+#[tokio::test]
+async fn systemone_boolean_requires_instructions_or_non_null_criteria_before_http() {
+    let server = MockServer::start().await;
+    for bad in [
+        DecisionQuestion::Boolean {
+            instructions: None,
+            criteria: None,
+        },
+        DecisionQuestion::Boolean {
+            instructions: None,
+            criteria: Some(DecisionBooleanCriteria {
+                true_: None,
+                false_: None,
+            }),
+        },
+        DecisionQuestion::Boolean {
+            instructions: None,
+            criteria: Some(DecisionBooleanCriteria {
+                true_: Some(None),
+                false_: Some(None),
+            }),
+        },
+    ] {
+        let mut qs = DecisionQuestions::new();
+        qs.insert("flag".into(), bad);
+        let err = model(&server)
+            .do_decide(&DecisionCallOptions::new(
+                vec![DecisionModelV4StatePart::text("ticket")],
+                qs,
+            ))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AiMuxError::InvalidArgument { .. }), "{err:?}");
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+
+    // A non-null true or false criterion satisfies SystemOne when instructions is None.
+    for criteria in [
+        DecisionBooleanCriteria {
+            true_: Some(Some("urgent".into())),
+            false_: None,
+        },
+        DecisionBooleanCriteria {
+            true_: Some(None),
+            false_: Some(Some("routine".into())),
+        },
+    ] {
+        let server = MockServer::start().await;
+        mount(
+            &server,
+            200,
+            json!({
+                "model": "jev-1.13.0",
+                "answers": {"flag": {"type": "noul", "noul": 0.75}},
+                "usage": {"input_tokens": 10, "output_tokens": 2}
+            }),
+        )
+        .await;
+        let mut qs = DecisionQuestions::new();
+        qs.insert(
+            "flag".into(),
+            DecisionQuestion::Boolean {
+                instructions: None,
+                criteria: Some(criteria),
+            },
+        );
+        let result = model(&server)
+            .do_decide(&DecisionCallOptions::new(
+                vec![DecisionModelV4StatePart::text("ticket")],
+                qs,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            result.answers["flag"],
+            DecisionAnswer::Boolean { probability: 0.75 }
+        );
+        let body: Value = server.received_requests().await.unwrap()[0]
+            .body_json()
+            .unwrap();
+        assert!(body["questions"]["flag"].get("instructions").is_none());
+    }
+}
+
+#[tokio::test]
+async fn systemone_emits_warnings_for_max_output_tokens_and_reasoning() {
+    let server = MockServer::start().await;
+    mount(&server, 200, fixture()).await;
+    let mut request = options();
+    request.max_output_tokens = Some(128);
+    request.reasoning = Some(aimux_provider::types::ReasoningEffort::High);
+    let result = model(&server).do_decide(&request).await.unwrap();
+    let features: Vec<&str> = result
+        .warnings
+        .iter()
+        .filter_map(|w| match w {
+            aimux_provider::shared::Warning::Unsupported { feature, .. } => Some(feature.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(features, vec!["maxOutputTokens", "reasoning"]);
 }

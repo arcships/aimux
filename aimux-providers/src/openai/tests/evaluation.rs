@@ -762,6 +762,47 @@ mod older_decision {
             }])
         );
     }
+
+    #[tokio::test]
+    async fn missing_instructions_are_rejected_as_invalid_argument_before_http() {
+        let server = MockServer::start().await;
+        for question_id in ["urgent", "team", "severity"] {
+            let mut request = options();
+            match request.questions.get_mut(question_id).unwrap() {
+                DecisionQuestion::Boolean { instructions, .. }
+                | DecisionQuestion::Choice { instructions, .. }
+                | DecisionQuestion::Score { instructions, .. }
+                | DecisionQuestion::Box { instructions } => *instructions = None,
+            }
+            let err = model(&server).do_decide(&request).await.unwrap_err();
+            assert!(
+                matches!(err, AiMuxError::InvalidArgument { .. }),
+                "{question_id}: {err:?}"
+            );
+        }
+        assert!(server.received_requests().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn native_decisions_emit_warnings_for_max_output_tokens_and_reasoning() {
+        let server = MockServer::start().await;
+        mount(&server, fixture()["response"].clone()).await;
+        let mut request = options();
+        request.max_output_tokens = Some(64);
+        request.reasoning = Some(aimux_provider::types::ReasoningEffort::Medium);
+        let result = model(&server).do_decide(&request).await.unwrap();
+        let features: Vec<&str> = result
+            .warnings
+            .iter()
+            .filter_map(|w| match w {
+                aimux_provider::shared::Warning::Unsupported { feature, .. } => {
+                    Some(feature.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(features, vec!["maxOutputTokens", "reasoning"]);
+    }
 }
 
 /// The native decision URL goes through the model's URL callback.
