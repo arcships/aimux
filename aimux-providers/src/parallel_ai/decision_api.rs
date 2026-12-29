@@ -88,7 +88,7 @@ pub(crate) enum ParallelWireAnswer {
 /// `usage`: `{ input_tokens: int >= 0, output_tokens: 0 }`.
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct ParallelUsage {
-    pub input_tokens: u32,
+    pub input_tokens: u64,
     #[serde(rename = "output_tokens")]
     pub _output_tokens: ZeroOutputTokens,
 }

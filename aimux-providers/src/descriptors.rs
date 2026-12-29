@@ -1511,17 +1511,6 @@ pub(crate) fn canonical_package_id(id: &str) -> &str {
         .unwrap_or(id)
 }
 
-/// The descriptor id of `id` (after alias resolution), or `None` when no
-/// descriptor exists.
-pub(crate) fn known_package_id(id: &str) -> Option<&'static str> {
-    let table = descriptors_table();
-    let id = canonical_package_id(id);
-    table
-        .binary_search_by(|candidate| candidate.id.as_str().cmp(id))
-        .ok()
-        .map(|idx| table[idx].id.as_str())
-}
-
 /// Static descriptors for every supported package id (native vendors,
 /// `"openai_compatible"`, `"open_responses"`, `"jev"`, and registry presets),
 /// sorted by `id`.

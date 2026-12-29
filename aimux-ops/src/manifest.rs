@@ -466,12 +466,12 @@ mod tests {
         let value = manifest();
         assert_eq!(
             manifest_digest(),
-            "d6eff5428baf3be16a81160fa302a909e9d08beed98e6a24d6cb0fd13e027cac",
+            "8194f1e0d751e090d59b709e1a09a92294e61d54fd456462cc6f5f1ac7d48e26",
         );
         assert_eq!(value["abiVersion"], 65536);
         assert_eq!(value["opsVersion"], "1.0");
         assert_eq!(value["generatorVersion"], env!("CARGO_PKG_VERSION"));
-        assert_eq!(value["sources"].as_array().unwrap().len(), 23);
+        assert_eq!(value["sources"].as_array().unwrap().len(), 24);
         assert_eq!(value["handleKinds"].as_array().unwrap().len(), 24);
         let codes = value["errorCodes"].as_array().unwrap();
         assert!(

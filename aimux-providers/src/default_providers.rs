@@ -120,12 +120,6 @@ pub(crate) fn provider_name_exact(name: &str) -> Option<&'static str> {
         .find(|candidate| *candidate == name)
 }
 
-/// The descriptor id of `name` (aliases resolved) when it names a package,
-/// else `None`.
-pub(crate) fn provider_name(name: &str) -> Option<&'static str> {
-    crate::descriptors::known_package_id(name)
-}
-
 /// Create the built-in provider `name` with `settings` (key, base URL, extra
 /// headers, transport) applied to its factory. A vendor package wins over a
 /// registry row of the same name.
