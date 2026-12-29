@@ -71,11 +71,11 @@ struct ImageError {
 #[derive(Debug, Deserialize)]
 struct GenerateUsage {
     #[serde(default)]
-    input_tokens: Option<u32>,
+    input_tokens: Option<u64>,
     #[serde(default)]
-    output_tokens: Option<u32>,
+    output_tokens: Option<u64>,
     #[serde(default)]
-    total_tokens: Option<u32>,
+    total_tokens: Option<u64>,
 }
 
 /// A MiniMax H3 image model — implements [`ImageModel`].

@@ -1201,46 +1201,30 @@ fn extract_usage(raw: &Value) -> Usage {
 
 /// Extract `Usage` from a `usage` JSON value.
 fn extract_usage_from_value(usage: &Value) -> Usage {
-    let clamp_u32 = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+    use aimux_provider::types::{InputTokenUsage, OutputTokenUsage};
+
     let input_tokens = usage
         .get("input_tokens")
-        .and_then(serde_json::Value::as_u64)
-        .map(clamp_u32);
+        .and_then(serde_json::Value::as_u64);
     let cached_input_tokens = usage
         .get("input_tokens_details")
         .and_then(|d| d.get("cached_tokens"))
-        .and_then(serde_json::Value::as_u64)
-        .map(clamp_u32);
+        .and_then(serde_json::Value::as_u64);
     let output_tokens = usage
         .get("output_tokens")
-        .and_then(serde_json::Value::as_u64)
-        .map(clamp_u32);
+        .and_then(serde_json::Value::as_u64);
     let reasoning_tokens = usage
         .get("output_tokens_details")
         .and_then(|d| d.get("reasoning_tokens"))
-        .and_then(serde_json::Value::as_u64)
-        .map(clamp_u32);
+        .and_then(serde_json::Value::as_u64);
 
     Usage {
-        input_tokens: aimux_provider::types::InputTokenUsage {
-            total: input_tokens,
-            no_cache: Some(
-                input_tokens
-                    .unwrap_or(0)
-                    .saturating_sub(cached_input_tokens.unwrap_or(0)),
-            ),
-            cache_read: cached_input_tokens,
-            cache_write: None,
-        },
-        output_tokens: aimux_provider::types::OutputTokenUsage {
-            total: output_tokens,
-            text: Some(
-                output_tokens
-                    .unwrap_or(0)
-                    .saturating_sub(reasoning_tokens.unwrap_or(0)),
-            ),
-            reasoning: reasoning_tokens,
-        },
+        input_tokens: InputTokenUsage::from_inclusive_total(
+            input_tokens,
+            cached_input_tokens,
+            None,
+        ),
+        output_tokens: OutputTokenUsage::from_inclusive_total(output_tokens, reasoning_tokens),
         // RFC-0015 P0-3: keep the raw provider usage payload.
         raw: usage.as_object().cloned(),
     }

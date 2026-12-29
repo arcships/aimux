@@ -195,7 +195,7 @@ pub async fn run(args: &ProviderArgs) -> anyhow::Result<Option<serde_json::Value
         match result {
             Ok(r) => {
                 let usage = r.usage().clone();
-                let claimed = u64::from(usage.input_token_details.cache_read_tokens.unwrap_or(0));
+                let claimed = usage.input_token_details.cache_read_tokens.unwrap_or(0);
                 per_round.push((i, Ok((claimed, elapsed_ms, usage))));
             }
             Err(e) => per_round.push((i, Err(e.to_string()))),

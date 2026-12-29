@@ -1,14 +1,13 @@
 //! DeepSeek usage (`convert-to-deepseek-usage.ts`).
 
+#![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+
 use serde_json::Value;
 
 use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 
-fn count(usage: &Value, pointer: &str) -> Option<u32> {
-    usage
-        .pointer(pointer)
-        .and_then(Value::as_u64)
-        .map(|n| u32::try_from(n).unwrap_or(u32::MAX))
+fn count(usage: &Value, pointer: &str) -> Option<u64> {
+    usage.pointer(pointer).and_then(Value::as_u64)
 }
 
 /// The usage of a DeepSeek `usage` object; no object is null usage. The object
@@ -25,19 +24,8 @@ pub(crate) fn convert_deepseek_usage(usage: Option<&Value>) -> Usage {
     // #478: a count the provider did not report stays unknown (the AI SDK
     // fills 0); a reported zero stays zero.
     Usage {
-        input_tokens: InputTokenUsage {
-            total: prompt_tokens,
-            no_cache: prompt_tokens
-                .map(|total| total.saturating_sub(cache_read_tokens.unwrap_or(0))),
-            cache_read: cache_read_tokens,
-            cache_write: None,
-        },
-        output_tokens: OutputTokenUsage {
-            total: completion_tokens,
-            text: completion_tokens
-                .map(|total| total.saturating_sub(reasoning_tokens.unwrap_or(0))),
-            reasoning: reasoning_tokens,
-        },
+        input_tokens: InputTokenUsage::from_inclusive_total(prompt_tokens, cache_read_tokens, None),
+        output_tokens: OutputTokenUsage::from_inclusive_total(completion_tokens, reasoning_tokens),
         raw: usage.as_object().cloned(),
     }
 }

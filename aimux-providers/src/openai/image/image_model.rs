@@ -421,18 +421,9 @@ pub(crate) fn extract_images(response: &Value) -> ImageOutputs {
 /// Extract usage information from the response.
 pub(crate) fn extract_usage(response: &Value) -> Option<ImageUsage> {
     response.get("usage").map(|u| ImageUsage {
-        input_tokens: u
-            .get("input_tokens")
-            .and_then(serde_json::Value::as_u64)
-            .map(|x| x as u32),
-        output_tokens: u
-            .get("output_tokens")
-            .and_then(serde_json::Value::as_u64)
-            .map(|x| x as u32),
-        total_tokens: u
-            .get("total_tokens")
-            .and_then(serde_json::Value::as_u64)
-            .map(|x| x as u32),
+        input_tokens: u.get("input_tokens").and_then(serde_json::Value::as_u64),
+        output_tokens: u.get("output_tokens").and_then(serde_json::Value::as_u64),
+        total_tokens: u.get("total_tokens").and_then(serde_json::Value::as_u64),
     })
 }
 

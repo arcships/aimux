@@ -146,9 +146,7 @@ impl EmbeddingModel for VertexEmbeddingModel {
                 .get("usageMetadata")
                 .and_then(|u| u.get("promptTokenCount"))
                 .and_then(serde_json::Value::as_u64)
-                .map(|tokens| EmbeddingUsage {
-                    tokens: tokens as u32,
-                });
+                .map(|tokens| EmbeddingUsage { tokens });
 
             return Ok(EmbeddingResult {
                 embeddings: vec![embedding],
@@ -206,7 +204,7 @@ impl EmbeddingModel for VertexEmbeddingModel {
         let raw_value: Value = resp.value;
 
         // Batch: response.predictions[].embeddings.values
-        let (embeddings, total_tokens): (Vec<Vec<f32>>, u32) = raw_value
+        let (embeddings, total_tokens): (Vec<Vec<f32>>, u64) = raw_value
             .get("predictions")
             .and_then(|p| p.as_array())
             .map(|arr| {
@@ -224,7 +222,7 @@ impl EmbeddingModel for VertexEmbeddingModel {
                             .unwrap_or_default()
                     })
                     .collect();
-                let tokens: u32 = arr
+                let tokens: u64 = arr
                     .iter()
                     .filter_map(|pred| {
                         pred.get("embeddings")
@@ -232,8 +230,7 @@ impl EmbeddingModel for VertexEmbeddingModel {
                             .and_then(|s| s.get("token_count"))
                             .and_then(serde_json::Value::as_u64)
                     })
-                    .map(|t| t as u32)
-                    .sum();
+                    .fold(0u64, u64::saturating_add);
                 (embs, tokens)
             })
             .unwrap_or_default();

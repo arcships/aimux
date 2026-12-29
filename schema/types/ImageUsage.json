@@ -6,7 +6,7 @@
   "properties": {
     "inputTokens": {
       "description": "Number of input (prompt) tokens used.",
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",
@@ -15,7 +15,7 @@
     },
     "outputTokens": {
       "description": "Number of output tokens used, if reported.",
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",
@@ -24,7 +24,7 @@
     },
     "totalTokens": {
       "description": "Total tokens as reported by the provider.",
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",

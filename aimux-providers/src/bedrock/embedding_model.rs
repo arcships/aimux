@@ -275,22 +275,15 @@ impl EmbeddingModel for BedrockEmbeddingModel {
             .get("inputTextTokenCount")
             .and_then(serde_json::Value::as_u64)
         {
-            // Titan response
-            count as u32
+            count
         } else if let Some(count) = raw_value
             .get("inputTokenCount")
             .and_then(serde_json::Value::as_u64)
         {
-            // Nova response
-            count as u32
+            count
         } else if let Some(header_count) = header_token_count {
-            // Fall back to header token count (Cohere models).
-            // Matches the TS `Number(...)` behaviour, which produces NaN when
-            // the header is absent.
-            header_count as u32
+            aimux_provider::types::clamp_token_count_f64(header_count).unwrap_or(0)
         } else {
-            // No token count available — matches TS `Number(undefined)` = NaN.
-            // We use 0 as a sane default since Rust's u32 can't represent NaN.
             0
         };
 

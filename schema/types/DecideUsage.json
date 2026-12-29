@@ -5,7 +5,7 @@
   "description": "Token usage of a decision, with the total when both counts are known\n(`ai@7.0.128 src/decide/decision-result.ts:27-31`): an unknown count is\n`undefined` there, so it is omitted.",
   "properties": {
     "inputTokens": {
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",
@@ -13,7 +13,7 @@
       ]
     },
     "outputTokens": {
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",
@@ -21,7 +21,7 @@
       ]
     },
     "totalTokens": {
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",

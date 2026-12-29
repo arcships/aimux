@@ -606,12 +606,7 @@ pub(crate) fn result_from_distributions(
         };
         answers.insert(id.clone(), answer);
     }
-    let tokens = |key: &str| {
-        raw["usage"]
-            .get(key)
-            .and_then(Value::as_u64)
-            .and_then(|n| n.try_into().ok())
-    };
+    let tokens = |key: &str| raw["usage"].get(key).and_then(Value::as_u64);
     let usage = raw
         .get("usage")
         .filter(|usage| !usage.is_null())

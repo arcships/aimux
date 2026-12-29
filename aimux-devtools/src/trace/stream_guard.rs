@@ -152,13 +152,13 @@ impl RecordCtx {
 
     fn usage_snapshot(usage: &Usage) -> UsageSnapshot {
         UsageSnapshot {
-            input_total: usage.input_tokens.total.map(u64::from),
-            input_no_cache: usage.input_tokens.no_cache.map(u64::from),
-            cache_read: usage.input_tokens.cache_read.map(u64::from),
-            cache_write: usage.input_tokens.cache_write.map(u64::from),
-            output_total: usage.output_tokens.total.map(u64::from),
-            output_text: usage.output_tokens.text.map(u64::from),
-            output_reasoning: usage.output_tokens.reasoning.map(u64::from),
+            input_total: usage.input_tokens.total,
+            input_no_cache: usage.input_tokens.no_cache,
+            cache_read: usage.input_tokens.cache_read,
+            cache_write: usage.input_tokens.cache_write,
+            output_total: usage.output_tokens.total,
+            output_text: usage.output_tokens.text,
+            output_reasoning: usage.output_tokens.reasoning,
             raw: usage.raw.clone().map(serde_json::Value::Object),
         }
     }
@@ -247,22 +247,22 @@ impl RecordCtx {
 
         let verdict = self.auditor.as_ref().map(|auditor| {
             let usage_present = usage.input_tokens.total.is_some();
-            let prompt_tokens = u64::from(usage.input_tokens.total.unwrap_or(0));
-            let claimed = u64::from(usage.input_tokens.cache_read.unwrap_or(0));
+            let prompt_tokens = usage.input_tokens.total.unwrap_or(0);
+            let claimed = usage.input_tokens.cache_read.unwrap_or(0);
             let input = JudgmentInput {
                 spec,
                 strict: self.strict,
-                input_no_cache: usage.input_tokens.no_cache.map(u64::from),
-                input_cache_read: usage.input_tokens.cache_read.map(u64::from),
-                input_cache_write: usage.input_tokens.cache_write.map(u64::from),
+                input_no_cache: usage.input_tokens.no_cache,
+                input_cache_read: usage.input_tokens.cache_read,
+                input_cache_write: usage.input_tokens.cache_write,
                 first: self
                     .ring_store()
                     .is_none_or(|store| store.records_in_scope(self.ctx.scope_key) == 0),
                 prompt_tokens,
                 prompt_bytes: fingerprint.len_bytes,
                 claimed,
-                write: usage.input_tokens.cache_write.map(u64::from),
-                no_cache: usage.input_tokens.no_cache.map(u64::from),
+                write: usage.input_tokens.cache_write,
+                no_cache: usage.input_tokens.no_cache,
                 hit: usage
                     .raw
                     .as_ref()
@@ -296,7 +296,7 @@ impl RecordCtx {
         let lcp_token_upper = if lcp_upper_bytes > 0 {
             Some(
                 (lcp_upper_bytes.min(fingerprint.len_bytes) / 4)
-                    .min(u64::from(usage.input_tokens.total.unwrap_or(0))),
+                    .min(usage.input_tokens.total.unwrap_or(0)),
             )
         } else {
             None

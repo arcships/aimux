@@ -1196,9 +1196,7 @@ mod recorded_fixtures {
         assert_eq!(result.embeddings, recorded);
         assert_eq!(
             result.usage.map(|u| u.tokens),
-            fixture.json["result"]["usage"]["tokens"]
-                .as_u64()
-                .map(|v| v as u32)
+            fixture.json["result"]["usage"]["tokens"].as_u64()
         );
     }
 

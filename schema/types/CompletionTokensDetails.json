@@ -4,7 +4,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "reasoning_tokens": {
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",

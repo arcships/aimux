@@ -2,11 +2,12 @@
 //! deserializer) and `convertMistralUsage`.
 
 #![allow(dead_code)]
+#![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
 
 use serde::Deserialize;
 use serde_json::Value;
 
-use aimux_provider::types::Usage;
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 
 #[derive(Debug)]
 pub struct UsageResponse {
@@ -24,13 +25,13 @@ impl<'de> Deserialize<'de> for UsageResponse {
 
 #[derive(Debug, Deserialize)]
 pub struct UsageFields {
-    pub prompt_tokens: u32,
-    pub completion_tokens: u32,
-    pub total_tokens: u32,
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub total_tokens: u64,
     pub prompt_audio_seconds: Option<f64>,
     pub request_count: Option<f64>,
     pub service_tier: Option<String>,
-    pub num_cached_tokens: Option<u32>,
+    pub num_cached_tokens: Option<u64>,
     pub prompt_tokens_details: Option<PromptTokensDetails>,
     pub prompt_token_details: Option<PromptTokensDetails>,
     pub completion_tokens_details: Option<CompletionTokensDetails>,
@@ -38,7 +39,7 @@ pub struct UsageFields {
 
 #[derive(Debug, Deserialize)]
 pub struct PromptTokensDetails {
-    pub cached_tokens: Option<u32>,
+    pub cached_tokens: Option<u64>,
     pub audio_tokens: Option<f64>,
     pub messages: Option<Vec<Value>>,
 }
@@ -77,24 +78,13 @@ pub(super) fn convert_usage(usage: &UsageResponse) -> Usage {
         })
         .unwrap_or(0);
 
-    let no_cache = prompt_tokens.saturating_sub(cache_read);
-
     Usage {
-        input_tokens: aimux_provider::types::InputTokenUsage {
-            total: Some(prompt_tokens),
-            no_cache: Some(no_cache),
-            cache_read: if cache_read > 0 {
-                Some(cache_read)
-            } else {
-                None
-            },
-            cache_write: None,
-        },
-        output_tokens: aimux_provider::types::OutputTokenUsage {
-            total: Some(completion_tokens),
-            text: Some(completion_tokens),
-            ..Default::default()
-        },
+        input_tokens: InputTokenUsage::from_inclusive_total(
+            Some(prompt_tokens),
+            (cache_read > 0).then_some(cache_read),
+            None,
+        ),
+        output_tokens: OutputTokenUsage::from_inclusive_total(Some(completion_tokens), None),
         // RFC-0015 P0-3: keep the raw provider usage payload.
         raw: raw.as_object().cloned(),
     }

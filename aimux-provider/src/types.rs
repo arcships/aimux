@@ -78,16 +78,16 @@ pub struct Usage {
 pub struct InputTokenUsage {
     /// Total tokens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub total: Option<u32>,
+    pub total: Option<u64>,
     /// Tokens that were not served from cache.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub no_cache: Option<u32>,
+    pub no_cache: Option<u64>,
     /// Tokens served from cache (read).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cache_read: Option<u32>,
+    pub cache_read: Option<u64>,
     /// Tokens written to cache.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cache_write: Option<u32>,
+    pub cache_write: Option<u64>,
 }
 
 /// Output token usage detail.
@@ -95,13 +95,110 @@ pub struct InputTokenUsage {
 #[serde(rename_all = "camelCase")]
 pub struct OutputTokenUsage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub total: Option<u32>,
+    pub total: Option<u64>,
     /// Text (non-reasoning) tokens (output side).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<u32>,
+    pub text: Option<u64>,
     /// Reasoning tokens (output side).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reasoning: Option<u32>,
+    pub reasoning: Option<u64>,
+}
+
+/// Saturate a non-negative finite `f64` token count into `u64`, returning
+/// `None` for negative or non-finite values.
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn clamp_token_count_f64(count: f64) -> Option<u64> {
+    if !count.is_finite() || count < 0.0 {
+        return None;
+    }
+    if count >= 18_446_744_073_709_551_616.0_f64 {
+        Some(u64::MAX)
+    } else {
+        Some(count as u64)
+    }
+}
+
+impl InputTokenUsage {
+    /// Build input token usage when `total` includes cached counts.
+    ///
+    /// `no_cache` saturates to `0` if `cache_read + cache_write > total`, and
+    /// stays `None` when `total` is absent.
+    #[must_use]
+    pub fn from_inclusive_total(
+        total: Option<u64>,
+        cache_read: Option<u64>,
+        cache_write: Option<u64>,
+    ) -> Self {
+        let no_cache = total.map(|t| {
+            t.saturating_sub(cache_read.unwrap_or(0))
+                .saturating_sub(cache_write.unwrap_or(0))
+        });
+        Self {
+            total,
+            no_cache,
+            cache_read,
+            cache_write,
+        }
+    }
+
+    /// Build input token usage from mutually exclusive parts whose saturating
+    /// sum forms `total`.
+    #[must_use]
+    pub fn from_parts(
+        no_cache: Option<u64>,
+        cache_read: Option<u64>,
+        cache_write: Option<u64>,
+    ) -> Self {
+        let total = if no_cache.is_some() || cache_read.is_some() || cache_write.is_some() {
+            Some(
+                no_cache
+                    .unwrap_or(0)
+                    .saturating_add(cache_read.unwrap_or(0))
+                    .saturating_add(cache_write.unwrap_or(0)),
+            )
+        } else {
+            None
+        };
+        Self {
+            total,
+            no_cache,
+            cache_read,
+            cache_write,
+        }
+    }
+}
+
+impl OutputTokenUsage {
+    /// Build output token usage when `total` includes `reasoning`.
+    ///
+    /// `text` saturates to `0` if `reasoning > total`, and stays `None` when
+    /// `total` is absent.
+    #[must_use]
+    pub fn from_inclusive_total(total: Option<u64>, reasoning: Option<u64>) -> Self {
+        let text = total.map(|t| t.saturating_sub(reasoning.unwrap_or(0)));
+        Self {
+            total,
+            text,
+            reasoning,
+        }
+    }
+
+    /// Build output token usage from mutually exclusive `text` and `reasoning`
+    /// parts whose saturating sum forms `total`.
+    #[must_use]
+    pub fn from_parts(text: Option<u64>, reasoning: Option<u64>) -> Self {
+        let total = if text.is_some() || reasoning.is_some() {
+            Some(text.unwrap_or(0).saturating_add(reasoning.unwrap_or(0)))
+        } else {
+            None
+        };
+        Self {
+            total,
+            text,
+            reasoning,
+        }
+    }
 }
 
 /// Reasoning effort level (aligned with V4 `reasoning` option).
@@ -314,5 +411,59 @@ impl<'de> Deserialize<'de> for NamespacedKind {
         D: serde::Deserializer<'de>,
     {
         Self::new(String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clamp_token_count_f64_handles_bounds_and_non_finite() {
+        assert_eq!(clamp_token_count_f64(-1.0), None);
+        assert_eq!(clamp_token_count_f64(f64::NAN), None);
+        assert_eq!(clamp_token_count_f64(f64::INFINITY), None);
+        assert_eq!(clamp_token_count_f64(0.0), Some(0));
+        assert_eq!(clamp_token_count_f64(12.9), Some(12));
+        assert_eq!(clamp_token_count_f64(1e30), Some(u64::MAX));
+    }
+
+    #[test]
+    fn input_from_inclusive_total_saturates_and_preserves_unknown() {
+        let underflow = InputTokenUsage::from_inclusive_total(Some(10), Some(15), Some(5));
+        assert_eq!(underflow.total, Some(10));
+        assert_eq!(underflow.no_cache, Some(0));
+        assert_eq!(underflow.cache_read, Some(15));
+        assert_eq!(underflow.cache_write, Some(5));
+
+        let unknown = InputTokenUsage::from_inclusive_total(None, Some(5), None);
+        assert_eq!(unknown.total, None);
+        assert_eq!(unknown.no_cache, None);
+        assert_eq!(unknown.cache_read, Some(5));
+    }
+
+    #[test]
+    fn input_from_parts_saturates_sum_and_preserves_all_none() {
+        let saturated = InputTokenUsage::from_parts(Some(u64::MAX), Some(10), Some(20));
+        assert_eq!(saturated.total, Some(u64::MAX));
+
+        let empty = InputTokenUsage::from_parts(None, None, None);
+        assert_eq!(empty.total, None);
+    }
+
+    #[test]
+    fn output_constructors_saturate_and_preserve_unknown() {
+        let underflow = OutputTokenUsage::from_inclusive_total(Some(9), Some(110));
+        assert_eq!(underflow.total, Some(9));
+        assert_eq!(underflow.text, Some(0));
+        assert_eq!(underflow.reasoning, Some(110));
+
+        let unknown = OutputTokenUsage::from_inclusive_total(None, Some(10));
+        assert_eq!(unknown.total, None);
+        assert_eq!(unknown.text, None);
+
+        let parts = OutputTokenUsage::from_parts(Some(u64::MAX), Some(5));
+        assert_eq!(parts.total, Some(u64::MAX));
+        assert_eq!(OutputTokenUsage::from_parts(None, None).total, None);
     }
 }

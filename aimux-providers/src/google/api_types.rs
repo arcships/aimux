@@ -86,15 +86,15 @@ pub struct CandidateContent<P = Value> {
 #[serde(rename_all = "camelCase")]
 pub struct GoogleUsageMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prompt_token_count: Option<u32>,
+    pub prompt_token_count: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub candidates_token_count: Option<u32>,
+    pub candidates_token_count: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub total_token_count: Option<u32>,
+    pub total_token_count: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cached_content_token_count: Option<u32>,
+    pub cached_content_token_count: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thoughts_token_count: Option<u32>,
+    pub thoughts_token_count: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub traffic_type: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -104,7 +104,7 @@ pub struct GoogleUsageMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidates_tokens_details: Option<Vec<TokenDetail>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_use_prompt_token_count: Option<u32>,
+    pub tool_use_prompt_token_count: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_tokens_details: Option<Vec<TokenDetail>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

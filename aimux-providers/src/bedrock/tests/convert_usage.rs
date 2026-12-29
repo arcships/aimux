@@ -165,10 +165,10 @@ mod bedrock_convert {
     // The assertions below cover the `inputTokens`/`outputTokens` breakdown.
 
     fn bedrock_usage(
-        input: u32,
-        output: u32,
-        cache_read: Option<u32>,
-        cache_write: Option<u32>,
+        input: u64,
+        output: u64,
+        cache_read: Option<u64>,
+        cache_write: Option<u64>,
     ) -> BedrockUsage {
         BedrockUsage {
             input_tokens: Some(input),

@@ -451,12 +451,7 @@ fn convert_response(
         .ok_or_else(mismatch)?;
     // Usage is observational metadata. Missing or inconsistent counters must
     // not discard valid decisions; unknown counts stay unset.
-    let count = |key: &str| {
-        data.usage
-            .as_ref()
-            .and_then(|usage| usage[key].as_u64())
-            .and_then(|n| u32::try_from(n).ok())
-    };
+    let count = |key: &str| data.usage.as_ref().and_then(|usage| usage[key].as_u64());
     let usage = data.usage.as_ref().map(|_| DecisionUsage {
         input_tokens: count("input_tokens"),
         output_tokens: count("output_tokens"),

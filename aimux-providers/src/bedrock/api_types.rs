@@ -84,21 +84,21 @@ pub struct BedrockToolUse {
 #[serde(rename_all = "camelCase", try_from = "serde_json::Map<String, Value>")]
 pub struct BedrockUsage {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub input_tokens: Option<u32>,
+    pub input_tokens: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub output_tokens: Option<u32>,
+    pub output_tokens: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub total_tokens: Option<u32>,
+    pub total_tokens: Option<u64>,
     #[serde(
         rename = "cacheReadInputTokens",
         skip_serializing_if = "Option::is_none"
     )]
-    pub cache_read_input_tokens: Option<u32>,
+    pub cache_read_input_tokens: Option<u64>,
     #[serde(
         rename = "cacheWriteInputTokens",
         skip_serializing_if = "Option::is_none"
     )]
-    pub cache_write_input_tokens: Option<u32>,
+    pub cache_write_input_tokens: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cache_details: Option<Vec<BedrockCacheDetail>>,
     #[serde(flatten)]

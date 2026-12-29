@@ -1,11 +1,12 @@
 //! `convert-cohere-usage.ts`: the `CohereUsage` shape and `convertCohereUsage`.
 
 #![allow(dead_code)]
+#![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use aimux_provider::types::Usage;
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage, clamp_token_count_f64};
 
 /// One `Usage` document: `tokens` are the token counts, `billed_units` a
 /// different measure kept in `raw` only, and `cached_tokens` the cached share
@@ -46,9 +47,9 @@ impl<'de> Deserialize<'de> for UsageResponse {
 #[derive(Debug, Deserialize, Serialize)]
 pub struct TokenPair {
     #[serde(default)]
-    pub input_tokens: Option<u32>,
+    pub input_tokens: Option<u64>,
     #[serde(default)]
-    pub output_tokens: Option<u32>,
+    pub output_tokens: Option<u64>,
 }
 
 /// Convert Cohere `tokens` usage into the core `Usage` type.
@@ -66,26 +67,10 @@ pub(super) fn convert_usage(usage: &UsageResponse) -> Usage {
         .tokens
         .as_ref()
         .and_then(|tokens| tokens.output_tokens);
-    let cache_read = usage
-        .cached_tokens
-        .filter(|cached| *cached >= 0.0)
-        .map(|cached| cached as u32);
-    let no_cache = input.map(|input| match cache_read {
-        Some(cache_read) => input.saturating_sub(cache_read),
-        None => input,
-    });
+    let cache_read = usage.cached_tokens.and_then(clamp_token_count_f64);
     Usage {
-        input_tokens: aimux_provider::types::InputTokenUsage {
-            total: input,
-            no_cache,
-            cache_read,
-            cache_write: None,
-        },
-        output_tokens: aimux_provider::types::OutputTokenUsage {
-            total: output,
-            text: output,
-            ..Default::default()
-        },
+        input_tokens: InputTokenUsage::from_inclusive_total(input, cache_read, None),
+        output_tokens: OutputTokenUsage::from_inclusive_total(output, None),
         // RFC-0015 P0-3: keep the raw provider usage payload.
         raw: usage.raw.as_object().cloned(),
     }

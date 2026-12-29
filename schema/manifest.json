@@ -1,6 +1,6 @@
 {
   "abiVersion": 65536,
-  "digest": "70adfc49705e59010dcf56547cabd5363d6ac3d94ea8a526bfdbbd98bbc13768",
+  "digest": "8273957b75b89189f677d972b24883e73d8391532d132b5657895748b76a8e15",
   "errorCodes": [
     {
       "aliases": [],
@@ -338,7 +338,7 @@
     "ReplaySession",
     "ReplayRun"
   ],
-  "inputHash": "70adfc49705e59010dcf56547cabd5363d6ac3d94ea8a526bfdbbd98bbc13768",
+  "inputHash": "8273957b75b89189f677d972b24883e73d8391532d132b5657895748b76a8e15",
   "manifestRevision": "1",
   "ops": [
     {
@@ -5623,7 +5623,7 @@
         "properties": {
           "cacheReadTokens": {
             "description": "Input tokens read from a cache.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -5632,7 +5632,7 @@
           },
           "cacheWriteTokens": {
             "description": "Input tokens written to a cache.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -5641,7 +5641,7 @@
           },
           "noCacheTokens": {
             "description": "Input tokens that were not read from or written to a cache.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -6016,7 +6016,7 @@
           },
           "inputTokens": {
             "description": "Total input (prompt) tokens.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -6030,7 +6030,7 @@
           },
           "outputTokens": {
             "description": "Total output (completion) tokens.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -6047,7 +6047,7 @@
           },
           "totalTokens": {
             "description": "Input plus output tokens, when either is known.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -6929,7 +6929,7 @@
         "properties": {
           "reasoningTokens": {
             "description": "Output tokens spent on reasoning.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -6938,7 +6938,7 @@
           },
           "textTokens": {
             "description": "Output tokens of text.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -13084,7 +13084,7 @@
       "ChatCompletionUsage": {
         "properties": {
           "completion_tokens": {
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": "integer"
           },
@@ -13099,7 +13099,7 @@
             ]
           },
           "prompt_tokens": {
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": "integer"
           },
@@ -13114,7 +13114,7 @@
             ]
           },
           "total_tokens": {
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": "integer"
           }
@@ -13169,7 +13169,7 @@
       "CompletionTokensDetails": {
         "properties": {
           "reasoning_tokens": {
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -13455,7 +13455,7 @@
         "description": "Token usage of a decision, with the total when both counts are known\n(`ai@7.0.128 src/decide/decision-result.ts:27-31`): an unknown count is\n`undefined` there, so it is omitted.",
         "properties": {
           "inputTokens": {
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -13463,7 +13463,7 @@
             ]
           },
           "outputTokens": {
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -13471,7 +13471,7 @@
             ]
           },
           "totalTokens": {
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -13727,7 +13727,7 @@
         "properties": {
           "tokens": {
             "description": "Number of input tokens consumed.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": "integer"
           }
@@ -14838,7 +14838,7 @@
         "properties": {
           "inputTokens": {
             "description": "Number of input (prompt) tokens used.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -14847,7 +14847,7 @@
           },
           "outputTokens": {
             "description": "Number of output tokens used, if reported.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -14856,7 +14856,7 @@
           },
           "totalTokens": {
             "description": "Total tokens as reported by the provider.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -14889,7 +14889,7 @@
         "properties": {
           "cacheReadTokens": {
             "description": "Input tokens read from a cache.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -14898,7 +14898,7 @@
           },
           "cacheWriteTokens": {
             "description": "Input tokens written to a cache.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -14907,7 +14907,7 @@
           },
           "noCacheTokens": {
             "description": "Input tokens that were not read from or written to a cache.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -15292,7 +15292,7 @@
           },
           "inputTokens": {
             "description": "Total input (prompt) tokens.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -15306,7 +15306,7 @@
           },
           "outputTokens": {
             "description": "Total output (completion) tokens.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -15323,7 +15323,7 @@
           },
           "totalTokens": {
             "description": "Input plus output tokens, when either is known.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -16120,7 +16120,7 @@
         "properties": {
           "reasoningTokens": {
             "description": "Output tokens spent on reasoning.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -16129,7 +16129,7 @@
           },
           "textTokens": {
             "description": "Output tokens of text.",
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -16293,7 +16293,7 @@
       "PromptTokensDetails": {
         "properties": {
           "cache_write_tokens": {
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
@@ -16301,7 +16301,7 @@
             ]
           },
           "cached_tokens": {
-            "format": "uint32",
+            "format": "uint64",
             "minimum": 0,
             "type": "integer"
           }
@@ -21877,14 +21877,14 @@
       "output": "DecideResult",
       "revision": "1",
       "rustPath": "aimux_core::decide::DecideResult",
-      "schemaHash": "fe003b427e1e9443be0af61241a39ca399a01eebf3dffd8f0e1b10be9f1abe01"
+      "schemaHash": "e93bddc7d95676213ca9f1474e0a2c2d57878fe1adb422b7aa52160b62ff2740"
     },
     {
       "id": "aimux_core::generate_object::GenerateObjectResult",
       "output": "GenerateObjectResult",
       "revision": "1",
       "rustPath": "aimux_core::generate_object::GenerateObjectResult",
-      "schemaHash": "9bb9e495696328599e60a6bf90e47340d1bb76077f2163c17ff2785ccaf07edb"
+      "schemaHash": "1d39f1f4063b154b9d17a4a02b5d4d49eb31784b1f8a53b793329338a9e397ac"
     },
     {
       "id": "aimux_core::generate_text::content_part::ReasoningPart",
@@ -21912,14 +21912,14 @@
       "output": "GenerateTextResult",
       "revision": "1",
       "rustPath": "aimux_core::generate_text::generate_text_result::GenerateTextResult",
-      "schemaHash": "823fbb73b4a0532236b988e1173419431cc59528d7af486d0e945220f7a95022"
+      "schemaHash": "6f210c9e1836fbbfaafe611cc4c701719e24507bb37b2293a626fe201861f68a"
     },
     {
       "id": "aimux_core::generate_text::text_stream_part::TextStreamPart",
       "output": "TextStreamPart",
       "revision": "1",
       "rustPath": "aimux_core::generate_text::text_stream_part::TextStreamPart",
-      "schemaHash": "da9256334857fe2e34c03d43d299c9da8ff2aeedf67d4f7a52d0545cf6078756"
+      "schemaHash": "f05d44559fd3872443fa1a10e0e08c8c2cfd8dc217e51538dd59a6dd7961278d"
     },
     {
       "id": "aimux_core::generate_text::tool_call::ToolCall",
@@ -21933,14 +21933,14 @@
       "output": "ChatCompletion",
       "revision": "1",
       "rustPath": "aimux_core::openai_output::ChatCompletion",
-      "schemaHash": "503195cbe7fe458d9403a9de20b93bd17c20bbee0de40a8088bf3847ee835ad9"
+      "schemaHash": "b6fcbaac32f2125b27cddcab53aad4465893a6de7dd5269080f7cfb9cbd8ae3a"
     },
     {
       "id": "aimux_core::openai_output::ChatCompletionChunk",
       "output": "ChatCompletionChunk",
       "revision": "1",
       "rustPath": "aimux_core::openai_output::ChatCompletionChunk",
-      "schemaHash": "b15bd0f02f12fa4e220a1b8e5d82ca24c7486557a04c550d30b90a297b372311"
+      "schemaHash": "6b4bd7cb91beaf729fc35da9eec21133267dab2aa84cfec6895429c7bb4de7ba"
     },
     {
       "id": "aimux_devtools::recording::schema::Recording",
@@ -21975,7 +21975,7 @@
       "output": "StreamFrame",
       "revision": "1",
       "rustPath": "aimux_ops::frame::StreamFrame",
-      "schemaHash": "379986157e6ac439ae5fcecc7bbbb2fbaf64ce5bee285dc1108b263fb03d537a"
+      "schemaHash": "75de8c62ee9fc58ff288668456452dad40c8ed8bc0593ea7e3a8916b31c05665"
     },
     {
       "id": "aimux_ops::handle::HandleId",
@@ -22073,7 +22073,7 @@
       "input": "OpenAiOutputRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::misc::OpenAiOutputRequest",
-      "schemaHash": "faf00a7c88a57da70eac795884b29479cfaf2e2fac46c74593fc82f146fb12bb"
+      "schemaHash": "bfd2b590e2fb6250928570389b4c6d164edf628cb24d5673e42a9192f82430f6"
     },
     {
       "id": "aimux_ops::ops::misc::ToolRepairApplyRequest",
@@ -22087,7 +22087,7 @@
       "input": "ToolRepairApplyResultRequest",
       "revision": "1",
       "rustPath": "aimux_ops::ops::misc::ToolRepairApplyResultRequest",
-      "schemaHash": "613b8923a0036ddc24103eff5ad204d68f8d23b999743c1408a011974998d041"
+      "schemaHash": "acb891d684979fec261b74ec8ac242ab866853e0ffaaf78ac765dc63da1d8f0a"
     },
     {
       "id": "aimux_ops::ops::misc::ToolRepairContextRequest",
@@ -22332,7 +22332,7 @@
       "output": "ReplayLiveResult",
       "revision": "1",
       "rustPath": "aimux_ops::ops::replay::ReplayLiveResult",
-      "schemaHash": "e92c20752a92f31b4c5e94a7de73a7a00765d9570c9939e0f74c2ed54b56bc62"
+      "schemaHash": "77cbb6e4477f931c001f4e23cc00ee95b6479919bdaed123df5c19204f486713"
     },
     {
       "id": "aimux_ops::ops::replay::ReplayPlan",
@@ -22381,7 +22381,7 @@
       "output": "ReplayOfflineResult",
       "revision": "1",
       "rustPath": "aimux_ops::ops::replay::offline::ReplayOfflineResult",
-      "schemaHash": "9a95e25ce2ab6d6f5802ddb2a4fe6b32c2942d26dcd6e7b6adaffc25c3c5c229"
+      "schemaHash": "74f7e68cc12f212cd1da3c581ae0dd0a3e7adda4490d578e685fc0ea471a9e10"
     },
     {
       "id": "aimux_ops::ops::replay::offline::ReplayRunHandle",
@@ -22479,7 +22479,7 @@
       "output": "EmbeddingResult",
       "revision": "1",
       "rustPath": "aimux_provider::embedding_model::EmbeddingResult",
-      "schemaHash": "a760e3330e5251b1eb811c807f8e56b3705e1e7ef492fd8f6e29c31fd58e15ee"
+      "schemaHash": "a5141c0e7f2de8c38621920987dab4e04fc91c968598a63812c4647cd1e982e0"
     },
     {
       "id": "aimux_provider::files_model::UploadFileResult",
@@ -22500,7 +22500,7 @@
       "output": "ImageResult",
       "revision": "1",
       "rustPath": "aimux_provider::image_model::ImageResult",
-      "schemaHash": "5262711281b28e7e5f8d074058d69ea0bfff0dfa0a54f18748093782aa085861"
+      "schemaHash": "8bee48c8c30a1f76fb22e579eab9d7b533e931b8cc9825813c0958771a648087"
     },
     {
       "id": "aimux_provider::reranking_model::RerankingCallOptions",

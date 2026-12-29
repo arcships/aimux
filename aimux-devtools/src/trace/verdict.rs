@@ -438,7 +438,7 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
     // R-1.3: DeepSeek equality prompt == hit + miss (±1 token).
     if inp.spec.family == ProviderFamily::DeepSeek
         && let (Some(h), Some(m)) = (inp.hit, inp.miss)
-        && (h as i64 + m as i64 - prompt as i64).abs() > 1
+        && (i128::from(h) + i128::from(m) - i128::from(prompt)).abs() > 1
     {
         v.violated.push("R-1.3".into());
     }
@@ -455,7 +455,7 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         );
         if let (Some(nc), Some(rd), Some(wr)) = (nc, rd, wr) {
             let total = inp.prompt_tokens;
-            if (nc as i64 + rd as i64 + wr as i64 - total as i64).abs() > 1 {
+            if (i128::from(nc) + i128::from(rd) + i128::from(wr) - i128::from(total)).abs() > 1 {
                 v.violated.push("R-1.4".into());
             }
         }
@@ -475,7 +475,7 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         );
         if let (Some(nc), Some(rd), Some(wr)) = (nc, rd, wr) {
             let total = inp.prompt_tokens;
-            if (nc as i64 + rd as i64 + wr as i64 - total as i64).abs() > 1 {
+            if (i128::from(nc) + i128::from(rd) + i128::from(wr) - i128::from(total)).abs() > 1 {
                 v.violated.push("R-1.5".into());
             }
         }
@@ -499,7 +499,7 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
     if inp.spec.model56plus {
         match (inp.write, inp.no_cache) {
             (Some(w), Some(nc)) => {
-                if claimed + w + nc != prompt {
+                if u128::from(claimed) + u128::from(w) + u128::from(nc) != u128::from(prompt) {
                     v.violated.push("R-1.7".into());
                 }
             }
@@ -549,7 +549,7 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
     if lcp_present {
         v.expected_max = u;
         let t = tau(u, inp.spec.gran);
-        if claimed > u + t {
+        if claimed > u.saturating_add(t) {
             v.violated.push("R-1.1".into());
         } else if claimed > u {
             v.violated.push("R-1.1b".into());

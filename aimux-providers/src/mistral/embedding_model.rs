@@ -111,9 +111,7 @@ impl EmbeddingModel for MistralEmbeddingModel {
             .get("usage")
             .and_then(|u| u.get("prompt_tokens"))
             .and_then(serde_json::Value::as_u64)
-            .map(|tokens| EmbeddingUsage {
-                tokens: tokens as u32,
-            });
+            .map(|tokens| EmbeddingUsage { tokens });
 
         Ok(EmbeddingResult {
             embeddings,

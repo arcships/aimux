@@ -323,15 +323,9 @@ impl ImageModel for ByteDanceImageModel {
                 .get("usage")
                 .filter(|v| v.is_object())
                 .map(|usage| ImageUsage {
-                    input_tokens: usage["input_tokens"]
-                        .as_u64()
-                        .and_then(|v| v.try_into().ok()),
-                    output_tokens: usage["output_tokens"]
-                        .as_u64()
-                        .and_then(|v| v.try_into().ok()),
-                    total_tokens: usage["total_tokens"]
-                        .as_u64()
-                        .and_then(|v| v.try_into().ok()),
+                    input_tokens: usage["input_tokens"].as_u64(),
+                    output_tokens: usage["output_tokens"].as_u64(),
+                    total_tokens: usage["total_tokens"].as_u64(),
                 }),
         })
     }

@@ -1,5 +1,7 @@
 //! The token usage of a chat response (`convert-openai-compatible-chat-usage.ts`).
 
+#![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+
 use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 use serde_json::Value;
 
@@ -23,32 +25,14 @@ pub(crate) fn convert_usage(usage: &UsageResponse, raw: Option<&Value>) -> Usage
         .as_ref()
         .and_then(|d| d.cache_write_tokens);
 
-    // A count the provider did not report stays unknown; a reported zero is
-    // reported as zero. Saturating: some servers report more cached, cache
-    // write or reasoning tokens than prompt or completion tokens.
-    let no_cache = prompt_tokens.map(|total| {
-        total
-            .saturating_sub(cached.unwrap_or(0))
-            .saturating_sub(cache_write.unwrap_or(0))
-    });
     let reasoning_tokens = usage
         .completion_tokens_details
         .as_ref()
         .and_then(|d| d.reasoning_tokens);
 
     Usage {
-        input_tokens: InputTokenUsage {
-            total: prompt_tokens,
-            no_cache,
-            cache_read: cached,
-            cache_write,
-        },
-        output_tokens: OutputTokenUsage {
-            total: completion_tokens,
-            text: completion_tokens
-                .map(|total| total.saturating_sub(reasoning_tokens.unwrap_or(0))),
-            reasoning: reasoning_tokens,
-        },
+        input_tokens: InputTokenUsage::from_inclusive_total(prompt_tokens, cached, cache_write),
+        output_tokens: OutputTokenUsage::from_inclusive_total(completion_tokens, reasoning_tokens),
         raw: raw.and_then(Value::as_object).cloned(),
     }
 }

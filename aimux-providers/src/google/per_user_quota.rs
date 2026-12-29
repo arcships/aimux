@@ -388,25 +388,28 @@ struct Completion {
 }
 #[derive(Deserialize)]
 struct TokenUsage {
-    total_input_tokens: Option<u32>,
-    total_output_tokens: Option<u32>,
-    total_cached_tokens: Option<u32>,
-    total_thought_tokens: Option<u32>,
+    total_input_tokens: Option<u64>,
+    total_output_tokens: Option<u64>,
+    total_cached_tokens: Option<u64>,
+    total_thought_tokens: Option<u64>,
 }
 impl From<TokenUsage> for Usage {
     fn from(t: TokenUsage) -> Self {
-        let mut u = Usage::default();
-        u.input_tokens.total = t.total_input_tokens;
-        u.input_tokens.cache_read = t.total_cached_tokens;
-        u.input_tokens.no_cache = t
-            .total_input_tokens
-            .map(|n| n.saturating_sub(t.total_cached_tokens.unwrap_or(0)));
-        u.output_tokens.total = t
-            .total_output_tokens
-            .map(|n| n.saturating_add(t.total_thought_tokens.unwrap_or(0)));
-        u.output_tokens.text = t.total_output_tokens;
-        u.output_tokens.reasoning = t.total_thought_tokens;
-        u
+        Usage {
+            input_tokens: aimux_provider::types::InputTokenUsage::from_inclusive_total(
+                t.total_input_tokens,
+                t.total_cached_tokens,
+                None,
+            ),
+            output_tokens: aimux_provider::types::OutputTokenUsage {
+                total: t
+                    .total_output_tokens
+                    .map(|n| n.saturating_add(t.total_thought_tokens.unwrap_or(0))),
+                text: t.total_output_tokens,
+                reasoning: t.total_thought_tokens,
+            },
+            raw: None,
+        }
     }
 }
 

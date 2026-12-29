@@ -37,7 +37,7 @@ use aimux_provider::types::{FinishReason, InputTokenUsage, OutputTokenUsage, Usa
 use aimux_provider::types::{FinishReasonUnified, Warning};
 use aimux_provider_utils::message::ModelMessage;
 
-pub(super) fn usage(input: u32, cache_read: u32, output: u32, reasoning: u32) -> Usage {
+pub(super) fn usage(input: u64, cache_read: u64, output: u64, reasoning: u64) -> Usage {
     Usage {
         input_tokens: InputTokenUsage {
             total: Some(input),

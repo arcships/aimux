@@ -288,9 +288,9 @@ pub struct DecisionRounding {
 #[serde(rename_all = "camelCase")]
 pub struct DecisionUsage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub input_tokens: Option<u32>,
+    pub input_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output_tokens: Option<u32>,
+    pub output_tokens: Option<u64>,
 }
 
 /// The result of [`DecisionModel::do_decide`] (`DecisionModelV4Result`,

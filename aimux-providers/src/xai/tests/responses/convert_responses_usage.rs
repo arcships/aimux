@@ -204,7 +204,7 @@ mod convert_xai_responses_usage {
     }
 
     #[test]
-    fn clamps_u64_token_counts_above_u32_max() {
+    fn preserves_u64_token_counts_above_u32_max() {
         let huge = u64::from(u32::MAX) + 100;
         let result = convert(json!({
             "input_tokens": huge,
@@ -217,11 +217,11 @@ mod convert_xai_responses_usage {
             },
         }));
 
-        assert_eq!(result.input_tokens.total, Some(u32::MAX));
-        assert_eq!(result.input_tokens.no_cache, Some(u32::MAX));
+        assert_eq!(result.input_tokens.total, Some(huge));
+        assert_eq!(result.input_tokens.no_cache, Some(huge - 10));
         assert_eq!(result.input_tokens.cache_read, Some(10));
-        assert_eq!(result.output_tokens.total, Some(u32::MAX));
-        assert_eq!(result.output_tokens.text, Some(u32::MAX));
+        assert_eq!(result.output_tokens.total, Some(huge));
+        assert_eq!(result.output_tokens.text, Some(huge - 50));
         assert_eq!(result.output_tokens.reasoning, Some(50));
     }
 }

@@ -4,10 +4,12 @@
 //! Faithful Rust port of the TypeScript `convertAnthropicUsage` in
 //! `packages/anthropic/src/convert-anthropic-usage.ts`.
 
+#![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+
 use serde::Deserialize;
 use serde_json::Value;
 
-use aimux_provider::types::Usage;
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 
 use crate::anthropic::api::AnthropicUsage;
 
@@ -105,8 +107,12 @@ pub fn convert_anthropic_usage(usage: &Value, raw_usage: Option<&Value>) -> Anth
                 .collect();
             if !exec.is_empty() {
                 (
-                    exec.iter().map(|i| i.input_tokens).sum::<u64>(),
-                    exec.iter().map(|i| i.output_tokens).sum::<u64>(),
+                    exec.iter()
+                        .map(|i| i.input_tokens)
+                        .fold(0u64, u64::saturating_add),
+                    exec.iter()
+                        .map(|i| i.output_tokens)
+                        .fold(0u64, u64::saturating_add),
                 )
             } else {
                 (u.input_tokens, u.output_tokens)
@@ -115,7 +121,9 @@ pub fn convert_anthropic_usage(usage: &Value, raw_usage: Option<&Value>) -> Anth
         _ => (u.input_tokens, u.output_tokens),
     };
 
-    let total_input = input_tokens + cache_creation + cache_read;
+    let total_input = input_tokens
+        .saturating_add(cache_creation)
+        .saturating_add(cache_read);
     let text = reasoning.map(|r| output_tokens.saturating_sub(r));
 
     let raw = raw_usage.cloned().unwrap_or_else(|| usage.clone());
@@ -148,16 +156,15 @@ pub fn usage_from_anthropic(usage: &AnthropicUsage) -> Usage {
         Ok(v) => {
             let r = convert_anthropic_usage(&v, None);
             Usage {
-                input_tokens: aimux_provider::types::InputTokenUsage {
-                    total: Some(r.input_tokens.total as u32),
-                    no_cache: Some(r.input_tokens.no_cache as u32),
-                    cache_read: Some(r.input_tokens.cache_read as u32),
-                    cache_write: Some(r.input_tokens.cache_write as u32),
-                },
-                output_tokens: aimux_provider::types::OutputTokenUsage {
-                    total: Some(r.output_tokens.total as u32),
-                    text: r.output_tokens.text.map(|t| t as u32),
-                    reasoning: r.output_tokens.reasoning.map(|t| t as u32),
+                input_tokens: InputTokenUsage::from_parts(
+                    Some(r.input_tokens.no_cache),
+                    Some(r.input_tokens.cache_read),
+                    Some(r.input_tokens.cache_write),
+                ),
+                output_tokens: OutputTokenUsage {
+                    total: Some(r.output_tokens.total),
+                    text: r.output_tokens.text,
+                    reasoning: r.output_tokens.reasoning,
                 },
                 raw: r.raw.as_object().cloned(),
             }

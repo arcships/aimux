@@ -23,28 +23,28 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ResponsesUsage {
     #[serde(default)]
-    pub input_tokens: u32,
+    pub input_tokens: u64,
     #[serde(default)]
-    pub output_tokens: u32,
+    pub output_tokens: u64,
     #[serde(default)]
     pub input_tokens_details: Option<ResponsesInputTokensDetails>,
     #[serde(default)]
     pub output_tokens_details: Option<ResponsesOutputTokensDetails>,
     /// Some OpenAI-compatible upstreams include a top-level `total_tokens`.
     #[serde(default)]
-    pub total_tokens: Option<u32>,
+    pub total_tokens: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ResponsesInputTokensDetails {
     #[serde(default)]
-    pub cached_tokens: Option<u32>,
+    pub cached_tokens: Option<u64>,
     #[serde(default)]
-    pub cache_write_tokens: Option<u32>,
+    pub cache_write_tokens: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ResponsesOutputTokensDetails {
     #[serde(default)]
-    pub reasoning_tokens: Option<u32>,
+    pub reasoning_tokens: Option<u64>,
 }

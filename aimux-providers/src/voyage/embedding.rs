@@ -125,7 +125,7 @@ impl EmbeddingModel for VoyageEmbeddingModel {
             .get("usage")
             .and_then(|u| u.get("total_tokens"))
             .and_then(serde_json::Value::as_u64)
-            .unwrap_or(0) as u32;
+            .unwrap_or(0);
 
         Ok(EmbeddingResult {
             embeddings,

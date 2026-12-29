@@ -6,7 +6,7 @@
   "properties": {
     "cacheReadTokens": {
       "description": "Input tokens read from a cache.",
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",
@@ -15,7 +15,7 @@
     },
     "cacheWriteTokens": {
       "description": "Input tokens written to a cache.",
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",
@@ -24,7 +24,7 @@
     },
     "noCacheTokens": {
       "description": "Input tokens that were not read from or written to a cache.",
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": [
         "integer",

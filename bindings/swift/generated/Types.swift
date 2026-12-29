@@ -1972,13 +1972,13 @@ public struct ChatCompletionToolCall: Codable, Equatable, Sendable {
 }
 
 public struct ChatCompletionUsage: Codable, Equatable, Sendable {
-    public var completionTokens: UInt32
+    public var completionTokens: UInt64
     public var completionTokensDetails: CompletionTokensDetails?
-    public var promptTokens: UInt32
+    public var promptTokens: UInt64
     public var promptTokensDetails: PromptTokensDetails?
-    public var totalTokens: UInt32
+    public var totalTokens: UInt64
 
-    public init(completionTokens: UInt32, completionTokensDetails: CompletionTokensDetails? = nil, promptTokens: UInt32, promptTokensDetails: PromptTokensDetails? = nil, totalTokens: UInt32) {
+    public init(completionTokens: UInt64, completionTokensDetails: CompletionTokensDetails? = nil, promptTokens: UInt64, promptTokensDetails: PromptTokensDetails? = nil, totalTokens: UInt64) {
         self.completionTokens = completionTokens
         self.completionTokensDetails = completionTokensDetails
         self.promptTokens = promptTokens
@@ -2120,9 +2120,9 @@ public enum CompletionReason: String, Codable, Equatable, Sendable {
 }
 
 public struct CompletionTokensDetails: Codable, Equatable, Sendable {
-    public var reasoningTokens: UInt32?
+    public var reasoningTokens: UInt64?
 
-    public init(reasoningTokens: UInt32? = nil) {
+    public init(reasoningTokens: UInt64? = nil) {
         self.reasoningTokens = reasoningTokens
     }
     private enum CodingKeys: String, CodingKey {
@@ -2689,11 +2689,11 @@ public struct DecideResult: Codable, Equatable, Sendable {
 /// (`ai@7.0.128 src/decide/decision-result.ts:27-31`): an unknown count is
 /// `undefined` there, so it is omitted.
 public struct DecideUsage: Codable, Equatable, Sendable {
-    public var inputTokens: UInt32?
-    public var outputTokens: UInt32?
-    public var totalTokens: UInt32?
+    public var inputTokens: UInt64?
+    public var outputTokens: UInt64?
+    public var totalTokens: UInt64?
 
-    public init(inputTokens: UInt32? = nil, outputTokens: UInt32? = nil, totalTokens: UInt32? = nil) {
+    public init(inputTokens: UInt64? = nil, outputTokens: UInt64? = nil, totalTokens: UInt64? = nil) {
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
         self.totalTokens = totalTokens
@@ -3062,9 +3062,9 @@ public struct EmbeddingResult: Codable, Equatable, Sendable {
 /// Token usage for an embedding call. Embeddings only report input tokens.
 public struct EmbeddingUsage: Codable, Equatable, Sendable {
     /// Number of input tokens consumed.
-    public var tokens: UInt32
+    public var tokens: UInt64
 
-    public init(tokens: UInt32) {
+    public init(tokens: UInt64) {
         self.tokens = tokens
     }
 }
@@ -4503,13 +4503,13 @@ public struct ImageResult: Codable, Equatable, Sendable {
 /// Aligned with V4 `ImageModelV4Usage`.
 public struct ImageUsage: Codable, Equatable, Sendable {
     /// Number of input (prompt) tokens used.
-    public var inputTokens: UInt32?
+    public var inputTokens: UInt64?
     /// Number of output tokens used, if reported.
-    public var outputTokens: UInt32?
+    public var outputTokens: UInt64?
     /// Total tokens as reported by the provider.
-    public var totalTokens: UInt32?
+    public var totalTokens: UInt64?
 
-    public init(inputTokens: UInt32? = nil, outputTokens: UInt32? = nil, totalTokens: UInt32? = nil) {
+    public init(inputTokens: UInt64? = nil, outputTokens: UInt64? = nil, totalTokens: UInt64? = nil) {
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
         self.totalTokens = totalTokens
@@ -4616,13 +4616,13 @@ public struct InputRecord: Codable, Equatable, Sendable {
 /// `LanguageModelUsage.inputTokenDetails`.
 public struct InputTokenDetails: Codable, Equatable, Sendable {
     /// Input tokens read from a cache.
-    public var cacheReadTokens: UInt32?
+    public var cacheReadTokens: UInt64?
     /// Input tokens written to a cache.
-    public var cacheWriteTokens: UInt32?
+    public var cacheWriteTokens: UInt64?
     /// Input tokens that were not read from or written to a cache.
-    public var noCacheTokens: UInt32?
+    public var noCacheTokens: UInt64?
 
-    public init(cacheReadTokens: UInt32? = nil, cacheWriteTokens: UInt32? = nil, noCacheTokens: UInt32? = nil) {
+    public init(cacheReadTokens: UInt64? = nil, cacheWriteTokens: UInt64? = nil, noCacheTokens: UInt64? = nil) {
         self.cacheReadTokens = cacheReadTokens
         self.cacheWriteTokens = cacheWriteTokens
         self.noCacheTokens = noCacheTokens
@@ -4823,17 +4823,17 @@ public struct LanguageModelUsage: Codable, Equatable, Sendable {
     /// Breakdown of the input tokens.
     public var inputTokenDetails: InputTokenDetails
     /// Total input (prompt) tokens.
-    public var inputTokens: UInt32?
+    public var inputTokens: UInt64?
     /// Breakdown of the output tokens.
     public var outputTokenDetails: OutputTokenDetails
     /// Total output (completion) tokens.
-    public var outputTokens: UInt32?
+    public var outputTokens: UInt64?
     /// The provider's raw usage object, passed through unchanged.
     public var raw: [String: JSONValue]?
     /// Input plus output tokens, when either is known.
-    public var totalTokens: UInt32?
+    public var totalTokens: UInt64?
 
-    public init(inputTokenDetails: InputTokenDetails, inputTokens: UInt32? = nil, outputTokenDetails: OutputTokenDetails, outputTokens: UInt32? = nil, raw: [String: JSONValue]? = nil, totalTokens: UInt32? = nil) {
+    public init(inputTokenDetails: InputTokenDetails, inputTokens: UInt64? = nil, outputTokenDetails: OutputTokenDetails, outputTokens: UInt64? = nil, raw: [String: JSONValue]? = nil, totalTokens: UInt64? = nil) {
         self.inputTokenDetails = inputTokenDetails
         self.inputTokens = inputTokens
         self.outputTokenDetails = outputTokenDetails
@@ -4855,17 +4855,17 @@ public struct LanguageModelUsageInput: Codable, Equatable, Sendable {
     /// Breakdown of the input tokens.
     public var inputTokenDetails: InputTokenDetails?
     /// Total input (prompt) tokens.
-    public var inputTokens: UInt32?
+    public var inputTokens: UInt64?
     /// Breakdown of the output tokens.
     public var outputTokenDetails: OutputTokenDetails?
     /// Total output (completion) tokens.
-    public var outputTokens: UInt32?
+    public var outputTokens: UInt64?
     /// The provider's raw usage object, passed through unchanged.
     public var raw: [String: JSONValue]?
     /// Input plus output tokens, when either is known.
-    public var totalTokens: UInt32?
+    public var totalTokens: UInt64?
 
-    public init(inputTokenDetails: InputTokenDetails? = nil, inputTokens: UInt32? = nil, outputTokenDetails: OutputTokenDetails? = nil, outputTokens: UInt32? = nil, raw: [String: JSONValue]? = nil, totalTokens: UInt32? = nil) {
+    public init(inputTokenDetails: InputTokenDetails? = nil, inputTokens: UInt64? = nil, outputTokenDetails: OutputTokenDetails? = nil, outputTokens: UInt64? = nil, raw: [String: JSONValue]? = nil, totalTokens: UInt64? = nil) {
         self.inputTokenDetails = inputTokenDetails
         self.inputTokens = inputTokens
         self.outputTokenDetails = outputTokenDetails
@@ -6064,11 +6064,11 @@ public struct OutputChunkTimingStats: Codable, Equatable, Sendable {
 /// `LanguageModelUsage.outputTokenDetails`.
 public struct OutputTokenDetails: Codable, Equatable, Sendable {
     /// Output tokens spent on reasoning.
-    public var reasoningTokens: UInt32?
+    public var reasoningTokens: UInt64?
     /// Output tokens of text.
-    public var textTokens: UInt32?
+    public var textTokens: UInt64?
 
-    public init(reasoningTokens: UInt32? = nil, textTokens: UInt32? = nil) {
+    public init(reasoningTokens: UInt64? = nil, textTokens: UInt64? = nil) {
         self.reasoningTokens = reasoningTokens
         self.textTokens = textTokens
     }
@@ -6212,10 +6212,10 @@ public struct PrefixBreak: Codable, Equatable, Sendable {
 }
 
 public struct PromptTokensDetails: Codable, Equatable, Sendable {
-    public var cacheWriteTokens: UInt32?
-    public var cachedTokens: UInt32
+    public var cacheWriteTokens: UInt64?
+    public var cachedTokens: UInt64
 
-    public init(cacheWriteTokens: UInt32? = nil, cachedTokens: UInt32) {
+    public init(cacheWriteTokens: UInt64? = nil, cachedTokens: UInt64) {
         self.cacheWriteTokens = cacheWriteTokens
         self.cachedTokens = cachedTokens
     }

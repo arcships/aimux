@@ -109,7 +109,10 @@ impl EmbeddingModel for CohereEmbeddingModel {
                 ))
             })?;
         let usage = EmbeddingUsage {
-            tokens: data.meta.billed_units.input_tokens as u32,
+            tokens: aimux_provider::types::clamp_token_count_f64(
+                data.meta.billed_units.input_tokens,
+            )
+            .unwrap_or(0),
         };
 
         Ok(EmbeddingResult {

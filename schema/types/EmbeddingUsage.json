@@ -6,7 +6,7 @@
   "properties": {
     "tokens": {
       "description": "Number of input tokens consumed.",
-      "format": "uint32",
+      "format": "uint64",
       "minimum": 0,
       "type": "integer"
     }

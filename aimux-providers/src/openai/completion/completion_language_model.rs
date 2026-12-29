@@ -254,27 +254,13 @@ pub(crate) fn usage(raw: Option<Map<String, Value>>) -> Usage {
             "prompt_tokens" | "completion_tokens" | "total_tokens"
         )
     });
-    let input = raw
-        .get("prompt_tokens")
-        .and_then(Value::as_u64)
-        .map(|n| n as u32);
-    let output = raw
-        .get("completion_tokens")
-        .and_then(Value::as_u64)
-        .map(|n| n as u32);
+    let input = raw.get("prompt_tokens").and_then(Value::as_u64);
+    let output = raw.get("completion_tokens").and_then(Value::as_u64);
     // #478: a count the provider did not report stays unknown (the AI SDK
     // fills 0); a reported zero stays zero.
     Usage {
-        input_tokens: InputTokenUsage {
-            total: input,
-            no_cache: input,
-            ..Default::default()
-        },
-        output_tokens: OutputTokenUsage {
-            total: output,
-            text: output,
-            ..Default::default()
-        },
+        input_tokens: InputTokenUsage::from_inclusive_total(input, None, None),
+        output_tokens: OutputTokenUsage::from_inclusive_total(output, None),
         raw: Some(raw),
     }
 }

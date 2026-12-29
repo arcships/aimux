@@ -78,12 +78,12 @@ pub(crate) fn add_usage(a: Usage, b: &Usage) -> Usage {
     }
 }
 
-fn opt_add(a: Option<u32>, b: Option<u32>) -> Option<u32> {
+fn opt_add(a: Option<u64>, b: Option<u64>) -> Option<u64> {
     match (a, b) {
         (None, None) => None,
         (Some(x), None) => Some(x),
         (None, Some(y)) => Some(y),
-        (Some(x), Some(y)) => Some(x + y),
+        (Some(x), Some(y)) => Some(x.saturating_add(y)),
     }
 }
 

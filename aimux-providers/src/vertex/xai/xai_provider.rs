@@ -22,28 +22,14 @@ fn xai_usage(usage: Option<&Value>) -> Usage {
     let Some(usage) = usage.filter(|usage| !usage.is_null()) else {
         return Usage::default();
     };
-    let count = |pointer: &str| {
-        usage
-            .pointer(pointer)
-            .and_then(Value::as_u64)
-            .map_or(0, |count| u32::try_from(count).unwrap_or(u32::MAX))
-    };
+    let count = |pointer: &str| usage.pointer(pointer).and_then(Value::as_u64).unwrap_or(0);
     let prompt = count("/prompt_tokens");
     let completion = count("/completion_tokens");
     let cache_read = count("/prompt_tokens_details/cached_tokens");
     let reasoning = count("/completion_tokens_details/reasoning_tokens");
     Usage {
-        input_tokens: InputTokenUsage {
-            total: Some(prompt),
-            no_cache: Some(prompt.saturating_sub(cache_read)),
-            cache_read: Some(cache_read),
-            cache_write: None,
-        },
-        output_tokens: OutputTokenUsage {
-            total: Some(completion.saturating_add(reasoning)),
-            text: Some(completion),
-            reasoning: Some(reasoning),
-        },
+        input_tokens: InputTokenUsage::from_inclusive_total(Some(prompt), Some(cache_read), None),
+        output_tokens: OutputTokenUsage::from_parts(Some(completion), Some(reasoning)),
         raw: usage.as_object().cloned(),
     }
 }

@@ -44,7 +44,7 @@ use aimux_provider_utils::{
     DiagnosticScope, Fetch, FetchError, FetchRequest, FetchResponse, observe_fetch,
 };
 
-fn usage_totals(input: u32, output: u32) -> Usage {
+fn usage_totals(input: u64, output: u64) -> Usage {
     Usage {
         input_tokens: InputTokenUsage {
             total: Some(input),

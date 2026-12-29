@@ -1,8 +1,10 @@
 //! `convert-huggingface-responses-usage.ts`.
 
+#![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+
 use serde_json::Value;
 
-use aimux_provider::types::Usage;
+use aimux_provider::types::{InputTokenUsage, OutputTokenUsage, Usage};
 
 /// Convert a Hugging Face Responses usage object to the unified [`Usage`].
 ///
@@ -14,38 +16,35 @@ pub(super) fn convert_usage(usage: Option<&Value>) -> Usage {
         Some(u) => u,
     };
 
-    let clamp_u32 = |v: u64| u32::try_from(v).unwrap_or(u32::MAX);
     let input_tokens = u
         .get("input_tokens")
         .and_then(serde_json::Value::as_u64)
-        .map_or(0, clamp_u32);
+        .unwrap_or(0);
     let output_tokens = u
         .get("output_tokens")
         .and_then(serde_json::Value::as_u64)
-        .map_or(0, clamp_u32);
+        .unwrap_or(0);
     let cached_tokens = u
         .get("input_tokens_details")
         .and_then(|d| d.get("cached_tokens"))
         .and_then(serde_json::Value::as_u64)
-        .map_or(0, clamp_u32);
+        .unwrap_or(0);
     let reasoning_tokens = u
         .get("output_tokens_details")
         .and_then(|d| d.get("reasoning_tokens"))
         .and_then(serde_json::Value::as_u64)
-        .map_or(0, clamp_u32);
+        .unwrap_or(0);
 
     Usage {
-        input_tokens: aimux_provider::types::InputTokenUsage {
-            total: Some(input_tokens),
-            no_cache: Some(input_tokens.saturating_sub(cached_tokens)),
-            cache_read: Some(cached_tokens),
-            cache_write: None,
-        },
-        output_tokens: aimux_provider::types::OutputTokenUsage {
-            total: Some(output_tokens),
-            text: Some(output_tokens.saturating_sub(reasoning_tokens)),
-            reasoning: Some(reasoning_tokens),
-        },
+        input_tokens: InputTokenUsage::from_inclusive_total(
+            Some(input_tokens),
+            Some(cached_tokens),
+            None,
+        ),
+        output_tokens: OutputTokenUsage::from_inclusive_total(
+            Some(output_tokens),
+            Some(reasoning_tokens),
+        ),
         // RFC-0015 P0-3: keep the raw provider usage payload.
         raw: u.as_object().cloned(),
     }

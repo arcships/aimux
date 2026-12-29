@@ -493,6 +493,23 @@ if ! python3 scripts/check_crate_deps.py; then
     status=1
 fi
 
+# ── Rule 13: usage converters deny unchecked arithmetic and truncating casts ──
+rule13_hits="$(
+    python3 - <<'PY'
+import glob
+
+required = "#![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]"
+for path in sorted(glob.glob("aimux-providers/src/**/convert*usage*.rs", recursive=True)):
+    if "/tests/" in path:
+        continue
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    if required not in text:
+        print(f"{path}: missing `{required}`")
+PY
+)"
+violation 'usage converter module must deny clippy::arithmetic_side_effects and clippy::cast_possible_truncation' "$rule13_hits"
+
 if [[ "$status" -eq 0 ]]; then
     echo 'provider boundaries: ok'
 fi

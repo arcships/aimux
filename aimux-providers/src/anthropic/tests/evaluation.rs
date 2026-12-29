@@ -141,8 +141,8 @@ async fn uses_native_messages_output_with_portable_constraints_and_configured_se
     assert_eq!(
         result.usage,
         Some(DecisionUsage {
-            input_tokens: Some(fixture["usage"]["input_tokens"].as_u64().unwrap() as u32),
-            output_tokens: Some(fixture["usage"]["output_tokens"].as_u64().unwrap() as u32),
+            input_tokens: fixture["usage"]["input_tokens"].as_u64(),
+            output_tokens: fixture["usage"]["output_tokens"].as_u64(),
         })
     );
     assert_eq!(
