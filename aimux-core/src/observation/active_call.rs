@@ -80,6 +80,7 @@ pub(crate) struct ActiveCall {
 }
 
 impl ActiveCall {
+    #[cfg(feature = "generate-text")]
     pub(crate) fn call_id(&self) -> &str {
         &self.guard.call_id
     }

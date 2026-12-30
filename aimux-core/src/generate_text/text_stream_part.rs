@@ -227,6 +227,7 @@ pub fn into_text_stream_part(
 }
 
 /// A [`StreamPart`] split by whether it carries one of its generic payloads.
+#[cfg(any(test, feature = "generate-text"))]
 #[allow(
     clippy::large_enum_variant,
     reason = "matched where it is made, never stored"
@@ -242,6 +243,7 @@ pub(super) enum StreamPartPayload<C, A, R> {
 
 /// Split off the variants that carry `C`, `A` or `R`, so `stream_text` can
 /// handle those and pass the rest on without a payload to convert.
+#[cfg(any(test, feature = "generate-text"))]
 pub(super) fn split_stream_part_payload<C, A, R>(
     part: StreamPart<C, A, R>,
 ) -> StreamPartPayload<C, A, R> {
@@ -279,6 +281,7 @@ pub(super) fn split_stream_part_payload<C, A, R>(
 }
 
 /// Re-type a payload-free [`StreamPart`] under any payload types.
+#[cfg(any(test, feature = "generate-text"))]
 pub(super) fn widen_stream_part<C, A, R>(
     part: StreamPart<std::convert::Infallible, std::convert::Infallible, std::convert::Infallible>,
 ) -> StreamPart<C, A, R> {

@@ -5,18 +5,41 @@
 //! model's raw argument text; Core owns JSON parsing, prototype-pollution
 //! rejection, schema validation, and the one-shot repair callback.
 
+#[cfg(feature = "generate-text")]
 use std::future::Future;
+#[cfg(feature = "generate-text")]
 use std::sync::Arc;
 
+#[cfg(feature = "generate-text")]
 use async_trait::async_trait;
 use serde_json::Value;
 
+#[cfg(feature = "generate-text")]
 use crate::generate_text::ToolCall;
-use crate::output::{json_parse_error, type_validation_error, validator_error};
-use aimux_provider::error::{AiMuxError, ErrorCause, SourceError};
-use aimux_provider::tool::{RawToolCall, Tool};
+#[cfg(feature = "generate-text")]
+use crate::output::{type_validation_error, validator_error};
+#[cfg(feature = "generate-text")]
+use aimux_provider::error::SourceError;
+use aimux_provider::error::{AiMuxError, ErrorCause};
+use aimux_provider::tool::RawToolCall;
+#[cfg(feature = "generate-text")]
+use aimux_provider::tool::Tool;
+
+/// The AI SDK's `JSONParseError` (`@ai-sdk/provider` `errors/json-parse-error.ts`):
+/// its message, with the parser's error as its cause.
+pub(crate) fn json_parse_error(
+    text: &str,
+    message: &str,
+    source: Option<&(dyn std::error::Error + 'static)>,
+) -> AiMuxError {
+    AiMuxError::JsonParse {
+        message: format!("JSON parsing failed: Text: {text}.\nError message: {message}"),
+        cause: source.map(ErrorCause::source),
+    }
+}
 
 /// Context supplied to a one-shot tool-call repair callback.
+#[cfg(feature = "generate-text")]
 #[derive(Debug, Clone)]
 pub struct ToolCallRepairContext {
     pub instructions: Option<String>,
@@ -28,6 +51,7 @@ pub struct ToolCallRepairContext {
     pub error: AiMuxError,
 }
 
+#[cfg(feature = "generate-text")]
 impl ToolCallRepairContext {
     /// Return the JSON Schema for a named function tool in this repair step.
     ///
@@ -86,6 +110,7 @@ impl ToolCallRepairContext {
 ///
 /// let repair = ToolCallRepair::from(RenameTool("weather"));
 /// ```
+#[cfg(feature = "generate-text")]
 #[async_trait]
 pub trait RepairToolCall: Send + Sync {
     /// Return a replacement call, `None` to keep the original error, or an
@@ -96,6 +121,7 @@ pub trait RepairToolCall: Send + Sync {
     ) -> Result<Option<RawToolCall>, AiMuxError>;
 }
 
+#[cfg(feature = "generate-text")]
 #[async_trait]
 impl<F, Fut> RepairToolCall for F
 where
@@ -114,9 +140,11 @@ where
 ///
 /// Build one from a closure with [`ToolCallRepair::new`], or from any
 /// [`RepairToolCall`] implementation with `From`.
+#[cfg(feature = "generate-text")]
 #[derive(Clone)]
 pub struct ToolCallRepair(Arc<dyn RepairToolCall>);
 
+#[cfg(feature = "generate-text")]
 impl ToolCallRepair {
     /// Wrap a repair closure.
     #[must_use]
@@ -136,12 +164,14 @@ impl ToolCallRepair {
     }
 }
 
+#[cfg(feature = "generate-text")]
 impl<T: RepairToolCall + 'static> From<T> for ToolCallRepair {
     fn from(repair: T) -> Self {
         Self(Arc::new(repair))
     }
 }
 
+#[cfg(feature = "generate-text")]
 impl std::fmt::Debug for ToolCallRepair {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("ToolCallRepair(<callback>)")
@@ -155,6 +185,7 @@ impl std::fmt::Debug for ToolCallRepair {
 /// gives the optional repair callback one attempt. As in AI SDK, calls made
 /// without a tool set bypass repair. A remaining failure is represented on the
 /// returned call so callers retain both the model output and its typed error.
+#[cfg(feature = "generate-text")]
 pub async fn parse_tool_call(
     tool_call: RawToolCall,
     tools: Option<&[Tool]>,
@@ -206,6 +237,7 @@ pub async fn parse_tool_call(
 /// What a repair attempt produced, independent of how it was obtained (the
 /// in-process [`ToolCallRepair`] closure, or a host reply that crossed the
 /// bindings as JSON).
+#[cfg(feature = "generate-text")]
 pub(super) enum RepairOutcome {
     Repaired(RawToolCall),
     Unchanged,
@@ -218,6 +250,7 @@ pub(super) enum RepairOutcome {
 /// (`ai@7.0.127 parse-tool-call.ts:90-96`). A repaired call that fails to
 /// parse or validate yields an invalid call built from the original call,
 /// carrying the repaired call's own error unwrapped (`:103-110`, `:112-133`).
+#[cfg(feature = "generate-text")]
 pub(super) fn apply_repair_outcome(
     tool_call: RawToolCall,
     original_error: AiMuxError,
@@ -241,6 +274,7 @@ pub(super) fn apply_repair_outcome(
     )
 }
 
+#[cfg(feature = "generate-text")]
 pub(super) fn parse_and_validate_tool_call(
     tool_call: &RawToolCall,
     tools: &[Tool],
@@ -440,6 +474,7 @@ pub(crate) fn contains_forbidden_prototype(value: &Value) -> bool {
     }
 }
 
+#[cfg(feature = "generate-text")]
 fn parsed_tool_call(tool_call: RawToolCall, input: Value, dynamic: Option<bool>) -> ToolCall {
     ToolCall {
         tool_call_id: tool_call.tool_call_id,
@@ -453,6 +488,7 @@ fn parsed_tool_call(tool_call: RawToolCall, input: Value, dynamic: Option<bool>)
     }
 }
 
+#[cfg(feature = "generate-text")]
 fn invalid_tool_call(tool_call: RawToolCall, error: AiMuxError) -> ToolCall {
     // Best effort, for every failure including `NoSuchTool`, exactly as the
     // AI SDK's `parseToolCall` catch-all does (`parse-tool-call.ts:115-117`,
@@ -471,6 +507,7 @@ fn invalid_tool_call(tool_call: RawToolCall, error: AiMuxError) -> ToolCall {
 }
 
 /// The `input` an invalid call carries for its argument text.
+#[cfg(feature = "generate-text")]
 pub(super) fn back_filled_input(text: &str) -> Value {
     parse_input_text(text)
         .ok()
@@ -478,7 +515,9 @@ pub(super) fn back_filled_input(text: &str) -> Value {
         .unwrap_or_else(|| Value::String(text.to_owned()))
 }
 
+#[cfg(feature = "generate-text")]
 pub(crate) use super::repair_tool_call::original_tool_call_text;
+#[cfg(feature = "generate-text")]
 pub use super::repair_tool_call::{
     ToolCallRepairReply, apply_tool_call_repair, apply_tool_call_repair_to_result,
     tool_call_repair_context, tool_call_repair_inputs,

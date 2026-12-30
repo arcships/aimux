@@ -14,6 +14,7 @@ use aimux_provider::download::{
     Download, DownloadFunction, DownloadRequest, DownloadedFile, PlannedDownload,
 };
 use aimux_provider::error::{AiMuxError, ErrorCause};
+#[cfg(feature = "generate-text")]
 use aimux_provider::shared::{FileBytes, GeneratedFileData};
 use aimux_provider_utils::{
     DownloadConnectionPolicy, DownloadUserAgentPolicy, FetchError, UntrustedDownloadError,
@@ -64,6 +65,7 @@ pub fn create_default_download_function(
     })
 }
 
+#[cfg(feature = "generate-text")]
 pub(crate) async fn resolve_generated_file_data(
     data: &GeneratedFileData,
     abort_signal: Option<&AbortSignal>,

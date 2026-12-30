@@ -18,6 +18,7 @@ pub(crate) type DownloadedAssets = HashMap<String, DownloadedFile>;
 /// nothing to download, whatever URLs the model supports. Every user file
 /// part counts, so this never answers `false` where `download_assets` would
 /// plan a download.
+#[cfg(any(test, feature = "generate-text"))]
 pub(crate) fn may_need_downloads(messages: &[ModelMessage]) -> bool {
     fn output_has_file_url(output: &user::ToolResultOutput) -> bool {
         matches!(output, user::ToolResultOutput::Content { value } if value.iter().any(|item| {
