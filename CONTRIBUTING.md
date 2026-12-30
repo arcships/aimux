@@ -7,9 +7,11 @@ to set up a development environment, run the tests, and submit changes.
 
 ```
 aimux/
-├── aimux-core/            # Core abstractions: LanguageModel / Provider / Message / StreamPart
-├── aimux-providers/       # provider implementations + cassettes (counts: docs/api/providers.md)
-├── aimux-provider-utils/  # SSE decoding and HTTP utilities: Fetch transport, Resolvable settings, error parsing, API-key loading, streamed tool-call tracking
+├── aimux-provider/        # Provider traits, model types and errors
+├── aimux-core/            # Operations, model registry and middleware
+├── providers/             # Protocol and domain implementations
+├── aimux-providers/       # Feature-selected modules, factories and shared cassettes
+├── aimux-provider-utils/  # Complete provider catalog, protocol utilities, HTTP transport and SSE decoding
 ├── aimux-ffi/             # C ABI (opaque handle + JSON + push callback) for non-native bindings
 ├── bindings/              # Node, Python, Swift, Kotlin, Flutter, Go, C — share one Rust core
 ├── rfc/                   # Design docs (RFCs)
@@ -46,13 +48,14 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-Provider changes also run the generator and boundary checks CI runs in the
-`contract-tests` job:
+For provider changes, run the generator, dependency and feature checks.
 
 ```bash
 python3 scripts/gen_providers_doc.py --check  # docs/api/providers.md
 cargo run -p aimux-codegen -- --check         # generated DTOs, schemas, constants
 python3 scripts/check_dto_vectors.py          # language DTO round-trips
+python3 scripts/check_crate_deps.py
+python3 scripts/check_provider_pruning.py
 bash scripts/check_provider_boundaries.sh     # factory-shape rules for provider packages
 ```
 
@@ -89,9 +92,9 @@ aimux distinguishes three kinds of providers:
    `aimux-provider-utils/src/catalog/provider_registry.json` (base URL, key variable or
    `auth: none`, optional URL variable and template parameters) that
    is embedded and parsed once into a runtime table. Create presets by name
-   through `provider(name, ...)`. Vendors with behavior of their own get a package on
-   the shared compatible chat model (`groq/`, `deepseek/`) instead of a
-   branch on their name.
+   through `create_provider(name, ...)`. Providers with custom request or
+   response handling have dedicated implementations such as `providers/groq/`
+   and `providers/deepseek/`.
 3. **Modality-specific** — speech, image, video, transcription, etc.
 
 Step-by-step checklists (with the generator and CI rules) live in

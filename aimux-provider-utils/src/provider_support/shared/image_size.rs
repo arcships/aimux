@@ -4,6 +4,7 @@ use aimux_provider::shared::Size;
 
 /// The reduced `"W:H"` aspect ratio of a pixel size, or `None` when a side is
 /// zero.
+#[must_use]
 pub fn size_to_aspect_ratio(size: &Size) -> Option<String> {
     let (w, h) = (size.width(), size.height());
     if w == 0 || h == 0 {

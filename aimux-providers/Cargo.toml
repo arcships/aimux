@@ -254,6 +254,10 @@ name = "provider_error_test"
 required-features = ["openai", "anthropic"]
 
 [[test]]
+name = "provider_features"
+required-features = ["openai", "deepgram", "tavily"]
+
+[[test]]
 name = "response_body_preference_test"
 required-features = ["bedrock", "anthropic", "google", "openai"]
 

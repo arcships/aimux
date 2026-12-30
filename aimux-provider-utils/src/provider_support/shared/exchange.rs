@@ -256,6 +256,7 @@ impl EndpointConfig {
     }
 
     /// The URL patterns `model_id` fetches itself.
+    #[must_use]
     pub fn supported_urls(&self, model_id: &str) -> SupportedUrls {
         self.supported_urls.for_model(model_id)
     }
@@ -311,11 +312,12 @@ pub struct Exchange {
 
 impl Exchange {
     /// The identity the model reports from `provider()`.
-    pub fn provider(&self) -> &str {
+    pub(super) fn provider(&self) -> &str {
         &self.provider
     }
 
     /// The base URL of this request, no trailing slash.
+    #[must_use]
     pub fn base_url(&self) -> &str {
         &self.base_url
     }
@@ -325,11 +327,13 @@ impl Exchange {
     /// `base_url` carries no query or fragment: a provider that accepted one
     /// would put it in the middle of the URL here, so it rejects or removes it
     /// when it normalizes the base URL.
+    #[must_use]
     pub fn url(&self, path: &str) -> String {
         format!("{}{path}", self.base_url)
     }
 
     /// The request headers that go on the wire.
+    #[must_use]
     pub fn headers(&self) -> Vec<(String, String)> {
         self.headers.clone()
     }
@@ -342,6 +346,7 @@ impl Exchange {
     }
 
     /// Attach the transport and the credential origin to a request.
+    #[must_use]
     pub fn with_transport(&self, mut request: HttpRequest) -> HttpRequest {
         request.fetch = self.fetch.clone();
         request.credentialed_origin = Some(self.base_url.clone());
@@ -349,6 +354,7 @@ impl Exchange {
     }
 
     /// Run the provider-level body rewrite, when there is one.
+    #[must_use]
     pub fn transform_body(&self, body: Value) -> Value {
         match &self.transform_request_body {
             Some(transform) => transform(body),

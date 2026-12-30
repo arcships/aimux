@@ -494,18 +494,19 @@ fn build_provider_with_key_and_fetch(
     let api_key = resolve_opt_cred(settings.api_key.as_ref(), policy)?;
     match id {
         #[cfg(feature = "openai")]
-        "openai" => Ok(Arc::new(crate::openai::create_openai(
-            crate::openai::OpenAIProviderSettings {
+        "openai" => {
+            let mut options = crate::openai::OpenAIProviderSettings {
                 base_url,
                 api_key,
-                organization: settings.organization.clone(),
-                project: settings.project.clone(),
                 headers,
                 name,
                 fetch,
                 ..Default::default()
-            },
-        )?)),
+            };
+            options.organization = settings.organization.clone();
+            options.project = settings.project.clone();
+            Ok(Arc::new(crate::openai::create_openai(options)?))
+        }
         #[cfg(feature = "anthropic")]
         "anthropic" => Ok(Arc::new(crate::anthropic::create_anthropic(
             crate::anthropic::AnthropicProviderSettings {

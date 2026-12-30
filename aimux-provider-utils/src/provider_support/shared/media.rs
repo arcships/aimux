@@ -39,6 +39,7 @@ pub fn audio_input_to_base64(audio: &AudioInput) -> Result<String, AiMuxError> {
 }
 
 /// Convert a [`VideoFile`] into a URL string or raw base64 string for inline payloads.
+#[must_use]
 pub fn video_file_to_url_or_base64(file: &VideoFile) -> String {
     match file {
         VideoFile::Url { url, .. } => url.clone(),

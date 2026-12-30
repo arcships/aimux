@@ -25,8 +25,7 @@ macro_rules! __unsupported_required_model {
 /// (infallible) concrete model. The other required methods return
 /// `NoSuchModel`; the other optional ones keep their `None` default.
 ///
-/// Shorthand for [`impl_modality_provider!`] with one entry; see there for
-/// examples.
+/// Equivalent to [`crate::impl_modality_provider!`] with one entry.
 #[macro_export]
 macro_rules! impl_single_modality_provider {
     ($ty:ty, $(#[cfg($pred:meta)])? $method:ident, |$p:ident, $id:ident| $build:expr) => {

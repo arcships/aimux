@@ -30,6 +30,7 @@ pub struct VendorParts {
 
 impl VendorParts {
     /// Build an [`EndpointConfig`] for the named modality method (`"search"`, `"image"`, etc.).
+    #[must_use]
     pub fn model_config(&self, method: &str) -> EndpointConfig {
         EndpointConfig::fixed(
             format!("{}.{method}", self.name),

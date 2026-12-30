@@ -93,7 +93,7 @@ pub struct ChatToolCalls {
     generate_id: GenerateId,
 }
 
-/// Ids from [`crate::generate_id`].
+/// Generate IDs with [`crate::generate_id()`].
 impl Default for ChatToolCalls {
     fn default() -> Self {
         Self::new(Arc::new(crate::generate_id))
@@ -240,11 +240,13 @@ impl ChatToolCalls {
     }
 
     /// Whether no call has started.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.calls.is_empty()
     }
 
     /// Whether any started call still has incomplete structured arguments.
+    #[must_use]
     pub fn has_incomplete_arguments(&self) -> bool {
         self.calls
             .iter()

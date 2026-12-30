@@ -207,39 +207,36 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 })?))
             }
         };
-        ($module:ident, $create:ident, $settings:ident, transform $(, $defaults:expr)?) => {
-            |_, settings, name| {
-                Ok(Arc::new(crate::$module::$create(crate::$module::$settings {
-                    api_key: settings.api_key,
-                    base_url: settings.base_url,
-                    headers: settings.headers,
-                    fetch: settings.fetch,
-                    name,
-                    transform_request_body: settings.transform_request_body,
-                    $(..$defaults)?
-                })?))
+        (@transport $module:ident, $settings:ident, $preset:ident) => {
+            crate::$module::$settings {
+                base_url: $preset.base_url,
+                headers: $preset.headers,
+                fetch: $preset.fetch,
+                ..Default::default()
             }
         };
-        ($module:ident, $create:ident, $settings:ident,
-            string_key $(+ $name:ident)? $(, $defaults:expr)?
-        ) => {
+        ($module:ident, $create:ident, $settings:ident, transform) => {
+            |_, settings, name| {
+                let mut options = package!(@transport $module, $settings, settings);
+                options.api_key = settings.api_key;
+                options.name = name;
+                options.transform_request_body = settings.transform_request_body;
+                Ok(Arc::new(crate::$module::$create(options)?))
+            }
+        };
+        ($module:ident, $create:ident, $settings:ident, string_key $(+ $name:ident)?) => {
             |id, settings, _name| {
                 if settings.transform_request_body.is_some() {
                     return Err(unsupported(id, "transform_request_body"));
                 }
-                let api_key = match settings.api_key {
+                let mut options = package!(@transport $module, $settings, settings);
+                options.api_key = match settings.api_key {
                     Some(aimux_provider_utils::Resolvable::Value(key)) => Some(key),
                     None => None,
                     Some(_) => return Err(unsupported(id, "resolvable api_key")),
                 };
-                Ok(Arc::new(crate::$module::$create(crate::$module::$settings {
-                    api_key,
-                    $($name: _name,)?
-                    base_url: settings.base_url,
-                    headers: settings.headers,
-                    fetch: settings.fetch,
-                    $(..$defaults)?
-                })?))
+                $(options.$name = _name;)?
+                Ok(Arc::new(crate::$module::$create(options)?))
             }
         };
     }
@@ -257,71 +254,19 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 },
             )?))
         },
-        "anthropic" ["anthropic"] => package!(
-            anthropic,
-            create_anthropic,
-            AnthropicProviderSettings,
-            string_key,
-            Default::default()
-        ),
-        "cohere" ["cohere"] => package!(
-            cohere,
-            create_cohere,
-            CohereProviderSettings,
-            string_key,
-            Default::default()
-        ),
-        "deepseek" ["deepseek"] => package!(
-            deepseek,
-            create_deepseek,
-            DeepSeekProviderSettings,
-            string_key
-        ),
-        "google" ["google"] => package!(
-            google,
-            create_google,
-            GoogleProviderSettings,
-            string_key + name,
-            Default::default()
-        ),
+        "anthropic" ["anthropic"] => package!(anthropic, create_anthropic, AnthropicProviderSettings, string_key),
+        "cohere" ["cohere"] => package!(cohere, create_cohere, CohereProviderSettings, string_key),
+        "deepseek" ["deepseek"] => package!(deepseek, create_deepseek, DeepSeekProviderSettings, string_key),
+        "google" ["google"] => package!(google, create_google, GoogleProviderSettings, string_key + name),
         "groq" ["groq"] => package!(groq, create_groq, GroqProviderSettings, string_key),
-        "mistral" ["mistral"] => package!(
-            mistral,
-            create_mistral,
-            MistralProviderSettings,
-            string_key,
-            Default::default()
-        ),
-        "openai" ["openai"] => package!(
-            openai,
-            create_openai,
-            OpenAIProviderSettings,
-            string_key,
-            Default::default()
-        ),
-        "xai" ["xai"] => package!(
-            xai,
-            create_xai,
-            XAIProviderSettings,
-            string_key,
-            Default::default()
-        ),
+        "mistral" ["mistral"] => package!(mistral, create_mistral, MistralProviderSettings, string_key),
+        "openai" ["openai"] => package!(openai, create_openai, OpenAIProviderSettings, string_key),
+        "xai" ["xai"] => package!(xai, create_xai, XAIProviderSettings, string_key),
         "elevenlabs" [
             "elevenlabs-speech" => SpeechModel,
             "elevenlabs-transcription" => TranscriptionModel,
-        ] => package!(
-            elevenlabs,
-            create_elevenlabs,
-            ElevenLabsProviderSettings,
-            transform,
-            Default::default()
-        ),
-        "huggingface" ["huggingface"] => package!(
-            huggingface,
-            create_huggingface,
-            HuggingFaceProviderSettings,
-            transform
-        ),
+        ] => package!(elevenlabs, create_elevenlabs, ElevenLabsProviderSettings, transform),
+        "huggingface" ["huggingface"] => package!(huggingface, create_huggingface, HuggingFaceProviderSettings, transform),
         "voyage" [
             "voyage-embedding" => EmbeddingModel,
             "voyage-reranking" => RerankingModel,

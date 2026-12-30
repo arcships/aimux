@@ -35,6 +35,7 @@ use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::FinishReasonUnified;
 
 /// Wrap `result`'s stream in the strict checks when `options` asks for them.
+#[must_use]
 pub fn guard(mut result: StreamResult, options: &CallOptions) -> StreamResult {
     if options.strict_stream == Some(true) {
         result.stream = Box::pin(pipe_through(result.stream, StrictParts::default()));

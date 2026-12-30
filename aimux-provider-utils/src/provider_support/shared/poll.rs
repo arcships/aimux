@@ -48,6 +48,7 @@ pub const POLL_INTERVAL_MILLIS_KEY: &str = "pollIntervalMillis";
 /// These four keys are never forwarded to a vendor, in any package, whether or
 /// not the package reads them: a package reads its interval key, Luma also
 /// `maxPollAttempts`, and the rest are ignored.
+#[must_use]
 pub fn is_poll_control_key(key: &str) -> bool {
     matches!(
         key,
@@ -139,8 +140,8 @@ where
     }
 }
 
-/// Download a finished job's result: [`DOWNLOAD_ATTEMPTS`] tries, a transient
-/// error waits `interval` and tries again, any other error ends it.
+/// Download the completed result in up to three attempts.
+/// Retry transient errors after `interval` and return other errors immediately.
 ///
 /// # Errors
 ///

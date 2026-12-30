@@ -36,8 +36,7 @@ pub struct StreamContext {
     pub url: String,
     pub request_body: Value,
     pub response_headers: HashMap<String, String>,
-    /// The model's `generateId`; [`crate::generate_id`] unless
-    /// the provider settings replace it.
+    /// The model's `generateId` defaults to [`crate::generate_id()`].
     pub generate_id: GenerateId,
     /// Strict stream mode (`CallOptions.strict_stream`).
     pub strict: bool,
@@ -106,6 +105,7 @@ pub enum StrictChatFlush {
 }
 
 impl StreamContext {
+    #[must_use]
     pub fn new(
         options: &CallOptions,
         warnings: Vec<Warning>,
@@ -417,7 +417,7 @@ pub mod testing {
     }
 
     /// The kind of an item and the fields a test tells parts apart by.
-    pub fn describe(item: Result<StreamPart, AiMuxError>) -> String {
+    fn describe(item: Result<StreamPart, AiMuxError>) -> String {
         let part = match item {
             Ok(part) => part,
             Err(error) => return format!("err {error}"),

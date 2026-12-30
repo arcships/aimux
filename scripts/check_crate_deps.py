@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify crate layering and dependency-edge invariants (RFC-0044 §8, RFC-0051 §9.1).
+"""Verify crate dependencies (RFC-0044 §8, RFC-0051 §9.1, RFC-0052 §7.2).
 
 Checks:
   1. `aimux-provider` has zero internal dependencies (normal, dev, or build).
@@ -193,15 +193,27 @@ def _check_internal_dep_allowlist(
     workspace_names: set[str],
     pkg_by_id: dict[str, dict[str, Any]],
     node_by_id: dict[str, dict[str, Any]],
+    *,
+    optional: frozenset[str] = frozenset(),
 ) -> list[str]:
     if crate_name not in workspace_by_name:
         return [f"workspace member `{crate_name}` not found in cargo metadata"]
     crate_id = workspace_by_name[crate_name]
     errors: list[str] = []
-    for dep in pkg_by_id[crate_id].get("dependencies", []):
+    allowed = allowed | optional
+    dependencies = pkg_by_id[crate_id]["dependencies"]
+    for missing in sorted(optional - {dep["name"] for dep in dependencies}):
+        errors.append(f"{crate_name} must declare an optional dependency on {missing}")
+    for dep in dependencies:
         dep_name, kind = dep["name"], dep.get("kind") or "normal"
-        if dep_name == crate_name and kind == "dev":
+        if dep_name == crate_name == "aimux-providers" and kind == "dev":
             continue
+        if dep_name in optional and (
+            not dep["optional"] or dep["uses_default_features"] or "default" in dep["features"] or kind != "normal"
+        ):
+            errors.append(
+                f"{crate_name} dependency on {dep_name} must be optional, normal and disable default features"
+            )
         if _is_internal_crate(dep_name, workspace_names) and dep_name not in allowed:
             errors.append(f"{crate_name} must not depend on internal crate `{dep_name}` ({kind} dependency)")
     for pid in sorted(_transitive_closure(crate_id, node_by_id, include_dev=True)):
@@ -300,22 +312,12 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
     implementations = frozenset(provider_crates(Path(root))) if root else frozenset()
     optional_protocols = {"aimux-providers": implementations, "aimux-google": VERTEX_PROTOCOLS}
     for name in ("aimux-providers", *sorted(implementations)):
-        optional = optional_protocols.get(name, frozenset())
         errors.extend(
             _check_internal_dep_allowlist(
-                name, PROVIDER_BASE_DEPS | optional, workspace_by_name, workspace_names, pkg_by_id, node_by_id,
+                name, PROVIDER_BASE_DEPS, workspace_by_name, workspace_names, pkg_by_id, node_by_id,
+                optional=optional_protocols.get(name, frozenset()),
             )
         )
-        dependencies = pkg_by_id.get(workspace_by_name.get(name), {}).get("dependencies", [])
-        for missing in sorted(optional - {dep["name"] for dep in dependencies}):
-            errors.append(f"{name} must declare an optional dependency on {missing}")
-        for dep in dependencies:
-            if dep["name"] in optional and (
-                not dep["optional"] or dep["uses_default_features"] or dep["kind"] is not None
-            ):
-                errors.append(
-                    f"{name} dependency on {dep['name']} must be optional, normal and disable default features"
-                )
 
     # 10. Exclude tracing-subscriber across all dependency kinds.
     for crate_name in (*CORE_LIBRARY_CRATES, *sorted(implementations)):

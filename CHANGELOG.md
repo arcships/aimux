@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Split Rust provider implementations into 12 protocol crates and
+  `aimux-audio`, `aimux-media` and `aimux-search` ([RFC-0052](rfc/0052-provider-crate-split.md)).
+  The default `aimux-providers` features retain all providers and realtime
+  support. Callers using `default-features = false` must now select individual
+  providers, modalities or `full` for all providers without realtime.
+  The catalog and recording policies remain available in `aimux-provider-utils`.
+
 ## [0.9.0] - 2026-12-29
 
 Pre-1.0 breaking release. Extracts developer-tooling modules into the new

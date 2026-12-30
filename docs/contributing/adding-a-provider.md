@@ -1,221 +1,166 @@
 # Adding a provider
 
-Three cases cover every provider in aimux. Find yours, follow the checklist,
-and run the generators and boundary scripts before opening a PR.
+Choose the implementation by its API. [RFC-0052](../../rfc/0052-provider-crate-split.md)
+describes how the Rust crates and Cargo features fit together.
 
-Related: [CONTRIBUTING.md](../../CONTRIBUTING.md) (workspace setup & build),
-[RFC-0046](../../rfc/0046-provider-protocol-abstraction.md) (module layout,
-internal boundaries & `layout.toml`),
-[RFC-0045](../../rfc/0045-upstream-test-parity.md) (upstream test parity),
-[RFC-0017](../../rfc/0017-provider-config-dx.md) (preset registry),
-[RFC-0003](../../rfc/0003-test-cassette.md) (cassettes),
-[RFC-0006](../../rfc/0006-provider-development.md) (minimum acceptance).
+| API | Where to add it | Example |
+|---|---|---|
+| OpenAI-compatible Chat Completions with settings the registry supports | `aimux-provider-utils/src/catalog/provider_registry.json` | `deepinfra` |
+| Independent protocol or custom request and response conversion | `providers/<crate>/src/<vendor>/` | `providers/deepseek/src/deepseek/` |
+| Hosted variant of a protocol | Feature on the protocol crate | `providers/openai/src/azure/` |
+| Speech or transcription | `providers/audio/src/<vendor>/` | `deepgram` |
+| Image or video | `providers/media/src/<vendor>/` | `replicate` |
+| Search, embedding, reranking or decision | `providers/search/src/<vendor>/` | `tavily` |
 
-## Which case am I in?
+## Add an OpenAI-compatible preset
 
-| Case | The vendor speaks… | You add | Example |
-|---|---|---|---|
-| 1. OpenAI-compatible preset | OpenAI Chat Completions wire format, own base URL | one row in `aimux-provider-utils/src/catalog/provider_registry.json` + derived cassettes | `deepinfra` |
-| 2. Protocol or multi-modality package | its own HTTP API (or wraps a shared protocol via `::internal`) | `aimux-providers/src/<vendor>/` (`mod.rs`, `provider.rs`, model/helper files) | `cohere`, `mistral`, `codex` |
-| 3. Single-modality (or modality-only) vendor | any non-text API (search, image, video, speech, transcription, reranking) | `aimux-providers/src/<vendor>/{mod.rs, provider.rs, <modality>_model.rs}` | `serper` (search), `lmnt` (speech), `replicate` (image + video) |
+Add a row in name order to
+[`provider_registry.json`](../../aimux-provider-utils/src/catalog/provider_registry.json).
 
-If an OpenAI-compatible vendor needs behavior beyond what a registry row
-expresses (a custom auth scheme, a non-standard error body, or vendor-specific
-message/option conversion), use Case 2 and create a directory next to `groq/`
-and `deepseek/`. The registry has no `family` field.
-
-## Case 1 — OpenAI-compatible vendor (registry row)
-
-1. Add one row to `aimux-provider-utils/src/catalog/provider_registry.json` (sorted
-   alphabetically by `name`):
-
-   ```json
-   {
-     "name": "example",
-     "display": "Example",
-     "env_var": "EXAMPLE_API_KEY",
-     "base_url": "https://api.example.com/v1",
-     "profile": {}
-   }
-   ```
-
-   Optional fields (validated at runtime by `aimux-providers/src/preset/mod.rs`):
-   - `auth: "none"` for local servers without a required key (never injects a
-     placeholder key; optional `env_var` is sent only when set and non-empty),
-     often paired with `base_url_env`;
-   - `params` for a templated `base_url` with `{param}` placeholders (each with
-     optional `env`, `default`, or `derive: { from, map, otherwise }`);
-   - `profile.max_tokens_key` (`"max_tokens"` or `"max_completion_tokens"`);
-   - `profile.convert_usage` (`"alibaba"` or `"moonshotai"`; add new usage
-     mappers in `aimux-providers/src/preset/mod.rs`);
-   - `profile.structured_output_models` (exact model IDs or `*`-suffixed
-     prefixes; `[]` disables native `json_schema` and falls back to
-     `json_object`; absent enables all models);
-   - `profile.user_agent` (defaults to `openai-compatible`; e.g.
-     `"amazon-bedrock"` for Bedrock Mantle).
-
-   Presets also inherit `PresetSettings::transform_request_body` via
-   `openai_compatible::internal`.
-
-2. Regenerate the provider reference page and commit the result:
-
-   ```sh
-   python3 scripts/gen_providers_doc.py    # updates docs/api/providers.md
-   ```
-
-   `preset/mod.rs` embeds `provider_registry.json` once via
-   `include_str!("../provider_registry.json")` and validates every row in its
-   unit tests. CI verifies `docs/api/providers.md` with `--check`.
-
-3. Derive replay cassettes if needed: add the vendor to `PROVIDERS` in
-   `scripts/generate_thin_wrapper_cassettes.py` and run it to derive cassettes
-   under `aimux-providers/tests/cassettes/<name>/` from real OpenAI recordings.
-
-4. `create_provider("example", PresetSettings::default())` and
-   `preset::create("example", ...)` now work in Rust and all bindings. Keys are
-   loaded from `env_var` on every request; `provider_names()` lists all names.
-
-## Case 2 — Protocol or multi-modality package
-
-1. Create a package directory `aimux-providers/src/<vendor>/` (RFC-0046 §4.1):
-
-   - **`mod.rs`** — declarations and re-exports only (mirrors upstream
-     `index.ts`): `mod` declarations (keep implementation submodules private;
-     only `internal` when exposing an upstream `/internal` surface), `pub use`
-     for the public provider/settings/factory/model types, and
-     `pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};` when used
-     by `default_providers.rs`. End with `#[cfg(test)] mod tests;` when
-     unit tests live in `src/<vendor>/tests/`.
-   - **`provider.rs`** — `<Vendor>ProviderSettings`, `create_<vendor>(settings)`,
-     optional `<vendor>()` default instance, and `<Vendor>Provider` implementing
-     `Provider` (and `ProviderDiscovery` when listing models). Load API keys per
-     request (`None` reads the env var on every request and fails with
-     `AiMuxError::LoadApiKey`; `Some("")` is sent verbatim). Validate explicit
-     `base_url` via `validate_base_url` at provider creation (or per request for
-     dynamic endpoints). There is no builder-era `*Config` type, `from_env`,
-     `with_*` setter, or retry config.
-   - **Model & helper files**:
-     - **With an upstream `@ai-sdk/<vendor>` package (RFC-0046 §4.2):** match
-       upstream filenames and subdirectories in `snake_case`, stripping the
-       redundant vendor prefix (e.g. `mistral-chat-language-model.ts` →
-       `mistral/chat_language_model.rs`, `map-mistral-finish-reason.ts` →
-       `mistral/map_finish_reason.rs`, `convert-to-mistral-chat-messages.ts` →
-       `mistral/convert_to_chat_messages.rs`, `src/chat/` → `chat/`,
-       `src/internal/index.ts` → `internal/mod.rs`). Put response schemas in
-       `api_types.rs` when split out. Do not create `version.ts` (pins live in
-       `aimux-provider-utils/src/catalog/pins.rs`). Do not add stub files for
-       unimplemented upstream modules; record them in
-       `aimux-providers/layout.toml` as `status = "missing"` with an `issue`.
-       Aimux-only extensions sit alongside upstream-mapped files in the same
-       directory and are recorded in `layout.toml` as `status = "aimux"` with a
-       `reason`.
-     - **Without an upstream package (RFC-0046 §4.3):** name files by modality:
-       `provider.rs`, `<modality>_model.rs` (e.g. `responses_model.rs`,
-       `embedding.rs`, `reranking.rs`), `<modality>_model_options.rs`,
-       `api_types.rs`; omit empty files.
-
-   Reference implementations: `mistral/`, `cohere/`, `deepseek/`, `groq/`,
-   `openai/`, `anthropic/`, `google/`, `bedrock/`, `codex/`, `jev/`.
-
-2. Follow the protocol and boundary rules (enforced by
-   `scripts/check_provider_boundaries.sh`):
-   - Spell `providerOptions` / `providerMetadata` namespace keys once, in
-     `options.rs`, `*_language_model_options.rs`, or a `NAMESPACE` constant
-     read via `crate::shared::namespaced_options`.
-   - Never compare provider names inside shared protocol packages
-     (`openai/`, `openai_compatible/`, `anthropic/`, `google/`, `bedrock/`,
-     `cohere/`).
-   - Never read `options.max_retries`, `timeout`, `session_id`, or `call_id`
-     outside `HttpRequest::new(` (and the two documented WebSocket realtime
-     sites), and never call `prepare_retries` / `aimux_core::retry` inside
-     `aimux-providers/src/`.
-   - Cross-vendor reuse is strictly one-way through `crate::<vendor>::internal`
-     (`azure`/`codex`/`huggingface` → `openai::internal`,
-     `anthropic_aws`/`bedrock` → `anthropic::internal`,
-     `vertex` → `{google,anthropic,openai_compatible}::internal`,
-     `preset` → `openai_compatible::internal`,
-     `decision` → `jev::internal`). Shared layers (`shared/`,
-     `openai_compatible/`, `stream/`) never import vendor packages.
-
-3. Wire the module in `aimux-providers/src/lib.rs` **under the appropriate
-   section comment** (which `gen_providers_doc.py` uses for the category and
-   totals table) and add dispatch + env/base-URL entries in
-   `aimux-providers/src/default_providers.rs`:
-
-   ```rust
-   pub mod <vendor>;
-   pub use <vendor>::{<Vendor>Provider, <Vendor>ProviderSettings, <vendor>, create_<vendor>};
-   ```
-
-4. Add cassettes under `aimux-providers/tests/cassettes/<vendor>/` (RFC-0003)
-   and conformance / unit tests.
-
-## Case 3 — Single-modality (or modality-only) vendor
-
-1. Create `aimux-providers/src/<vendor>/` with:
-   - `mod.rs` — module doc, private `mod` declarations (`provider`,
-     `<modality>_model`, etc.), `pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};`
-     (when fixed), and `pub use` re-exports of the provider, settings, factory,
-     singleton, and model struct(s).
-   - `provider.rs` — for standard 5-field providers (`base_url`, `api_key`,
-     `headers`, `name`, `fetch`), invoke `crate::shared::define_vendor_provider!`
-     from `aimux-providers/src/shared/factory.rs`, then wire `Provider` with
-     `crate::impl_single_modality_provider!` (or
-     `crate::impl_modality_provider!` when offering two modalities such as
-     `image_model` + `video_model` or `speech_model` + `transcription_model`).
-     Vendors with non-standard auth or settings (e.g. `aws_polly/`,
-     `dataforseo/`, `google_pse/`, `prodia/`, `replicate/`, `searxng/`) keep
-     explicit settings and provider structs in `provider.rs`.
-   - `<modality>_model.rs` — e.g. `search_model.rs`, `image_model.rs`,
-     `video_model.rs`, `speech_model.rs`, `transcription_model.rs`, or
-     `reranking_model.rs`. Reuse the shared helpers in
-     `aimux-providers/src/shared/` (`search.rs`, `poll.rs`, `error_body.rs`,
-     `results.rs`, `media.rs`, `provider_options.rs`, `image_size.rs`). Async
-     polling uses `shared::poll_until` / `retry_download` bounded by package
-     constants.
-
-2. Add `pub mod <vendor>;` and `pub use <vendor>::{...};` in
-   `aimux-providers/src/lib.rs` under the modality's section comment, and wire
-   dispatch in `aimux-providers/src/default_providers.rs`.
-
-3. Add cassettes and unit tests asserting the mapped request/response shapes.
-
-## Testing & `layout.toml`
-
-- **Per-vendor unit tests (RFC-0046 §5):** packages aligned with an upstream
-  `@ai-sdk/*` package place unit tests in `aimux-providers/src/<vendor>/tests/`
-  (declared via `#[cfg(test)] mod tests;` in `src/<vendor>/mod.rs`), one file
-  per upstream `*.test.ts` file, using shared `crate::test_support::mock_fetch`
-  (`--features test-support` for external tests). Keep `aimux-providers/tests/`
-  for cross-vendor suites (conformance, exhaustive cassette playback, e2e).
-- **`aimux-providers/layout.toml` (RFC-0046 §4.4):** every upstream-backed
-  vendor has a `[<vendor>]` table listing each upstream source file (`mapped`,
-  `missing` with `issue`, `elsewhere`, or `not-applicable`), plus any
-  aimux-only source files under that directory as `status = "aimux"` with
-  `reason`. Run `python3 scripts/check_layout.py` to verify all `rust` paths
-  exist and no non-`mod.rs` source file in a covered vendor directory is
-  unlisted.
-
-## Generators and checks
-
-CI checks all generated artifacts and boundary rules:
-
-```sh
-python3 scripts/gen_providers_doc.py --check   # docs/api/providers.md
-bash scripts/check_provider_boundaries.sh      # boundaries, internal surfaces & retry rules
-python3 scripts/check_layout.py                # aimux-providers/layout.toml vs src/
-cargo run -p aimux-codegen -- --check          # generated DTOs, schemas, constants
-python3 scripts/check_dto_vectors.py           # language DTO round-trips
+```json
+{
+  "name": "example",
+  "display": "Example",
+  "env_var": "EXAMPLE_API_KEY",
+  "base_url": "https://api.example.com/v1",
+  "profile": {}
+}
 ```
 
-- **A generator stays in `scripts/` only if its output carries a
-  `"GENERATED — do not edit"` header and CI runs it with `--check`.**
-  `docs/api/providers.md` is the single source of truth for provider counts;
-  never hardcode provider totals elsewhere.
+`aimux-provider-utils/build.rs` minifies the registry and alias files.
+[`catalog/preset.rs`](../../aimux-provider-utils/src/catalog/preset.rs) parses
+the embedded registry and validates each row.
 
-## Before opening the PR
+- `auth: "none"` permits requests without a key. An optional key variable
+  supplies authorization only when set and nonempty.
+- `base_url_env` lets callers configure a local endpoint. Use `params` for
+  URL templates, with `env`, `default` or `derive` on individual parameters.
+- `profile.max_tokens_key` selects `max_tokens` or `max_completion_tokens`.
+- `profile.structured_output_models` accepts exact IDs or prefixes ending in
+  `*`. Omitting the list enables JSON Schema output for all models. An
+  empty list selects JSON object output for every model.
+- `profile.convert_usage` selects a `PresetUsageProfile`. Implement conversion
+  in [the preset factory](../../providers/openai-compatible/src/preset/mod.rs).
+  `profile.user_agent` defaults to `openai-compatible`.
 
-- [ ] Generators run and committed (`python3 scripts/gen_providers_doc.py --check` passes).
-- [ ] Boundary and layout checks pass (`bash scripts/check_provider_boundaries.sh` and `python3 scripts/check_layout.py`).
-- [ ] `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `RUSTDOCFLAGS="-D warnings" cargo doc -p aimux-providers --no-deps` pass.
-- [ ] Cassettes committed; `cargo test -p aimux-providers` passes offline.
+With the `preset` feature, `aimux_providers::create_provider` and
+`aimux_providers::preset::create` both accept the new name. A registry-only
+change needs no Rust factory registration. Continue with [verification](#verification).
+
+## Implement a protocol or domain provider
+
+1. Create `providers/<crate>/src/<vendor>/`. Declare the module in the
+   implementation crate's `src/lib.rs`. A single-protocol crate also
+   re-exports the protocol's public items at its root. For a hosted variant
+   or domain provider, declare the Cargo feature in that crate and apply
+   `#[cfg(feature = "...")]` to the module.
+2. In `<vendor>/mod.rs`, declare private implementation modules and export
+   the provider, settings, constructors and models. In `provider.rs`,
+   implement `create_<vendor>(settings)` and the `Provider` methods. Validate
+   explicit base URLs at construction. Load environment credentials at
+   request time. Implement `ProviderDiscovery` for model listing when supported.
+3. For standard settings (`base_url`, `api_key`, `headers`, `name`, `fetch`),
+   use `aimux_provider_utils::define_vendor_provider!`. See
+   [Deepgram](../../providers/audio/src/deepgram/provider.rs) for
+   `impl_single_modality_provider!` and
+   [Replicate](../../providers/media/src/replicate/provider.rs) for
+   `impl_modality_provider!`. Both macros come from `aimux_provider_utils`.
+4. For multiple modalities, give each one a feature such as
+   `replicate-image` or `replicate-video`. Apply the same condition to the
+   model module, imports, exports, configuration and method. The vendor
+   feature enables both. Each modality group enables only its own methods.
+5. Reuse HTTP, polling, response and option handling from
+   `aimux_provider_utils::provider_support::shared`. Declare option namespaces
+   in `options.rs` or a `NAMESPACE` constant. Keep provider-specific behavior
+   in the vendor module. Shared protocols must not branch on provider names.
+   Pass call settings to `HttpRequest::new`. Operation retries belong to
+   `aimux-core`.
+
+Implementation crates depend on `aimux-provider` and `aimux-provider-utils`.
+This also applies to development and build dependencies. The two optional
+cross-crate protocols in `aimux-google` use the public APIs of
+`aimux-anthropic` and `aimux-openai-compatible`. Keep `internal` modules
+crate-private for variants in the same crate.
+
+For a new crate, add the workspace member and a versioned path dependency
+with `default-features = false` in the root `Cargo.toml`. Follow the
+[DeepSeek manifest](../../providers/deepseek/Cargo.toml) for packaging
+exclusions. Update both crate lists and the publish dependencies in
+[`release.yml`](../../.github/workflows/release.yml).
+
+## Register the catalog and facade
+
+The complete catalog lives in [`aimux-provider-utils/src/catalog/`](../../aimux-provider-utils/src/catalog/).
+It remains available when a provider is disabled.
+
+1. Define endpoint and environment constants in `endpoints.rs`. Register
+   native package settings, modalities, default method and discovery support
+   in `descriptors.rs` under `NATIVE_SPECS`. Update `lookup_package_feature`
+   when the package ID differs from its Cargo feature. Put upstream version
+   pins in `pins.rs`, external ID aliases in `provider_aliases.json`, and
+   recording names and redaction rules in `exchange_policy.rs`.
+2. In [`aimux-providers/Cargo.toml`](../../aimux-providers/Cargo.toml), make
+   the implementation dependency optional with default features disabled.
+   Forward each local feature to its implementation. For example,
+   `deepgram = ["aimux-audio/deepgram"]` is included in `transcription`,
+   which is included in `full`. Forward optional WebSocket support with
+   `aimux-audio?/realtime` so enabling realtime alone selects no vendors.
+3. In [`aimux-providers/src/lib.rs`](../../aimux-providers/src/lib.rs),
+   re-export the module under its local feature and category. For example,
+   `#[cfg(feature = "deepgram")]` precedes `pub use aimux_audio::deepgram;`.
+   Keep new types and constructors in their vendor module. Existing root
+   exports are retained for compatibility.
+4. Register the package ID, local features, modalities and constructor in
+   `native_factory` in [`default_providers.rs`](../../aimux-providers/src/default_providers.rs).
+   The compiled package table in `packages.rs` supplies descriptors, by-name
+   creation, configuration and offline construction. For a preset with
+   native media models, see `media_factory` and `shared/media_overlay.rs`.
+
+## Layout and end-to-end tests
+
+For upstream packages, match upstream file names in snake case without
+the vendor prefix. For example, `mistral-chat-language-model.ts` maps to
+`providers/mistral/src/mistral/chat_language_model.rs`. Keep
+`rust = "mistral/chat_language_model.rs"` in
+[`aimux-providers/layout.toml`](../../aimux-providers/layout.toml).
+[`scripts/provider_paths.py`](../../scripts/provider_paths.py) resolves
+the crate from its vendor module. Record missing files with
+`status = "missing"` and an `issue`. Record aimux-specific files with
+`status = "aimux"` and a `reason`. See
+[RFC-0046](../../rfc/0046-provider-protocol-abstraction.md) and
+[RFC-0045](../../rfc/0045-upstream-test-parity.md) for mapping and test markers.
+
+Keep upstream file mappings under `providers/<crate>/src/<vendor>/tests/`.
+Put single-provider integration tests in `providers/<crate>/tests/` with
+`required-features` in that crate's manifest. Tests using
+`aimux_providers::create_provider`, configuration or multiple crates belong
+in `aimux-providers/tests/`. Reuse recorded exchanges from
+`aimux-providers/tests/cassettes/<vendor>/` as described in
+[RFC-0003](../../rfc/0003-test-cassette.md). For a preset that uses the
+OpenAI Chat Completions format unchanged, the
+[cassette generator](../../scripts/generate_thin_wrapper_cassettes.py)
+adapts existing recordings using the endpoint and model in `PROVIDERS`.
+
+## Verification
+
+Regenerate [the provider reference](../api/providers.md) with
+`python3 scripts/gen_providers_doc.py` and commit any changes. Link to that
+page for provider counts. Check a single feature independently before
+running the full workspace. The pruning check requires `llvm-nm` or `nm`
+with Rust demangling support.
+
+```sh
+cargo check -p aimux-audio --no-default-features --features deepgram
+python3 scripts/check_crate_deps.py
+bash scripts/check_provider_boundaries.sh
+python3 scripts/check_layout.py
+node scripts/aisdk-tests/check.mjs
+python3 scripts/gen_providers_doc.py --check
+python3 scripts/check_provider_pruning.py
+cargo run -p aimux-codegen -- --check
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+cargo test --workspace
+cargo test -p aimux-ops --no-default-features
+```

@@ -250,8 +250,30 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Clippy (deny warnings)
         run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Clippy without the realtime feature (deny warnings)
-        run: cargo clippy -p aimux-providers --no-default-features -- -D warnings
+      - name: Clippy with all providers without realtime, and with no providers
+        run: |
+          cargo clippy -p aimux-providers --no-default-features --features full -- -D warnings
+          cargo clippy -p aimux-providers --no-default-features -- -D warnings
+      - name: Check individual providers, modalities and hosted variants
+        env:
+          RUSTFLAGS: -D warnings
+        run: |
+          cargo check -p aimux-audio --no-default-features --features deepgram
+          cargo check -p aimux-audio --no-default-features --features elevenlabs-speech,realtime
+          cargo check -p aimux-media --no-default-features --features luma
+          cargo check -p aimux-media --no-default-features --features video
+          cargo check -p aimux-search --no-default-features --features tavily
+          cargo check -p aimux-search --no-default-features --features reranking
+          cargo check -p aimux-openai --no-default-features
+          cargo check -p aimux-google --no-default-features
+          cargo check -p aimux-google --no-default-features --features vertex-anthropic
+          cargo check -p aimux-google --no-default-features --features vertex-maas
+          cargo check -p aimux-providers --no-default-features
+          cargo check -p aimux-providers --no-default-features --features openai
+          cargo check -p aimux-providers --no-default-features --features minimax
+          cargo check -p aimux-providers --no-default-features --features preset,minimax-video
+      - name: Verify pruned dependencies, Rust source files and linked symbols
+        run: python3 scripts/check_provider_pruning.py
       - name: Clippy aimux-ops and aimux-ffi without runtime-manifest (deny warnings)
         run: cargo clippy -p aimux-ops -p aimux-ffi --no-default-features --all-targets -- -D warnings
       - name: Rustdoc (deny warnings)
@@ -960,6 +982,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Provider and crate dependency boundaries (RFC-0036, RFC-0044 §8)
         run: |
+          python3 scripts/check_crate_deps.py
           python3 -m unittest scripts/tests/test_check_crate_deps.py
           bash scripts/check_provider_boundaries.sh
       - name: Ops manifest and generated artifact drift
@@ -970,7 +993,9 @@ jobs:
         with:
           node-version: 24
       - name: AI SDK pin scripts (fetch-aisdk.sh, VERSIONS.json helpers, upstream test inventory)
-        run: node --test scripts/fetch-aisdk.test.mjs scripts/aisdk-fixtures/versions.test.mjs scripts/aisdk-tests/inventory.test.mjs scripts/aisdk-tests/check.test.mjs
+        run: |
+          node scripts/aisdk-tests/check.mjs
+          node --test scripts/fetch-aisdk.test.mjs scripts/aisdk-fixtures/versions.test.mjs scripts/aisdk-tests/inventory.test.mjs scripts/aisdk-tests/check.test.mjs
       # Web console typecheck: every @aimux/types import must still resolve.
       # The console imports the generated DTOs from bindings/node/src/generated.
       # The drift check above only compares files; this type-checks every

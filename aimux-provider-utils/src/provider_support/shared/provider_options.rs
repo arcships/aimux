@@ -7,6 +7,7 @@
 use aimux_provider::shared::{JsonObject, SharedProviderOptions};
 
 /// The options under `namespace` in a providerOptions map.
+#[must_use]
 pub fn namespaced_options<'a>(
     provider_options: Option<&'a SharedProviderOptions>,
     namespace: &str,

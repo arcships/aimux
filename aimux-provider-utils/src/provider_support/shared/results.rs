@@ -39,6 +39,7 @@ pub fn task_failed(
 }
 
 /// The response tail of an image result.
+#[must_use]
 pub fn image_response(
     timestamp: Timestamp,
     model_id: &str,
@@ -52,6 +53,7 @@ pub fn image_response(
 }
 
 /// The response tail of a video result.
+#[must_use]
 pub fn video_response(
     timestamp: Timestamp,
     model_id: &str,
@@ -66,6 +68,7 @@ pub fn video_response(
 
 /// The response tail of a speech result; the audio is the result, so there
 /// is no body.
+#[must_use]
 pub fn speech_response(
     timestamp: Timestamp,
     model_id: &str,
@@ -80,6 +83,7 @@ pub fn speech_response(
 }
 
 /// The response tail of a transcription result, with the raw response body.
+#[must_use]
 pub fn transcription_response(
     timestamp: Timestamp,
     model_id: &str,

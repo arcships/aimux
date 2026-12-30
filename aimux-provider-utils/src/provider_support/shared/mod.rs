@@ -55,6 +55,7 @@ pub type TransformRequestBody = Arc<dyn Fn(Value) -> Value + Send + Sync>;
 /// package itself imports (provider-utils post-to-api.ts:100-104,
 /// get-from-api.ts:77-81), so it follows the package's `package.json`, not
 /// the workspace pin.
+#[must_use]
 pub fn package_fetch(
     fetch: Option<FetchFunction>,
     package: crate::catalog::pins::Package,

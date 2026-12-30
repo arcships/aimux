@@ -9,6 +9,7 @@ use crate::{ProviderErrorParts, ResponseHandler, create_json_error_response_hand
 use aimux_provider::AiMuxError;
 
 /// A JSON error code that is a string or a number, as a string.
+#[must_use]
 pub fn json_error_code(value: &Value) -> Option<String> {
     match value {
         Value::String(s) => Some(s.clone()),
@@ -19,6 +20,7 @@ pub fn json_error_code(value: &Value) -> Option<String> {
 
 /// `{"error": {"message": "...", "code": "..." | 123}}`: the message, else
 /// `fallback`, and the code (a string or a number).
+#[must_use]
 pub fn nested_error_response_handler(fallback: &'static str) -> ResponseHandler<AiMuxError> {
     create_json_error_response_handler(move |data| {
         let error = data.get("error");
@@ -38,6 +40,7 @@ pub fn nested_error_response_handler(fallback: &'static str) -> ResponseHandler<
 /// `{"error": {"message", "type" | "code"}}`, or the same fields at the top
 /// level when there is no `error` object: the message (empty when absent) and
 /// `type`, else `code`, as the provider code (strings only).
+#[must_use]
 pub fn message_type_error_response_handler() -> ResponseHandler<AiMuxError> {
     create_json_error_response_handler(|data| {
         let error = data.get("error").unwrap_or(data);

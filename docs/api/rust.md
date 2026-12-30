@@ -26,12 +26,16 @@ async fn main() -> Result<(), AiMuxError> {
     })?;
     let model = provider.chat("gpt-4o");
     let result = generate_text(&model, "What is Rust?", GenerateTextOptions::default()).await?;
-    println!("{}", result.text);
+    println!("{}", result.text());
     Ok(())
 }
 ```
 
 ## Providers
+
+See [Choose Rust providers](../../README.md#choose-rust-providers) for direct
+protocol and domain dependencies and the feature list for by-name creation.
+The default features of `aimux-providers` are `full` and `realtime`.
 
 Provider packages follow the AI SDK shape: `XxxProviderSettings`,
 `create_xxx(settings)` and a default instance `xxx()` where the package
@@ -72,8 +76,8 @@ selects Chat Completions explicitly.
 Retry is not a provider setting: `max_retries` on the call options (default
 2, 2000 ms initial delay, factor 2).
 
-The 282 OpenAI-compatible presets use a runtime table parsed once from
-`provider_registry.json`; there is no `family` field or generated presets source.
+The `preset` feature enables the OpenAI-compatible presets in
+[`provider_registry.json`](../../aimux-provider-utils/src/catalog/provider_registry.json).
 Groq and DeepSeek are vendor packages with their own chat models. xAI and
 Hugging Face use the Responses API for language models, with no chat-completions
 accessor.
