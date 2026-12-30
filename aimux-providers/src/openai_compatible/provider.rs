@@ -364,11 +364,14 @@ impl ProviderDiscovery for OpenAICompatibleProvider {
 /// A base URL evaluated when a request is made.
 pub trait ResolveBaseUrl: std::fmt::Debug + Send + Sync {
     /// The base URL of one request.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the settings cannot produce a valid base URL.
     fn resolve(&self) -> Result<String, AiMuxError>;
 }
 
-/// The headers a package adds in its own fetch wrapper
-/// ([`CompatModelConfig::fetch_headers`]).
+/// Resolves [`OpenAICompatibleConfig::fetch_headers`] for each request.
 #[async_trait::async_trait]
 pub trait ResolveFetchHeaders: Send + Sync {
     /// The headers of one request.
@@ -390,6 +393,11 @@ pub enum BaseUrl {
 }
 
 impl BaseUrl {
+    /// Resolve the base URL for one request.
+    ///
+    /// # Errors
+    ///
+    /// Propagates any error from the dynamic URL resolver.
     pub fn resolve(&self) -> Result<String, AiMuxError> {
         match self {
             Self::Fixed(url) => Ok(url.clone()),

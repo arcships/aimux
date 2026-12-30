@@ -38,6 +38,7 @@ pub(crate) fn convert_usage(usage: &UsageResponse, raw: Option<&Value>) -> Usage
 }
 
 /// Usage from a raw `usage` value.
+#[must_use]
 pub fn usage_from_raw(raw: Option<&Value>) -> Usage {
     let Some(raw) = raw.filter(|value| !value.is_null()) else {
         return Usage::default();

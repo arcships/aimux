@@ -1,0 +1,58 @@
+{
+  "answers": {
+    "department": {
+      "type": "choice",
+      "choice": "billing",
+      "probabilities": {
+        "billing": 0.8,
+        "technical": 0.2
+      },
+      "confidence": 0.7
+    },
+    "severity": {
+      "type": "score",
+      "score": 1.6,
+      "probabilities": {
+        "0": 0.1,
+        "1": 0.2,
+        "2": 0.7
+      },
+      "legend": {
+        "0": "Low",
+        "1": "Medium",
+        "2": "High"
+      },
+      "confidence": 0.55
+    },
+    "requestsRefund": {
+      "type": "noul",
+      "noul": 0.36
+    }
+  },
+  "citations": [
+    {
+      "url": "https://example.com/a",
+      "title": "A",
+      "excerpts": [
+        "first"
+      ]
+    },
+    {
+      "url": "https://example.com/b",
+      "title": null,
+      "excerpts": []
+    },
+    {
+      "url": "https://example.com/c",
+      "excerpts": [
+        "only"
+      ]
+    }
+  ],
+  "decision_id": "dec_123",
+  "mode": "fast",
+  "usage": {
+    "input_tokens": 123,
+    "output_tokens": 0
+  }
+}

@@ -7,6 +7,17 @@ members = [
     "aimux-ffi",
     "aimux-provider-utils",
     "aimux-providers",
+    "providers/audio",
+    "providers/bedrock",
+    "providers/cohere",
+    "providers/deepseek",
+    "providers/groq",
+    "providers/huggingface",
+    "providers/media",
+    "providers/mistral",
+    "providers/open-responses",
+    "providers/search",
+    "providers/xai",
     "tools/aimux-codegen",
     "tools/aimux-cli",
     "tools/aimux-replay",
@@ -85,6 +96,9 @@ tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 
 # URL
 url = "2"
+percent-encoding = "2"
+regex = "1"
+base64 = "0.22"
 
 # Logging
 tracing = "0.1"
@@ -99,6 +113,17 @@ aimux-core = { path = "aimux-core", version = "0.9.0" }
 aimux-devtools = { path = "aimux-devtools", version = "0.9.0" }
 aimux-providers = { path = "aimux-providers", version = "0.9.0" }
 aimux-provider-utils = { path = "aimux-provider-utils", version = "0.9.0" }
+aimux-audio = { path = "providers/audio", version = "0.9.0", default-features = false }
+aimux-bedrock = { path = "providers/bedrock", version = "0.9.0", default-features = false }
+aimux-cohere = { path = "providers/cohere", version = "0.9.0", default-features = false }
+aimux-deepseek = { path = "providers/deepseek", version = "0.9.0", default-features = false }
+aimux-groq = { path = "providers/groq", version = "0.9.0", default-features = false }
+aimux-huggingface = { path = "providers/huggingface", version = "0.9.0", default-features = false }
+aimux-media = { path = "providers/media", version = "0.9.0", default-features = false }
+aimux-mistral = { path = "providers/mistral", version = "0.9.0", default-features = false }
+aimux-open-responses = { path = "providers/open-responses", version = "0.9.0", default-features = false }
+aimux-search = { path = "providers/search", version = "0.9.0", default-features = false }
+aimux-xai = { path = "providers/xai", version = "0.9.0", default-features = false }
 
 # HTTP date parsing (Retry-After header)
 httpdate = "1"
@@ -111,6 +136,7 @@ rand = "0.8"
 
 # Serial test execution (for env-var-mutating tests)
 serial_test = "3"
+wiremock = "0.6"
 
 # Web console server (RFC-0029)
 axum = "0.8"

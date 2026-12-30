@@ -1,21 +1,29 @@
 use std::sync::Arc;
+#[cfg(feature = "realtime")]
 use std::time::Duration;
 
+#[cfg(feature = "realtime")]
 use futures::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::DuplexStream;
 use tokio::sync::mpsc;
 use tokio_tungstenite::WebSocketStream;
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
-use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Role};
+#[cfg(feature = "realtime")]
+use tokio_tungstenite::tungstenite::{
+    Message,
+    protocol::{CloseFrame, Role, frame::coding::CloseCode},
+};
 
 use aimux_provider::error::AiMuxError;
 use aimux_provider::shared::SharedProviderOptions;
+#[cfg(feature = "realtime")]
 use aimux_provider::transcription_model::{
-    AudioChunk, AudioInput, InputAudioFormat, TranscriptionCallOptions, TranscriptionModel,
-    TranscriptionStreamOptions, TranscriptionStreamPart,
+    AudioChunk, InputAudioFormat, TranscriptionStreamOptions, TranscriptionStreamPart,
 };
+use aimux_provider::transcription_model::{
+    AudioInput, TranscriptionCallOptions, TranscriptionModel,
+};
+#[cfg(feature = "realtime")]
 use aimux_provider_utils::ws::{WebSocketRequest, WsConnection, WsConnector};
 
 use crate::google::{GoogleProviderSettings, GoogleTranscriptionModel, create_google};
@@ -25,12 +33,14 @@ use crate::test_support::mock_fetch::{Canned, MockFetch};
 /// test reads what the model sent and plays the Gemini Live API.
 type ServerSocket = WebSocketStream<DuplexStream>;
 
+#[cfg(feature = "realtime")]
 /// Upstream `webSocket: MockWebSocket`: every connection is an in-memory
 /// pipe whose server end, with the requested URL, goes to the test.
 struct MockWebSocket {
     instances: mpsc::UnboundedSender<(String, ServerSocket)>,
 }
 
+#[cfg(feature = "realtime")]
 #[async_trait::async_trait]
 impl WsConnector for MockWebSocket {
     async fn connect(&self, request: &WebSocketRequest) -> Result<WsConnection, AiMuxError> {
@@ -53,11 +63,14 @@ fn create_model(
     GoogleTranscriptionModel,
     mpsc::UnboundedReceiver<(String, ServerSocket)>,
 ) {
-    let (instances, receiver) = mpsc::unbounded_channel();
+    let (_connections, receiver) = mpsc::unbounded_channel();
     let model = create_google(GoogleProviderSettings {
         api_key: Some("test-api-key".into()),
         fetch: fetch.map(MockFetch::transport),
-        web_socket: Some(Arc::new(MockWebSocket { instances })),
+        #[cfg(feature = "realtime")]
+        web_socket: Some(Arc::new(MockWebSocket {
+            instances: _connections,
+        })),
         ..Default::default()
     })
     .unwrap()
@@ -92,6 +105,7 @@ fn interactions_response() -> Value {
     })
 }
 
+#[cfg(feature = "realtime")]
 /// `convertArrayToReadableStream(chunks)`.
 fn audio_stream(
     chunks: Vec<Vec<u8>>,
@@ -101,6 +115,7 @@ fn audio_stream(
     ))
 }
 
+#[cfg(feature = "realtime")]
 fn stream_options(
     audio: std::pin::Pin<Box<dyn futures::Stream<Item = AudioChunk> + Send>>,
     rate: u32,
@@ -120,8 +135,10 @@ fn stream_options(
     }
 }
 
+#[cfg(feature = "realtime")]
 type Parts = Vec<Result<TranscriptionStreamPart, AiMuxError>>;
 
+#[cfg(feature = "realtime")]
 /// `convertReadableStreamToArray(result.stream)`, running while the test
 /// plays the server.
 async fn start_stream(
@@ -140,10 +157,12 @@ async fn start_stream(
     })
 }
 
+#[cfg(feature = "realtime")]
 async fn parts_of(handle: tokio::task::JoinHandle<Parts>) -> Parts {
     handle.await.unwrap()
 }
 
+#[cfg(feature = "realtime")]
 fn json_parts(parts: &Parts) -> Vec<Value> {
     parts
         .iter()
@@ -151,6 +170,7 @@ fn json_parts(parts: &Parts) -> Vec<Value> {
         .collect()
 }
 
+#[cfg(feature = "realtime")]
 /// The next text frame the model sent, parsed (`ws.send.mock.calls[i][0]`).
 async fn sent(ws: &mut ServerSocket) -> Value {
     loop {
@@ -165,11 +185,13 @@ async fn sent(ws: &mut ServerSocket) -> Value {
     }
 }
 
+#[cfg(feature = "realtime")]
 /// `ws.message(value)`.
 async fn message(ws: &mut ServerSocket, value: Value) {
     ws.send(Message::Text(value.to_string())).await.unwrap();
 }
 
+#[cfg(feature = "realtime")]
 /// `ws.serverClose(code, reason)`.
 async fn server_close(ws: &mut ServerSocket, code: u16, reason: &str) {
     ws.send(Message::Close(Some(CloseFrame {
@@ -180,6 +202,7 @@ async fn server_close(ws: &mut ServerSocket, code: u16, reason: &str) {
     .unwrap();
 }
 
+#[cfg(feature = "realtime")]
 /// Upstream's `await flush()` after `setupComplete`: the model has sent its
 /// audio and `audioStreamEnd`.
 async fn flush_audio(ws: &mut ServerSocket) {
@@ -206,6 +229,7 @@ mod do_generate {
     }
 }
 
+#[cfg(feature = "realtime")]
 mod do_stream {
     use super::*;
 
@@ -621,25 +645,35 @@ mod do_stream {
 // `_internal.currentDate` hooks have no Rust counterpart.
 
 mod older_transcription {
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
+    #[cfg(feature = "realtime")]
+    use std::sync::Mutex;
 
+    #[cfg(feature = "realtime")]
     use futures::{SinkExt, StreamExt};
     use serde_json::{Value, json};
+    #[cfg(feature = "realtime")]
     use tokio::net::TcpListener;
-    use tokio_tungstenite::tungstenite::Message;
-    use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
-    use tokio_tungstenite::tungstenite::protocol::CloseFrame;
-    use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+    #[cfg(feature = "realtime")]
+    use tokio_tungstenite::tungstenite::{
+        Message,
+        handshake::server::{Request, Response},
+        protocol::{CloseFrame, frame::coding::CloseCode},
+    };
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::google::{GoogleProviderSettings, create_google};
+    #[cfg(feature = "realtime")]
     use aimux_provider::error::AiMuxError;
     use aimux_provider::provider::Provider;
     use aimux_provider::shared::SharedProviderOptions;
+    #[cfg(feature = "realtime")]
     use aimux_provider::transcription_model::{
-        AudioChunk, AudioInput, InputAudioFormat, TranscriptionCallOptions, TranscriptionModel,
-        TranscriptionStreamOptions, TranscriptionStreamPart,
+        AudioChunk, InputAudioFormat, TranscriptionStreamOptions, TranscriptionStreamPart,
+    };
+    use aimux_provider::transcription_model::{
+        AudioInput, TranscriptionCallOptions, TranscriptionModel,
     };
 
     fn model(base_url: &str, model_id: &str) -> Arc<dyn TranscriptionModel> {
@@ -823,12 +857,14 @@ mod older_transcription {
 
     // ── doStream ────────────────────────────────────────────────────────────────
 
+    #[cfg(feature = "realtime")]
     #[derive(Default)]
     struct Captured {
         uri: String,
         received: Vec<Value>,
     }
 
+    #[cfg(feature = "realtime")]
     /// What the local Live API server does once the setup message arrived.
     struct Script {
         /// Messages sent after the audio (and `audioStreamEnd`) was received.
@@ -839,6 +875,7 @@ mod older_transcription {
         close: Option<(u16, &'static str)>,
     }
 
+    #[cfg(feature = "realtime")]
     async fn live_server(script: Script) -> (String, Arc<Mutex<Captured>>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base_url = format!("http://{}/v1beta", listener.local_addr().unwrap());
@@ -847,7 +884,6 @@ mod older_transcription {
         tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
             let uri = Arc::clone(&shared);
-            #[allow(clippy::result_large_err)]
             let handshake = move |request: &Request, response: Response| {
                 uri.lock().unwrap().uri = request.uri().to_string();
                 Ok(response)
@@ -897,6 +933,7 @@ mod older_transcription {
         (base_url, captured)
     }
 
+    #[cfg(feature = "realtime")]
     fn stream_options(
         audio: futures::stream::BoxStream<'static, AudioChunk>,
         rate: Option<u32>,
@@ -917,10 +954,12 @@ mod older_transcription {
         }
     }
 
+    #[cfg(feature = "realtime")]
     fn one_chunk() -> futures::stream::BoxStream<'static, AudioChunk> {
         futures::stream::iter(vec![AudioChunk::Binary(vec![1, 2, 3])]).boxed()
     }
 
+    #[cfg(feature = "realtime")]
     async fn run(
         base_url: &str,
         model_id: &str,
@@ -936,6 +975,7 @@ mod older_transcription {
             .expect("stream finished")
     }
 
+    #[cfg(feature = "realtime")]
     fn describe(part: &TranscriptionStreamPart) -> String {
         match part {
             TranscriptionStreamPart::StreamStart { warnings } => {
@@ -958,6 +998,7 @@ mod older_transcription {
         }
     }
 
+    #[cfg(feature = "realtime")]
     fn described(parts: &[Result<TranscriptionStreamPart, AiMuxError>]) -> Vec<String> {
         parts
             .iter()
@@ -965,14 +1006,17 @@ mod older_transcription {
             .collect()
     }
 
+    #[cfg(feature = "realtime")]
     fn idle() -> Value {
         json!({"serverContent": {"interactionStatus": "IDLE"}})
     }
 
+    #[cfg(feature = "realtime")]
     fn finished(text: &str) -> Value {
         json!({"serverContent": {"inputTranscription": {"text": text, "finished": true}}})
     }
 
+    #[cfg(feature = "realtime")]
     /// partial: `streams transcription over the Gemini Live API WebSocket`; full port in src/google/tests/transcription/transcription_model.rs.
     #[tokio::test]
     async fn streams_transcription_over_the_gemini_live_api_websocket() {
@@ -1040,6 +1084,7 @@ mod older_transcription {
         );
     }
 
+    #[cfg(feature = "realtime")]
     /// partial: `passes the SMART transcription mode into the live setup`; full port in src/google/tests/transcription/transcription_model.rs.
     #[tokio::test]
     async fn passes_the_smart_transcription_mode_into_the_live_setup() {
@@ -1069,6 +1114,7 @@ mod older_transcription {
         );
     }
 
+    #[cfg(feature = "realtime")]
     /// partial: `accepts the pre-launch REQUIRES_ACTION interaction status as idle`; full port in src/google/tests/transcription/transcription_model.rs.
     #[tokio::test]
     async fn accepts_the_pre_launch_requires_action_interaction_status_as_idle() {
@@ -1090,6 +1136,7 @@ mod older_transcription {
         assert_eq!(described(&parts).last().unwrap(), "finish:hi:-");
     }
 
+    #[cfg(feature = "realtime")]
     /// partial: `falls back to the latest interim partial when no final segment arrives`; full port in src/google/tests/transcription/transcription_model.rs.
     #[tokio::test]
     async fn falls_back_to_the_latest_interim_partial_when_no_final_segment_arrives() {
@@ -1117,6 +1164,7 @@ mod older_transcription {
         assert_eq!(described[described.len() - 1], "finish:hello world.:-");
     }
 
+    #[cfg(feature = "realtime")]
     /// partial: `finishes with accumulated text when the server closes after audio ended`; full port in src/google/tests/transcription/transcription_model.rs.
     #[tokio::test]
     async fn finishes_with_accumulated_text_when_the_server_closes_after_audio_ended() {
@@ -1137,6 +1185,7 @@ mod older_transcription {
         assert_eq!(described(&parts).last().unwrap(), "finish:partial words:-");
     }
 
+    #[cfg(feature = "realtime")]
     /// partial: `errors when the socket closes before the audio ended`; full port in src/google/tests/transcription/transcription_model.rs.
     #[tokio::test]
     async fn errors_when_the_socket_closes_before_the_audio_ended() {
@@ -1162,6 +1211,7 @@ mod older_transcription {
         );
     }
 
+    #[cfg(feature = "realtime")]
     /// partial: `surfaces server error messages`; full port in src/google/tests/transcription/transcription_model.rs.
     #[tokio::test]
     async fn surfaces_server_error_messages() {
@@ -1181,6 +1231,7 @@ mod older_transcription {
         assert!(error.to_string().contains("quota exceeded"));
     }
 
+    #[cfg(feature = "realtime")]
     mod do_stream {
         use super::*;
 
@@ -1215,6 +1266,7 @@ mod older_transcription {
         }
     }
 
+    #[cfg(feature = "realtime")]
     /// partial: `emits raw chunks when includeRawChunks is set`; full port in src/google/tests/transcription/transcription_model.rs.
     #[tokio::test]
     async fn emits_raw_chunks_when_include_raw_chunks_is_set() {

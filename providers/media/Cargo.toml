@@ -1,0 +1,114 @@
+[package]
+name = "aimux-media"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Image, video and transcription providers for aimux"
+exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"]
+
+[dependencies]
+aimux-provider = { workspace = true }
+aimux-provider-utils = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+percent-encoding = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+url = { workspace = true }
+
+[features]
+default = ["image", "video", "transcription"]
+minimax = ["minimax-image", "minimax-video"]
+minimax-image = []
+minimax-video = []
+fal = ["fal-image", "fal-video", "fal-transcription"]
+fal-image = []
+fal-video = []
+fal-transcription = []
+bytedance = ["bytedance-image", "bytedance-video"]
+bytedance-image = []
+bytedance-video = []
+replicate = ["replicate-image", "replicate-video"]
+replicate-image = []
+replicate-video = []
+luma = []
+prodia = ["prodia-image", "prodia-video"]
+prodia-image = []
+prodia-video = []
+black-forest-labs = []
+klingai = []
+stability = []
+recraft = []
+runwayml = []
+image = ["black-forest-labs", "luma", "stability", "recraft", "minimax-image", "fal-image", "bytedance-image", "replicate-image", "prodia-image"]
+video = ["klingai", "runwayml", "minimax-video", "fal-video", "bytedance-video", "replicate-video", "prodia-video"]
+transcription = ["fal-transcription"]
+
+[dev-dependencies]
+aimux-provider-utils = { workspace = true, features = ["test-support"] }
+base64 = { workspace = true }
+tokio = { workspace = true }
+wiremock = { workspace = true }
+
+[[test]]
+name = "black_forest_labs_image_test"
+required-features = ["black-forest-labs"]
+
+[[test]]
+name = "download_ssrf_guard_test"
+required-features = ["recraft"]
+
+[[test]]
+name = "fal_image_test"
+required-features = ["fal-image"]
+
+[[test]]
+name = "fal_transcription_test"
+required-features = ["fal-transcription"]
+
+[[test]]
+name = "fal_video_test"
+required-features = ["fal-video"]
+
+[[test]]
+name = "klingai_video_test"
+required-features = ["klingai"]
+
+[[test]]
+name = "luma_image_test"
+required-features = ["luma"]
+
+[[test]]
+name = "prodia_image_test"
+required-features = ["prodia-image"]
+
+[[test]]
+name = "prodia_video_test"
+required-features = ["prodia-video"]
+
+[[test]]
+name = "recraft_test"
+required-features = ["recraft"]
+
+[[test]]
+name = "replicate_image_test"
+required-features = ["replicate-image"]
+
+[[test]]
+name = "replicate_video_test"
+required-features = ["replicate-video"]
+
+[[test]]
+name = "runwayml_test"
+required-features = ["runwayml"]
+
+[[test]]
+name = "stability_test"
+required-features = ["stability"]
+
+[lints]
+workspace = true

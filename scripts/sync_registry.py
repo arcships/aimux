@@ -26,9 +26,8 @@ import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import registry_sanitize as rs  # noqa: E402
-from provider_paths import CATALOG, REGISTRY, ROOT  # noqa: E402
+import registry_sanitize as rs
+from provider_paths import ALIASES, DESCRIPTORS, REGISTRY, ROOT
 
 SCHEMA_VERSION = 1
 ADAPTER_VERSION = "1"
@@ -37,9 +36,9 @@ DEFAULT_TIMEOUT_SECS = 60
 DEFAULT_MAX_FETCH_BYTES = 32 * 1024 * 1024
 
 DEFAULT_REGISTRY = REGISTRY
-DEFAULT_ALIASES = CATALOG / "provider_aliases.json"
+DEFAULT_ALIASES = ALIASES
 DEFAULT_RECONCILE = ROOT / "registry" / "reconcile.json"
-DEFAULT_PACKAGES_RS = CATALOG / "descriptors.rs"
+DEFAULT_PACKAGES_RS = DESCRIPTORS
 
 _IDENTIFIER_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")

@@ -642,6 +642,12 @@ const gitFiles = (...patterns) =>
 function loadRepo(versions, errors) {
   const layoutFiles = gitFiles(':(glob)*/layout.toml').map((rel) => ({ rel, src: fs.readFileSync(path.join(root, rel), 'utf8') }));
   const tables = readLayouts(layoutFiles, versions, errors);
+  const providerCrates = JSON.parse(execFileSync('python3', [path.join(root, 'scripts/provider_paths.py')], { encoding: 'utf8' }));
+  for (const table of tables) {
+    if (table.crate === 'aimux-providers' && providerCrates[table.key]) {
+      table.crate = providerCrates[table.key];
+    }
+  }
   const markers = [];
   for (const rel of gitFiles(':(glob)**/*.rs')) {
     const src = fs.readFileSync(path.join(root, rel), 'utf8');

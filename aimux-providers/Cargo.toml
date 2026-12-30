@@ -7,16 +7,23 @@ description = "LLM provider implementations for aimux (OpenAI, Anthropic, Mistra
 keywords = ["llm", "ai", "openai", "anthropic", "provider"]
 categories = ["api-bindings", "asynchronous"]
 documentation = "https://docs.rs/aimux-providers"
-# Integration tests (including 178 MB of cassette recordings) and in-tree vendor
-# unit test suites (~14 MB) are not needed by downstream crate consumers; keep
-# them out of the published .crate (RFC-0043 §4.3 caps and crates.io 10 MiB
-# limit).
 exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"]
 
 [dependencies]
 schemars = { workspace = true }
 aimux-provider = { workspace = true }
 aimux-provider-utils = { workspace = true }
+aimux-audio = { workspace = true, optional = true, default-features = false }
+aimux-bedrock = { workspace = true, optional = true, default-features = false }
+aimux-cohere = { workspace = true, optional = true, default-features = false }
+aimux-deepseek = { workspace = true, optional = true, default-features = false }
+aimux-groq = { workspace = true, optional = true, default-features = false }
+aimux-huggingface = { workspace = true, optional = true, default-features = false }
+aimux-media = { workspace = true, optional = true, default-features = false }
+aimux-mistral = { workspace = true, optional = true, default-features = false }
+aimux-open-responses = { workspace = true, optional = true, default-features = false }
+aimux-search = { workspace = true, optional = true, default-features = false }
+aimux-xai = { workspace = true, optional = true, default-features = false }
 
 async-trait = { workspace = true }
 serde = { workspace = true }
@@ -25,37 +32,222 @@ reqwest = { workspace = true }
 tokio = { workspace = true }
 futures = { workspace = true }
 bytes = { workspace = true }
-tracing = { workspace = true }
 async-stream = { workspace = true }
-base64 = "0.22"
+base64 = { workspace = true }
 jiff = { workspace = true }
 indexmap = { workspace = true }
 url = { workspace = true }
-percent-encoding = "2"
-regex = "1"
+percent-encoding = { workspace = true }
+regex = { workspace = true }
 ring = "0.17"
 
 [features]
-default = ["realtime"]
-# Realtime (WebSocket) provider paths — RFC-0028. Disable with
-# `--no-default-features` to compile out tokio-tungstenite entirely.
-realtime = ["aimux-provider-utils/ws"]
-# Expose `test_support` (`mock_fetch`, `replay`) to integration tests and
-# downstream test suites without shipping `wiremock` in normal builds.
-test-support = ["aimux-provider-utils/test-support"]
+default = ["full", "realtime"]
+full = [
+    "bedrock", "cohere", "deepseek", "groq", "huggingface", "mistral", "open-responses", "xai",
+    "preset", "speech", "transcription", "image", "video",
+    "search", "reranking", "embedding", "decision",
+]
+
+preset = []
+bedrock = ["dep:aimux-bedrock"]
+cohere = ["dep:aimux-cohere"]
+deepseek = ["dep:aimux-deepseek"]
+groq = ["dep:aimux-groq"]
+huggingface = ["dep:aimux-huggingface"]
+mistral = ["dep:aimux-mistral"]
+open-responses = ["dep:aimux-open-responses"]
+xai = ["dep:aimux-xai"]
+
+aws-polly = ["aimux-audio/aws-polly"]
+elevenlabs-speech = ["aimux-audio/elevenlabs-speech"]
+elevenlabs-transcription = ["aimux-audio/elevenlabs-transcription"]
+elevenlabs = ["elevenlabs-speech", "elevenlabs-transcription"]
+deepgram = ["aimux-audio/deepgram"]
+cartesia-speech = ["aimux-audio/cartesia-speech"]
+cartesia-transcription = ["aimux-audio/cartesia-transcription"]
+cartesia = ["cartesia-speech", "cartesia-transcription"]
+assemblyai = ["aimux-audio/assemblyai"]
+revai = ["aimux-audio/revai"]
+hume = ["aimux-audio/hume"]
+gladia = ["aimux-audio/gladia"]
+lmnt = ["aimux-audio/lmnt"]
+
+minimax-image = ["aimux-media/minimax-image"]
+minimax-video = ["aimux-media/minimax-video"]
+minimax = ["minimax-image", "minimax-video"]
+fal-image = ["aimux-media/fal-image"]
+fal-video = ["aimux-media/fal-video"]
+fal-transcription = ["aimux-media/fal-transcription"]
+fal = ["fal-image", "fal-video", "fal-transcription"]
+bytedance-image = ["aimux-media/bytedance-image"]
+bytedance-video = ["aimux-media/bytedance-video"]
+bytedance = ["bytedance-image", "bytedance-video"]
+replicate-image = ["aimux-media/replicate-image"]
+replicate-video = ["aimux-media/replicate-video"]
+replicate = ["replicate-image", "replicate-video"]
+luma = ["aimux-media/luma"]
+prodia-image = ["aimux-media/prodia-image"]
+prodia-video = ["aimux-media/prodia-video"]
+prodia = ["prodia-image", "prodia-video"]
+black-forest-labs = ["aimux-media/black-forest-labs"]
+klingai = ["aimux-media/klingai"]
+stability = ["aimux-media/stability"]
+recraft = ["aimux-media/recraft"]
+runwayml = ["aimux-media/runwayml"]
+
+typesafe = ["aimux-search/typesafe"]
+jev = ["typesafe"]
+parallel-ai-search = ["aimux-search/parallel-ai-search"]
+parallel-ai-decision = ["aimux-search/parallel-ai-decision"]
+parallel-ai = ["parallel-ai-search", "parallel-ai-decision"]
+voyage-embedding = ["aimux-search/voyage-embedding"]
+voyage-reranking = ["aimux-search/voyage-reranking"]
+voyage = ["voyage-embedding", "voyage-reranking"]
+jina-ai = ["aimux-search/jina-ai"]
+google-pse = ["aimux-search/google-pse"]
+dataforseo = ["aimux-search/dataforseo"]
+searxng = ["aimux-search/searxng"]
+linkup = ["aimux-search/linkup"]
+tavily = ["aimux-search/tavily"]
+you-com = ["aimux-search/you-com"]
+tinyfish = ["aimux-search/tinyfish"]
+firecrawl = ["aimux-search/firecrawl"]
+exa-ai = ["aimux-search/exa-ai"]
+serper = ["aimux-search/serper"]
+
+speech = ["aws-polly", "hume", "lmnt", "elevenlabs-speech", "cartesia-speech"]
+transcription = ["deepgram", "assemblyai", "revai", "gladia", "elevenlabs-transcription", "cartesia-transcription", "fal-transcription"]
+image = ["black-forest-labs", "luma", "stability", "recraft", "minimax-image", "fal-image", "bytedance-image", "replicate-image", "prodia-image"]
+video = ["klingai", "runwayml", "minimax-video", "fal-video", "bytedance-video", "replicate-video", "prodia-video"]
+search = ["google-pse", "dataforseo", "searxng", "linkup", "tavily", "you-com", "tinyfish", "firecrawl", "exa-ai", "serper", "parallel-ai-search"]
+reranking = ["jina-ai", "voyage-reranking"]
+embedding = ["voyage-embedding"]
+decision = ["typesafe", "parallel-ai-decision"]
+audio = ["speech", "transcription"]
+media = ["image", "video"]
+
+realtime = ["aimux-provider-utils/ws", "aimux-xai?/realtime", "aimux-audio?/realtime"]
+test-support = ["aimux-provider-utils/test-support", "aimux-groq?/test-support", "aimux-mistral?/test-support"]
 
 [dev-dependencies]
 aimux-providers = { path = ".", default-features = false, features = ["test-support"] }
 # WebSocket server side for realtime transcription integration tests.
 tokio-tungstenite = { workspace = true }
-serde_json = { workspace = true }
-base64 = "0.22"
-wiremock = "0.6"
-futures = { workspace = true }
+wiremock = { workspace = true }
 serial_test = { workspace = true }
-# SigV4 payload-hash assertions in the Bedrock / Anthropic-on-AWS tests.
-sha2 = "0.10"
-hex = "0.4"
+
+[[test]]
+name = "alibaba_test"
+required-features = ["preset"]
+
+[[test]]
+name = "baseten_test"
+required-features = ["preset"]
+
+[[test]]
+name = "bedrock_user_agent_test"
+required-features = ["bedrock", "preset"]
+
+[[test]]
+name = "bytedance_media_test"
+required-features = ["preset", "bytedance-image", "bytedance-video"]
+
+[[test]]
+name = "cassette_full_test"
+required-features = ["bedrock", "cohere", "deepseek", "groq"]
+
+[[test]]
+name = "cassette_multimodal_test"
+required-features = ["cohere"]
+
+[[test]]
+name = "cerebras_test"
+required-features = ["preset"]
+
+[[test]]
+name = "chat_tool_calls_test"
+required-features = ["groq", "mistral"]
+
+[[test]]
+name = "conformance_test"
+required-features = ["preset", "bedrock", "cohere", "deepseek", "groq", "huggingface", "mistral", "xai"]
+
+[[test]]
+name = "data_loss_regression_test"
+required-features = ["bedrock", "cohere", "mistral"]
+
+[[test]]
+name = "deepinfra_test"
+required-features = ["preset"]
+
+[[test]]
+name = "fireworks_test"
+required-features = ["preset"]
+
+[[test]]
+name = "list_models_test"
+required-features = ["preset", "deepseek", "groq"]
+
+[[test]]
+name = "minimax_media_test"
+required-features = ["preset", "minimax-image", "minimax-video"]
+
+[[test]]
+name = "moonshotai_test"
+required-features = ["preset"]
+
+[[test]]
+name = "non_object_tool_input_test"
+required-features = ["deepseek", "groq"]
+
+[[test]]
+name = "offline_assembly_test"
+required-features = ["full"]
+
+[[test]]
+name = "openai_compatible_test"
+required-features = ["preset", "deepseek", "groq"]
+
+[[test]]
+name = "openrouter_test"
+required-features = ["preset"]
+
+[[test]]
+name = "package_user_agent_test"
+required-features = ["cohere", "deepseek", "groq", "huggingface", "mistral", "open-responses", "xai"]
+
+[[test]]
+name = "perplexity_test"
+required-features = ["preset"]
+
+[[test]]
+name = "preset_structured_outputs_test"
+required-features = ["preset"]
+
+[[test]]
+name = "presets_test"
+required-features = ["preset"]
+
+[[test]]
+name = "provider_config_test"
+required-features = ["full"]
+
+[[test]]
+name = "response_body_preference_test"
+required-features = ["bedrock"]
+
+[[test]]
+name = "sigv4_signed_headers_test"
+required-features = ["bedrock", "aws-polly"]
+
+[[test]]
+name = "sse_terminal_error_test"
+required-features = ["deepseek", "groq", "mistral"]
+
+[[test]]
+name = "thin_wrapper_config_test"
+required-features = ["preset", "huggingface"]
 
 [lints]
 workspace = true

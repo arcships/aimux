@@ -1,0 +1,115 @@
+[package]
+name = "aimux-search"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Search, embedding, reranking and decision providers for aimux"
+exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"]
+
+[dependencies]
+aimux-provider = { workspace = true }
+aimux-provider-utils = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+indexmap = { workspace = true }
+jiff = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[features]
+default = ["search", "reranking", "embedding", "decision"]
+typesafe = []
+jev = ["typesafe"]
+parallel-ai = ["parallel-ai-search", "parallel-ai-decision"]
+parallel-ai-search = []
+parallel-ai-decision = []
+voyage = ["voyage-embedding", "voyage-reranking"]
+voyage-embedding = []
+voyage-reranking = []
+jina-ai = []
+google-pse = []
+dataforseo = []
+searxng = []
+linkup = []
+tavily = []
+you-com = []
+tinyfish = []
+firecrawl = []
+exa-ai = []
+serper = []
+search = ["google-pse", "dataforseo", "searxng", "linkup", "tavily", "you-com", "tinyfish", "firecrawl", "exa-ai", "serper", "parallel-ai-search"]
+reranking = ["jina-ai", "voyage-reranking"]
+embedding = ["voyage-embedding"]
+decision = ["typesafe", "parallel-ai-decision"]
+
+[dev-dependencies]
+aimux-provider-utils = { workspace = true, features = ["test-support"] }
+serial_test = { workspace = true }
+tokio = { workspace = true }
+wiremock = { workspace = true }
+
+[[test]]
+name = "dataforseo_test"
+required-features = ["dataforseo"]
+
+[[test]]
+name = "exa_ai_test"
+required-features = ["exa-ai"]
+
+[[test]]
+name = "firecrawl_test"
+required-features = ["firecrawl"]
+
+[[test]]
+name = "google_pse_test"
+required-features = ["google-pse"]
+
+[[test]]
+name = "jev_test"
+required-features = ["typesafe"]
+
+[[test]]
+name = "jina_ai_test"
+required-features = ["jina-ai"]
+
+[[test]]
+name = "linkup_test"
+required-features = ["linkup"]
+
+[[test]]
+name = "parallel_ai_test"
+required-features = ["parallel-ai-search"]
+
+[[test]]
+name = "searxng_test"
+required-features = ["searxng"]
+
+[[test]]
+name = "serper_test"
+required-features = ["serper"]
+
+[[test]]
+name = "tavily_test"
+required-features = ["tavily"]
+
+[[test]]
+name = "tinyfish_test"
+required-features = ["tinyfish"]
+
+[[test]]
+name = "voyage_embedding_test"
+required-features = ["voyage-embedding"]
+
+[[test]]
+name = "voyage_reranking_test"
+required-features = ["voyage-reranking"]
+
+[[test]]
+name = "you_com_test"
+required-features = ["you-com"]
+
+[lints]
+workspace = true

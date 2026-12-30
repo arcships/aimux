@@ -10,66 +10,33 @@ use aimux_provider::{
     RerankingModel, SearchModel, Skills, SpeechModel, TranscriptionModel, VideoModel,
 };
 
-/// Which image and video model IDs the overlay answers from `media`.
-enum NativeIds {
-    /// Every ID, whatever the media provider does with it.
-    All,
-    /// Only the listed IDs. A model that exists only on a relay keeps the
-    /// preset's implementation.
-    Only {
-        image: &'static [&'static str],
-        video: &'static [&'static str],
-    },
-}
+use aimux_provider_utils::ModalityKind;
 
-impl NativeIds {
-    fn serves_image(&self, id: &str) -> bool {
-        match self {
-            Self::All => true,
-            Self::Only { image, .. } => image.contains(&id),
-        }
-    }
-
-    fn serves_video(&self, id: &str) -> bool {
-        match self {
-            Self::All => true,
-            Self::Only { video, .. } => video.contains(&id),
-        }
-    }
-}
+use super::NativeMediaModels;
 
 pub(crate) struct MediaOverlay {
     base: Arc<dyn Provider>,
     media: Arc<dyn Provider>,
-    native_ids: NativeIds,
+    models: NativeMediaModels,
 }
 
 impl MediaOverlay {
-    /// Every image and video ID is served by `media`.
-    pub(crate) fn new(base: Arc<dyn Provider>, media: Arc<dyn Provider>) -> Self {
-        Self {
-            base,
-            media,
-            native_ids: NativeIds::All,
-        }
-    }
-
-    /// Only `image_models` and `video_models` are served by `media`; any other
-    /// ID is looked up on `base`.
-    pub(crate) fn with_native_ids(
+    pub(crate) fn new(
         base: Arc<dyn Provider>,
         media: Arc<dyn Provider>,
-        image_models: &'static [&'static str],
-        video_models: &'static [&'static str],
+        models: NativeMediaModels,
     ) -> Self {
         Self {
             base,
             media,
-            native_ids: NativeIds::Only {
-                image: image_models,
-                video: video_models,
-            },
+            models,
         }
+    }
+
+    fn serves(&self, modality: ModalityKind, id: &str) -> bool {
+        self.models
+            .iter()
+            .any(|(kind, accepts)| *kind == modality && accepts(id))
     }
 }
 
@@ -95,7 +62,7 @@ impl Provider for MediaOverlay {
     }
 
     fn image_model(&self, id: &str) -> Result<Arc<dyn ImageModel>, AiMuxError> {
-        if self.native_ids.serves_image(id) {
+        if self.serves(ModalityKind::ImageModel, id) {
             self.media.image_model(id)
         } else {
             self.base.image_model(id)
@@ -103,7 +70,7 @@ impl Provider for MediaOverlay {
     }
 
     fn video_model(&self, id: &str) -> Option<Result<Arc<dyn VideoModel>, AiMuxError>> {
-        if self.native_ids.serves_video(id) {
+        if self.serves(ModalityKind::VideoModel, id) {
             self.media.video_model(id)
         } else {
             self.base.video_model(id)
@@ -199,6 +166,7 @@ mod tests {
         let overlay = MediaOverlay::new(
             Arc::new(StubProvider { with_api: true }),
             Arc::new(StubProvider { with_api: false }),
+            &[],
         );
         let Some(Err(AiMuxError::NoSuchModel {
             model_id,

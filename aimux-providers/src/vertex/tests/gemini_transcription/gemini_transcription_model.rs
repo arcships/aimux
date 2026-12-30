@@ -1,12 +1,17 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(feature = "realtime")]
+use std::sync::Mutex;
 
 use serde_json::{Value, json};
 
 use aimux_provider::error::AiMuxError;
 use aimux_provider::shared::{SharedProviderOptions, Warning};
+#[cfg(feature = "realtime")]
 use aimux_provider::transcription_model::{
-    AudioChunk, AudioInput, InputAudioFormat, TranscriptionCallOptions, TranscriptionModel,
-    TranscriptionStreamOptions, TranscriptionTimestampGranularity,
+    AudioChunk, InputAudioFormat, TranscriptionStreamOptions,
+};
+use aimux_provider::transcription_model::{
+    AudioInput, TranscriptionCallOptions, TranscriptionModel, TranscriptionTimestampGranularity,
 };
 use aimux_provider_utils::{HeaderMapOpt, Resolvable};
 

@@ -5,7 +5,7 @@ Single source of truth:
 - aimux-provider-utils/src/catalog/provider_registry.json (OpenAI-compatible presets)
 - aimux-providers/src/lib.rs (non-registry modules and categories)
 
-A `pub mod` in lib.rs counts as a provider module iff its `pub use` re-exports
+A public module in lib.rs counts as a provider module iff its `pub use` re-exports
 a typed surface (`*Provider` / `*Config` / `*Model`). Registry machinery
 (`provider`), `replay` and `catalogue` export none of these and are excluded
 without a hand-kept list.
@@ -23,7 +23,7 @@ import json
 import re
 import sys
 
-from provider_paths import PROVIDER_SRC, REGISTRY, ROOT
+from provider_paths import PROVIDER_SRC, REGISTRY, ROOT, VENDOR_DIRS
 
 LIB_RS = PROVIDER_SRC / "lib.rs"
 OUT = ROOT / "docs" / "api" / "providers.md"
@@ -46,10 +46,12 @@ def parse_lib_rs():
     """Return [(section_title, [module, ...]), ...] from lib.rs.
 
     A section header is a run of `//` comment lines (not `//!`) directly
-    followed by `pub mod x;` lines. The leading group without a header gets
+    followed by public module declarations or re-exports. The leading group without a header gets
     the default title "Native protocol providers".
     """
-    lines = LIB_RS.read_text(encoding="utf-8").splitlines()
+    text = LIB_RS.read_text(encoding="utf-8")
+    lines = re.sub(r"^#\[cfg\([^\]]+\)\]\n", "", text, flags=re.M).splitlines()
+    module = re.compile(r"^pub (?:mod |use aimux_\w+::)(\w+)(?:;| \{)$")
     sections = []
     current = None
     pending = []
@@ -66,14 +68,14 @@ def parse_lib_rs():
             while j < len(lines) and lines[j].strip().startswith("//") and not lines[j].strip().startswith("//!"):
                 block.append(lines[j].strip().lstrip("/").strip())
                 j += 1
-            # the next non-blank line must be `pub mod` to count as a header
+            # A section begins at the next provider module.
             k = j
             while k < len(lines) and lines[k].strip() == "":
                 k += 1
-            if k < len(lines) and lines[k].strip().startswith("pub mod "):
+            if k < len(lines) and (match := module.match(lines[k])):
                 # registry machinery (provider) has its own doc comment
                 # block — never treat it as a section header
-                first_mod = lines[k].strip().split()[2].rstrip(";")
+                first_mod = match.group(1)
                 if first_mod == "provider":
                     i = j
                     continue
@@ -85,8 +87,8 @@ def parse_lib_rs():
                 continue
             i = j
             continue
-        m = re.match(r"pub mod (\w+);", s)
-        if m:
+        m = module.match(s)
+        if m and m.group(1) in VENDOR_DIRS:
             pending.append(m.group(1))
             i += 1
             continue

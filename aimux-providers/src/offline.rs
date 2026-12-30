@@ -8,18 +8,18 @@ use std::sync::Arc;
 
 use aimux_provider::error::AiMuxError;
 use aimux_provider::provider::Provider;
+use aimux_provider_utils::catalog::descriptors::{
+    canonical_package_id, native_default_base_url, package_descriptor_exact,
+};
 use aimux_provider_utils::catalog::endpoints;
-use aimux_provider_utils::catalog::preset::preset_offline_base_url;
+use aimux_provider_utils::catalog::preset::{self, PresetSettings, preset_offline_base_url};
 use aimux_provider_utils::{FetchFunction, Resolvable};
 
 use crate::codex::{CODEX_API_BASE_URL, CodexMode, CodexProviderSettings, create_codex};
 use crate::default_providers::{
     create_provider, provider_names, provider_reads_ambient_credentials,
 };
-use crate::preset::{self, PresetSettings};
-use aimux_provider_utils::catalog::descriptors::{
-    canonical_package_id, native_default_base_url, package_descriptor_exact,
-};
+use crate::packages;
 
 /// Fixed placeholder API key installed by [`create_offline_provider`].
 pub const OFFLINE_API_KEY: &str = "aimux-replay-offline";
@@ -51,6 +51,9 @@ pub fn offline_provider_names() -> Vec<&'static str> {
 #[must_use]
 pub fn is_offline_provider_supported(name: &str) -> bool {
     let name = canonical_package_id(name);
+    if packages::compiled_descriptor(name).is_none() {
+        return false;
+    }
     if name == "codex" {
         return true;
     }
@@ -85,7 +88,8 @@ pub fn create_offline_provider(
     name: &str,
     fetch: FetchFunction,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
-    let canonical = canonical_package_id(name);
+    let descriptor = packages::resolve(name, offline_provider_names)?;
+    let canonical = descriptor.id.as_str();
     if canonical == "codex" {
         return Ok(Arc::new(create_codex(CodexProviderSettings {
             mode: CodexMode::ApiKey(Some(Resolvable::Value(OFFLINE_API_KEY.to_owned()))),
@@ -104,8 +108,9 @@ pub fn create_offline_provider(
         // fallback (e.g. `ANTHROPIC_BASE_URL`), so multi-modality packages with
         // per-modality default roots (`parallel_ai`) keep each modality's
         // canonical default endpoint.
-        let base_url = package_descriptor_exact(canonical)
-            .and_then(|d| d.base_url_env.as_ref())
+        let base_url = descriptor
+            .base_url_env
+            .as_ref()
             .map(|_| default_url.to_owned());
         return create_provider(
             canonical,
@@ -133,13 +138,5 @@ pub fn create_offline_provider(
             },
         );
     }
-    Err(AiMuxError::NoSuchProvider {
-        provider_id: name.to_owned(),
-        model_id: name.to_owned(),
-        model_type: String::new(),
-        available_providers: offline_provider_names()
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
-    })
+    Err(packages::unknown(name, offline_provider_names))
 }

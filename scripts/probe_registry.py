@@ -22,9 +22,8 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import unquote, urljoin
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import registry_sanitize as rs  # noqa: E402
-from provider_paths import REGISTRY, ROOT  # noqa: E402
+import registry_sanitize as rs
+from provider_paths import REGISTRY, ROOT
 
 SCHEMA_VERSION = 1
 DEFAULT_ALLOWLIST = ROOT / "registry" / "probe_allowlist.json"

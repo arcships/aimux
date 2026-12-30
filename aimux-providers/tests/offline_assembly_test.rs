@@ -397,3 +397,100 @@ fn offline_provider_name_and_exchange_policy_tables_cover_packages_and_presets()
 
     assert_eq!(exchange_policy("unknown-custom"), BASELINE_EXCHANGE_POLICY);
 }
+
+#[tokio::test]
+async fn custom_path_prefixed_base_urls_keep_explicit_search_and_decision_routes() {
+    use aimux_provider::DecisionModel;
+    use aimux_provider::search_model::{SearchCallOptions, SearchModel};
+    use aimux_provider_utils::Resolvable;
+    use aimux_provider_utils::test_support::mock_fetch::{Canned, MockFetch};
+    use aimux_providers::{ParallelAiProviderSettings, create_parallel_ai};
+    use serde_json::json;
+
+    let options = serde_json::from_str(include_str!(
+        "../../providers/search/tests/fixtures/parallel_decision_options.json"
+    ))
+    .unwrap();
+    let response = serde_json::from_str(include_str!(
+        "../../providers/search/tests/fixtures/parallel_decision_response.json"
+    ))
+    .unwrap();
+
+    let search_mock = MockFetch::new(vec![Canned::json(&json!({
+        "results": [{
+            "url": "https://www.rust-lang.org",
+            "title": "Rust",
+            "excerpts": ["A language."]
+        }]
+    }))]);
+    let search_provider = create_parallel_ai(ParallelAiProviderSettings {
+        api_key: Some(Resolvable::Value("proxy-search-key".into())),
+        base_url: Some("https://gateway.example/parallel/".into()),
+        fetch: Some(search_mock.transport()),
+        ..Default::default()
+    })
+    .expect("valid custom search base URL");
+
+    search_provider
+        .search_model()
+        .do_search(&SearchCallOptions::new("rust"))
+        .await
+        .expect("search through path-prefixed proxy succeeds");
+
+    let search_seen = search_mock.seen();
+    assert_eq!(search_seen.len(), 1);
+    assert_eq!(
+        search_seen[0].url,
+        "https://gateway.example/parallel/v1/search"
+    );
+    assert_eq!(search_seen[0].headers["x-api-key"], "proxy-search-key");
+
+    let decision_mock = MockFetch::new(vec![Canned::json(&response)]);
+    let decision_provider = create_parallel_ai(ParallelAiProviderSettings {
+        api_key: Some(Resolvable::Value("proxy-decision-key".into())),
+        base_url: Some("https://gateway.example/parallel/v1/".into()),
+        fetch: Some(decision_mock.transport()),
+        ..Default::default()
+    })
+    .expect("valid custom decision API root");
+
+    decision_provider
+        .decision("fast")
+        .do_decide(&options)
+        .await
+        .expect("decision through custom API root succeeds");
+
+    let decision_seen = decision_mock.seen();
+    assert_eq!(decision_seen.len(), 1);
+    assert_eq!(
+        decision_seen[0].url,
+        "https://gateway.example/parallel/v1/decisions"
+    );
+    assert_eq!(decision_seen[0].headers["x-api-key"], "proxy-decision-key");
+
+    // Offline provider assembly preserves canonical default endpoints for both modalities.
+    let offline_mock = MockFetch::new(vec![
+        Canned::json(&response),
+        Canned::json(&json!({ "results": [] })),
+    ]);
+    let offline = create_offline_provider("parallel_ai", offline_mock.transport())
+        .expect("offline parallel_ai provider");
+    offline
+        .decision_model("fast")
+        .expect("decision modality")
+        .expect("valid model")
+        .do_decide(&options)
+        .await
+        .expect("offline decision succeeds");
+    offline
+        .search_model("parallel-search")
+        .expect("search modality")
+        .expect("valid model")
+        .do_search(&SearchCallOptions::new("rust"))
+        .await
+        .expect("offline search succeeds");
+    let offline_seen = offline_mock.seen();
+    assert_eq!(offline_seen.len(), 2);
+    assert_eq!(offline_seen[0].url, "https://api.parallel.ai/v1/decisions");
+    assert_eq!(offline_seen[1].url, "https://api.parallel.ai/v1/search");
+}

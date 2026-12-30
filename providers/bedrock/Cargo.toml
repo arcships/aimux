@@ -1,0 +1,34 @@
+[package]
+name = "aimux-bedrock"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Amazon Bedrock provider for aimux"
+exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"]
+
+[dependencies]
+aimux-provider = { workspace = true }
+aimux-provider-utils = { workspace = true }
+async-stream = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+indexmap = { workspace = true }
+percent-encoding = { workspace = true }
+regex = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+aimux-provider-utils = { workspace = true, features = ["test-support"] }
+jiff = { workspace = true }
+serial_test = { workspace = true }
+url = { workspace = true }
+wiremock = { workspace = true }
+
+[lints]
+workspace = true

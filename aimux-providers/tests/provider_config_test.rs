@@ -939,3 +939,23 @@ fn package_descriptor_accepts_hyphenated_package_spellings() {
         );
     }
 }
+
+#[test]
+fn every_entry_point_reports_groq_chat() {
+    use aimux_provider::{LanguageModel, Provider};
+    use aimux_providers::groq::groq;
+
+    assert_eq!(
+        groq().chat("llama-3.3-70b-versatile").provider(),
+        "groq.chat"
+    );
+    assert_eq!(groq().call("m").provider(), "groq.chat");
+    assert_eq!(groq().language_model("m").unwrap().provider(), "groq.chat");
+    // The registry entry point and the preset build the same identity.
+    let model =
+        aimux_providers::create_provider("groq", aimux_providers::PresetSettings::default())
+            .unwrap()
+            .language_model("m")
+            .unwrap();
+    assert_eq!(model.provider(), "groq.chat");
+}

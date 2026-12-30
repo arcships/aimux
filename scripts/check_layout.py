@@ -26,10 +26,10 @@ import pathlib
 import re
 import sys
 
-from provider_paths import PROVIDER_SRC, ROOT, UTILS_SRC
+from provider_paths import PROVIDER_SRC, ROOT, UTILS_SRC, VENDOR_DIRS
 
 try:
-    import tomllib  # type: ignore[import-not-found]
+    import tomllib
 except ModuleNotFoundError:
     tomllib = None
 
@@ -349,6 +349,7 @@ def validate_layout(layout: dict, src_dir: pathlib.Path, versions: dict = None) 
     if not isinstance(layout, dict) or not layout:
         return ["layout.toml contains no vendor tables"]
 
+    vendor_dirs = VENDOR_DIRS if src_dir.resolve() == PROVIDER_SRC else {}
     seen_packages = set()
     for vendor, table in layout.items():
         if not isinstance(table, dict):
@@ -362,7 +363,7 @@ def validate_layout(layout: dict, src_dir: pathlib.Path, versions: dict = None) 
                 errors.append(f"[{vendor}]: duplicate `package` {package!r}")
             seen_packages.add(package)
 
-        vendor_dir = src_dir / vendor
+        vendor_dir = vendor_dirs.get(vendor, src_dir / vendor)
         if not vendor_dir.is_dir():
             errors.append(f"[{vendor}]: vendor directory does not exist: {vendor_dir}")
 
@@ -398,7 +399,8 @@ def validate_layout(layout: dict, src_dir: pathlib.Path, versions: dict = None) 
                     if status == "elsewhere" and rust.startswith(SHARED_PREFIX):
                         rust_file = src_dir.parent.parent / rust
                     else:
-                        rust_file = src_dir / rust
+                        module = rust.split("/", 1)[0]
+                        rust_file = vendor_dirs.get(module, src_dir / module).parent / rust
                     if not rust_file.is_file():
                         errors.append(
                             f"{label}: `rust` file does not exist under src/: {rust}"
@@ -440,7 +442,7 @@ def validate_layout(layout: dict, src_dir: pathlib.Path, versions: dict = None) 
                 rel_to_vendor = path.relative_to(vendor_dir)
                 if "tests" in rel_to_vendor.parts or path.name == "mod.rs":
                     continue
-                rel_to_src = path.relative_to(src_dir).as_posix()
+                rel_to_src = path.relative_to(vendor_dir.parent).as_posix()
                 if rel_to_src not in listed_rust_paths:
                     errors.append(
                         f"[{vendor}]: unlisted Rust source file under {vendor}/: {rel_to_src}"
@@ -475,7 +477,7 @@ def check_layout_files(
         return [f"unable to read {layout_path}: {exc}"]
     try:
         parsed = parse_toml(text)
-    except Exception as exc:  # noqa: BLE001 - tomllib.TOMLDecodeError or TomlParseError
+    except ValueError as exc:
         return [f"invalid TOML in {layout_path}: {exc}"]
 
     versions = None
