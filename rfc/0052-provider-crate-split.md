@@ -229,16 +229,16 @@ aimux_provider_utils::impl_modality_provider!(FalProvider {
 
 将原 `aimux-providers/src/` 中对具体厂商零依赖的公共基础设施迁入 `aimux-provider-utils`（不属于 `@ai-sdk/provider-utils` 上游公开平面的模块挂在 `#[doc(hidden)] pub mod provider_support` 下，供工作区内 15 个实现 crate 复用）：
 
-1. **`shared/`（除 `media_overlay.rs` 外）**：`EndpointConfig`、`BaseUrl`、`HttpEndpoint`、`ResolveEndpoint`、`VendorFactoryConfig`、`poll_until`、`retry_download`、`size_to_aspect_ratio`、`audio_input_to_bytes`、`video_file_to_url_or_base64`、`namespaced_options`、`list_data_models`（`huggingface` 的 `ProviderDiscovery::list_models` 同步改为调用该函数，解除对 `openai::internal::list_models_once` 的唯一依赖）、错误体解析与结果构造辅助、`package_fetch`。
-2. **`stream/`**：`ChatToolCalls`、`ToolCallArguments`、strict stream 终态守卫；其中跨 4 家厂商做端到端验证的测试文件 `stream/chat_tool_calls_tests.rs` 移至 `aimux-providers/tests/chat_tool_calls_test.rs`。
-3. **`decision/`**：SystemOne 与 `/v1/decisions` 协议引擎、打分器与 `DecisionProbabilitySource`。
-4. **`test_support/`**：`MockFetch`、`Canned`、`RouteFetch` 与 cassette 回放夹具辅助迁入 `aimux-provider-utils`（受可选 feature `test-support = ["dep:wiremock"]` 门控），供 15 个实现 crate 的 `[dev-dependencies]` 统一复用，无需每个子 crate 重复拷贝 mock transport。
+1. **`shared/`（除 `media_overlay.rs` 外）**：`define_vendor_provider!` 宏（改用 `$crate::provider_support::shared`）、`EndpointConfig`、`BaseUrl`、`HttpEndpoint`、`ResolveEndpoint`、`VendorFactoryConfig`、`poll_until`、`retry_download`、`size_to_aspect_ratio`、`audio_input_to_bytes`、`video_file_to_url_or_base64`、`namespaced_options`、`list_data_models`（`huggingface` 的 `ProviderDiscovery::list_models` 改为复用底层单次 HTTP `/models` 请求辅助并保持其原有 `limits: None` 与错误映射语义，解除对 `openai::internal::list_models_once` 的依赖）、错误体解析与结果构造辅助、`package_fetch`。
+2. **`stream/`**：`ChatToolCalls`、`ToolCallArguments`、strict stream 终态守卫；其中跨 4 家厂商做端到端验证的测试文件 `stream/chat_tool_calls_tests.rs` 通过公开流入口移至 `aimux-providers/tests/chat_tool_calls_test.rs`。
+3. **`decision/`**：通用 SystemOne 与 `/v1/decisions` 协议引擎、打分器、`DecisionEndpoint` 与 `DecisionProbabilitySource`（`jev` 专有的 TypeSafe 响应转换留在 `aimux-search::jev` 内）。
+4. **`test_support/`**：`MockFetch`、`Canned`、`RouteFetch` 与 cassette 回放夹具辅助迁入 `aimux-provider-utils`（受可选 feature `test-support = ["dep:wiremock"]` 门控，`aimux-providers` 保留同名 `test-support` 转发重导出以兼容 `aimux-ops` 测试），供 15 个实现 crate 的 `[dev-dependencies]` 统一复用；工作区根目录 `fixtures/` 保持单一共享位置不变。
 
 ### 5.3 消除跨生态 `::internal` 后门
 
-1. **`bedrock → anthropic` 清零**：将 `bedrock/chat_language_model.rs:1467` 调用的 JSON Schema 清洗函数 `sanitize_json_schema` 与 `bedrock/prepare_tools.rs:5` 调用的 Anthropic 工具 schema 映射辅助提取到 `aimux-provider-utils::provider_support`，`aimux-anthropic` 与 `aimux-bedrock` 共同调用该纯函数，`aimux-bedrock` 对 `aimux-anthropic` 零依赖。
-2. **`vertex → {anthropic, openai_compatible}` 走公开配置接口**：`aimux-anthropic` 公开标准化的 `AnthropicConfig` / `AnthropicEndpoint` / `AnthropicBodyRewrite` / `AnthropicRequestUrl`（即 [RFC-0046](0046-provider-protocol-abstraction.md) V1 定义的协议配置层），`aimux-openai-compatible` 公开标准化的 `Assembly` / `BaseUrl` / `CompatibleBodyRewrite`。`aimux-google` 在开启 `vertex-anthropic` 或 `vertex-maas` 时通过正式公开 API 组装模型，**全仓不再需要任何跨 crate 的 `#[doc(hidden)] pub mod internal`**。
-3. **`MediaOverlay` 留在 `aimux-providers` 组装层**：`shared/media_overlay.rs` 仅组合两个 `Arc<dyn Provider>`，不引用任何具体厂商类型。将其留在顶层 `aimux-providers` 内：当 `preset` 与对应原生媒体厂商 feature（`bytedance` / `minimax`，或 `image` / `video` 聚合组）同时启用时，`create_provider` 自动为 `MediaOverlayKind::{ByteDance, MiniMax}` 预设叠加对应原生媒体 provider（完整保留 `#544` 的非原生视频 ID 回退行为）；若未启用对应媒体厂商，预设仅提供兼容层模型。由此 `aimux-media` 对 `aimux-openai-compatible` 保持 0 依赖。
+1. **`bedrock → anthropic` 清零**：将 `bedrock/chat_language_model.rs:1467` 调用的 JSON Schema 清洗函数 `sanitize_json_schema` 与 `bedrock/prepare_tools.rs:5` 实际消费的 provider tool 转换/校验及 tool choice 纯函数提取到 `aimux-provider-utils::provider_support`（Anthropic 专有的缓存断点校验留在 `aimux-anthropic`），`aimux-bedrock` 对 `aimux-anthropic` 零依赖。
+2. **`vertex → {anthropic, openai_compatible}` 走公开配置接口**：`aimux-anthropic` 公开完整的协议配置组装入口（`AnthropicConfig`、`AnthropicEndpoint`、`AnthropicBodyRewrite`、`AnthropicRequestUrl` 及 `AnthropicMessagesModel::with_config`），`aimux-openai-compatible` 公开包含动态请求头装配的兼容层配置构造器与 `CompatibleBodyRewrite`。`aimux-google` 在开启 `vertex-anthropic` 或 `vertex-maas` 时通过正式公开 API 组装模型，**全仓不再需要任何跨 crate 的 `#[doc(hidden)] pub mod internal`**。
+3. **`MediaOverlay` 与 `bytedance` / `minimax` 三态构造留在 `aimux-providers` 组装层**：`shared/media_overlay.rs` 留在顶层 `aimux-providers` 内，统一 `create_provider`、`config_loader`、`offline` 与 `package_descriptor` 对 `"bytedance"` / `"minimax"` 的三种裁剪组合行为：(a) 仅启用原生媒体 feature（如 `minimax` 或 `bytedance`，未启用 `preset`）时直接构造对应原生媒体 provider；(b) 仅启用 `preset` 时返回兼容协议 provider；(c) `preset` 与原生媒体某模态（`*-image` / `*-video`）同时启用时，`MediaOverlay` 仅拦截已编译模态及原生模型 ID（保留 `#544` 回退语义），未编译的另一模态继续回退到底层兼容 provider。由此 `aimux-media` 对 `aimux-openai-compatible` 保持 0 依赖。
 
 ---
 
@@ -302,44 +302,59 @@ full = [
     "search", "reranking", "embedding", "decision",
 ]
 
-# 12 个独立大模型协议与 5 个可选托管变体/预设
+# 12 个独立大模型协议与 5 个可选托管变体/预设（托管变体仅拉取宿主依赖包，不隐式激活宿主厂商在 Facade 的动态注册）
 openai = ["dep:aimux-openai"]
-azure = ["openai", "aimux-openai/azure"]
-codex = ["openai", "aimux-openai/codex"]
+azure = ["aimux-openai/azure"]
+codex = ["aimux-openai/codex"]
 open-responses = ["dep:aimux-open-responses"]
 huggingface = ["dep:aimux-huggingface"]
 anthropic = ["dep:aimux-anthropic"]
-anthropic-aws = ["anthropic", "aimux-anthropic/aws"]
+anthropic-aws = ["aimux-anthropic/aws"]
 google = ["dep:aimux-google"]
-vertex = ["google", "aimux-google/vertex"]
-vertex-anthropic = ["vertex", "anthropic", "aimux-google/vertex-anthropic"]
-vertex-maas = ["vertex", "openai-compatible", "aimux-google/vertex-maas"]
+vertex = ["aimux-google/vertex"]
+vertex-anthropic = ["vertex", "aimux-google/vertex-anthropic"]
+vertex-maas = ["vertex", "aimux-google/vertex-maas"]
 bedrock = ["dep:aimux-bedrock"]
 openai-compatible = ["dep:aimux-openai-compatible"]
-preset = ["openai-compatible", "aimux-openai-compatible/preset"]
+preset = ["aimux-openai-compatible/preset"]
 deepseek = ["dep:aimux-deepseek"]
 groq = ["dep:aimux-groq"]
 xai = ["dep:aimux-xai"]
 cohere = ["dep:aimux-cohere"]
 mistral = ["dep:aimux-mistral"]
 
-# 34 家专职厂商的 1:1 单厂商直达开关（任选单家时其余同包厂商 0 编译、0 链接残留）
+# 34 家专职厂商本地叶子与厂商开关（跨模态厂拆出模态叶子，确保模态组与单厂商组激活同一套本地 cfg）
 aws-polly = ["aimux-audio/aws-polly"]
-elevenlabs = ["aimux-audio/elevenlabs"]
+elevenlabs-speech = ["aimux-audio/elevenlabs-speech"]
+elevenlabs-transcription = ["aimux-audio/elevenlabs-transcription"]
+elevenlabs = ["elevenlabs-speech", "elevenlabs-transcription"]
 deepgram = ["aimux-audio/deepgram"]
-cartesia = ["aimux-audio/cartesia"]
+cartesia-speech = ["aimux-audio/cartesia-speech"]
+cartesia-transcription = ["aimux-audio/cartesia-transcription"]
+cartesia = ["cartesia-speech", "cartesia-transcription"]
 assemblyai = ["aimux-audio/assemblyai"]
 revai = ["aimux-audio/revai"]
 hume = ["aimux-audio/hume"]
 gladia = ["aimux-audio/gladia"]
 lmnt = ["aimux-audio/lmnt"]
 
-minimax = ["aimux-media/minimax"]
-fal = ["aimux-media/fal"]
-bytedance = ["aimux-media/bytedance"]
-replicate = ["aimux-media/replicate"]
+minimax-image = ["aimux-media/minimax-image"]
+minimax-video = ["aimux-media/minimax-video"]
+minimax = ["minimax-image", "minimax-video"]
+fal-image = ["aimux-media/fal-image"]
+fal-video = ["aimux-media/fal-video"]
+fal-transcription = ["aimux-media/fal-transcription"]
+fal = ["fal-image", "fal-video", "fal-transcription"]
+bytedance-image = ["aimux-media/bytedance-image"]
+bytedance-video = ["aimux-media/bytedance-video"]
+bytedance = ["bytedance-image", "bytedance-video"]
+replicate-image = ["aimux-media/replicate-image"]
+replicate-video = ["aimux-media/replicate-video"]
+replicate = ["replicate-image", "replicate-video"]
 luma = ["aimux-media/luma"]
-prodia = ["aimux-media/prodia"]
+prodia-image = ["aimux-media/prodia-image"]
+prodia-video = ["aimux-media/prodia-video"]
+prodia = ["prodia-image", "prodia-video"]
 black-forest-labs = ["aimux-media/black-forest-labs"]
 klingai = ["aimux-media/klingai"]
 stability = ["aimux-media/stability"]
@@ -347,8 +362,13 @@ recraft = ["aimux-media/recraft"]
 runwayml = ["aimux-media/runwayml"]
 
 typesafe = ["aimux-search/typesafe"]
-parallel-ai = ["aimux-search/parallel-ai"]
-voyage = ["aimux-search/voyage"]
+jev = ["typesafe"]
+parallel-ai-search = ["aimux-search/parallel-ai-search"]
+parallel-ai-decision = ["aimux-search/parallel-ai-decision"]
+parallel-ai = ["parallel-ai-search", "parallel-ai-decision"]
+voyage-embedding = ["aimux-search/voyage-embedding"]
+voyage-reranking = ["aimux-search/voyage-reranking"]
+voyage = ["voyage-embedding", "voyage-reranking"]
 jina-ai = ["aimux-search/jina-ai"]
 google-pse = ["aimux-search/google-pse"]
 dataforseo = ["aimux-search/dataforseo"]
@@ -361,19 +381,20 @@ firecrawl = ["aimux-search/firecrawl"]
 exa-ai = ["aimux-search/exa-ai"]
 serper = ["aimux-search/serper"]
 
-# 专职领域精确模态聚合开关（仅编译对应模态的厂商与分支）
-speech = ["aimux-audio/speech"]
-transcription = ["aimux-audio/transcription", "aimux-media/transcription"]
-image = ["aimux-media/image"]
-video = ["aimux-media/video"]
-search = ["aimux-search/search"]
-reranking = ["aimux-search/reranking"]
-embedding = ["aimux-search/embedding"]
-decision = ["aimux-search/decision"]
+# 专职领域精确模态聚合开关（展开为 Facade 自身的本地叶子 feature，保证 full 下 34 家本地 cfg 全激活）
+speech = ["aws-polly", "hume", "lmnt", "elevenlabs-speech", "cartesia-speech"]
+transcription = ["deepgram", "assemblyai", "revai", "gladia", "elevenlabs-transcription", "cartesia-transcription", "fal-transcription"]
+image = ["black-forest-labs", "luma", "stability", "recraft", "minimax-image", "fal-image", "bytedance-image", "replicate-image", "prodia-image"]
+video = ["klingai", "runwayml", "minimax-video", "fal-video", "bytedance-video", "replicate-video", "prodia-video"]
+search = ["google-pse", "dataforseo", "searxng", "linkup", "tavily", "you-com", "tinyfish", "firecrawl", "exa-ai", "serper", "parallel-ai-search"]
+reranking = ["jina-ai", "voyage-reranking"]
+embedding = ["voyage-embedding"]
+decision = ["typesafe", "parallel-ai-decision"]
 
-# 领域便捷分组别名
+# 领域便捷分组与测试支持转发
 audio = ["speech", "transcription"]
 media = ["image", "video"]
+test-support = ["aimux-provider-utils/test-support"]
 
 # 横向 WebSocket 能力（Cargo 弱依赖特性转发，绝不反向激活未勾选的包）
 realtime = [
@@ -413,16 +434,18 @@ realtime = [
    - 规则扩展覆盖全部 15 个 `providers/*` crate：它们的内部依赖（含 `normal` / `dev` / `build`）严格限制在 `{aimux-provider, aimux-provider-utils}`，唯一白名单为 `aimux-google` 的可选依赖 `{aimux-anthropic, aimux-openai-compatible}`；
    - 严禁任何 `providers/*` crate 依赖 `aimux-core`、`aimux-devtools`、`aimux-providers`、`aimux-ops` 或 `tracing-subscriber`；
    - L1 禁止跨层 `pub use aimux_provider*` 重导出规则同样覆盖全部 15 个 `providers/*` crate。
-2. **`scripts/check_layout.py` 与 `scripts/check_provider_boundaries.sh`**：
-   - `layout.toml` 的 `[<vendor>]` 表增加或自动解析 `providers/<crate>/src/<vendor>/`（或单厂商包的 `providers/<crate>/src/`）路径，保持上游锁定包的逐文件映射校验不退化；
+2. **`scripts/check_layout.py`、`scripts/aisdk-tests/check.mjs`、`scripts/check_provider_boundaries.sh` 及注册表脚本**：
+   - 建立单一共享的厂商目录定位规则（`providers/<crate>/src/<vendor>`），在 S1–S3 每次文件迁移的同一提交内同步更新 `check_layout.py`、`scripts/aisdk-tests/check.mjs`、`check_provider_boundaries.sh`、`sync_registry.py`、`probe_registry.py` 与 `gen_providers_doc.py`，确保每步独立跑过 CI；
    - `check_provider_boundaries.sh` 扫描根目录由 `aimux-providers/src` 扩为 `providers/*/src` 与 `aimux-providers/src`，原跨包 `allowed_internal` 豁免表收敛为同 crate 内托管变体子模块边界检查。
-3. **`.github/workflows/release.yml`（`rust-publish`，第 `772` 行）**：
-   - 按 5 层依赖拓扑顺序发布（同层 crate 互不依赖，无需逐包串行轮询 sparse index，只需在跨层边界等待上一层索引就绪）：
+3. **`.github/workflows/release.yml`（第 `55-68` 行打包列表与第 `772` 行 `rust-publish`）**：
+   - 将两处 crate 列表同步扩展为 22 个发布包，并按 7 层依赖拓扑顺序发布（同层 crate 互不依赖，仅在跨层边界等待上一层 sparse index 就绪）：
      - **Tier 1**：`aimux-provider`
      - **Tier 2**：`aimux-provider-utils`
      - **Tier 3**：`aimux-core`、`aimux-openai`、`aimux-open-responses`、`aimux-huggingface`、`aimux-anthropic`、`aimux-openai-compatible`、`aimux-deepseek`、`aimux-groq`、`aimux-bedrock`、`aimux-xai`、`aimux-cohere`、`aimux-mistral`、`aimux-audio`、`aimux-media`、`aimux-search`
      - **Tier 4**：`aimux-devtools`、`aimux-google`（可选依赖 Tier 3 的 `aimux-anthropic` 与 `aimux-openai-compatible`）
-     - **Tier 5**：`aimux-providers` → `aimux-ops` → `aimux-ffi`
+     - **Tier 5**：`aimux-providers`
+     - **Tier 6**：`aimux-ops`
+     - **Tier 7**：`aimux-ffi`
    - 首次向 crates.io 注册 15 个新包名时（受 crates.io 新包突发 5 个 + 后续 1 个/10 分钟限流约束，总计约 105 分钟，远低于 50 包方案的 7.5 小时），在 `0.10.0` 正式 tag 前通过同一幂等跳重逻辑完成首次预注册或分段重试。
 
 ### 7.3 Rust 调用方升级指南（`0.9.x → 0.10.0`）
@@ -471,18 +494,18 @@ aimux-providers = { version = "0.10", default-features = false, features = [
 
 ### 8.1 验收门禁
 
-1. **依赖图与无后门门禁**：`python3 scripts/check_crate_deps.py` 与 `bash scripts/check_provider_boundaries.sh` 全绿；全仓 `grep` 确认 `providers/*/src` 中不存在任何 `pub mod internal`。
+1. **依赖图与无后门门禁**：`python3 scripts/check_crate_deps.py`、`node scripts/aisdk-tests/check.mjs` 与 `bash scripts/check_provider_boundaries.sh` 全绿；全仓 `grep` 确认 `providers/*/src` 中不存在任何 `pub mod internal`。
 2. **上游布局映射门禁**：`python3 scripts/check_layout.py` 在 15 个新 crate 路径下全绿，已追踪厂商的文件与测试映射条目数不减少。
 3. **CI 6 组确定性构建与单厂商零残留门禁（均开启 `-D warnings`）**：
-   - 默认全量工作区构建与测试；
-   - `cargo check -p aimux-providers --no-default-features`（0 实现 crate、0 WebSocket 极简基线，`cargo tree -p aimux-providers --no-default-features -e features` 断言无 `tokio-tungstenite` 且无任何 `aimux-*` 实现子包）；
-   - **单厂商 AST 与链接符号零残留验证**：构建调用 `aimux_providers::create_provider` 的最小目标（`--no-default-features --features openai,deepgram,tavily`），断言未选变体/同包兄弟厂商（如 `azure`、`codex`、`elevenlabs`、`assemblyai`、`serper`、`parallel_ai`）在符号表中为 **0 符号**，且请求它们时返回指明缺失单厂商 feature 名的 `UnsupportedFunctionality`，同时断言 `catalogue::normalize_provider_name` 不 panic；
+   - 默认全量工作区构建与测试（含 `full` 关闭 `realtime` 的独立检查）；
+   - `cargo check -p aimux-providers --no-default-features`（0 实现 crate、0 WebSocket 极简基线，`cargo tree -p aimux-providers --no-default-features --edges no-dev -e features` 断言无 `tokio-tungstenite` 且无任何 `aimux-*` 实现子包）；
+   - **单厂商 AST 与链接符号零残留验证**：以保留符号、关闭 LTO 的专用配置（`strip = false`, `lto = false`）构建调用 `aimux_providers::create_provider` 的最小目标（`--no-default-features --features openai,deepgram,tavily`），同时校验编译期 `.d` dep-info 文件与产物符号表——正例断言选中厂商（`openai`、`deepgram`、`tavily`）存在，反例断言未选变体/同包兄弟厂商（如 `azure`、`codex`、`elevenlabs`、`assemblyai`、`serper`、`parallel_ai`）既未被 `rustc` 读取源文件、也在符号表中为 **0 符号**，且请求它们时返回指明缺失单厂商 feature 名的 `UnsupportedFunctionality`，同时断言 `catalogue::normalize_provider_name` 不 panic；
    - 专职领域包单厂商独立构建验证：`cargo check -p aimux-audio --no-default-features --features deepgram`、`cargo check -p aimux-media --no-default-features --features luma`、`cargo check -p aimux-search --no-default-features --features tavily` 全绿且零 `dead_code` 告警；
-   - 专职跨模态厂商单模态构建验证：`cargo check -p aimux-media --no-default-features --features video` 与 `cargo check -p aimux-search --no-default-features --features reranking`（验证 `FalProvider` 关闭必填 `image_model`、`VoyageProvider` 关闭必填 `embedding_model` 时宏生成的 `NoSuchModel` 互补桩编译通过）；
-   - 核心托管变体隔离验证：`cargo check -p aimux-google --no-default-features`（断言不拉入 `vertex`、`ring`、`aimux-anthropic`、`aimux-openai-compatible` 与 `tokio-tungstenite`）及 `cargo check -p aimux-openai --no-default-features`（断言不编译 `azure` 与 `codex`）。
+   - 专职跨模态厂商单模态及 `MediaOverlay` 组合验证：`cargo check -p aimux-media --no-default-features --features video`、`cargo check -p aimux-search --no-default-features --features reranking`、`cargo check -p aimux-providers --no-default-features --features minimax` 及 `--features preset,minimax-video` 全绿；
+   - 核心托管变体隔离验证：`cargo tree -p aimux-google --no-default-features --edges no-dev -d`（断言 `aimux-google` 未直接启用 `ring`、`aimux-anthropic`、`aimux-openai-compatible` 与 `tokio-tungstenite`）、`cargo check -p aimux-google --no-default-features --features vertex-anthropic` 与 `--features vertex-maas`、以及 `cargo check -p aimux-openai --no-default-features`（断言不编译 `azure` 与 `codex`）。
 4. **单厂商编译耗时与体积实测证据**：在 S3 PR 描述中记录固定工具链下「`aimux-core + aimux-openai (no-default-features)` 干净构建耗时与 stripped 二进制体积」对比 `0.9.0` 基线 `aimux-core + aimux-providers` 的实测数据。
 5. **打包体积预算门禁**：对全部 15 个新 crate 与 `aimux-providers` 执行 `cargo package`，均通过 `scripts/quality/check_budgets.py` 的 `.crate` 阈值校验。
-6. **多语言宿主兼容性门禁**：`aimux-ops` 线协议全部输入/输出 `typeDefs`、`schemaHash` 与 C ABI 零差异（若 `CodexTokens` 物理迁入 `aimux-openai::codex` 后未覆写 `JsonSchema::schema_id`，仅通过 `aimux-codegen` 同步 `manifest` 中的 `rustPath` 字段，wire JSON Schema 逐字节不变），全量 cassette 与契约测试通过数不低于拆分前基线。
+6. **多语言宿主兼容性门禁**：在 `aimux-ops/src/ops/misc.rs` 固定 `auth.codexRefresh` 返回类型的 `TypeRef.id` 为 `"aimux_providers::codex::CodexTokens"`，保持同工作区版本下 `aimux-ops` 全部 `typeDefs`、`schemaHash`、`manifest.digest`、`aimux.h` 与 Node/Python 生成绑定 **逐字节零差异**（`0.10.0` 版本号升级单独验证 `generatorVersion` 更新），全量 cassette 与契约测试通过数不低于拆分前基线。
 
 ### 8.2 不采纳项
 
