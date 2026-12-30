@@ -3,7 +3,8 @@
 
 Single source of truth:
 - aimux-provider-utils/src/catalog/provider_registry.json (OpenAI-compatible presets)
-- aimux-providers/src/lib.rs (non-registry modules and categories)
+- providers/*/src/<vendor>/mod.rs (implementation modules)
+- aimux-providers/src/lib.rs (public exports and categories)
 
 A public module in lib.rs counts as a provider module iff its `pub use` re-exports
 a typed surface (`*Provider` / `*Config` / `*Model`). Registry machinery
@@ -105,7 +106,7 @@ def module_exports(module):
     with nested braces) and `pub use module::Type;`.
     """
     text = LIB_RS.read_text(encoding="utf-8")
-    exports = []
+    exports = set()
     pos = 0
     while True:
         m = re.search(rf"\bpub use {module}\s*::\s*", text[pos:])
@@ -131,9 +132,9 @@ def module_exports(module):
             body = text[start:j]
             pos = j + 1
         for name in re.findall(r"\b([A-Z][A-Za-z0-9_]+|create_[a-z0-9_]+)", body):
-            if name not in exports:
-                exports.append(name)
-    return exports
+            exports.add(name)
+    # The same module may appear in several feature-gated re-export groups.
+    return sorted(exports)
 
 
 def is_provider_module(module):

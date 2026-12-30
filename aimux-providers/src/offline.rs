@@ -8,64 +8,63 @@ use std::sync::Arc;
 
 use aimux_provider::error::AiMuxError;
 use aimux_provider::provider::Provider;
-use aimux_provider_utils::catalog::descriptors::{
-    canonical_package_id, native_default_base_url, package_descriptor_exact,
-};
-use aimux_provider_utils::catalog::endpoints;
-use aimux_provider_utils::catalog::preset::{self, PresetSettings, preset_offline_base_url};
+use aimux_provider_utils::catalog::{canonical_package_id, package_descriptor_exact};
 use aimux_provider_utils::{FetchFunction, Resolvable};
 
+#[cfg(feature = "codex")]
 use crate::codex::{CODEX_API_BASE_URL, CodexMode, CodexProviderSettings, create_codex};
-use crate::default_providers::{
-    create_provider, provider_names, provider_reads_ambient_credentials,
-};
-use crate::packages;
+use crate::{PresetSettings, packages, provider_reads_ambient_credentials};
 
 /// Fixed placeholder API key installed by [`create_offline_provider`].
 pub const OFFLINE_API_KEY: &str = "aimux-replay-offline";
 
-/// Built-in packages without an offline recipe because they have no
-/// credentials or no default endpoint: the protocol-only packages and the
-/// local search client. Packages that read ambient credentials are excluded
-/// separately, driven by [`provider_reads_ambient_credentials`].
-const EXCLUDED_NO_ENDPOINT_PACKAGES: [&str; 3] = [
-    endpoints::open_responses::PACKAGE_ID,
-    endpoints::openai_compatible::PACKAGE_ID,
-    "searxng",
-];
+enum OfflineRecipe {
+    ApiKey {
+        base_url: Option<String>,
+    },
+    #[cfg(feature = "codex")]
+    Codex,
+}
 
-fn is_offline_excluded(name: &str) -> bool {
-    EXCLUDED_NO_ENDPOINT_PACKAGES.contains(&name) || provider_reads_ambient_credentials(name)
+fn recipe(package: &packages::Package) -> Option<OfflineRecipe> {
+    #[cfg(feature = "codex")]
+    if package.id() == "codex" {
+        return Some(OfflineRecipe::Codex);
+    }
+    if provider_reads_ambient_credentials(package.id()) {
+        return None;
+    }
+    #[cfg(feature = "preset")]
+    if let packages::Factory::Preset(descriptor, _) = &package.factory {
+        let url = aimux_provider_utils::catalog::preset::preset_offline_base_url(descriptor)?;
+        return Some(OfflineRecipe::ApiKey {
+            base_url: Some(url),
+        });
+    }
+    let default_url = package.default_base_url()?;
+    // A single override would replace distinct per-modality endpoints.
+    let base_url = package
+        .descriptor
+        .base_url_env
+        .as_ref()
+        .map(|_| default_url.to_owned());
+    Some(OfflineRecipe::ApiKey { base_url })
 }
 
 /// Sorted list of every built-in provider name supported by [`create_offline_provider`].
 #[must_use]
 pub fn offline_provider_names() -> Vec<&'static str> {
-    provider_names()
-        .into_iter()
-        .filter(|name| is_offline_provider_supported(name))
+    packages::compiled_packages()
+        .iter()
+        .filter(|package| recipe(package).is_some())
+        .map(packages::Package::id)
         .collect()
 }
 
 /// Returns `true` when `name` has an offline provider construction recipe.
 #[must_use]
 pub fn is_offline_provider_supported(name: &str) -> bool {
-    let name = canonical_package_id(name);
-    if packages::compiled_descriptor(name).is_none() {
-        return false;
-    }
-    if name == "codex" {
-        return true;
-    }
-    if is_offline_excluded(name) {
-        return false;
-    }
-    if native_default_base_url(name).is_some() {
-        return true;
-    }
-    preset::lookup(name)
-        .and_then(|entry| preset_offline_base_url(entry.descriptor))
-        .is_some()
+    packages::lookup(name).and_then(recipe).is_some()
 }
 
 /// Returns `true` when `name` is a known built-in package, preset, or protocol
@@ -88,55 +87,26 @@ pub fn create_offline_provider(
     name: &str,
     fetch: FetchFunction,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
-    let descriptor = packages::resolve(name, offline_provider_names)?;
-    let canonical = descriptor.id.as_str();
-    if canonical == "codex" {
-        return Ok(Arc::new(create_codex(CodexProviderSettings {
-            mode: CodexMode::ApiKey(Some(Resolvable::Value(OFFLINE_API_KEY.to_owned()))),
-            base_url: Some(CODEX_API_BASE_URL.to_owned()),
-            fetch: Some(fetch),
-            ..Default::default()
-        })?));
-    }
-    if is_offline_excluded(canonical) {
-        return Err(AiMuxError::UnsupportedFunctionality(format!(
-            "offline construction unavailable for provider '{name}'"
-        )));
-    }
-    if let Some(default_url) = native_default_base_url(canonical) {
-        // Only override `base_url` when the package reads an environment
-        // fallback (e.g. `ANTHROPIC_BASE_URL`), so multi-modality packages with
-        // per-modality default roots (`parallel_ai`) keep each modality's
-        // canonical default endpoint.
-        let base_url = descriptor
-            .base_url_env
-            .as_ref()
-            .map(|_| default_url.to_owned());
-        return create_provider(
-            canonical,
+    let package = packages::resolve(name, offline_provider_names)?;
+    match recipe(package) {
+        Some(OfflineRecipe::ApiKey { base_url }) => package.create(
             PresetSettings {
                 api_key: Some(Resolvable::Value(OFFLINE_API_KEY.to_owned())),
                 base_url,
                 fetch: Some(fetch),
                 ..Default::default()
             },
-        );
+            None,
+        ),
+        #[cfg(feature = "codex")]
+        Some(OfflineRecipe::Codex) => Ok(Arc::new(create_codex(CodexProviderSettings {
+            mode: CodexMode::ApiKey(Some(Resolvable::Value(OFFLINE_API_KEY.to_owned()))),
+            base_url: Some(CODEX_API_BASE_URL.to_owned()),
+            fetch: Some(fetch),
+            ..Default::default()
+        })?)),
+        None => Err(AiMuxError::UnsupportedFunctionality(format!(
+            "offline construction unavailable for provider '{name}'"
+        ))),
     }
-    if let Some(entry) = preset::lookup(canonical) {
-        let Some(base_url) = preset_offline_base_url(entry.descriptor) else {
-            return Err(AiMuxError::UnsupportedFunctionality(format!(
-                "offline construction unavailable for provider '{name}'"
-            )));
-        };
-        return create_provider(
-            canonical,
-            PresetSettings {
-                api_key: Some(Resolvable::Value(OFFLINE_API_KEY.to_owned())),
-                base_url: Some(base_url),
-                fetch: Some(fetch),
-                ..Default::default()
-            },
-        );
-    }
-    Err(packages::unknown(name, offline_provider_names))
 }

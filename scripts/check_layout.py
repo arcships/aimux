@@ -349,7 +349,9 @@ def validate_layout(layout: dict, src_dir: pathlib.Path, versions: dict = None) 
     if not isinstance(layout, dict) or not layout:
         return ["layout.toml contains no vendor tables"]
 
-    vendor_dirs = VENDOR_DIRS if src_dir.resolve() == PROVIDER_SRC else {}
+    vendor_dirs = VENDOR_DIRS if src_dir.resolve() == PROVIDER_SRC else {
+        path.name: path for path in src_dir.glob("*") if path.is_dir()
+    }
     seen_packages = set()
     for vendor, table in layout.items():
         if not isinstance(table, dict):
@@ -363,9 +365,9 @@ def validate_layout(layout: dict, src_dir: pathlib.Path, versions: dict = None) 
                 errors.append(f"[{vendor}]: duplicate `package` {package!r}")
             seen_packages.add(package)
 
-        vendor_dir = vendor_dirs.get(vendor, src_dir / vendor)
-        if not vendor_dir.is_dir():
-            errors.append(f"[{vendor}]: vendor directory does not exist: {vendor_dir}")
+        vendor_dir = vendor_dirs.get(vendor)
+        if vendor_dir is None:
+            errors.append(f"[{vendor}]: vendor directory does not exist: src/{vendor}/")
 
         files = table.get("files")
         if not isinstance(files, list):
@@ -400,8 +402,9 @@ def validate_layout(layout: dict, src_dir: pathlib.Path, versions: dict = None) 
                         rust_file = src_dir.parent.parent / rust
                     else:
                         module = rust.split("/", 1)[0]
-                        rust_file = vendor_dirs.get(module, src_dir / module).parent / rust
-                    if not rust_file.is_file():
+                        directory = vendor_dirs.get(module)
+                        rust_file = directory.parent / rust if directory else None
+                    if rust_file is None or not rust_file.is_file():
                         errors.append(
                             f"{label}: `rust` file does not exist under src/: {rust}"
                         )
@@ -437,7 +440,7 @@ def validate_layout(layout: dict, src_dir: pathlib.Path, versions: dict = None) 
                 if not _is_nonempty_str(entry.get("upstream")):
                     errors.append(f"{label}: status = \"not-applicable\" requires `upstream`")
 
-        if vendor_dir.is_dir():
+        if vendor_dir is not None:
             for path in sorted(vendor_dir.rglob("*.rs")):
                 rel_to_vendor = path.relative_to(vendor_dir)
                 if "tests" in rel_to_vendor.parts or path.name == "mod.rs":

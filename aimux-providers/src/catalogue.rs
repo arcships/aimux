@@ -15,6 +15,7 @@ use std::time::Duration;
 use aimux_provider::AiMuxError;
 use aimux_provider::ErrorCause;
 use aimux_provider::provider::ModelLimits;
+use aimux_provider_utils::catalog::{self, provider_name_exact};
 use aimux_provider_utils::model_catalogue::{
     CatalogueSource, Modality, ModelCapabilities, ModelCost, ModelModalities, ModelSpec, ModelType,
     ReasoningMode, ReasoningSpec, ReasoningVisibility,
@@ -25,8 +26,12 @@ use serde_json::Value;
 /// Default anya2a aggregate endpoint (raw `dist/all.json`).
 pub const DEFAULT_ANYA2A_URL: &str = "https://raw.githubusercontent.com/ThinkInAIXYZ/PublicProviderConf/refs/heads/dev/dist/all.json";
 
-pub use aimux_provider_utils::catalog::normalize_provider_name;
-use aimux_provider_utils::catalog::provider_name_exact;
+/// Resolve an external provider ID or alias to an enabled provider.
+#[must_use]
+pub fn normalize_provider_name(anya2a_id: &str) -> Option<&'static str> {
+    catalog::normalize_provider_name(anya2a_id)
+        .filter(|name| crate::packages::lookup(name).is_some())
+}
 
 /// In-memory catalogue: per-provider model specs, keyed by aimux provider
 /// name then model id.
@@ -458,6 +463,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[cfg(all(feature = "preset", feature = "vertex", feature = "bedrock"))]
     #[test]
     fn aliases_name_the_provider_serving_the_same_endpoint() {
         assert_eq!(normalize_provider_name("fireworks-ai"), Some("fireworks"));
@@ -479,6 +485,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "deepseek")]
     #[test]
     fn an_id_without_alias_maps_only_when_it_is_a_provider_name() {
         assert_eq!(normalize_provider_name("deepseek"), Some("deepseek"));
@@ -486,6 +493,7 @@ mod tests {
         assert_eq!(normalize_provider_name("siliconflow-com"), None);
     }
 
+    #[cfg(feature = "preset")]
     #[test]
     fn an_alias_to_a_name_listed_under_its_own_id_stays_unmapped() {
         let raw = json!({
@@ -501,6 +509,7 @@ mod tests {
         assert_eq!(cat.unmapped["fireworks-ai"]["alias"].provider, None);
     }
 
+    #[cfg(feature = "vertex")]
     #[test]
     fn a_hyphenated_builtin_id_is_not_treated_as_already_listed() {
         let raw = json!({
@@ -521,6 +530,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "preset")]
     #[test]
     fn unknown_providers_keep_their_source_id() {
         let raw = json!({
@@ -539,6 +549,7 @@ mod tests {
         assert_eq!(unmapped.provider, None);
     }
 
+    #[cfg(all(feature = "deepseek", feature = "preset"))]
     #[test]
     fn parse_minimal_anya2a() {
         let raw = json!({
@@ -573,6 +584,7 @@ mod tests {
         assert_eq!(spec.cost.as_ref().unwrap().input, Some(0.14));
     }
 
+    #[cfg(feature = "anthropic")]
     #[test]
     fn parse_reasoning_portrait() {
         let raw = json!({
@@ -600,6 +612,7 @@ mod tests {
         assert_eq!(r.visibility, Some(ReasoningVisibility::Omitted));
     }
 
+    #[cfg(feature = "openai")]
     #[test]
     fn parse_models_dev_bool_reasoning() {
         let raw = json!({
@@ -628,6 +641,7 @@ mod tests {
         assert!(matches!(err, AiMuxError::JsonParse { .. }));
     }
 
+    #[cfg(feature = "deepseek")]
     #[test]
     fn budget_min_via_reasoning_options_fallback() {
         let raw = json!({
@@ -643,6 +657,7 @@ mod tests {
         assert_eq!(r.budget_min, Some(2048));
     }
 
+    #[cfg(feature = "deepseek")]
     #[test]
     fn budget_min_extra_capabilities_takes_precedence() {
         let raw = json!({

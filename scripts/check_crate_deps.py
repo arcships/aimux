@@ -11,7 +11,7 @@ Checks:
   7. `aimux-core` direct and transitive deps (normal/dev/build) exclude `aimux-devtools`.
   8. `aimux-devtools` internal deps (direct & transitive, normal/dev/build) are
      restricted to `aimux-provider`, `aimux-provider-utils`, and `aimux-core`.
-  9. Provider implementations depend internally only on provider and provider-utils.
+  9. Implementations use provider and provider-utils. Vertex also has two optional protocol dependencies.
      aimux-providers enables each implementation via an optional dependency without defaults.
  10. Core libraries and provider implementations exclude tracing-subscriber for all dep kinds.
  11. L1 no-reexport includes every provider crate.
@@ -37,6 +37,7 @@ FORBIDDEN_TOKIO_FEATURES = frozenset(
 ALLOWED_PROVIDER_UTILS_INTERNAL_DEPS = frozenset({"aimux-provider"})
 ALLOWED_DEVTOOLS_INTERNAL_DEPS = frozenset({"aimux-provider", "aimux-provider-utils", "aimux-core"})
 PROVIDER_BASE_DEPS = frozenset({"aimux-provider", "aimux-provider-utils"})
+VERTEX_PROTOCOLS = frozenset({"aimux-anthropic", "aimux-openai-compatible"})
 CORE_LIBRARY_CRATES = ("aimux-provider", "aimux-provider-utils", "aimux-core", "aimux-providers")
 PUB_USE_STMT_RE = re.compile(r"\bpub\s+use\s+([^;]+);")
 PROVIDER_REEXPORTS = ("aimux_provider", "aimux_provider_utils", "aimux_core", "aimux_devtools")
@@ -48,34 +49,33 @@ L1_FORBIDDEN_REEXPORTS = (
 
 # Public paths retained when provider support and catalog data moved to utils.
 TRANSFORM_REQUEST_BODY = "provider_support::shared::TransformRequestBody"
+PRESET_EXPORTS = {
+    f"catalog::preset::{name}" for name in (
+        "AuthMode", "DeriveSpec", "MediaOverlayKind", "ParamSpec", "PresetDescriptor",
+        "PresetEntry", "PresetSettings", "PresetUsageProfile", "entries", "lookup", "names",
+    )
+}
 PROVIDER_UTILS_EXPORTS = {
     "aimux-providers/src/lib.rs": {
         "impl_modality_provider", "impl_single_modality_provider", "test_support",
         "provider_support::decision::DecisionProbabilitySource",
-        "catalog::preset::AuthMode", "catalog::preset::MediaOverlayKind",
-        "catalog::preset::PresetDescriptor", "catalog::preset::PresetEntry", "catalog::preset::PresetSettings",
+        *PRESET_EXPORTS,
         "catalog::exchange_policy::exchange_policy", "catalog::exchange_policy::offline_provider_name",
     },
-    "aimux-providers/src/catalogue.rs": {"catalog::normalize_provider_name"},
-    "aimux-providers/src/preset/mod.rs": {
-        f"catalog::preset::{name}" for name in (
-            "AuthMode", "DeriveSpec", "MediaOverlayKind", "ParamSpec", "PresetDescriptor",
-            "PresetEntry", "PresetSettings", "PresetUsageProfile", "entries", "lookup", "names",
-        )
-    },
-    "aimux-providers/src/anthropic/mod.rs": {"provider_support::anthropic_tools::sanitize_json_schema"},
+    "providers/openai-compatible/src/preset/mod.rs": PRESET_EXPORTS,
+    "providers/anthropic/src/anthropic/mod.rs": {"provider_support::anthropic_tools::sanitize_json_schema"},
     "providers/media/src/minimax/mod.rs": {"catalog::endpoints::minimax::MINIMAX_CN_BASE_URL"},
-    "aimux-providers/src/codex/mod.rs": {
+    "providers/openai/src/codex/mod.rs": {
         TRANSFORM_REQUEST_BODY,
         "catalog::endpoints::codex::CODEX_API_BASE_URL",
         "catalog::endpoints::codex::CODEX_API_KEY_ENV_VAR",
         "catalog::endpoints::codex::CODEX_OAUTH_TOKEN_URL",
         "catalog::endpoints::codex::CODEX_SUBSCRIPTION_BASE_URL",
     },
-    "aimux-providers/src/anthropic_aws/mod.rs": {TRANSFORM_REQUEST_BODY},
+    "providers/anthropic/src/anthropic_aws/mod.rs": {TRANSFORM_REQUEST_BODY},
     "providers/huggingface/src/huggingface/mod.rs": {TRANSFORM_REQUEST_BODY},
-    "aimux-providers/src/openai/config.rs": {TRANSFORM_REQUEST_BODY},
-    "aimux-providers/src/openai_compatible/mod.rs": {TRANSFORM_REQUEST_BODY},
+    "providers/openai/src/openai/config.rs": {TRANSFORM_REQUEST_BODY},
+    "providers/openai-compatible/src/openai_compatible/mod.rs": {TRANSFORM_REQUEST_BODY},
     "providers/search/src/voyage/mod.rs": {TRANSFORM_REQUEST_BODY},
 }
 
@@ -298,26 +298,24 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
     # 9. Include dev/build and transitive edges, including implementation tests.
     root = metadata.get("workspace_root")
     implementations = frozenset(provider_crates(Path(root))) if root else frozenset()
+    optional_protocols = {"aimux-providers": implementations, "aimux-google": VERTEX_PROTOCOLS}
     for name in ("aimux-providers", *sorted(implementations)):
-        allowed = PROVIDER_BASE_DEPS
-        if name == "aimux-providers":
-            allowed |= implementations
+        optional = optional_protocols.get(name, frozenset())
         errors.extend(
             _check_internal_dep_allowlist(
-                name, allowed, workspace_by_name, workspace_names, pkg_by_id, node_by_id,
+                name, PROVIDER_BASE_DEPS | optional, workspace_by_name, workspace_names, pkg_by_id, node_by_id,
             )
         )
-    facade = pkg_by_id.get(workspace_by_name.get("aimux-providers"), {})
-    dependencies = facade.get("dependencies", [])
-    for name in sorted(implementations - {dep["name"] for dep in dependencies}):
-        errors.append(f"aimux-providers must declare an optional dependency on {name}")
-    for dep in dependencies:
-        if dep["name"] in implementations and (
-            not dep["optional"] or dep["uses_default_features"] or dep["kind"] is not None
-        ):
-            errors.append(
-                f"aimux-providers dependency on {dep['name']} must be optional, normal and disable default features"
-            )
+        dependencies = pkg_by_id.get(workspace_by_name.get(name), {}).get("dependencies", [])
+        for missing in sorted(optional - {dep["name"] for dep in dependencies}):
+            errors.append(f"{name} must declare an optional dependency on {missing}")
+        for dep in dependencies:
+            if dep["name"] in optional and (
+                not dep["optional"] or dep["uses_default_features"] or dep["kind"] is not None
+            ):
+                errors.append(
+                    f"{name} dependency on {dep['name']} must be optional, normal and disable default features"
+                )
 
     # 10. Exclude tracing-subscriber across all dependency kinds.
     for crate_name in (*CORE_LIBRARY_CRATES, *sorted(implementations)):

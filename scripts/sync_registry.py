@@ -27,18 +27,19 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import registry_sanitize as rs
-from provider_paths import ALIASES, DESCRIPTORS, REGISTRY, ROOT
+from provider_paths import (
+    ALIASES as DEFAULT_ALIASES,
+    DESCRIPTORS as DEFAULT_PACKAGES_RS,
+    RECONCILE as DEFAULT_RECONCILE,
+    REGISTRY as DEFAULT_REGISTRY,
+    ROOT,
+)
 
 SCHEMA_VERSION = 1
 ADAPTER_VERSION = "1"
 DEFAULT_MODELS_DEV_URL = "https://models.dev/api.json"
 DEFAULT_TIMEOUT_SECS = 60
 DEFAULT_MAX_FETCH_BYTES = 32 * 1024 * 1024
-
-DEFAULT_REGISTRY = REGISTRY
-DEFAULT_ALIASES = ALIASES
-DEFAULT_RECONCILE = ROOT / "registry" / "reconcile.json"
-DEFAULT_PACKAGES_RS = DESCRIPTORS
 
 _IDENTIFIER_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")

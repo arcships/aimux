@@ -7,16 +7,18 @@
 #[doc(hidden)]
 pub use aimux_provider_utils::{impl_modality_provider, impl_single_modality_provider};
 
-pub use aimux_provider_utils::catalog::preset::{
-    AuthMode, MediaOverlayKind, PresetDescriptor, PresetEntry, PresetSettings,
-};
-
 pub mod catalogue;
 pub use catalogue::{Catalogue, get_model_specs};
 
-pub mod anthropic;
-pub mod anthropic_aws;
-pub mod azure;
+#[cfg(feature = "anthropic")]
+pub mod anthropic {
+    pub use aimux_anthropic::anthropic::*;
+}
+#[cfg(feature = "anthropic-aws")]
+pub use aimux_anthropic::anthropic_aws;
+#[cfg(feature = "azure")]
+pub use aimux_openai::azure;
+
 #[cfg(feature = "bedrock")]
 pub use aimux_bedrock::bedrock;
 #[cfg(feature = "cohere")]
@@ -29,7 +31,10 @@ pub mod deepseek {
     pub use aimux_deepseek::deepseek::*;
 }
 mod default_providers;
-pub mod google;
+#[cfg(feature = "google")]
+pub mod google {
+    pub use aimux_google::google::*;
+}
 #[cfg(feature = "groq")]
 pub mod groq {
     pub use aimux_groq::groq::*;
@@ -54,8 +59,12 @@ pub use offline::{
     OFFLINE_API_KEY, create_offline_provider, is_known_provider, is_offline_provider_supported,
     offline_provider_names,
 };
-pub mod openai;
-pub mod openai_compatible;
+#[cfg(feature = "openai")]
+pub mod openai {
+    pub use aimux_openai::openai::*;
+}
+#[cfg(feature = "openai-compatible")]
+pub use aimux_openai_compatible::openai_compatible;
 mod packages;
 pub use config_loader::{
     CodexModeSpec, EnvLookupPolicy, ProviderConfigDocument, ProviderConfigSettings,
@@ -67,14 +76,23 @@ pub use default_providers::{
     provider_names, provider_reads_ambient_credentials,
 };
 pub use packages::{package_descriptor, package_descriptors, package_ids};
-#[cfg(feature = "preset")]
-pub mod preset;
+pub mod preset {
+    #[cfg(feature = "preset")]
+    pub use aimux_openai_compatible::preset::create;
+    pub use aimux_provider_utils::catalog::preset::{
+        AuthMode, DeriveSpec, MediaOverlayKind, ParamSpec, PresetDescriptor, PresetEntry,
+        PresetSettings, PresetUsageProfile, entries, lookup, names,
+    };
+}
+pub use preset::{AuthMode, MediaOverlayKind, PresetDescriptor, PresetEntry, PresetSettings};
 mod shared;
-pub mod vertex;
+#[cfg(feature = "vertex")]
+pub use aimux_google::vertex;
 #[cfg(any(feature = "voyage-embedding", feature = "voyage-reranking"))]
 pub use aimux_search::voyage;
 
-pub mod codex;
+#[cfg(feature = "codex")]
+pub use aimux_openai::codex;
 #[cfg(feature = "xai")]
 pub mod xai {
     pub use aimux_xai::xai::*;
@@ -139,14 +157,17 @@ pub use aimux_media::minimax;
 #[cfg(feature = "open-responses")]
 pub use aimux_open_responses::open_responses;
 
+#[cfg(feature = "anthropic")]
 #[doc(hidden)]
 pub use anthropic::{
     AnthropicMessagesModel, AnthropicProvider, AnthropicProviderSettings, create_anthropic,
 };
+#[cfg(feature = "anthropic-aws")]
 #[doc(hidden)]
 pub use anthropic_aws::{
     AnthropicAwsAuth, AnthropicAwsProvider, AnthropicAwsProviderSettings, create_anthropic_aws,
 };
+#[cfg(feature = "azure")]
 #[doc(hidden)]
 pub use azure::{
     AzureChatModel, AzureOpenAIProvider, AzureOpenAIProviderSettings, AzureOpenAITools,
@@ -173,6 +194,7 @@ pub use cohere::{
     CohereEmbeddingModel, CohereModel, CohereProvider, CohereProviderSettings,
     CohereRerankingModel, cohere, create_cohere,
 };
+#[cfg(feature = "google")]
 #[doc(hidden)]
 pub use google::{
     GoogleDecisionModel, GoogleDecisionResolution, GoogleEmbeddingModel, GoogleFiles,
@@ -185,20 +207,31 @@ pub use mistral::{
     MistralEmbeddingModel, MistralModel, MistralProvider, MistralProviderSettings,
     MistralSpeechModel, MistralTranscriptionModel, create_mistral, mistral,
 };
+#[cfg(feature = "openai")]
 #[doc(hidden)]
 pub use openai::{
     OpenAIDecisionModel, OpenAIEmbeddingModel, OpenAIImageModel, OpenAIProvider,
     OpenAIProviderSettings, OpenAIResponsesModel, OpenAISpeechModel, OpenAITranscriptionModel,
     create_openai,
 };
+#[cfg(feature = "vertex")]
 #[doc(hidden)]
 pub use vertex::{
-    GoogleAuthOptions, GoogleAuthScopes, VertexAnthropicModel, VertexAnthropicProvider,
-    VertexAnthropicProviderSettings, VertexDecisionModel, VertexEmbeddingModel, VertexImageModel,
-    VertexMaasProviderSettings, VertexModel, VertexPartnerProviderSettings, VertexProvider,
-    VertexProviderSettings, VertexTranscriptionModel, VertexVideoModel, VertexXaiProvider,
-    VertexXaiProviderSettings, create_google_vertex, create_google_vertex_anthropic,
-    create_google_vertex_maas, create_google_vertex_xai, google_vertex, google_vertex_anthropic,
+    GoogleAuthOptions, GoogleAuthScopes, VertexDecisionModel, VertexEmbeddingModel,
+    VertexImageModel, VertexModel, VertexProvider, VertexProviderSettings,
+    VertexTranscriptionModel, VertexVideoModel, create_google_vertex, google_vertex,
+};
+#[cfg(feature = "vertex-anthropic")]
+#[doc(hidden)]
+pub use vertex::{
+    VertexAnthropicModel, VertexAnthropicProvider, VertexAnthropicProviderSettings,
+    create_google_vertex_anthropic, google_vertex_anthropic,
+};
+#[cfg(feature = "vertex-maas")]
+#[doc(hidden)]
+pub use vertex::{
+    VertexMaasProviderSettings, VertexPartnerProviderSettings, VertexXaiProvider,
+    VertexXaiProviderSettings, create_google_vertex_maas, create_google_vertex_xai,
     google_vertex_maas, google_vertex_xai,
 };
 #[cfg(feature = "voyage-embedding")]
@@ -211,6 +244,7 @@ pub use voyage::VoyageRerankingModel;
 #[doc(hidden)]
 pub use voyage::{VoyageProvider, VoyageProviderSettings, create_voyage, voyage};
 
+#[cfg(feature = "codex")]
 #[doc(hidden)]
 pub use codex::{
     CODEX_API_BASE_URL, CODEX_API_KEY_ENV_VAR, CODEX_OAUTH_TOKEN_URL, CODEX_SUBSCRIPTION_BASE_URL,

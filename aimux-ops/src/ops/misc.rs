@@ -102,7 +102,12 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         mode: OpMode::Call,
         allowed_handle_kinds: &[],
         request_type: TypeRef::of::<CodexRefreshRequest>(),
-        result_type: TypeRef::of::<aimux_providers::codex::CodexTokens>(),
+        // The 0.9 manifest includes the original type ID in the schema hash.
+        result_type: TypeRef {
+            id: || "aimux_providers::codex::CodexTokens".into(),
+            #[cfg(feature = "runtime-manifest")]
+            schema: schemars::SchemaGenerator::subschema_for::<aimux_providers::codex::CodexTokens>,
+        },
         event_type: None,
         scope: Scope::Current,
         terminal_type: None,

@@ -7,15 +7,19 @@ members = [
     "aimux-ffi",
     "aimux-provider-utils",
     "aimux-providers",
+    "providers/anthropic",
     "providers/audio",
     "providers/bedrock",
     "providers/cohere",
     "providers/deepseek",
+    "providers/google",
     "providers/groq",
     "providers/huggingface",
     "providers/media",
     "providers/mistral",
     "providers/open-responses",
+    "providers/openai",
+    "providers/openai-compatible",
     "providers/search",
     "providers/xai",
     "tools/aimux-codegen",
@@ -30,7 +34,6 @@ version = "0.9.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/arcships/aimux"
-description = "Rust alternative to Vercel AI SDK - unified provider interface for LLM applications"
 rust-version = "1.85"
 
 # Release profile: minimize binary size for FFI bindings.
@@ -113,15 +116,19 @@ aimux-core = { path = "aimux-core", version = "0.9.0" }
 aimux-devtools = { path = "aimux-devtools", version = "0.9.0" }
 aimux-providers = { path = "aimux-providers", version = "0.9.0" }
 aimux-provider-utils = { path = "aimux-provider-utils", version = "0.9.0" }
+aimux-anthropic = { path = "providers/anthropic", version = "0.9.0", default-features = false }
 aimux-audio = { path = "providers/audio", version = "0.9.0", default-features = false }
 aimux-bedrock = { path = "providers/bedrock", version = "0.9.0", default-features = false }
 aimux-cohere = { path = "providers/cohere", version = "0.9.0", default-features = false }
 aimux-deepseek = { path = "providers/deepseek", version = "0.9.0", default-features = false }
+aimux-google = { path = "providers/google", version = "0.9.0", default-features = false }
 aimux-groq = { path = "providers/groq", version = "0.9.0", default-features = false }
 aimux-huggingface = { path = "providers/huggingface", version = "0.9.0", default-features = false }
 aimux-media = { path = "providers/media", version = "0.9.0", default-features = false }
 aimux-mistral = { path = "providers/mistral", version = "0.9.0", default-features = false }
 aimux-open-responses = { path = "providers/open-responses", version = "0.9.0", default-features = false }
+aimux-openai = { path = "providers/openai", version = "0.9.0", default-features = false }
+aimux-openai-compatible = { path = "providers/openai-compatible", version = "0.9.0", default-features = false }
 aimux-search = { path = "providers/search", version = "0.9.0", default-features = false }
 aimux-xai = { path = "providers/xai", version = "0.9.0", default-features = false }
 

@@ -11,6 +11,7 @@ CATALOG = UTILS_SRC / "catalog"
 REGISTRY = CATALOG / "provider_registry.json"
 ALIASES = CATALOG / "provider_aliases.json"
 DESCRIPTORS = CATALOG / "descriptors.rs"
+RECONCILE = ROOT / "registry" / "reconcile.json"
 
 
 def provider_crates(root: Path) -> dict[str, Path]:
@@ -21,12 +22,13 @@ def provider_crates(root: Path) -> dict[str, Path]:
 
 
 PROVIDER_CRATES = provider_crates(ROOT)
-PROVIDER_SOURCES = (PROVIDER_SRC, *(crate / "src" for crate in PROVIDER_CRATES.values()))
+IMPLEMENTATION_SOURCES = tuple(crate / "src" for crate in PROVIDER_CRATES.values())
+PROVIDER_SOURCES = (PROVIDER_SRC, *IMPLEMENTATION_SOURCES)
 
 
 def _vendor_dirs() -> dict[str, Path]:
     vendors = {}
-    for src in PROVIDER_SOURCES:
+    for src in IMPLEMENTATION_SOURCES:
         for module in sorted(src.glob("*/mod.rs")):
             name = module.parent.name
             if name in vendors:

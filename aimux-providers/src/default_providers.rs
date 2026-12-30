@@ -16,21 +16,22 @@ use std::sync::Arc;
 
 use aimux_provider::error::AiMuxError;
 use aimux_provider::provider::Provider;
-use aimux_provider_utils::catalog::preset::{
-    self, MediaOverlayKind, PresetDescriptor, PresetSettings,
-};
-use aimux_provider_utils::catalog::{self, descriptors, endpoints};
+use aimux_provider_utils::catalog::preset::{MediaOverlayKind, PresetDescriptor, PresetSettings};
+use aimux_provider_utils::catalog::{descriptors, endpoints};
+use aimux_provider_utils::{ModalityKind, PackageKind};
 
-use crate::packages;
+use crate::packages::{self, Factory, Package};
 use crate::shared::NativeMediaModels;
 
 /// The names [`create_provider`] accepts: the vendor packages, the
 /// `open_responses` protocol package, and every registry row, sorted.
 #[must_use]
 pub fn provider_names() -> Vec<&'static str> {
-    let mut names = packages::package_ids();
-    names.retain(|name| *name != endpoints::openai_compatible::PACKAGE_ID);
-    names
+    packages::compiled_packages()
+        .iter()
+        .map(Package::id)
+        .filter(|id| *id != endpoints::openai_compatible::PACKAGE_ID)
+        .collect()
 }
 
 /// Create the built-in provider `name` with `settings` (key, base URL, extra
@@ -39,54 +40,69 @@ pub fn provider_names() -> Vec<&'static str> {
 ///
 /// # Errors
 ///
-/// [`AiMuxError::NoSuchProvider`] for an unknown name (there is no fallback),
+/// [`AiMuxError::NoSuchProvider`] for an unknown name,
+/// [`AiMuxError::UnsupportedFunctionality`] for a disabled provider,
 /// `InvalidArgument` for a setting the selected factory does not have, and
 /// whatever the factory itself reports.
 pub fn create_provider(
     name: &str,
     settings: PresetSettings,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
-    let name = packages::resolve(name, provider_names)?.id.as_str();
-    #[cfg(feature = "open-responses")]
-    if name == endpoints::open_responses::PACKAGE_ID {
-        if !settings.params.is_empty() {
-            return Err(AiMuxError::invalid_argument(format!(
-                "provider '{name}' has no `params` setting"
-            )));
+    packages::resolve(name, provider_names)?.create(settings, None)
+}
+
+impl Package {
+    pub(crate) fn create(&self, settings: PresetSettings, name: Option<String>) -> ProviderResult {
+        let id = self.id();
+        if self.descriptor.kind != PackageKind::Preset && !settings.params.is_empty() {
+            return Err(unsupported(id, "params"));
         }
-        let base_url = settings
-            .base_url
-            .as_deref()
-            .map(str::trim)
-            .filter(|url| !url.is_empty())
-            .ok_or_else(|| {
-                AiMuxError::invalid_argument(format!(
-                    "provider '{name}' requires a non-empty `baseUrl` setting"
-                ))
-            })?;
-        let provider = crate::open_responses::create_open_responses(
-            crate::open_responses::OpenResponsesProviderSettings {
-                api_key: settings.api_key,
-                headers: settings
-                    .headers
-                    .map(aimux_provider_utils::Resolvable::Value),
-                fetch: settings.fetch,
-                transform_request_body: settings.transform_request_body,
-                ..crate::open_responses::OpenResponsesProviderSettings::new(name, base_url)
-            },
-        )?;
-        return Ok(Arc::new(provider));
-    }
-    if let Some(factory) = native_factory(name) {
-        if !settings.params.is_empty() {
-            return Err(unsupported(name, "params"));
+        match &self.factory {
+            Factory::Native(factory) => (factory.create)(id, settings, name),
+            #[cfg(feature = "open-responses")]
+            Factory::OpenResponses => {
+                let base_url = self.protocol_base_url(settings.base_url.as_deref())?.trim();
+                let provider = crate::open_responses::create_open_responses(
+                    crate::open_responses::OpenResponsesProviderSettings {
+                        api_key: settings.api_key,
+                        headers: settings
+                            .headers
+                            .map(aimux_provider_utils::Resolvable::Value),
+                        fetch: settings.fetch,
+                        transform_request_body: settings.transform_request_body,
+                        ..crate::open_responses::OpenResponsesProviderSettings::new(
+                            name.as_deref().unwrap_or(id),
+                            base_url,
+                        )
+                    },
+                )?;
+                Ok(Arc::new(provider))
+            }
+            #[cfg(feature = "openai-compatible")]
+            Factory::OpenAICompatible => Err(packages::unknown(id, provider_names)),
+            #[cfg(feature = "preset")]
+            Factory::Preset(descriptor, media) => {
+                let Some(factory) = media else {
+                    return Ok(Arc::new(crate::preset::create(id, settings)?));
+                };
+                let base = Arc::new(crate::preset::create(id, settings.clone())?);
+                let provider = (factory.create)(descriptor, settings)?;
+                Ok(Arc::new(crate::shared::media_overlay::MediaOverlay::new(
+                    base,
+                    provider,
+                    factory.models,
+                )))
+            }
+            #[cfg(not(feature = "preset"))]
+            Factory::Media(descriptor, factory) => {
+                aimux_provider_utils::catalog::preset::validate_params(
+                    descriptor,
+                    &settings.params,
+                )?;
+                (factory.create)(descriptor, settings)
+            }
         }
-        return factory(name, settings, None);
     }
-    if let Some(entry) = preset::lookup(name) {
-        return create_preset_provider(entry.descriptor, settings);
-    }
-    Err(packages::unknown(name, provider_names))
 }
 
 type ProviderResult = Result<Arc<dyn Provider>, AiMuxError>;
@@ -102,9 +118,9 @@ pub(crate) fn media_factory(kind: Option<MediaOverlayKind>) -> Option<MediaFacto
         Some(MediaOverlayKind::ByteDance) => Some(MediaFactory {
             models: &[
                 #[cfg(feature = "bytedance-image")]
-                (aimux_provider_utils::ModalityKind::ImageModel, |_| true),
+                (ModalityKind::ImageModel, |_| true),
                 #[cfg(feature = "bytedance-video")]
-                (aimux_provider_utils::ModalityKind::VideoModel, |_| true),
+                (ModalityKind::VideoModel, |_| true),
             ],
             create: |_, settings| {
                 Ok(Arc::new(crate::bytedance::create_bytedance(
@@ -123,11 +139,11 @@ pub(crate) fn media_factory(kind: Option<MediaOverlayKind>) -> Option<MediaFacto
         Some(MediaOverlayKind::MiniMax) => Some(MediaFactory {
             models: &[
                 #[cfg(feature = "minimax-image")]
-                (aimux_provider_utils::ModalityKind::ImageModel, |id| {
+                (ModalityKind::ImageModel, |id| {
                     crate::minimax::IMAGE_MODEL_IDS.contains(&id)
                 }),
                 #[cfg(feature = "minimax-video")]
-                (aimux_provider_utils::ModalityKind::VideoModel, |id| {
+                (ModalityKind::VideoModel, |id| {
                     crate::minimax::VIDEO_MODEL_IDS.contains(&id)
                 }),
             ],
@@ -149,40 +165,34 @@ pub(crate) fn media_factory(kind: Option<MediaOverlayKind>) -> Option<MediaFacto
     }
 }
 
-fn create_preset_provider(
-    descriptor: &'static PresetDescriptor,
-    settings: PresetSettings,
-) -> ProviderResult {
-    let media = media_factory(descriptor.media_overlay);
-    #[cfg(feature = "preset")]
-    {
-        let Some(factory) = media else {
-            return Ok(Arc::new(crate::preset::create(&descriptor.name, settings)?));
-        };
-        let base = Arc::new(crate::preset::create(&descriptor.name, settings.clone())?);
-        let provider = (factory.create)(descriptor, settings)?;
-        Ok(Arc::new(crate::shared::media_overlay::MediaOverlay::new(
-            base,
-            provider,
-            factory.models,
-        )))
-    }
-    #[cfg(not(feature = "preset"))]
-    {
-        let factory = media.ok_or_else(|| packages::not_compiled(&descriptor.name))?;
-        preset::validate_params(descriptor, &settings.params)?;
-        (factory.create)(descriptor, settings)
-    }
-}
-
 fn unsupported(name: &str, field: &str) -> AiMuxError {
     AiMuxError::invalid_argument(format!("provider '{name}' has no `{field}` setting"))
 }
 
-type NativeFactory = fn(&str, PresetSettings, Option<String>) -> ProviderResult;
+pub(crate) struct NativeFactory {
+    create: fn(&str, PresetSettings, Option<String>) -> ProviderResult,
+    pub(crate) modalities: &'static [ModalityKind],
+}
 
 pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
     macro_rules! package {
+        (@registry $(
+            $id:literal [ $( $feature:literal $(=> $modality:ident)? ),+ $(,)? ] => $create:expr,
+        )+) => {
+            match name {
+                $(
+                    #[cfg(any($(feature = $feature),+))]
+                    $id => Some(NativeFactory {
+                        create: $create,
+                        modalities: &[$($(
+                            #[cfg(feature = $feature)]
+                            ModalityKind::$modality,
+                        )?)+],
+                    }),
+                )+
+                _ => None,
+            }
+        };
         ($module:ident, $create:ident, $settings:ident) => {
             |id, settings, name| {
                 if settings.transform_request_body.is_some() {
@@ -210,8 +220,10 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 })?))
             }
         };
-        ($module:ident, $create:ident, $settings:ident, string_key $(, $defaults:expr)?) => {
-            |id, settings, _| {
+        ($module:ident, $create:ident, $settings:ident,
+            string_key $(+ $name:ident)? $(, $defaults:expr)?
+        ) => {
+            |id, settings, _name| {
                 if settings.transform_request_body.is_some() {
                     return Err(unsupported(id, "transform_request_body"));
                 }
@@ -222,6 +234,7 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 };
                 Ok(Arc::new(crate::$module::$create(crate::$module::$settings {
                     api_key,
+                    $($name: _name,)?
                     base_url: settings.base_url,
                     headers: settings.headers,
                     fetch: settings.fetch,
@@ -231,9 +244,8 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
         };
     }
 
-    Some(match name {
-        #[cfg(feature = "bedrock")]
-        "amazon_bedrock" => |_, settings, _| {
+    package! { @registry
+        "amazon_bedrock" ["bedrock"] => |_, settings, _| {
             Ok(Arc::new(crate::bedrock::create_amazon_bedrock(
                 crate::bedrock::AmazonBedrockProviderSettings {
                     api_key: settings.api_key,
@@ -245,139 +257,122 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 },
             )?))
         },
-        "anthropic" => package!(
+        "anthropic" ["anthropic"] => package!(
             anthropic,
             create_anthropic,
             AnthropicProviderSettings,
             string_key,
             Default::default()
         ),
-        #[cfg(feature = "cohere")]
-        "cohere" => package!(
+        "cohere" ["cohere"] => package!(
             cohere,
             create_cohere,
             CohereProviderSettings,
             string_key,
             Default::default()
         ),
-        #[cfg(feature = "deepseek")]
-        "deepseek" => package!(
+        "deepseek" ["deepseek"] => package!(
             deepseek,
             create_deepseek,
             DeepSeekProviderSettings,
             string_key
         ),
-        "google" => package!(
+        "google" ["google"] => package!(
             google,
             create_google,
             GoogleProviderSettings,
-            string_key,
+            string_key + name,
             Default::default()
         ),
-        #[cfg(feature = "groq")]
-        "groq" => package!(groq, create_groq, GroqProviderSettings, string_key),
-        #[cfg(feature = "mistral")]
-        "mistral" => package!(
+        "groq" ["groq"] => package!(groq, create_groq, GroqProviderSettings, string_key),
+        "mistral" ["mistral"] => package!(
             mistral,
             create_mistral,
             MistralProviderSettings,
             string_key,
             Default::default()
         ),
-        "openai" => package!(
+        "openai" ["openai"] => package!(
             openai,
             create_openai,
             OpenAIProviderSettings,
             string_key,
             Default::default()
         ),
-        #[cfg(feature = "xai")]
-        "xai" => package!(
+        "xai" ["xai"] => package!(
             xai,
             create_xai,
             XAIProviderSettings,
             string_key,
             Default::default()
         ),
-        #[cfg(any(feature = "elevenlabs-speech", feature = "elevenlabs-transcription"))]
-        "elevenlabs" => package!(
+        "elevenlabs" [
+            "elevenlabs-speech" => SpeechModel,
+            "elevenlabs-transcription" => TranscriptionModel,
+        ] => package!(
             elevenlabs,
             create_elevenlabs,
             ElevenLabsProviderSettings,
             transform,
             Default::default()
         ),
-        #[cfg(feature = "huggingface")]
-        "huggingface" => package!(
+        "huggingface" ["huggingface"] => package!(
             huggingface,
             create_huggingface,
             HuggingFaceProviderSettings,
             transform
         ),
-        #[cfg(any(feature = "voyage-embedding", feature = "voyage-reranking"))]
-        "voyage" => package!(voyage, create_voyage, VoyageProviderSettings, transform),
-        #[cfg(feature = "assemblyai")]
-        "assemblyai" => package!(assemblyai, create_assemblyai, AssemblyAIProviderSettings),
-        #[cfg(feature = "black-forest-labs")]
-        "black_forest_labs" => package!(
+        "voyage" [
+            "voyage-embedding" => EmbeddingModel,
+            "voyage-reranking" => RerankingModel,
+        ] => package!(voyage, create_voyage, VoyageProviderSettings, transform),
+        "assemblyai" ["assemblyai"] => package!(assemblyai, create_assemblyai, AssemblyAIProviderSettings),
+        "black_forest_labs" ["black-forest-labs"] => package!(
             black_forest_labs,
             create_black_forest_labs,
             BlackForestLabsProviderSettings
         ),
-        #[cfg(any(feature = "cartesia-speech", feature = "cartesia-transcription"))]
-        "cartesia" => package!(cartesia, create_cartesia, CartesiaProviderSettings),
-        #[cfg(feature = "deepgram")]
-        "deepgram" => package!(deepgram, create_deepgram, DeepgramProviderSettings),
-        #[cfg(feature = "exa-ai")]
-        "exa_ai" => package!(exa_ai, create_exa_ai, ExaAiProviderSettings),
-        #[cfg(any(
-            feature = "fal-image",
-            feature = "fal-video",
-            feature = "fal-transcription"
-        ))]
-        "fal" => package!(fal, create_fal, FalProviderSettings),
-        #[cfg(feature = "firecrawl")]
-        "firecrawl" => package!(firecrawl, create_firecrawl, FirecrawlProviderSettings),
-        #[cfg(feature = "gladia")]
-        "gladia" => package!(gladia, create_gladia, GladiaProviderSettings),
-        #[cfg(feature = "hume")]
-        "hume" => package!(hume, create_hume, HumeProviderSettings),
-        #[cfg(feature = "jina-ai")]
-        "jina_ai" => package!(jina_ai, create_jina_ai, JinaAiProviderSettings),
-        #[cfg(feature = "klingai")]
-        "klingai" => package!(klingai, create_klingai, KlingAIProviderSettings),
-        #[cfg(feature = "linkup")]
-        "linkup" => package!(linkup, create_linkup, LinkupProviderSettings),
-        #[cfg(feature = "lmnt")]
-        "lmnt" => package!(lmnt, create_lmnt, LMNTProviderSettings),
-        #[cfg(feature = "luma")]
-        "luma" => package!(luma, create_luma, LumaProviderSettings),
-        #[cfg(any(feature = "parallel-ai-search", feature = "parallel-ai-decision"))]
-        "parallel_ai" => package!(parallel_ai, create_parallel_ai, ParallelAiProviderSettings),
-        #[cfg(any(feature = "prodia-image", feature = "prodia-video"))]
-        "prodia" => package!(prodia, create_prodia, ProdiaProviderSettings),
-        #[cfg(feature = "recraft")]
-        "recraft" => package!(recraft, create_recraft, RecraftProviderSettings),
-        #[cfg(any(feature = "replicate-image", feature = "replicate-video"))]
-        "replicate" => package!(replicate, create_replicate, ReplicateProviderSettings),
-        #[cfg(feature = "revai")]
-        "revai" => package!(revai, create_revai, RevaiProviderSettings),
-        #[cfg(feature = "runwayml")]
-        "runwayml" => package!(runwayml, create_runwayml, RunwaymlProviderSettings),
-        #[cfg(feature = "searxng")]
-        "searxng" => package!(searxng, create_searxng, SearxngProviderSettings),
-        #[cfg(feature = "serper")]
-        "serper" => package!(serper, create_serper, SerperProviderSettings),
-        #[cfg(feature = "stability")]
-        "stability" => package!(stability, create_stability, StabilityProviderSettings),
-        #[cfg(feature = "tavily")]
-        "tavily" => package!(tavily, create_tavily, TavilyProviderSettings),
-        #[cfg(feature = "tinyfish")]
-        "tinyfish" => package!(tinyfish, create_tinyfish, TinyfishProviderSettings),
-        #[cfg(feature = "you-com")]
-        "you_com" => package!(you_com, create_you_com, YouComProviderSettings),
-        #[cfg(feature = "typesafe")]
-        "jev" => |id, settings, _| {
+        "cartesia" [
+            "cartesia-speech" => SpeechModel,
+            "cartesia-transcription" => TranscriptionModel,
+        ] => package!(cartesia, create_cartesia, CartesiaProviderSettings),
+        "deepgram" ["deepgram"] => package!(deepgram, create_deepgram, DeepgramProviderSettings),
+        "exa_ai" ["exa-ai"] => package!(exa_ai, create_exa_ai, ExaAiProviderSettings),
+        "fal" [
+            "fal-image" => ImageModel,
+            "fal-video" => VideoModel,
+            "fal-transcription" => TranscriptionModel,
+        ] => package!(fal, create_fal, FalProviderSettings),
+        "firecrawl" ["firecrawl"] => package!(firecrawl, create_firecrawl, FirecrawlProviderSettings),
+        "gladia" ["gladia"] => package!(gladia, create_gladia, GladiaProviderSettings),
+        "hume" ["hume"] => package!(hume, create_hume, HumeProviderSettings),
+        "jina_ai" ["jina-ai"] => package!(jina_ai, create_jina_ai, JinaAiProviderSettings),
+        "klingai" ["klingai"] => package!(klingai, create_klingai, KlingAIProviderSettings),
+        "linkup" ["linkup"] => package!(linkup, create_linkup, LinkupProviderSettings),
+        "lmnt" ["lmnt"] => package!(lmnt, create_lmnt, LMNTProviderSettings),
+        "luma" ["luma"] => package!(luma, create_luma, LumaProviderSettings),
+        "parallel_ai" [
+            "parallel-ai-search" => SearchModel,
+            "parallel-ai-decision" => Decision,
+        ] => package!(parallel_ai, create_parallel_ai, ParallelAiProviderSettings),
+        "prodia" [
+            "prodia-image" => ImageModel,
+            "prodia-video" => VideoModel,
+        ] => package!(prodia, create_prodia, ProdiaProviderSettings),
+        "recraft" ["recraft"] => package!(recraft, create_recraft, RecraftProviderSettings),
+        "replicate" [
+            "replicate-image" => ImageModel,
+            "replicate-video" => VideoModel,
+        ] => package!(replicate, create_replicate, ReplicateProviderSettings),
+        "revai" ["revai"] => package!(revai, create_revai, RevaiProviderSettings),
+        "runwayml" ["runwayml"] => package!(runwayml, create_runwayml, RunwaymlProviderSettings),
+        "searxng" ["searxng"] => package!(searxng, create_searxng, SearxngProviderSettings),
+        "serper" ["serper"] => package!(serper, create_serper, SerperProviderSettings),
+        "stability" ["stability"] => package!(stability, create_stability, StabilityProviderSettings),
+        "tavily" ["tavily"] => package!(tavily, create_tavily, TavilyProviderSettings),
+        "tinyfish" ["tinyfish"] => package!(tinyfish, create_tinyfish, TinyfishProviderSettings),
+        "you_com" ["you-com"] => package!(you_com, create_you_com, YouComProviderSettings),
+        "jev" ["typesafe"] => |id, settings, _| {
             if settings.transform_request_body.is_some() {
                 return Err(unsupported(id, "transform_request_body"));
             }
@@ -389,8 +384,7 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 crate::DecisionProbabilitySource::Native,
             )?))
         },
-        #[cfg(feature = "typesafe")]
-        "typesafe" => |id, settings, _| {
+        "typesafe" ["typesafe"] => |id, settings, _| {
             if settings.transform_request_body.is_some() {
                 return Err(unsupported(id, "transform_request_body"));
             }
@@ -403,7 +397,7 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 },
             )?))
         },
-        "azure" => |id, settings, _| {
+        "azure" ["azure"] => |id, settings, _| {
             if settings.transform_request_body.is_some() {
                 return Err(unsupported(id, "transform_request_body"));
             }
@@ -417,8 +411,7 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 },
             )?))
         },
-        #[cfg(feature = "google-pse")]
-        "google_pse" => |id, settings, _| {
+        "google_pse" ["google-pse"] => |id, settings, _| {
             if settings.transform_request_body.is_some() {
                 return Err(unsupported(id, "transform_request_body"));
             }
@@ -432,8 +425,7 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 },
             )?))
         },
-        #[cfg(feature = "aws-polly")]
-        "aws_polly" => |id, settings, _| {
+        "aws_polly" ["aws-polly"] => |id, settings, _| {
             if settings.api_key.is_some() {
                 return Err(unsupported(id, "api_key"));
             }
@@ -449,8 +441,7 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 },
             )?))
         },
-        #[cfg(feature = "dataforseo")]
-        "dataforseo" => |id, settings, _| {
+        "dataforseo" ["dataforseo"] => |id, settings, _| {
             if settings.api_key.is_some() {
                 return Err(unsupported(id, "api_key"));
             }
@@ -466,7 +457,7 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 },
             )?))
         },
-        "google_vertex" => |_, settings, _| {
+        "google_vertex" ["vertex"] => |_, settings, _| {
             Ok(Arc::new(crate::vertex::create_google_vertex(
                 crate::vertex::VertexProviderSettings {
                     api_key: settings.api_key,
@@ -478,7 +469,7 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 },
             )?))
         },
-        "anthropic_aws" => |id, settings, _| {
+        "anthropic_aws" ["anthropic-aws"] => |id, settings, _| {
             if settings.api_key.is_some() {
                 return Err(unsupported(id, "api_key"));
             }
@@ -492,7 +483,7 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 },
             )?))
         },
-        "codex" => |id, settings, _| {
+        "codex" ["codex"] => |id, settings, _| {
             if settings.api_key.is_some() {
                 return Err(unsupported(id, "api_key"));
             }
@@ -506,8 +497,7 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
                 },
             )?))
         },
-        _ => return None,
-    })
+    }
 }
 
 /// The environment variable `name`'s API key is read from when
@@ -521,7 +511,7 @@ pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
 /// console's `env:VAR`) use it to allow only the provider's own variable.
 #[must_use]
 pub fn provider_api_key_env(name: &str) -> Option<&'static str> {
-    packages::compiled_descriptor(name).and_then(|descriptor| descriptor.api_key_env.as_deref())
+    packages::lookup(name).and_then(|package| package.descriptor.api_key_env.as_deref())
 }
 
 /// The endpoint `name`'s factory calls when [`create_provider`] gets no
@@ -535,7 +525,7 @@ pub fn provider_api_key_env(name: &str) -> Option<&'static str> {
 /// to tell the provider's own endpoint from one the caller picked.
 #[must_use]
 pub fn provider_default_base_url(name: &str) -> Option<&'static str> {
-    packages::compiled_descriptor(name).and_then(packages::default_base_url)
+    packages::lookup(name).and_then(Package::default_base_url)
 }
 
 /// Whether `name` may read credentials other than its `api_key` setting from
@@ -565,21 +555,20 @@ pub fn provider_reads_ambient_credentials(name: &str) -> bool {
 /// Registry rows read their base-URL variables per request.
 #[must_use]
 pub fn default_providers() -> BTreeMap<String, Arc<dyn Provider>> {
-    provider_names()
-        .into_iter()
-        .filter(|name| {
-            catalog::package_descriptor_exact(name)
-                .is_some_and(|descriptor| descriptor.supports_default_instance)
-        })
-        .map(|name| {
-            let provider = create_provider(name, PresetSettings::default())
-                .expect("default settings have nothing a factory can reject");
-            (name.to_string(), provider)
+    packages::compiled_packages()
+        .iter()
+        .filter(|package| package.descriptor.supports_default_instance)
+        .map(|package| {
+            let name = package.id();
+            let provider = package
+                .create(PresetSettings::default(), None)
+                .expect("a provider with a default instance must accept default settings");
+            (name.to_owned(), provider)
         })
         .collect()
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "full"))]
 mod tests {
     use super::*;
 
@@ -695,7 +684,7 @@ mod tests {
             );
         }
         // A registry row without a variable, and an unknown name.
-        let without = preset::entries()
+        let without = crate::preset::entries()
             .find(|entry| entry.descriptor.env_var.is_empty())
             .map(|entry| entry.descriptor.name.as_str());
         if let Some(name) = without {

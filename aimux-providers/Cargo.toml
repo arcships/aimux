@@ -13,43 +13,47 @@ exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"
 schemars = { workspace = true }
 aimux-provider = { workspace = true }
 aimux-provider-utils = { workspace = true }
+aimux-anthropic = { workspace = true, optional = true, default-features = false }
 aimux-audio = { workspace = true, optional = true, default-features = false }
 aimux-bedrock = { workspace = true, optional = true, default-features = false }
 aimux-cohere = { workspace = true, optional = true, default-features = false }
 aimux-deepseek = { workspace = true, optional = true, default-features = false }
+aimux-google = { workspace = true, optional = true, default-features = false }
 aimux-groq = { workspace = true, optional = true, default-features = false }
 aimux-huggingface = { workspace = true, optional = true, default-features = false }
 aimux-media = { workspace = true, optional = true, default-features = false }
 aimux-mistral = { workspace = true, optional = true, default-features = false }
 aimux-open-responses = { workspace = true, optional = true, default-features = false }
+aimux-openai = { workspace = true, optional = true, default-features = false }
+aimux-openai-compatible = { workspace = true, optional = true, default-features = false }
 aimux-search = { workspace = true, optional = true, default-features = false }
 aimux-xai = { workspace = true, optional = true, default-features = false }
 
-async-trait = { workspace = true }
+bytes = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-reqwest = { workspace = true }
-tokio = { workspace = true }
-futures = { workspace = true }
-bytes = { workspace = true }
-async-stream = { workspace = true }
-base64 = { workspace = true }
-jiff = { workspace = true }
-indexmap = { workspace = true }
-url = { workspace = true }
-percent-encoding = { workspace = true }
-regex = { workspace = true }
-ring = "0.17"
 
 [features]
 default = ["full", "realtime"]
 full = [
+    "anthropic", "anthropic-aws", "google", "vertex", "vertex-anthropic", "vertex-maas",
+    "openai", "azure", "codex", "openai-compatible",
     "bedrock", "cohere", "deepseek", "groq", "huggingface", "mistral", "open-responses", "xai",
     "preset", "speech", "transcription", "image", "video",
     "search", "reranking", "embedding", "decision",
 ]
 
-preset = []
+anthropic = ["dep:aimux-anthropic"]
+anthropic-aws = ["aimux-anthropic/aws"]
+google = ["dep:aimux-google"]
+vertex = ["aimux-google/vertex"]
+vertex-anthropic = ["vertex", "aimux-google/vertex-anthropic"]
+vertex-maas = ["vertex", "aimux-google/vertex-maas"]
+openai = ["dep:aimux-openai"]
+azure = ["aimux-openai/azure"]
+codex = ["aimux-openai/codex"]
+openai-compatible = ["dep:aimux-openai-compatible"]
+preset = ["aimux-openai-compatible/preset"]
 bedrock = ["dep:aimux-bedrock"]
 cohere = ["dep:aimux-cohere"]
 deepseek = ["dep:aimux-deepseek"]
@@ -127,15 +131,23 @@ decision = ["typesafe", "parallel-ai-decision"]
 audio = ["speech", "transcription"]
 media = ["image", "video"]
 
-realtime = ["aimux-provider-utils/ws", "aimux-xai?/realtime", "aimux-audio?/realtime"]
-test-support = ["aimux-provider-utils/test-support", "aimux-groq?/test-support", "aimux-mistral?/test-support"]
+realtime = [
+    "aimux-provider-utils/ws", "aimux-openai?/realtime", "aimux-google?/realtime",
+    "aimux-xai?/realtime", "aimux-audio?/realtime",
+]
+test-support = [
+    "aimux-provider-utils/test-support", "aimux-openai?/test-support", "aimux-openai-compatible?/test-support",
+    "aimux-groq?/test-support", "aimux-mistral?/test-support",
+]
 
 [dev-dependencies]
 aimux-providers = { path = ".", default-features = false, features = ["test-support"] }
-# WebSocket server side for realtime transcription integration tests.
-tokio-tungstenite = { workspace = true }
-wiremock = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+reqwest = { workspace = true }
 serial_test = { workspace = true }
+tokio = { workspace = true }
+wiremock = { workspace = true }
 
 [[test]]
 name = "alibaba_test"
@@ -147,19 +159,23 @@ required-features = ["preset"]
 
 [[test]]
 name = "bedrock_user_agent_test"
-required-features = ["bedrock", "preset"]
+required-features = ["bedrock", "preset", "anthropic-aws"]
 
 [[test]]
 name = "bytedance_media_test"
 required-features = ["preset", "bytedance-image", "bytedance-video"]
 
 [[test]]
+name = "cassette_exhaustive_test"
+required-features = ["openai-compatible"]
+
+[[test]]
 name = "cassette_full_test"
-required-features = ["bedrock", "cohere", "deepseek", "groq"]
+required-features = ["bedrock", "cohere", "deepseek", "groq", "anthropic", "openai-compatible"]
 
 [[test]]
 name = "cassette_multimodal_test"
-required-features = ["cohere"]
+required-features = ["cohere", "openai", "openai-compatible"]
 
 [[test]]
 name = "cerebras_test"
@@ -167,15 +183,15 @@ required-features = ["preset"]
 
 [[test]]
 name = "chat_tool_calls_test"
-required-features = ["groq", "mistral"]
+required-features = ["groq", "mistral", "openai", "openai-compatible"]
 
 [[test]]
 name = "conformance_test"
-required-features = ["preset", "bedrock", "cohere", "deepseek", "groq", "huggingface", "mistral", "xai"]
+required-features = ["preset", "bedrock", "cohere", "deepseek", "groq", "huggingface", "mistral", "xai", "openai", "openai-compatible", "anthropic", "google"]
 
 [[test]]
 name = "data_loss_regression_test"
-required-features = ["bedrock", "cohere", "mistral"]
+required-features = ["bedrock", "cohere", "mistral", "openai", "anthropic", "google"]
 
 [[test]]
 name = "deepinfra_test"
@@ -187,7 +203,7 @@ required-features = ["preset"]
 
 [[test]]
 name = "list_models_test"
-required-features = ["preset", "deepseek", "groq"]
+required-features = ["preset", "deepseek", "groq", "openai", "anthropic", "google", "vertex"]
 
 [[test]]
 name = "minimax_media_test"
@@ -199,7 +215,7 @@ required-features = ["preset"]
 
 [[test]]
 name = "non_object_tool_input_test"
-required-features = ["deepseek", "groq"]
+required-features = ["deepseek", "groq", "openai", "anthropic"]
 
 [[test]]
 name = "offline_assembly_test"
@@ -211,11 +227,11 @@ required-features = ["preset", "deepseek", "groq"]
 
 [[test]]
 name = "openrouter_test"
-required-features = ["preset"]
+required-features = ["preset", "openai-compatible"]
 
 [[test]]
 name = "package_user_agent_test"
-required-features = ["cohere", "deepseek", "groq", "huggingface", "mistral", "open-responses", "xai"]
+required-features = ["cohere", "deepseek", "groq", "huggingface", "mistral", "open-responses", "xai", "anthropic", "azure", "google", "openai", "openai-compatible", "vertex-anthropic", "vertex-maas"]
 
 [[test]]
 name = "perplexity_test"
@@ -234,16 +250,20 @@ name = "provider_config_test"
 required-features = ["full"]
 
 [[test]]
+name = "provider_error_test"
+required-features = ["openai", "anthropic"]
+
+[[test]]
 name = "response_body_preference_test"
-required-features = ["bedrock"]
+required-features = ["bedrock", "anthropic", "google", "openai"]
 
 [[test]]
 name = "sigv4_signed_headers_test"
-required-features = ["bedrock", "aws-polly"]
+required-features = ["bedrock", "aws-polly", "anthropic-aws"]
 
 [[test]]
 name = "sse_terminal_error_test"
-required-features = ["deepseek", "groq", "mistral"]
+required-features = ["deepseek", "groq", "mistral", "openai", "openai-compatible"]
 
 [[test]]
 name = "thin_wrapper_config_test"

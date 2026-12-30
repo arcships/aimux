@@ -1246,11 +1246,6 @@ pub fn is_native_package(id: &str) -> bool {
 }
 
 #[must_use]
-pub fn native_default_base_url(name: &str) -> Option<&'static str> {
-    native_spec(name).and_then(|spec| spec.default_base_url)
-}
-
-#[must_use]
 pub fn native_reads_ambient_credentials(name: &str) -> bool {
     native_spec(name).is_some_and(|spec| spec.reads_ambient_credentials)
 }
@@ -1479,7 +1474,9 @@ fn build_preset_descriptor(entry: preset::PresetEntry) -> PackageDescriptor {
     }
 }
 
-fn descriptors_table() -> &'static [PackageDescriptor] {
+/// All package descriptors in ascending ID order, including disabled packages.
+#[must_use]
+pub fn descriptors_table() -> &'static [PackageDescriptor] {
     static TABLE: OnceLock<Vec<PackageDescriptor>> = OnceLock::new();
     TABLE.get_or_init(|| {
         let mut list: Vec<PackageDescriptor> =

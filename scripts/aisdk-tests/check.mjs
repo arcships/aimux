@@ -644,9 +644,12 @@ function loadRepo(versions, errors) {
   const tables = readLayouts(layoutFiles, versions, errors);
   const providerCrates = JSON.parse(execFileSync('python3', [path.join(root, 'scripts/provider_paths.py')], { encoding: 'utf8' }));
   for (const table of tables) {
-    if (table.crate === 'aimux-providers' && providerCrates[table.key]) {
-      table.crate = providerCrates[table.key];
+    if (table.crate !== 'aimux-providers') continue;
+    if (!Object.hasOwn(providerCrates, table.key)) {
+      errors.push(`No provider crate for [${table.key}] in aimux-providers/layout.toml`);
+      continue;
     }
+    table.crate = providerCrates[table.key];
   }
   const markers = [];
   for (const rel of gitFiles(':(glob)**/*.rs')) {

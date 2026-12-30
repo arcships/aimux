@@ -959,3 +959,42 @@ fn every_entry_point_reports_groq_chat() {
             .unwrap();
     assert_eq!(model.provider(), "groq.chat");
 }
+
+/// OpenAI exposes a native decision model. DeepSeek has no decision model.
+#[test]
+fn factory_is_explicit_and_preserves_the_provider_boundary() {
+    use aimux_provider::decision_model::DecisionQuestionType;
+    use aimux_providers::{PresetSettings, create_provider};
+
+    let provider = create_provider(
+        "openai",
+        PresetSettings {
+            api_key: Some("key".to_string().into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let model = provider
+        .decision_model("deployment-alias")
+        .unwrap()
+        .unwrap();
+    assert_eq!(model.model_id(), "deployment-alias");
+    assert_eq!(model.provider(), "openai");
+    assert_eq!(
+        model.supported_question_types(),
+        DecisionQuestionType::LANGUAGE_MODEL
+    );
+    assert!(matches!(
+        provider.decision_model(" "),
+        Some(Err(AiMuxError::InvalidArgument { .. }))
+    ));
+    let other = create_provider(
+        "deepseek",
+        PresetSettings {
+            api_key: Some("key".to_string().into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(other.decision_model("any").is_none());
+}
