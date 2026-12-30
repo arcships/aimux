@@ -1,5 +1,10 @@
 //! Black Forest Labs image generation model.
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, POLL_INTERVAL_MILLIS_KEY, PollStep, image_response, is_poll_control_key,
+    namespaced_options, poll_interval_ms, poll_until, retry_download, size_to_aspect_ratio,
+    task_failed, unsupported,
+};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -13,12 +18,6 @@ use aimux_provider::image_model::{
 };
 use aimux_provider::shared::Warning;
 use aimux_provider_utils::HttpRequest;
-
-use crate::shared::{
-    EndpointConfig, POLL_INTERVAL_MILLIS_KEY, PollStep, image_response, is_poll_control_key,
-    namespaced_options, poll_interval_ms, poll_until, retry_download, size_to_aspect_ratio,
-    task_failed, unsupported,
-};
 
 /// The providerOptions key, read whatever the provider is named.
 pub(crate) const NAMESPACE: &str = "blackForestLabs";

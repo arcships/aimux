@@ -8,9 +8,8 @@
 //! loaded in the request headers of every call, from the setting or from
 //! `OPENAI_API_KEY`. [`openai()`] is the default instance.
 //!
-//! This package is the native OpenAI API only. Servers that merely speak the
-//! same wire format are served by [`crate::openai_compatible`] (and the
-//! registry presets built on it).
+//! This package is the native OpenAI API only. The OpenAI-compatible protocol
+//! and registry presets have separate factories.
 
 mod chat;
 pub mod completion;
@@ -45,14 +44,11 @@ pub use tools::{OpenAIComputerAction, OpenAIComputerSafetyCheck};
 pub use transcription::OpenAITranscriptionModel;
 
 use error::openai_failed_response_handler;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 use stream_error::openai_stream_error;
 
-/// The chat stream test driver `stream/chat_tool_calls_tests.rs` reuses.
-#[cfg(test)]
-pub(crate) mod model {
-    pub(crate) use super::chat::chat_language_model::chat_test_stream;
-}
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use chat::chat_language_model::chat_test_stream;
 
 #[cfg(test)]
 mod tests;

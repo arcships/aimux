@@ -15,6 +15,5 @@
 mod provider;
 mod reranking_model;
 
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{JinaAiProvider, JinaAiProviderSettings, create_jina_ai, jina_ai};
 pub use reranking_model::JinaAiRerankingModel;

@@ -12,6 +12,11 @@
 //! own options namespace, then `reasoning_effort`, `verbosity`, `messages`,
 //! `tools`, `tool_choice`).
 
+use aimux_provider_utils::provider_support::stream::{
+    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
+    FINISH_OTHER, SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta, strict_error,
+    strict_guard,
+};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -35,10 +40,6 @@ use serde_json::{Map, Value, json};
 use crate::openai_compatible::CompatModelConfig;
 use crate::openai_compatible::error::{ErrorStructure, default_error_structure};
 use crate::openai_compatible::utils::to_camel_case;
-use crate::stream::{
-    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
-    FINISH_OTHER, SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta, strict_error,
-};
 
 use super::api_types::{ChatCompletionResponse, StreamChunk, UsageResponse};
 use super::chat_language_model_options::{ChatOptions, SCHEMA_KEYS};
@@ -63,7 +64,7 @@ pub type SupportedUrlsFn = Arc<dyn Fn() -> BoxFuture<'static, SupportedUrls> + S
 /// `metadataExtractor`, plus the preset capability data of RFC-0036 section
 /// 5.
 #[derive(Clone)]
-pub(crate) struct ChatSettings {
+pub struct ChatSettings {
     pub include_usage: bool,
     pub supports_structured_outputs: bool,
     /// When set, only these chat models take structured outputs, whatever
@@ -507,7 +508,7 @@ impl LanguageModel for OpenAICompatibleChatModel {
     async fn do_generate(&self, options: &CallOptions) -> Result<GenerateResult, AiMuxError> {
         let built = self.request_body(options, false)?;
         let metadata_key = built.metadata_key;
-        let body = self.config.transform_body(built.body);
+        let body = self.config.body_rewrite.apply(built.body);
         let headers = self
             .config
             .request_headers(options.headers.as_ref())
@@ -638,7 +639,7 @@ impl LanguageModel for OpenAICompatibleChatModel {
         let built = self.request_body(options, true)?;
         let metadata_key = built.metadata_key;
         let warnings = built.warnings;
-        let body = self.config.transform_body(built.body);
+        let body = self.config.body_rewrite.apply(built.body);
         let headers = self
             .config
             .request_headers(options.headers.as_ref())
@@ -672,7 +673,7 @@ impl LanguageModel for OpenAICompatibleChatModel {
         };
         let stream = pipe_through(sse_stream, transformer);
 
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
                 request: Some(RequestInfo { body: Some(body) }),
@@ -722,16 +723,18 @@ struct OpenAICompatibleChatStream {
 /// A chat stream with an empty request context and tool-call ids from
 /// `generate_id`, for tests that drive it chunk by chunk.
 /// `metadata_key` is the provider options key.
-#[cfg(test)]
-pub(crate) fn chat_test_stream(
+#[cfg(feature = "test-support")]
+pub fn chat_test_stream(
     metadata_key: &str,
     generate_id: std::sync::Arc<dyn Fn() -> String + Send + Sync>,
 ) -> impl Transformer<Input = Result<Value, AiMuxError>, Output = StreamPart> {
-    crate::stream::testing::value_stream(OpenAICompatibleChatStream {
-        metadata_key: metadata_key.to_string(),
-        tool_calls: ChatToolCalls::new(generate_id),
-        ..OpenAICompatibleChatStream::default()
-    })
+    aimux_provider_utils::provider_support::stream::testing::value_stream(
+        OpenAICompatibleChatStream {
+            metadata_key: metadata_key.to_string(),
+            tool_calls: ChatToolCalls::new(generate_id),
+            ..OpenAICompatibleChatStream::default()
+        },
+    )
 }
 
 impl OpenAICompatibleChatStream {

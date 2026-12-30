@@ -122,7 +122,10 @@ fn assert_user_agent_names_the_package(seen: &Seen) {
         .headers
         .get("user-agent")
         .expect("the request has a user-agent header");
-    let token = format!("ai-sdk-xai/{}", crate::shared::aisdk_pins::XAI.version);
+    let token = format!(
+        "ai-sdk-xai/{}",
+        aimux_provider_utils::catalog::pins::XAI.version
+    );
     assert!(
         agent.split(' ').any(|part| part == token),
         "user-agent {agent:?} does not carry {token}"

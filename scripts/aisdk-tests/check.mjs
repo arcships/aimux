@@ -2,6 +2,7 @@
 // Checks the upstream test markers and the `tests` tables of layout.toml
 // against the upstream AI SDK test cases (RFC-0045 §7).
 //
+//   node scripts/aisdk-tests/check.mjs  (local layout, ownership and duplicate cases)
 //   node scripts/aisdk-tests/check.mjs --repo <vercel/ai clone> [--summary <file>]
 //   node scripts/aisdk-tests/check.mjs diff --repo <vercel/ai clone> --base <git rev>
 //
@@ -332,17 +333,10 @@ export function readLayouts(layoutFiles, versions, errors) {
   return tables;
 }
 
-// Checks the markers and exclusions against the upstream cases, and returns
-// the progress of every selected test file.
-export function check({ versions, tables, markers, inventory }) {
+// Ownership, pinned versions and uniqueness apply both locally and with an upstream inventory.
+function checkMarkers({ versions, tables, markers }, cases) {
   const errors = [];
   const warnings = [];
-  const cases = new Map(); // `${package}@${version}` → Map(test file → Map(key → case))
-  for (const p of inventory) {
-    const dir = `packages/${p.package.replace(/^@ai-sdk\//, '')}/`;
-    cases.set(`${p.package}@${p.version}`,
-      new Map(p.files.map((f) => [f.file.slice(dir.length), keyCases(f.cases)])));
-  }
   // Owner entry of a test file: the source file it is named after (§3.1).
   const owners = new Map(); // `${package} ${test file}` → entry
   const pkgTables = new Map(); // package → tables[]
@@ -384,7 +378,9 @@ export function check({ versions, tables, markers, inventory }) {
           const targetBase = targetCrate ? `${targetCrate}/` : '';
           const afterSrc = parts.slice(srcIdx + 1);
           const targetVendorScoped = crateIsVendorScoped(targetCrate || '.');
-          if (targetVendorScoped) {
+          if (afterSrc[0] === 'provider_support') {
+            out.add(`${targetBase}src/provider_support/${afterSrc[1]}/tests/`);
+          } else if (targetVendorScoped) {
             out.add(afterSrc.length > 1 ? `${targetBase}src/${afterSrc[0]}/tests/` : `${targetBase}src/tests/`);
           } else {
             out.add(`${targetBase}src/`);
@@ -429,12 +425,12 @@ export function check({ versions, tables, markers, inventory }) {
       }
     }
     const version = versionOf(m.pkg, m.file);
-    const file = cases.get(`${m.pkg}@${version}`)?.get(m.file);
-    if (!file) {
+    const file = cases?.get(`${m.pkg}@${version}`)?.get(m.file);
+    if (cases && !file) {
       errors.push(`${m.where}: no test file ${m.file} in ${m.pkg}@${version}`);
       continue;
     }
-    if (!file.has(m.chain)) {
+    if (file && !file.has(m.chain)) {
       errors.push(`${m.where}: no case "${m.chain}" in ${m.pkg}@${version} ${m.file}`);
       continue;
     }
@@ -448,6 +444,46 @@ export function check({ versions, tables, markers, inventory }) {
     if (owner && !SELECTED.has(owner.status))
       warnings.push(`${m.where}: marks a case of ${m.file}, whose source entry is ${owner.status}`);
   }
+
+  return { owners, handled, errors, warnings };
+}
+
+function checkLocal(input) {
+  const { tables, markers } = input;
+  const { handled, errors, warnings } = checkMarkers(input);
+  if (!tables.length) errors.push('no provider layout tables found');
+  if (!markers.length) errors.push('no upstream test markers found');
+  let exclusions = 0;
+  for (const t of tables) {
+    for (const e of t.files) {
+      if (typeof e.upstream !== 'string') continue;
+      const seen = new Set();
+      for (const x of e.exclusions) {
+        exclusions++;
+        if (seen.has(x.case)) errors.push(`${x.where}: duplicate exclusion "${x.case}"`);
+        seen.add(x.case);
+        for (const f of testFilesOf(e.upstream)) {
+          const prior = handled.get(`${t.package}@${e.version} ${f} ${x.case}`);
+          if (prior) errors.push(`${x.where}: "${x.case}" is excluded but marked at ${prior.where}`);
+        }
+      }
+    }
+  }
+  console.log(`local layout: ${tables.length} packages, ${markers.length} markers, ${exclusions} exclusions`);
+  console.log('Use --repo <vercel/ai clone> to verify case names and coverage against upstream tags.');
+  return { errors, warnings };
+}
+
+// Checks the markers and exclusions against the upstream cases, and returns
+// the progress of every selected test file.
+export function check({ versions, tables, markers, inventory }) {
+  const cases = new Map(); // `${package}@${version}` → Map(test file → Map(key → case))
+  for (const p of inventory) {
+    const dir = `packages/${p.package.replace(/^@ai-sdk\//, '')}/`;
+    cases.set(`${p.package}@${p.version}`,
+      new Map(p.files.map((f) => [f.file.slice(dir.length), keyCases(f.cases)])));
+  }
+  const { owners, handled, errors, warnings } = checkMarkers({ versions, tables, markers }, cases);
 
   for (const t of tables) {
     const locked = versions[t.package].version;
@@ -593,7 +629,7 @@ function parseArgs(argv) {
       throw new Error(`unknown or incomplete argument: ${argv[i]}`);
     args[key] = argv[i + 1];
   }
-  if (!args.repo && args.command !== 'tags') throw new Error('--repo <vercel/ai clone> is required');
+  if (!args.repo && (args.command === 'diff' || args.summary)) throw new Error('--repo <vercel/ai clone> is required');
   if (args.command === 'diff' && !args.base) throw new Error('diff needs --base <git rev>');
   return args;
 }
@@ -631,18 +667,22 @@ function runCheck(args) {
   const versions = JSON.parse(fs.readFileSync(args.versions, 'utf8'));
   const loadErrors = [];
   const { tables, markers } = loadRepo(versions, loadErrors);
-  const inventory = readPackages(args.repo, neededPackages(versions, tables, markers));
-  const result = check({ versions, tables, markers, inventory });
+  const input = { versions, tables, markers };
+  const result = args.repo
+    ? check({ ...input, inventory: readPackages(args.repo, neededPackages(versions, tables, markers)) })
+    : checkLocal(input);
   result.errors.unshift(...loadErrors);
-  const summary = renderSummary({ ...result, markerCount: markers.length });
-  const target = args.summary ?? process.env.GITHUB_STEP_SUMMARY;
-  if (target) fs.appendFileSync(target, summary + '\n');
-  for (const p of result.progress) {
-    const t = sum(p.rows);
-    console.log(`${p.package}\tfiles ${t.files}\tcases ${t.total}\tported ${t.ported}\tauto ${t.auto}\thand ${t.manual}\tnot handled ${t.unhandled}`);
+  if (args.repo) {
+    const summary = renderSummary({ ...result, markerCount: markers.length });
+    const target = args.summary ?? process.env.GITHUB_STEP_SUMMARY;
+    if (target) fs.appendFileSync(target, summary + '\n');
+    for (const p of result.progress) {
+      const t = sum(p.rows);
+      console.log(`${p.package}\tfiles ${t.files}\tcases ${t.total}\tported ${t.ported}\tauto ${t.auto}\thand ${t.manual}\tnot handled ${t.unhandled}`);
+    }
+    for (const [pkg, n] of Object.entries(result.unlisted)) console.log(`${pkg}\t${n} markers, no layout.toml table yet`);
+    console.log(`${markers.length} markers`);
   }
-  for (const [pkg, n] of Object.entries(result.unlisted)) console.log(`${pkg}\t${n} markers, no layout.toml table yet`);
-  console.log(`${markers.length} markers`);
   for (const w of result.warnings) console.log(`warning: ${w}`);
   for (const e of result.errors) console.error(`error: ${e}`);
   if (result.errors.length) {

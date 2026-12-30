@@ -1,5 +1,8 @@
 //! Amazon Polly speech (TTS) model.
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, namespaced_options, speech_response, unsupported,
+};
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
@@ -10,8 +13,6 @@ use aimux_provider::speech_model::{
     AudioData, SpeechCallOptions, SpeechModel, SpeechRequest, SpeechResult,
 };
 use aimux_provider_utils::HttpBody;
-
-use crate::shared::{EndpointConfig, namespaced_options, speech_response, unsupported};
 
 /// The providerOptions key, read whatever the provider is named.
 pub(crate) const NAMESPACE: &str = "aws_polly";

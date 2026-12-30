@@ -1,13 +1,12 @@
 //! Stability provider factory and configuration.
 
 use aimux_provider_utils::AuthScheme;
+use aimux_provider_utils::catalog::endpoints::stability::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 
-use crate::shared::define_vendor_provider;
+use aimux_provider_utils::define_vendor_provider;
 
 use super::image_model::StabilityImageModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.stability.ai";
-pub(crate) const API_KEY_ENV_VAR: &str = "STABILITY_API_KEY";
 const DEFAULT_NAME: &str = "stability";
 
 define_vendor_provider! {

@@ -1,4 +1,3 @@
-use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use crate::test_support::mock_fetch::{Canned, MockFetch, RouteFetch};
 use crate::vertex::{
     VertexProvider, VertexProviderSettings, VertexTranscriptionModel, create_google_vertex,
@@ -9,6 +8,7 @@ use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider::transcription_model::{
     AudioInput, TranscriptionCallOptions, TranscriptionModel,
 };
+use aimux_provider_utils::provider_support::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use aimux_provider_utils::{HeaderMapOpt, Resolvable};
 use serde_json::{Value, json};
 use std::collections::HashMap;

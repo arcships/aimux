@@ -1,5 +1,10 @@
 //! The ElevenLabs provider (`elevenlabs-provider.ts`, `elevenlabs-config.ts`).
 
+use aimux_provider_utils::catalog::endpoints::elevenlabs::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::catalog::pins::ELEVENLABS;
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, TransformRequestBody, package_fetch,
+};
 use std::sync::{Arc, OnceLock};
 
 use aimux_provider::embedding_model::EmbeddingModel;
@@ -14,15 +19,11 @@ use aimux_provider_utils::{
     validate_base_url,
 };
 
-use crate::shared::{EndpointConfig, TransformRequestBody};
-
 use super::speech_model::ElevenLabsSpeechModel;
 use super::transcription_model::ElevenLabsTranscriptionModel;
 
 // ── Settings ─────────────────────────────────────────────────────────────────
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.elevenlabs.io";
-pub(crate) const API_KEY_ENV_VAR: &str = "ELEVENLABS_API_KEY";
 const DEFAULT_NAME: &str = "elevenlabs";
 
 /// Settings of [`create_elevenlabs`] (the AI SDK's `ElevenLabsProviderSettings`).
@@ -108,14 +109,8 @@ pub fn create_elevenlabs(
             Vec::new(),
             settings.headers,
         )
-        .with_user_agent(
-            crate::shared::aisdk_pins::ELEVENLABS.name,
-            crate::shared::aisdk_pins::ELEVENLABS.version,
-        ),
-        fetch: Some(crate::shared::package_fetch(
-            settings.fetch,
-            crate::shared::aisdk_pins::ELEVENLABS,
-        )),
+        .with_user_agent(ELEVENLABS.name, ELEVENLABS.version),
+        fetch: Some(package_fetch(settings.fetch, ELEVENLABS)),
         transform_request_body: settings.transform_request_body,
         #[cfg(feature = "realtime")]
         web_socket: settings.web_socket,

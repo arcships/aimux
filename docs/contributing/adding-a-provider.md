@@ -15,7 +15,7 @@ internal boundaries & `layout.toml`),
 
 | Case | The vendor speaks… | You add | Example |
 |---|---|---|---|
-| 1. OpenAI-compatible preset | OpenAI Chat Completions wire format, own base URL | one row in `aimux-providers/src/provider_registry.json` + derived cassettes | `deepinfra` |
+| 1. OpenAI-compatible preset | OpenAI Chat Completions wire format, own base URL | one row in `aimux-provider-utils/src/catalog/provider_registry.json` + derived cassettes | `deepinfra` |
 | 2. Protocol or multi-modality package | its own HTTP API (or wraps a shared protocol via `::internal`) | `aimux-providers/src/<vendor>/` (`mod.rs`, `provider.rs`, model/helper files) | `cohere`, `mistral`, `codex` |
 | 3. Single-modality (or modality-only) vendor | any non-text API (search, image, video, speech, transcription, reranking) | `aimux-providers/src/<vendor>/{mod.rs, provider.rs, <modality>_model.rs}` | `serper` (search), `lmnt` (speech), `replicate` (image + video) |
 
@@ -26,7 +26,7 @@ and `deepseek/`. The registry has no `family` field.
 
 ## Case 1 — OpenAI-compatible vendor (registry row)
 
-1. Add one row to `aimux-providers/src/provider_registry.json` (sorted
+1. Add one row to `aimux-provider-utils/src/catalog/provider_registry.json` (sorted
    alphabetically by `name`):
 
    ```json
@@ -103,7 +103,7 @@ and `deepseek/`. The registry has no `family` field.
        `mistral/convert_to_chat_messages.rs`, `src/chat/` → `chat/`,
        `src/internal/index.ts` → `internal/mod.rs`). Put response schemas in
        `api_types.rs` when split out. Do not create `version.ts` (pins live in
-       `aimux-providers/src/shared/aisdk_pins.rs`). Do not add stub files for
+       `aimux-provider-utils/src/catalog/pins.rs`). Do not add stub files for
        unimplemented upstream modules; record them in
        `aimux-providers/layout.toml` as `status = "missing"` with an `issue`.
        Aimux-only extensions sit alongside upstream-mapped files in the same

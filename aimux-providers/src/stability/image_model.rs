@@ -1,5 +1,8 @@
 //! Stability image generation model.
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, image_response, namespaced_options, size_to_aspect_ratio, unsupported,
+};
 use async_trait::async_trait;
 use bytes::Bytes;
 use serde_json::Value;
@@ -9,10 +12,6 @@ use aimux_provider::error::AiMuxError;
 use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs, ImageResult};
 use aimux_provider::shared::Warning;
 use aimux_provider_utils::{HttpBody, MultipartForm};
-
-use crate::shared::{
-    EndpointConfig, image_response, namespaced_options, size_to_aspect_ratio, unsupported,
-};
 
 /// The providerOptions key, read whatever the provider is named.
 pub(crate) const NAMESPACE: &str = "stability";

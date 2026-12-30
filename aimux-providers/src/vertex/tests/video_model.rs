@@ -1,4 +1,3 @@
-use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use crate::test_support::mock_fetch::{Canned, RouteFetch, Seen};
 use crate::vertex::{
     VertexProvider, VertexProviderSettings, VertexVideoModel, create_google_vertex,
@@ -11,6 +10,7 @@ use aimux_provider::video_model::{
     VideoResult,
 };
 use aimux_provider_utils::HeaderMapOpt;
+use aimux_provider_utils::provider_support::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

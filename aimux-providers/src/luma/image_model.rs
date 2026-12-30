@@ -1,6 +1,10 @@
 //! The Luma image model (`luma-image-model.ts`, with the model ids and
 //! reference types of `luma-image-settings.ts`).
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, POLL_INTERVAL_MILLIS_KEY, PollStep, is_poll_control_key, poll_interval_ms,
+    poll_until, retry_download,
+};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -12,11 +16,6 @@ use aimux_provider::image_model::{
 };
 use aimux_provider::shared::Warning;
 use aimux_provider_utils::HttpRequest;
-
-use crate::shared::{
-    EndpointConfig, POLL_INTERVAL_MILLIS_KEY, PollStep, is_poll_control_key, poll_interval_ms,
-    poll_until, retry_download,
-};
 
 use super::options;
 

@@ -1,5 +1,6 @@
 //! Prodia video generation model.
 
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, task_failed, video_response};
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
@@ -8,8 +9,6 @@ use aimux_provider::shared::Warning;
 use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoModel, VideoOperationStart, VideoOperationStatus, VideoResult,
 };
-
-use crate::shared::{EndpointConfig, task_failed, video_response};
 
 use super::provider::prodia_failed_response_handler;
 

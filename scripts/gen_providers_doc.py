@@ -2,10 +2,8 @@
 """Generate docs/api/providers.md — the full provider lookup reference.
 
 Single source of truth:
-- aimux-providers/src/provider_registry.json  (registry of OpenAI-compatible presets:
-                                               name, display, base_url, env_var, auth,
-                                               base_url_env, params, profile, media_overlay)
-- aimux-providers/src/lib.rs                   (non-registry modules + categories)
+- aimux-provider-utils/src/catalog/provider_registry.json (OpenAI-compatible presets)
+- aimux-providers/src/lib.rs (non-registry modules and categories)
 
 A `pub mod` in lib.rs counts as a provider module iff its `pub use` re-exports
 a typed surface (`*Provider` / `*Config` / `*Model`). Registry machinery
@@ -22,13 +20,12 @@ Usage:
 """
 
 import json
-import pathlib
 import re
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-REGISTRY = ROOT / "aimux-providers" / "src" / "provider_registry.json"
-LIB_RS = ROOT / "aimux-providers" / "src" / "lib.rs"
+from provider_paths import PROVIDER_SRC, REGISTRY, ROOT
+
+LIB_RS = PROVIDER_SRC / "lib.rs"
 OUT = ROOT / "docs" / "api" / "providers.md"
 
 # Registry rows whose text models stay on the OpenAI-compatible preset while

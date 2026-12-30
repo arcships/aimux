@@ -2,11 +2,12 @@
 //! the API key or SigV4 decision, credential loading, and the regional base URL
 //! (resolve-amazon-bedrock-base-url.ts).
 
-use super::provider::{
-    ACCESS_KEY_ID_ENV_VAR, BEARER_TOKEN_ENV_VAR, REGION_ENV_VAR, SECRET_ACCESS_KEY_ENV_VAR,
-    SESSION_TOKEN_ENV_VAR,
-};
 use aimux_provider::error::AiMuxError;
+use aimux_provider_utils::catalog::endpoints::aws::{
+    ACCESS_KEY_ID_ENV_VAR, REGION_ENV_VAR, SECRET_ACCESS_KEY_ENV_VAR, SESSION_TOKEN_ENV_VAR,
+};
+use aimux_provider_utils::catalog::endpoints::bedrock::BEARER_TOKEN_ENV_VAR;
+use aimux_provider_utils::catalog::pins::AMAZON_BEDROCK;
 use aimux_provider_utils::{
     AwsCredentials, FetchFunction, Resolvable, SigV4AuthFetch, SigV4Fetch, is_valid_hostname_part,
     load_optional_setting, load_setting, validate_base_url,
@@ -153,7 +154,7 @@ impl Auth {
 /// SigV4 unless the request already carries `Authorization` (the API-key
 /// path): one decision, made by the provider headers.
 pub(super) fn auth_fetch(signing: SigV4Fetch, inner: FetchFunction) -> SigV4AuthFetch {
-    let package = crate::shared::aisdk_pins::AMAZON_BEDROCK;
+    let package = AMAZON_BEDROCK;
     SigV4AuthFetch::new(signing, inner, reqwest::header::AUTHORIZATION).with_user_agent(
         package.provider_utils,
         format!("ai-sdk-{}/{}", package.name, package.version),

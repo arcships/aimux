@@ -1,5 +1,6 @@
 //! DeepSeek's stateless Responses extension. Raw output is opaque replay data.
 
+use aimux_provider_utils::provider_support::stream::Controller;
 use std::collections::BTreeMap;
 
 use aimux_provider::error::AiMuxError;
@@ -13,7 +14,6 @@ use aimux_provider::types::ProviderMetadata;
 use serde_json::{Value, json};
 
 use super::convert_to_input::convert_to_open_responses_input_with_namespace;
-use crate::stream::Controller;
 
 const ENDPOINT: &str = "https://api.deepseek.com/responses";
 const MODEL: &str = "deepseek-flash";

@@ -1,6 +1,9 @@
 //! The Anthropic-AWS provider factory and default instance
 //! (`anthropic-aws-provider.ts`).
 
+use aimux_provider_utils::provider_support::shared::{
+    Endpoint, ResolveEndpoint, TransformRequestBody,
+};
 use std::sync::{Arc, OnceLock};
 
 use futures::future::BoxFuture;
@@ -12,15 +15,13 @@ use aimux_provider::language_model::LanguageModel;
 use aimux_provider::provider::RuntimeModel;
 use aimux_provider::provider::{Provider, ProviderDiscovery};
 use aimux_provider_utils::{
-    AwsCredentials, Credential, FetchFunction, HeaderMapOpt, ProviderHeaders, Resolvable,
-    validate_base_url,
+    AwsCredentials, FetchFunction, HeaderMapOpt, Resolvable, validate_base_url,
 };
 
 use crate::anthropic::internal::{
-    AnthropicConfig, AnthropicEndpoint, AnthropicMessagesModel, AnthropicRequestUrl, CANONICAL,
-    anthropic_failed_response_handler, list_models_once, options_name_of, supported_urls,
+    AnthropicConfig, AnthropicEndpoint, AnthropicMessagesModel, CANONICAL, list_models_once,
+    options_name_of, supported_urls,
 };
-use crate::shared::{Endpoint, ResolveEndpoint, TransformRequestBody};
 
 use super::fetch::{self, AwsHeaders};
 
@@ -189,26 +190,17 @@ impl AnthropicAwsProvider {
     /// resolved then (`getBaseURL`, anthropic-aws-provider.ts:229-231), and
     /// the headers of [`AwsHeaders`].
     fn model_config(&self) -> AnthropicConfig {
+        let endpoint = AnthropicEndpoint::Resolved(Arc::new(AwsEndpoint {
+            auth: self.auth.clone(),
+            base_url: self.base_url.clone(),
+            headers: self.headers.clone(),
+        }));
         AnthropicConfig {
-            provider: self.name.clone(),
-            headers: ProviderHeaders::bearer(Credential::None, Vec::new(), None),
             fetch: Some(self.fetch.clone()),
-            // The Messages API fetches http(s) images and PDFs itself
-            // (anthropic-aws-provider.ts:251-254).
             supported_urls: supported_urls(),
             transform_request_body: self.transform_request_body.clone(),
-            base_url: self.base_url.clone().unwrap_or_default(),
             provider_options_name: self.provider_options_name.clone(),
-            build_request_url: AnthropicRequestUrl::Messages,
-            body_rewrite: None,
-            supports_native_structured_output: true,
-            supports_strict_tools: true,
-            failed_response_handler: anthropic_failed_response_handler,
-            endpoint: AnthropicEndpoint::Resolved(Arc::new(AwsEndpoint {
-                auth: self.auth.clone(),
-                base_url: self.base_url.clone(),
-                headers: self.headers.clone(),
-            })),
+            ..AnthropicConfig::new(self.name.clone(), endpoint)
         }
     }
 

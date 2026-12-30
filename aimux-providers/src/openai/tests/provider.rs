@@ -229,7 +229,7 @@ mod older_factory {
     use serde_json::{Value, json};
     use serial_test::serial;
 
-    use crate::openai::{DEFAULT_BASE_URL, OpenAIProvider, OpenAIProviderSettings, create_openai};
+    use crate::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
     use aimux_provider::AiMuxError;
     use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
     use aimux_provider::language_model::LanguageModel;
@@ -241,6 +241,7 @@ mod older_factory {
     use aimux_provider::stream_part::StreamPart;
     use aimux_provider::tool::{FunctionTool, LanguageModelV4ToolChoice, Tool};
     use aimux_provider::types::FinishReasonUnified;
+    use aimux_provider_utils::catalog::endpoints::openai::DEFAULT_BASE_URL;
     use aimux_provider_utils::{
         Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, HeaderMapOpt,
     };

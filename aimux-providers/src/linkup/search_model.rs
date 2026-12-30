@@ -1,3 +1,7 @@
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, SearchOption, message_type_error_response_handler, namespaced_options,
+    post_json_search,
+};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -7,8 +11,6 @@ use aimux_provider::search_model::{
     SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
 };
 use aimux_provider::shared::SharedProviderOptions;
-
-use crate::shared::{EndpointConfig, SearchOption, namespaced_options, post_json_search};
 
 /// The providerOptions key, read whatever the provider is named.
 pub(crate) const NAMESPACE: &str = "linkup";
@@ -20,7 +22,7 @@ const MODEL_ID: &str = "linkup-search";
 /// the top level when there is none. This is the mapping the endpoint used
 /// with the removed shared handler; it is not an AI SDK schema.
 fn linkup_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMuxError> {
-    crate::shared::message_type_error_response_handler()
+    message_type_error_response_handler()
 }
 
 /// Linkup provider-specific search options (passed through via

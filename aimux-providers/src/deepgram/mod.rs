@@ -22,7 +22,6 @@ mod transcription_model;
 
 #[cfg(test)]
 use error::deepgram_error_parts;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{DeepgramProvider, DeepgramProviderSettings, create_deepgram, deepgram};
 pub use transcription_model::DeepgramTranscriptionModel;
 

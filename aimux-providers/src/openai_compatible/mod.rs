@@ -21,45 +21,40 @@
 //! schema does not know are passed through to the body, and provider metadata
 //! is reported under the name.
 //!
-//! Vendor packages ([`groq`](crate::groq), [`deepseek`](crate::deepseek)) and the
-//! registry presets ([`preset`](crate::preset)) are built on the same
-//! internals; the shared model never branches on a vendor name.
+//! [`OpenAICompatibleConfig`] accepts per-request URLs, additional headers
+//! and request body transformations for hosted APIs.
 
-pub(crate) mod chat;
+mod chat;
 pub mod completion;
 pub mod embedding;
 mod error;
 pub mod image;
-pub(crate) mod internal;
 mod provider;
 mod request_rewrite;
 mod utils;
 pub mod video;
 
-/// The package id of the OpenAI-compatible protocol package.
-pub(crate) const PACKAGE_ID: &str = "openai_compatible";
-
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use chat::chat_test_stream;
 pub use chat::{
-    ConvertUsage, MetadataExtractor, OpenAICompatibleChatModel, StreamMetadataExtractor,
-    SupportedUrlsFn,
+    ChatSettings, ConvertUsage, MetadataExtractor, OpenAICompatibleChatModel,
+    StreamMetadataExtractor, SupportedUrlsFn, usage_from_raw,
 };
 pub use completion::OpenAICompatibleCompletionModel;
 pub use embedding::OpenAICompatibleEmbeddingModel;
+pub use error::ErrorStructure;
 pub use image::OpenAICompatibleImageModel;
 pub use provider::{
-    OpenAICompatibleProvider, OpenAICompatibleProviderSettings, create_openai_compatible,
+    BaseUrl, OpenAICompatibleConfig, OpenAICompatibleProvider, OpenAICompatibleProviderSettings,
+    ResolveBaseUrl, ResolveFetchHeaders, create_openai_compatible,
 };
+pub use request_rewrite::CompatibleBodyRewrite;
 pub use video::OpenAICompatibleVideoModel;
 
-pub use crate::shared::TransformRequestBody;
+pub use aimux_provider_utils::provider_support::shared::TransformRequestBody;
 
 use provider::CompatModelConfig;
-
-// The module tests build compatible models straight from the internals.
-#[cfg(test)]
-use chat::ChatSettings;
-#[cfg(test)]
-use provider::{Assembly, BaseUrl, ResolveBaseUrl};
 
 #[cfg(test)]
 mod tests;

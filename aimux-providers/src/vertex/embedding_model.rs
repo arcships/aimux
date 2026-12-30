@@ -8,11 +8,11 @@
 //!   `POST {base_url}/models/{model}:embedContent` (single value only)
 //! - Others: `POST {base_url}/models/{model}:predict` (batch)
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
 use crate::google::internal::google_failed_response_handler;
-use crate::shared::EndpointConfig;
 
 use aimux_provider::embedding_model::{
     EmbeddingCallOptions, EmbeddingModel, EmbeddingResponse, EmbeddingResult, EmbeddingUsage,

@@ -1,6 +1,11 @@
 //! The DeepSeek chat language model (`deepseek-chat-language-model.ts`).
 
 use aimux_provider::tool::RawToolCall;
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
+use aimux_provider_utils::provider_support::stream::{
+    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
+    SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta, strict_guard,
+};
 use std::collections::{BTreeMap, HashMap};
 
 use async_trait::async_trait;
@@ -24,11 +29,6 @@ use super::convert_to_usage::convert_deepseek_usage;
 use super::is_v4_model::is_deepseek_v4_model;
 use super::map_finish_reason::map_deepseek_finish_reason;
 use super::prepare_tools::prepare_tools;
-use crate::shared::EndpointConfig;
-use crate::stream::{
-    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
-    SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta,
-};
 
 /// What a DeepSeek chat model needs to talk to the API (`DeepSeekChatConfig`).
 pub(crate) struct DeepSeekChatConfig {
@@ -502,7 +502,7 @@ impl LanguageModel for DeepSeekChatLanguageModel {
             },
         );
 
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
                 request: Some(RequestInfo { body: Some(body) }),

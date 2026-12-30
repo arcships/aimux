@@ -7,10 +7,8 @@
 //! loaded in the request headers of every call, from the settings or (for the
 //! key) from `ANTHROPIC_API_KEY`. [`anthropic()`] is the default instance.
 //!
-//! The Messages model is shared with Anthropic on AWS
-//! ([`crate::anthropic_aws`]) and Anthropic on Vertex
-//! ([`crate::vertex`]): they build the same private model configuration and differ
-//! only in what it holds.
+//! Hosted Messages APIs supply their endpoint and request conversion through
+//! [`AnthropicConfig`].
 
 mod api;
 mod config;
@@ -29,15 +27,16 @@ pub mod prepare_tools;
 mod provider;
 mod redact_anthropic_request_credentials;
 mod request_rewrite;
-pub mod sanitize_json_schema;
+pub use aimux_provider_utils::provider_support::anthropic_tools::sanitize_json_schema;
 pub mod skills;
 
+pub use config::{AnthropicConfig, AnthropicEndpoint};
 pub use files::AnthropicFiles;
 pub use language_model::AnthropicMessagesModel;
+pub use language_model_options::options_name_of;
 pub use provider::{AnthropicProvider, AnthropicProviderSettings, anthropic, create_anthropic};
+pub use request_rewrite::{AnthropicBodyRewrite, AnthropicRequestUrl};
 pub use skills::AnthropicSkills;
-
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 
 #[cfg(test)]
 mod tests;

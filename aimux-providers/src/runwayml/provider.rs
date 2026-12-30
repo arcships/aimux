@@ -1,15 +1,14 @@
 //! RunwayML provider factory and configuration.
 
 use aimux_provider_utils::AuthScheme;
+use aimux_provider_utils::catalog::endpoints::runwayml::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 
-use crate::shared::define_vendor_provider;
+use aimux_provider_utils::define_vendor_provider;
 
 use super::video_model::RunwaymlVideoModel;
 
 const RUNWAY_VERSION: &str = "2024-11-06";
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.dev.runwayml.com";
-pub(crate) const API_KEY_ENV_VAR: &str = "RUNWAYML_API_SECRET";
 const DEFAULT_NAME: &str = "runwayml";
 
 define_vendor_provider! {

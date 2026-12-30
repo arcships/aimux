@@ -16,6 +16,5 @@
 mod provider;
 mod search_model;
 
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{LinkupProvider, LinkupProviderSettings, create_linkup, linkup};
 pub use search_model::LinkupSearchModel;

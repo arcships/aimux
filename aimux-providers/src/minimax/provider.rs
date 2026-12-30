@@ -1,20 +1,19 @@
 //! MiniMax media provider factory and configuration.
 
+use aimux_provider_utils::catalog::endpoints::minimax::{
+    API_KEY_ENV_VAR, DEFAULT_BASE_URL, MINIMAX_CN_BASE_URL,
+};
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, VendorFactoryConfig, VendorParts, build_vendor_parts, debug_vendor_settings,
+};
 use std::sync::OnceLock;
 
 use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{AuthScheme, FetchFunction, HeaderMapOpt, Resolvable};
 
-use crate::shared::{EndpointConfig, VendorFactoryConfig, VendorParts, build_vendor_parts};
-
 use super::image_model::MiniMaxImageModel;
 use super::video_model::MiniMaxVideoModel;
 
-/// The international endpoint.
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.minimax.io";
-/// The China endpoint every China host spelling is normalized to.
-pub const MINIMAX_CN_BASE_URL: &str = "https://api.minimax.cn";
-pub(crate) const API_KEY_ENV_VAR: &str = "MINIMAX_API_KEY";
 const DEFAULT_NAME: &str = "minimax";
 
 /// The hosts of the China endpoint (`api.minimaxi.com` is its older name).
@@ -63,7 +62,7 @@ pub struct MiniMaxProviderSettings {
 impl std::fmt::Debug for MiniMaxProviderSettings {
     /// Never prints the key or header values.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        crate::shared::debug_vendor_settings(
+        debug_vendor_settings(
             f,
             "MiniMaxProviderSettings",
             &self.base_url,

@@ -3,6 +3,7 @@
 //! Aligned with Vercel AI SDK `CohereRerankingModel`
 //! (`reference/ai/packages/cohere/src/reranking/cohere-reranking-model.ts`).
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
@@ -12,8 +13,6 @@ use aimux_provider::reranking_model::{
     RerankingResult,
 };
 use aimux_provider::types::Warning;
-
-use crate::shared::EndpointConfig;
 
 use super::reranking_api::CohereRerankingResponse;
 use super::reranking_model_options::parse_cohere_reranking_options;

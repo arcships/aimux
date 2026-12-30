@@ -4,13 +4,15 @@ use super::options::{
     check_types, failed_response, http_url, image_url, no_replay,
     not_retryable_unless_rate_limited, options,
 };
-use crate::shared::{EndpointConfig, image_response, retry_download};
 use aimux_provider::AiMuxError;
 use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageModel, ImageOutputs, ImageResult, ImageUsage,
 };
 use aimux_provider::shared::{SharedProviderMetadata, Warning};
 use aimux_provider_utils::HttpRequest;
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, image_response, retry_download,
+};
 use async_trait::async_trait;
 use futures::StreamExt;
 use serde_json::{Value, json};

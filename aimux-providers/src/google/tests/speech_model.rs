@@ -317,11 +317,11 @@ mod older_speech {
 
     use crate::google::options::Namespace;
     use crate::google::{GoogleProviderSettings, GoogleSpeechModel, create_google};
-    use crate::shared::EndpointConfig;
     use aimux_provider::error::AiMuxError;
     use aimux_provider::provider::Provider;
     use aimux_provider::shared::{SharedProviderOptions, Warning};
     use aimux_provider::speech_model::{AudioData, SpeechCallOptions, SpeechModel, SpeechResult};
+    use aimux_provider_utils::provider_support::shared::EndpointConfig;
     use aimux_provider_utils::{AuthScheme, Credential, ProviderHeaders, Resolvable};
 
     // 8 bytes of raw PCM ([1..8]) base64-encoded.

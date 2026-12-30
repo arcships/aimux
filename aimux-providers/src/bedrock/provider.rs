@@ -8,7 +8,6 @@ use super::error::bedrock_failed_response_handler;
 use super::image_model::BedrockImageModel;
 use super::reranking::BedrockRerankingModel;
 use super::sigv4_fetch::{Auth, auth_fetch};
-use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint, TransformRequestBody};
 use aimux_provider::embedding_model::EmbeddingModel;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::image_model::ImageModel;
@@ -16,6 +15,13 @@ use aimux_provider::language_model::LanguageModel;
 use aimux_provider::provider::RuntimeModel;
 use aimux_provider::provider::{Provider, ProviderDiscovery};
 use aimux_provider::reranking_model::RerankingModel;
+use aimux_provider_utils::catalog::endpoints::bedrock::{
+    AGENT_RUNTIME_ENDPOINT_ENV_VAR, RUNTIME_ENDPOINT_ENV_VAR,
+};
+use aimux_provider_utils::catalog::pins::AMAZON_BEDROCK;
+use aimux_provider_utils::provider_support::shared::{
+    Endpoint, EndpointConfig, ResolveEndpoint, TransformRequestBody,
+};
 use aimux_provider_utils::{
     AwsCredentials, FetchFunction, HeaderMapOpt, Resolvable, SigV4Fetch, SigV4Signing,
     combine_headers, validate_base_url, without_trailing_slash,
@@ -26,20 +32,6 @@ use std::sync::{Arc, OnceLock};
 pub(super) const PROVIDER: &str = "amazon-bedrock";
 
 pub(super) const SIGV4_SERVICE: &str = "bedrock";
-
-pub(super) const REGION_ENV_VAR: &str = "AWS_REGION";
-
-pub(crate) const BEARER_TOKEN_ENV_VAR: &str = "AWS_BEARER_TOKEN_BEDROCK";
-
-pub(super) const ACCESS_KEY_ID_ENV_VAR: &str = "AWS_ACCESS_KEY_ID";
-
-pub(super) const SECRET_ACCESS_KEY_ENV_VAR: &str = "AWS_SECRET_ACCESS_KEY";
-
-pub(super) const SESSION_TOKEN_ENV_VAR: &str = "AWS_SESSION_TOKEN";
-
-pub(super) const RUNTIME_ENDPOINT_ENV_VAR: &str = "AWS_ENDPOINT_URL_BEDROCK_RUNTIME";
-
-pub(super) const AGENT_RUNTIME_ENDPOINT_ENV_VAR: &str = "AWS_ENDPOINT_URL_BEDROCK_AGENT_RUNTIME";
 
 pub(crate) fn encode_model_id(model_id: &str) -> String {
     const SAFE: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
@@ -243,7 +235,7 @@ impl BedrockEndpoint {
         // amazon-bedrock-provider.ts:292-295 (getHeaders) appends the pinned
         // package part. The helper then adds `ai-sdk-provider-utils/<v>` and
         // the transport (`sigv4_fetch::auth_fetch`) the second occurrence.
-        let package = crate::shared::aisdk_pins::AMAZON_BEDROCK;
+        let package = AMAZON_BEDROCK;
         let suffix = format!("ai-sdk-{}/{}", package.name, package.version);
         let agent = user
             .get("user-agent")

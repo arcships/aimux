@@ -1,5 +1,8 @@
 //! LMNT speech (TTS) model.
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, namespaced_options, nested_error_response_handler, speech_response, unsupported,
+};
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
@@ -8,8 +11,6 @@ use aimux_provider::shared::{SharedProviderOptions, Warning};
 use aimux_provider::speech_model::{
     AudioData, SpeechCallOptions, SpeechModel, SpeechRequest, SpeechResult,
 };
-
-use crate::shared::{EndpointConfig, namespaced_options, speech_response, unsupported};
 
 /// The providerOptions key, read whatever the provider is named.
 pub(crate) const NAMESPACE: &str = "lmnt";
@@ -21,7 +22,7 @@ const DEFAULT_VOICE_ID: &str = "ava";
 const SUPPORTED_OUTPUT_FORMATS: &[&str] = &["mp3", "aac", "mulaw", "raw", "wav"];
 
 fn lmnt_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMuxError> {
-    crate::shared::nested_error_response_handler("LMNT request failed")
+    nested_error_response_handler("LMNT request failed")
 }
 
 // ── Speech model ─────────────────────────────────────────────────────────────

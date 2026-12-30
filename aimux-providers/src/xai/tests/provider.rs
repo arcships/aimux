@@ -25,10 +25,11 @@ use aimux_provider::transcription_model::{
 use aimux_provider::video_model::{VideoCallOptions, VideoModel};
 use serde_json::{Value, json};
 
-use crate::shared::aisdk_pins;
 use crate::test_support::mock_fetch::{Canned, EnvVar, MockFetch, Seen};
-use crate::xai::{API_KEY_ENV_VAR, XAIProvider};
+use crate::xai::XAIProvider;
 use crate::xai::{XAIProviderSettings, create_xai};
+use aimux_provider_utils::catalog::endpoints::xai::API_KEY_ENV_VAR;
+use aimux_provider_utils::catalog::pins;
 
 /// The key the upstream `loadApiKey` mock returns.
 const MOCK_API_KEY: &str = "mock-api-key";
@@ -42,7 +43,7 @@ fn mock_api_key() -> EnvVar {
 /// The `ai-sdk-xai/<version>` token of the pinned package: what the provider's
 /// own headers carry.
 fn user_agent() -> String {
-    format!("ai-sdk-xai/{}", aisdk_pins::XAI.version)
+    format!("ai-sdk-xai/{}", pins::XAI.version)
 }
 
 /// A transport that answers every request with a 400, which fails the call

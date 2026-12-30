@@ -1,18 +1,16 @@
 //! Ark media provider factory. Chat remains available through the built-in preset.
 
+use aimux_provider_utils::catalog::endpoints::bytedance::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, TransformRequestBody, VendorFactoryConfig, build_vendor_parts,
+    debug_vendor_settings,
+};
 use std::sync::OnceLock;
 
 use aimux_provider::AiMuxError;
 use aimux_provider_utils::{AuthScheme, FetchFunction, HeaderMapOpt, Resolvable};
 
-use crate::shared::{
-    EndpointConfig, TransformRequestBody, VendorFactoryConfig, build_vendor_parts,
-};
-
 use super::{ByteDanceImageModel, ByteDanceVideoModel};
-
-pub(crate) const DEFAULT_BASE_URL: &str = "https://ark.cn-beijing.volces.com/api/v3";
-pub(crate) const API_KEY_ENV_VAR: &str = "ARK_API_KEY";
 
 /// Settings for the Ark media factory; credentials are resolved per request.
 #[derive(Clone, Default)]
@@ -27,7 +25,7 @@ pub struct ByteDanceProviderSettings {
 
 impl std::fmt::Debug for ByteDanceProviderSettings {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        crate::shared::debug_vendor_settings(
+        debug_vendor_settings(
             f,
             "ByteDanceProviderSettings",
             &self.base_url,

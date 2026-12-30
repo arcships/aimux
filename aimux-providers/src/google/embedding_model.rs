@@ -7,6 +7,7 @@
 //! - Single value: `POST {base_url}/models/{model}:embedContent`
 //! - Multiple values: `POST {base_url}/models/{model}:batchEmbedContents`
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
@@ -17,7 +18,6 @@ use aimux_provider::embedding_model::{
 use aimux_provider::error::AiMuxError;
 
 use super::options::GOOGLE;
-use crate::shared::EndpointConfig;
 
 /// `googleEmbeddingModelOptions` (google-embedding-model-options.ts). Every
 /// key is `.optional()`: absent is `None`, `null` fails.

@@ -1,5 +1,8 @@
 //! RunwayML video generation model.
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, task_failed, video_file_to_url_or_base64, video_response,
+};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -9,8 +12,6 @@ use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoFrameType, VideoModel, VideoOperationStart,
     VideoOperationStatus, VideoResult,
 };
-
-use crate::shared::{EndpointConfig, task_failed, video_file_to_url_or_base64, video_response};
 
 const PROVIDER_NAME: &str = "runwayml";
 

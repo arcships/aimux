@@ -24,11 +24,11 @@ from urllib.parse import unquote, urljoin
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import registry_sanitize as rs  # noqa: E402
+from provider_paths import REGISTRY, ROOT  # noqa: E402
 
 SCHEMA_VERSION = 1
-ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ALLOWLIST = ROOT / "registry" / "probe_allowlist.json"
-DEFAULT_REGISTRY = ROOT / "aimux-providers" / "src" / "provider_registry.json"
+DEFAULT_REGISTRY = REGISTRY
 DEFAULT_RECONCILE = ROOT / "registry" / "reconcile.json"
 
 DEFAULT_TIMEOUT_SECS = 8.0

@@ -1,3 +1,7 @@
+use aimux_provider_utils::catalog::endpoints::dataforseo::{
+    DEFAULT_BASE_URL, LOGIN_ENV_VAR, PASSWORD_ENV_VAR,
+};
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, EndpointHeaders};
 use std::sync::OnceLock;
 
 use aimux_provider::error::AiMuxError;
@@ -5,13 +9,8 @@ use aimux_provider_utils::{
     Credential, FetchFunction, HeaderMapOpt, Resolvable, validate_base_url,
 };
 
-use crate::shared::{EndpointConfig, EndpointHeaders};
-
 use super::search_model::DataforseoSearchModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.dataforseo.com";
-const LOGIN_ENV_VAR: &str = "DATAFORSEO_LOGIN";
-const PASSWORD_ENV_VAR: &str = "DATAFORSEO_PASSWORD";
 const DEFAULT_NAME: &str = "dataforseo";
 
 /// Settings of [`create_dataforseo`].

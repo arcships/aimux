@@ -1,5 +1,11 @@
 //! TypeSafe AI (`@ai-sdk/typesafe-ai@3.0.58`) and backwards-compatible Jev provider factories.
 
+use aimux_provider_utils::catalog::endpoints::jev::{
+    API_KEY_ENV_VAR, BASE_URL_ENV_VAR, DEFAULT_ENDPOINT, LEGACY_API_KEY_ENV_VAR,
+};
+use aimux_provider_utils::catalog::pins::TYPESAFE_AI;
+use aimux_provider_utils::provider_support::decision::DecisionProbabilitySource;
+use aimux_provider_utils::provider_support::shared::package_fetch;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
@@ -10,15 +16,7 @@ use aimux_provider_utils::{
     with_user_agent_suffix,
 };
 
-use crate::decision::DecisionProbabilitySource;
-
 use super::decision_model::{JevDecisionModel, TypeSafeAiDecisionModel};
-
-pub(crate) const API_KEY_ENV_VAR: &str = "TYPESAFE_AI_API_KEY";
-pub(crate) const LEGACY_API_KEY_ENV_VAR: &str = "TYPESAFE_API_KEY";
-pub(crate) const BASE_URL_ENV_VAR: &str = "TYPESAFE_AI_BASE_URL";
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.typesafe.ai/v1";
-pub(crate) const DEFAULT_ENDPOINT: &str = "https://api.typesafe.ai/v1/systemone";
 
 pub(super) fn load_typesafe_api_key_from_env() -> Result<String, AiMuxError> {
     if let Ok(value) = std::env::var(API_KEY_ENV_VAR)
@@ -161,57 +159,64 @@ impl JevProvider {
         Self { config }
     }
 
-    #[must_use]
-    pub(crate) fn with_probability_source(mut self, source: DecisionProbabilitySource) -> Self {
-        self.config.probability_source = source;
-        self
+    /// Construct the Jev alias with request-time credential resolution.
+    /// An omitted key uses the TypeSafe environment variables.
+    ///
+    /// # Errors
+    /// Returns `InvalidArgument` for an invalid HTTP endpoint.
+    pub fn from_settings(
+        api_key: Option<Resolvable<String>>,
+        endpoint: Option<String>,
+        headers: Option<HeaderMapOpt>,
+        fetch: Option<FetchFunction>,
+        probability_source: DecisionProbabilitySource,
+    ) -> Result<Self, AiMuxError> {
+        let resolved_endpoint = match endpoint.filter(|s| !s.is_empty()) {
+            Some(raw) => {
+                let parsed = reqwest::Url::parse(&raw).map_err(|e| {
+                    AiMuxError::invalid_argument(format!("invalid Jev endpoint: {e}"))
+                })?;
+                if !matches!(parsed.scheme(), "http" | "https") {
+                    return Err(AiMuxError::invalid_argument(
+                        "invalid Jev endpoint: scheme must be http or https",
+                    ));
+                }
+                raw
+            }
+            None => DEFAULT_ENDPOINT.to_owned(),
+        };
+        let flat_headers = headers
+            .map(|map| {
+                map.into_iter()
+                    .filter_map(|(k, v)| v.map(|val| (k, val)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let lazy_env = api_key.is_none();
+        Ok(JevProvider::new(JevConfig {
+            api_key: String::new(),
+            endpoint: resolved_endpoint,
+            headers: flat_headers,
+            probability_source,
+            fetch,
+            api_key_resolver: api_key,
+            lazy_env,
+        }))
     }
 }
 
-/// Authoritative built-in constructor for the `"jev"` alias used by
-/// [`crate::default_providers::create_provider`] and declarative config.
-pub(crate) fn create_jev_from_preset(
-    api_key: Option<Resolvable<String>>,
-    endpoint: Option<String>,
-    headers: Option<HeaderMapOpt>,
-    fetch: Option<FetchFunction>,
-) -> Result<JevProvider, AiMuxError> {
-    let resolved_endpoint = match endpoint.filter(|s| !s.is_empty()) {
-        Some(raw) => {
-            let parsed = reqwest::Url::parse(&raw)
-                .map_err(|e| AiMuxError::invalid_argument(format!("invalid Jev endpoint: {e}")))?;
-            if !matches!(parsed.scheme(), "http" | "https") {
-                return Err(AiMuxError::invalid_argument(
-                    "invalid Jev endpoint: scheme must be http or https",
-                ));
-            }
-            raw
-        }
-        None => DEFAULT_ENDPOINT.to_owned(),
-    };
-    let flat_headers = headers
-        .map(|map| {
-            map.into_iter()
-                .filter_map(|(k, v)| v.map(|val| (k, val)))
-                .collect()
-        })
-        .unwrap_or_default();
-    let lazy_env = api_key.is_none();
-    Ok(JevProvider::new(JevConfig {
-        api_key: String::new(),
-        endpoint: resolved_endpoint,
-        headers: flat_headers,
-        probability_source: DecisionProbabilitySource::Native,
-        fetch,
-        api_key_resolver: api_key,
-        lazy_env,
-    }))
-}
-
 impl Provider for JevProvider {
-    crate::__unsupported_required_model!(language_model, LanguageModel, "languageModel");
-    crate::__unsupported_required_model!(embedding_model, EmbeddingModel, "embeddingModel");
-    crate::__unsupported_required_model!(image_model, ImageModel, "imageModel");
+    aimux_provider_utils::__unsupported_required_model!(
+        language_model,
+        LanguageModel,
+        "languageModel"
+    );
+    aimux_provider_utils::__unsupported_required_model!(
+        embedding_model,
+        EmbeddingModel,
+        "embeddingModel"
+    );
+    aimux_provider_utils::__unsupported_required_model!(image_model, ImageModel, "imageModel");
 
     fn decision_model(&self, model_id: &str) -> Option<Result<Arc<dyn DecisionModel>, AiMuxError>> {
         if model_id.trim().is_empty() {
@@ -291,7 +296,7 @@ impl TypeSafeEndpoint {
             None => auth,
         };
         let mut normalized = normalize_headers(combined).into_iter().collect();
-        let pkg = crate::shared::aisdk_pins::TYPESAFE_AI;
+        let pkg = TYPESAFE_AI;
         with_user_agent_suffix(
             &mut normalized,
             &format!("ai-sdk-{}/{}", pkg.name, pkg.version),
@@ -339,10 +344,7 @@ pub fn create_typesafe_ai(
             target,
             api_key: settings.api_key,
             headers: settings.headers,
-            fetch: Some(crate::shared::package_fetch(
-                settings.fetch,
-                crate::shared::aisdk_pins::TYPESAFE_AI,
-            )),
+            fetch: Some(package_fetch(settings.fetch, TYPESAFE_AI)),
         },
     })
 }
@@ -355,18 +357,23 @@ pub fn typesafe_ai() -> &'static TypeSafeAiProvider {
             target: EndpointTarget::EnvBaseUrl(env_base_url()),
             api_key: None,
             headers: None,
-            fetch: Some(crate::shared::package_fetch(
-                None,
-                crate::shared::aisdk_pins::TYPESAFE_AI,
-            )),
+            fetch: Some(package_fetch(None, TYPESAFE_AI)),
         },
     })
 }
 
 impl Provider for TypeSafeAiProvider {
-    crate::__unsupported_required_model!(language_model, LanguageModel, "languageModel");
-    crate::__unsupported_required_model!(embedding_model, EmbeddingModel, "embeddingModel");
-    crate::__unsupported_required_model!(image_model, ImageModel, "imageModel");
+    aimux_provider_utils::__unsupported_required_model!(
+        language_model,
+        LanguageModel,
+        "languageModel"
+    );
+    aimux_provider_utils::__unsupported_required_model!(
+        embedding_model,
+        EmbeddingModel,
+        "embeddingModel"
+    );
+    aimux_provider_utils::__unsupported_required_model!(image_model, ImageModel, "imageModel");
 
     fn decision_model(&self, model_id: &str) -> Option<Result<Arc<dyn DecisionModel>, AiMuxError>> {
         if model_id.trim().is_empty() {

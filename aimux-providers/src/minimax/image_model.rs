@@ -1,5 +1,8 @@
 //! MiniMax H3 image generation model (`/v1/images/generations`).
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, image_response, json_error_code, retry_download, task_failed, unsupported,
+};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -13,10 +16,8 @@ use aimux_provider::image_model::{
 use aimux_provider::shared::Warning;
 use aimux_provider_utils::HttpRequest;
 
-use crate::shared::{EndpointConfig, image_response, retry_download, unsupported};
-
+use super::error::{base_resp_error, minimax_failed_response_handler};
 use super::options::{self, ImageOptions, NAMESPACE};
-use super::video_model::{base_resp_error, minimax_failed_response_handler};
 use super::{BaseResp, IMAGE_MODEL_IDS, not_retryable, not_retryable_unless_rate_limited};
 
 const MAX_PROMPT_CHARS: usize = 32_000;
@@ -281,9 +282,9 @@ impl ImageModel for MiniMaxImageModel {
             let code = error
                 .code
                 .as_ref()
-                .and_then(crate::shared::json_error_code)
+                .and_then(json_error_code)
                 .unwrap_or_else(|| "image_error".to_string());
-            return Err(crate::shared::task_failed(
+            return Err(task_failed(
                 format!(
                     "MiniMax image generation failed: {}",
                     error.message.as_deref().unwrap_or("no image was generated")

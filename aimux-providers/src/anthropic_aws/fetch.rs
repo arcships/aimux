@@ -15,6 +15,13 @@
 //! credentials otherwise.
 
 use aimux_provider::error::AiMuxError;
+use aimux_provider_utils::catalog::endpoints::anthropic_aws::{
+    API_KEY_ENV_VAR, WORKSPACE_ID_ENV_VAR,
+};
+use aimux_provider_utils::catalog::endpoints::aws::{
+    ACCESS_KEY_ID_ENV_VAR, REGION_ENV_VAR, SECRET_ACCESS_KEY_ENV_VAR, SESSION_TOKEN_ENV_VAR,
+};
+use aimux_provider_utils::catalog::pins::ANTHROPIC_AWS;
 use aimux_provider_utils::{
     AwsCredentials, FetchFunction, HeaderMapOpt, Resolvable, SigV4AuthFetch, SigV4Fetch,
     SigV4Signing, combine_headers, is_valid_hostname_part, load_optional_setting, load_setting,
@@ -26,12 +33,6 @@ use super::AnthropicAwsAuth;
 const SIGV4_SERVICE: &str = "aws-external-anthropic";
 
 const API_VERSION: &str = "2023-06-01";
-const API_KEY_ENV_VAR: &str = "ANTHROPIC_AWS_API_KEY";
-const WORKSPACE_ID_ENV_VAR: &str = "ANTHROPIC_AWS_WORKSPACE_ID";
-const REGION_ENV_VAR: &str = "AWS_REGION";
-const ACCESS_KEY_ID_ENV_VAR: &str = "AWS_ACCESS_KEY_ID";
-const SECRET_ACCESS_KEY_ENV_VAR: &str = "AWS_SECRET_ACCESS_KEY";
-const SESSION_TOKEN_ENV_VAR: &str = "AWS_SESSION_TOKEN";
 
 /// Where the region, the workspace id and the credentials of a request come
 /// from.
@@ -189,7 +190,7 @@ pub(super) fn authenticated(
     // and before any signing, on the API-key and SigV4 paths alike
     // (anthropic-aws-fetch.ts:42-46, :126-130); then the request is signed
     // unless it carries `x-api-key`.
-    let package = crate::shared::aisdk_pins::ANTHROPIC_AWS;
+    let package = ANTHROPIC_AWS;
     let fetch: FetchFunction = std::sync::Arc::new(
         SigV4AuthFetch::new(
             // aws4fetch, like anthropic-aws-fetch.ts:73-83.

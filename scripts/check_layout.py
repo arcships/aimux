@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Validate aimux-providers/layout.toml against aimux-providers/src/.
+"""Validate provider source paths in aimux-providers/layout.toml.
 
 Checks:
   1. Each `[<vendor>]` table names a `package` and an existing `src/<vendor>/` directory.
   2. Each `[[<vendor>.files]]` entry uses a valid `status`:
      `mapped`, `missing`, `elsewhere`, `not-applicable`, or `aimux`.
-  3. Every `rust = "..."` path resolves to an existing file under `aimux-providers/src/`.
+  3. Every `rust = "..."` path resolves to an existing file in the provider crate or shared provider support.
   4. Every `status = "aimux"` entry carries a non-empty `reason` (and `rust`).
   5. Every `status = "missing"` entry carries a positive integer `issue` (and `upstream`).
   6. Every `status = "mapped"` or `"elsewhere"` entry carries `upstream`, `rust`,
@@ -26,14 +26,16 @@ import pathlib
 import re
 import sys
 
+from provider_paths import PROVIDER_SRC, ROOT, UTILS_SRC
+
 try:
     import tomllib  # type: ignore[import-not-found]
 except ModuleNotFoundError:
     tomllib = None
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-DEFAULT_LAYOUT = ROOT / "aimux-providers" / "layout.toml"
-DEFAULT_SRC = ROOT / "aimux-providers" / "src"
+DEFAULT_LAYOUT = PROVIDER_SRC.parent / "layout.toml"
+DEFAULT_SRC = PROVIDER_SRC
+SHARED_PREFIX = (UTILS_SRC / "provider_support").relative_to(ROOT).as_posix() + "/"
 DEFAULT_VERSIONS = ROOT / "fixtures" / "aisdk" / "VERSIONS.json"
 NON_VENDOR_PACKAGES = frozenset({"ai", "@ai-sdk/provider", "@ai-sdk/provider-utils"})
 
@@ -392,7 +394,11 @@ def validate_layout(layout: dict, src_dir: pathlib.Path, versions: dict = None) 
                 else:
                     rust_valid = True
                     listed_rust_paths.add(rust)
-                    rust_file = src_dir / rust
+                    # Shared implementations use workspace-relative paths with status "elsewhere".
+                    if status == "elsewhere" and rust.startswith(SHARED_PREFIX):
+                        rust_file = src_dir.parent.parent / rust
+                    else:
+                        rust_file = src_dir / rust
                     if not rust_file.is_file():
                         errors.append(
                             f"{label}: `rust` file does not exist under src/: {rust}"

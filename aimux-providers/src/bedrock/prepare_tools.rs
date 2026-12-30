@@ -2,11 +2,14 @@
 //! provider-defined tool input schemas of the pinned upstream factories.
 
 use super::anthropic_model_support::supports_strict_tools;
-use crate::anthropic::internal::{AnthropicTool, prepare_tools_with_provider};
 use aimux_provider::AiMuxError;
 use aimux_provider::options::LanguageModelV4ToolChoice;
 use aimux_provider::tool::{FunctionTool, Tool};
 use aimux_provider::types::Warning;
+use aimux_provider_utils::provider_support::anthropic_tools::{
+    prepare_provider_tool, prepare_tool_choice, selected_tool_name,
+};
+use indexmap::IndexSet;
 use serde_json::{Value, json};
 
 fn input_schema(id: &str) -> Option<Value> {
@@ -113,14 +116,11 @@ pub(crate) fn prepare_provider_tools(
             }
         })
         .collect();
+    let only = selected_tool_name(choice, anthropic && rejects_forced);
     let selected: Vec<_> = providers
         .iter()
         .copied()
-        .filter(|tool| {
-            !anthropic
-                || !rejects_forced
-                || !matches!(choice, Some(LanguageModelV4ToolChoice::Tool { tool_name }) if tool_name != &tool.name)
-        })
+        .filter(|tool| only.is_none_or(|name| name == tool.name))
         .collect();
     if !anthropic || selected.is_empty() {
         for tool in selected {
@@ -132,26 +132,22 @@ pub(crate) fn prepare_provider_tools(
         return Ok(result);
     }
     result.using_anthropic_tools = true;
-    let anthropic_tools: Vec<_> = providers
-        .iter()
-        .map(|tool| AnthropicTool::Provider {
-            id: tool.id.to_string(),
-            name: tool.name.clone(),
-            args: tool.args.clone(),
-        })
-        .collect();
-    let prepared = prepare_tools_with_provider(
-        Some(&anthropic_tools),
+    let mut betas = IndexSet::new();
+    for tool in providers {
+        prepare_provider_tool(
+            tool.id.as_str(),
+            &tool.args,
+            &mut betas,
+            &mut result.warnings,
+        )?;
+    }
+    result.tool_choice = prepare_tool_choice(
         choice,
         disable_parallel,
-        false,
-        false,
-        false,
         rejects_forced,
-    )?;
-    result.tool_choice = prepared.tool_choice;
-    result.betas.extend(prepared.betas);
-    result.warnings.extend(prepared.tool_warnings);
+        &mut result.warnings,
+    );
+    result.betas.extend(betas);
     for tool in selected {
         if let Some(schema) = input_schema(tool.id.as_str()) {
             result

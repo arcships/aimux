@@ -26,8 +26,8 @@ use aimux_provider_utils::HeaderMapOpt;
 
 use crate::bedrock::BedrockRerankingModel;
 use crate::bedrock::sigv4_fetch::Auth;
-use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
+use aimux_provider_utils::provider_support::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 
 use super::super::support::{BEDROCK_USER_AGENT_PART, inject_fetch_headers};
 

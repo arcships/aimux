@@ -12,6 +12,5 @@
 mod provider;
 mod search_model;
 
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{ExaAiProvider, ExaAiProviderSettings, create_exa_ai, exa_ai};
 pub use search_model::ExaAiSearchModel;

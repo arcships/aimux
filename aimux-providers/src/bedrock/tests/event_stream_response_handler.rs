@@ -29,8 +29,8 @@ use aimux_provider_utils::HeaderMapOpt;
 
 use crate::bedrock::BedrockModel;
 use crate::bedrock::event_stream_decoder::encode_message;
-use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
+use aimux_provider_utils::provider_support::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 
 /// A fixed base URL and no headers.
 struct FixedEndpoint;

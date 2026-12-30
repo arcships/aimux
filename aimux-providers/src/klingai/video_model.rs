@@ -1,5 +1,9 @@
 //! KlingAI video generation model.
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, json_error_code, namespaced_options, task_failed, video_file_to_url_or_base64,
+    video_response,
+};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -7,10 +11,6 @@ use serde_json::{Map, Value, json};
 use aimux_provider::error::{AiMuxError, ApiCallError};
 use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoModel, VideoOperationStart, VideoOperationStatus, VideoResult,
-};
-
-use crate::shared::{
-    EndpointConfig, namespaced_options, task_failed, video_file_to_url_or_base64, video_response,
 };
 
 /// The providerOptions key, read whatever the provider is named.
@@ -24,7 +24,7 @@ fn klingai_failed_response_handler() -> aimux_provider_utils::ResponseHandler<Ai
                 .and_then(Value::as_str)
                 .unwrap_or("Kling AI request failed")
                 .to_string(),
-            provider_code: data.get("code").and_then(crate::shared::json_error_code),
+            provider_code: data.get("code").and_then(json_error_code),
         }
     })
 }

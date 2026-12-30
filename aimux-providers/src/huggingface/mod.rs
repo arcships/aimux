@@ -23,8 +23,7 @@ mod error;
 mod provider;
 pub mod responses;
 
-pub use crate::shared::TransformRequestBody;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+pub use aimux_provider_utils::provider_support::shared::TransformRequestBody;
 pub use provider::{
     HuggingFaceProvider, HuggingFaceProviderSettings, create_huggingface, huggingface,
 };

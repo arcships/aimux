@@ -21,7 +21,7 @@ integrity of an unchanged version and takes a new one from `package-lock.json`, 
 `bash scripts/fetch-aisdk.sh` fetches exactly those sources into `target/aisdk`.
 The vendor packages without cases (`PINNED_ONLY` in `record.mjs`) are pinned for the
 upstream tests aimux's port follows (RFC-0045) and for the `ai-sdk-<pkg>/<version>` user
-agent aimux sends, each with a `Package` in `aimux-providers/src/shared/aisdk_pins.rs`;
+agent aimux sends, each with a `Package` in `aimux-provider-utils/src/catalog/pins.rs`;
 a bump changes `package.json`, `package-lock.json`, `VERSIONS.json` and `aisdk_pins.rs`
 together.
 

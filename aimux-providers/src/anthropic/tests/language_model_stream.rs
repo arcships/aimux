@@ -7,7 +7,7 @@ use aimux_provider::error::AiMuxError;
 
 use crate::anthropic::language_model::AnthropicMessagesStream;
 use crate::anthropic::language_model_options::CANONICAL;
-use crate::stream::testing::run;
+use aimux_provider_utils::provider_support::stream::testing::run;
 
 fn stream() -> AnthropicMessagesStream {
     AnthropicMessagesStream::with_options_name(CANONICAL)

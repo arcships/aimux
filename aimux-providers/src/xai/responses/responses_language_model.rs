@@ -15,6 +15,10 @@
 //! The request body (`getArgs`) and the tool-name helpers of `doGenerate`
 //! live here too; `get-response-metadata.ts` is inlined in both calls.
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
+use aimux_provider_utils::provider_support::stream::{
+    Controller, Emit, StreamContext, strict_guard,
+};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -34,8 +38,6 @@ use async_trait::async_trait;
 use futures::StreamExt;
 use serde_json::{Value, json};
 
-use crate::shared::EndpointConfig;
-use crate::stream::{Controller, Emit, StreamContext};
 use crate::xai::supports_reasoning_effort::{
     supports_none_reasoning_effort, supports_reasoning_effort,
 };
@@ -599,7 +601,7 @@ impl LanguageModel for XaiResponsesModel {
             },
         );
 
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
                 request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),

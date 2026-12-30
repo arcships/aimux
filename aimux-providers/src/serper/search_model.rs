@@ -1,3 +1,6 @@
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, SearchOption, message_type_error_response_handler, post_json_search,
+};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -7,14 +10,12 @@ use aimux_provider::search_model::{
     SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
 };
 
-use crate::shared::{EndpointConfig, SearchOption, post_json_search};
-
 /// Failed-response handler of the Serper endpoint: `message`, and `type`
 /// else `code` as the provider code, from the body's `error` object, or from
 /// the top level when there is none. This is the mapping the endpoint used
 /// with the removed shared handler; it is not an AI SDK schema.
 fn serper_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMuxError> {
-    crate::shared::message_type_error_response_handler()
+    message_type_error_response_handler()
 }
 
 const MODEL_ID: &str = "serper-search";

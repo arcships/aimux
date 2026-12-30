@@ -1,5 +1,9 @@
 //! The Open Responses provider (open-responses-provider.ts).
 
+use aimux_provider_utils::catalog::pins::OPEN_RESPONSES;
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, EndpointHeaders, TransformRequestBody, package_fetch,
+};
 use std::sync::Arc;
 
 use aimux_provider::embedding_model::EmbeddingModel;
@@ -9,10 +13,8 @@ use aimux_provider::language_model::LanguageModel;
 use aimux_provider::provider::Provider;
 use aimux_provider_utils::{FetchFunction, HeaderMapOpt, Resolvable, validate_base_url};
 
-use crate::shared::{EndpointConfig, EndpointHeaders, TransformRequestBody};
 use aimux_provider_utils::{Credential, ProviderHeaders};
 
-use super::PACKAGE_ID;
 use super::responses::OpenResponsesModel;
 
 // == Settings ==
@@ -82,53 +84,6 @@ impl std::fmt::Debug for OpenResponsesProviderSettings {
     }
 }
 
-/// The setting fields shared by the config loader and the built-in provider
-/// factory before this package applies its defaults and required fields.
-#[derive(Default)]
-pub(crate) struct OpenResponsesProviderConfig {
-    /// Provider name; defaults to [`PACKAGE_ID`] when absent or blank.
-    pub(crate) name: Option<String>,
-    /// Base URL of the server; required.
-    pub(crate) base_url: Option<String>,
-    pub(crate) api_key: Option<Resolvable<String>>,
-    pub(crate) headers: Option<HeaderMapOpt>,
-    pub(crate) fetch: Option<FetchFunction>,
-    pub(crate) transform_request_body: Option<TransformRequestBody>,
-}
-
-impl OpenResponsesProviderConfig {
-    /// Create the provider, applying the package defaults and required fields
-    /// in one place.
-    pub(crate) fn create(self) -> Result<OpenResponsesProvider, AiMuxError> {
-        let name = self
-            .name
-            .as_deref()
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .unwrap_or(PACKAGE_ID)
-            .to_owned();
-        let base_url = self
-            .base_url
-            .as_deref()
-            .map(str::trim)
-            .filter(|url| !url.is_empty())
-            .ok_or_else(|| {
-                AiMuxError::invalid_argument(format!(
-                    "provider '{PACKAGE_ID}' requires a non-empty `baseUrl` setting"
-                ))
-            })?;
-        create_open_responses(OpenResponsesProviderSettings {
-            name,
-            base_url: base_url.to_owned(),
-            api_key: self.api_key,
-            headers: self.headers.map(Resolvable::Value),
-            fetch: self.fetch,
-            transform_request_body: self.transform_request_body,
-            user_agent_suffix: None,
-        })
-    }
-}
-
 /// The first dot-separated segment of a provider name, trimmed: the
 /// providerOptions key of the provider.
 fn options_name_of(name: &str) -> String {
@@ -162,7 +117,7 @@ pub fn create_open_responses(
     let provider = ProviderHeaders::bearer(credential, Vec::new(), None);
     // open-responses-provider.ts:114-127: the key and the user headers, then
     // `withUserAgentSuffix(…, userAgentSuffix ?? ai-sdk-open-responses/VERSION)`.
-    let package = crate::shared::aisdk_pins::OPEN_RESPONSES;
+    let package = OPEN_RESPONSES;
     let suffix: Arc<str> = settings
         .user_agent_suffix
         .unwrap_or_else(|| format!("ai-sdk-{}/{}", package.name, package.version))
@@ -176,7 +131,7 @@ pub fn create_open_responses(
         name: settings.name,
         base_url,
         headers,
-        fetch: Some(crate::shared::package_fetch(settings.fetch, package)),
+        fetch: Some(package_fetch(settings.fetch, package)),
         transform_request_body: settings.transform_request_body,
     })
 }

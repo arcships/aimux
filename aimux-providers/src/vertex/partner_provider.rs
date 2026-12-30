@@ -13,16 +13,19 @@
 //! authenticated with a Google OAuth token like the Anthropic sub-provider.
 //! The base URL, the token and the headers are resolved per request.
 
-use crate::openai_compatible::internal::{BaseUrl, ResolveBaseUrl, ResolveFetchHeaders};
-use crate::vertex::auth_google_auth_library::{GoogleAuth, GoogleAuthOptions};
-use crate::vertex::provider_base::{
-    LOCATION_ENV_VAR, PROJECT_ENV_VAR, check_location, location_host,
+use crate::openai_compatible::{
+    BaseUrl, CompatibleBodyRewrite, OpenAICompatibleConfig, ResolveBaseUrl, ResolveFetchHeaders,
 };
+use crate::vertex::auth_google_auth_library::{GoogleAuth, GoogleAuthOptions};
+use crate::vertex::provider_base::{check_location, location_host};
 use aimux_provider::error::AiMuxError;
+use aimux_provider_utils::catalog::endpoints::vertex::{LOCATION_ENV_VAR, PROJECT_ENV_VAR};
+use aimux_provider_utils::catalog::pins::GOOGLE_VERTEX_OPENAI_COMPATIBLE;
 use aimux_provider_utils::{
     FetchFunction, HeaderMapOpt, HeadersFn, Resolvable, combine_headers, load_optional_setting,
-    load_setting, validate_base_url,
+    load_setting,
 };
+use serde_json::Value;
 use std::sync::Arc;
 
 /// Settings of [`create_google_vertex_maas`](super::create_google_vertex_maas)
@@ -140,37 +143,66 @@ impl ResolveFetchHeaders for PartnerHeaders {
     }
 }
 
-/// The parts every partner sub-provider shares: the base URL source and the
-/// headers the Node wrapper's fetch adds over the request's own (the
-/// provider headers, then `Authorization`).
-pub(super) fn partner_parts(
-    settings: &VertexPartnerProviderSettings,
+/// Configure the endpoint and per-request Google authorization for partner models.
+pub(super) fn partner_config(
+    settings: VertexPartnerProviderSettings,
+    name: &str,
     regional_host: bool,
-) -> Result<(BaseUrl, Arc<dyn ResolveFetchHeaders>), AiMuxError> {
+    rewrite: fn(Value) -> Value,
+) -> OpenAICompatibleConfig {
     let explicit = settings
         .base_url
         .as_deref()
         .map(|url| url.trim_end_matches('/'))
         .filter(|url| !url.is_empty());
     let base_url = match explicit {
-        Some(url) => BaseUrl::Fixed(validate_base_url(url)?),
+        Some(url) => BaseUrl::Fixed(url.to_owned()),
         None => BaseUrl::Dynamic(Arc::new(PartnerBaseUrl {
-            project: settings.project.clone(),
-            location: settings.location.clone(),
+            project: settings.project,
+            location: settings.location,
             regional_host,
         })),
     };
-
-    let mut auth_options = settings.google_auth_options.clone().unwrap_or_default();
-    if let Some(generator) = settings.generate_auth_token.clone() {
-        auth_options = GoogleAuthOptions {
+    let auth_options = match settings.generate_auth_token {
+        Some(generator) => GoogleAuthOptions {
             auth_client: Some(generator),
             ..Default::default()
-        };
+        },
+        None => settings.google_auth_options.unwrap_or_default(),
+    };
+    OpenAICompatibleConfig {
+        fetch_headers: Some(Arc::new(PartnerHeaders {
+            auth: Arc::new(GoogleAuth::new(auth_options, settings.fetch.clone())),
+            user: settings.headers,
+        })),
+        fetch: settings.fetch,
+        body_rewrite: CompatibleBodyRewrite {
+            host: Some(rewrite),
+            user: None,
+        },
+        ..OpenAICompatibleConfig::new(name, base_url, GOOGLE_VERTEX_OPENAI_COMPATIBLE)
     }
-    let headers: Arc<dyn ResolveFetchHeaders> = Arc::new(PartnerHeaders {
-        auth: Arc::new(GoogleAuth::new(auth_options, settings.fetch.clone())),
-        user: settings.headers.clone(),
-    });
-    Ok((base_url, headers))
+}
+
+/// Default token limit for the two Llama 4 MaaS endpoints.
+pub(super) fn maas_request_body(mut body: Value) -> Value {
+    if matches!(
+        body.get("model").and_then(Value::as_str),
+        Some(
+            "meta/llama-4-maverick-17b-128e-instruct-maas"
+                | "meta/llama-4-scout-17b-16e-instruct-maas"
+        )
+    ) && let Some(object) = body.as_object_mut()
+    {
+        object.entry("max_tokens").or_insert(8192.into());
+    }
+    body
+}
+
+/// Vertex's xAI endpoint does not accept `reasoning_effort`.
+pub(super) fn xai_request_body(mut body: Value) -> Value {
+    if let Some(object) = body.as_object_mut() {
+        object.remove("reasoning_effort");
+    }
+    body
 }

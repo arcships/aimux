@@ -10,7 +10,7 @@ documentation = "https://docs.rs/aimux-providers"
 # Integration tests (including 178 MB of cassette recordings) and in-tree vendor
 # unit test suites (~14 MB) are not needed by downstream crate consumers; keep
 # them out of the published .crate (RFC-0043 §4.3 caps and crates.io 10 MiB
-# limit) while preserving `src/test_support/`.
+# limit).
 exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"]
 
 [dependencies]
@@ -34,7 +34,6 @@ url = { workspace = true }
 percent-encoding = "2"
 regex = "1"
 ring = "0.17"
-wiremock = { version = "0.6", optional = true }
 
 [features]
 default = ["realtime"]
@@ -43,7 +42,7 @@ default = ["realtime"]
 realtime = ["aimux-provider-utils/ws"]
 # Expose `test_support` (`mock_fetch`, `replay`) to integration tests and
 # downstream test suites without shipping `wiremock` in normal builds.
-test-support = ["dep:wiremock"]
+test-support = ["aimux-provider-utils/test-support"]
 
 [dev-dependencies]
 aimux-providers = { path = ".", default-features = false, features = ["test-support"] }

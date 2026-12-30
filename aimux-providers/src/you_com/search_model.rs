@@ -1,3 +1,6 @@
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, SearchOption, get_query_search, message_type_error_response_handler,
+};
 use async_trait::async_trait;
 use serde::Deserialize;
 
@@ -5,8 +8,6 @@ use aimux_provider::error::AiMuxError;
 use aimux_provider::search_model::{
     SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
 };
-
-use crate::shared::{EndpointConfig, SearchOption, get_query_search};
 
 /// Fixed model id for the You.com search model.
 const MODEL_ID: &str = "youcom-search";
@@ -19,7 +20,7 @@ const DEFAULT_COUNT: u32 = 10;
 /// the top level when there is none. This is the mapping the endpoint used
 /// with the removed shared handler; it is not an AI SDK schema.
 fn you_com_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMuxError> {
-    crate::shared::message_type_error_response_handler()
+    message_type_error_response_handler()
 }
 
 /// The response from the You.com `/v1/search` endpoint.

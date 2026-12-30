@@ -1,5 +1,10 @@
 //! The Hugging Face provider factory and default instance (`huggingface-provider.ts`).
 
+use aimux_provider_utils::catalog::endpoints::huggingface::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::catalog::pins::HUGGINGFACE;
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, ModelListLimits, TransformRequestBody, list_data_models, package_fetch,
+};
 use std::sync::{Arc, OnceLock};
 
 use futures::future::BoxFuture;
@@ -12,14 +17,10 @@ use aimux_provider::provider::RuntimeModel;
 use aimux_provider::provider::{Provider, ProviderDiscovery};
 use aimux_provider_utils::{FetchFunction, HeaderMapOpt, Resolvable, validate_base_url};
 
+use super::error::huggingface_failed_response_handler;
 use super::responses::HuggingFaceResponsesModel;
-use crate::openai::internal::{OpenAIModelConfig, list_models_once};
-use crate::shared::EndpointConfig;
-use crate::shared::TransformRequestBody;
 use aimux_provider_utils::{Credential, ProviderHeaders};
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://router.huggingface.co/v1";
-pub(crate) const API_KEY_ENV_VAR: &str = "HUGGINGFACE_API_KEY";
 const DEFAULT_NAME: &str = "huggingface";
 
 /// Settings of [`create_huggingface`] (the AI SDK's
@@ -96,10 +97,7 @@ pub fn create_huggingface(
             Vec::new(),
             settings.headers,
         ),
-        fetch: Some(crate::shared::package_fetch(
-            settings.fetch,
-            crate::shared::aisdk_pins::HUGGINGFACE,
-        )),
+        fetch: Some(package_fetch(settings.fetch, HUGGINGFACE)),
         transform_request_body: settings.transform_request_body,
     })
 }
@@ -128,16 +126,6 @@ pub struct HuggingFaceProvider {
 impl HuggingFaceProvider {
     fn endpoint_config(&self, method: &str) -> EndpointConfig {
         EndpointConfig::fixed(
-            format!("{}.{method}", self.name),
-            self.base_url.clone(),
-            self.headers.clone(),
-            self.fetch.clone(),
-            self.transform_request_body.clone(),
-        )
-    }
-
-    fn openai_config(&self, method: &str) -> OpenAIModelConfig {
-        OpenAIModelConfig::fixed(
             format!("{}.{method}", self.name),
             self.base_url.clone(),
             self.headers.clone(),
@@ -201,7 +189,14 @@ impl Provider for HuggingFaceProvider {
 impl ProviderDiscovery for HuggingFaceProvider {
     /// `GET {base_url}/models`: one exchange, no retry.
     fn list_models(&self) -> BoxFuture<'_, Result<Vec<RuntimeModel>, AiMuxError>> {
-        let config = self.openai_config("models");
-        Box::pin(async move { list_models_once(&config).await })
+        let config = self.endpoint_config("models");
+        Box::pin(async move {
+            list_data_models(
+                &config,
+                huggingface_failed_response_handler(),
+                ModelListLimits::Ignore,
+            )
+            .await
+        })
     }
 }

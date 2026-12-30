@@ -28,7 +28,6 @@ mod speech_transcription_model;
 mod speech_transcription_model_options;
 mod transcription_model_options;
 
-pub(crate) use openai_provider::API_KEY_ENV_VAR;
 pub use openai_provider::{
     AzureChatModel, AzureOpenAILanguageModelSettings, AzureOpenAIProvider,
     AzureOpenAIProviderSettings, AzureResponsesModel, AzureTranscriptionModel, azure, create_azure,

@@ -16,6 +16,5 @@
 mod provider;
 mod search_model;
 
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{YouComProvider, YouComProviderSettings, create_you_com, you_com};
 pub use search_model::YouComSearchModel;

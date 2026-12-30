@@ -24,7 +24,8 @@ pub(crate) const CANONICAL: &str = "anthropic";
 
 /// The providerOptions key of a provider name: its first dot-separated
 /// segment, trimmed (`"proxy.messages"` -> `"proxy"`, `"proxy"` -> `"proxy"`).
-pub(crate) fn options_name_of(provider: &str) -> String {
+#[must_use]
+pub fn options_name_of(provider: &str) -> String {
     provider
         .split('.')
         .next()

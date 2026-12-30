@@ -42,13 +42,13 @@ mod oauth;
 mod provider;
 mod responses_model;
 
-pub use crate::shared::TransformRequestBody;
-pub use image_model::CodexImageModel;
-pub use oauth::{CODEX_OAUTH_TOKEN_URL, codex_refresh, codex_refresh_at};
-pub use provider::{
-    CODEX_API_BASE_URL, CODEX_API_KEY_ENV_VAR, CODEX_SUBSCRIPTION_BASE_URL, CodexMode,
-    CodexProvider, CodexProviderSettings, codex, create_codex,
+pub use aimux_provider_utils::catalog::endpoints::codex::{
+    CODEX_API_BASE_URL, CODEX_API_KEY_ENV_VAR, CODEX_OAUTH_TOKEN_URL, CODEX_SUBSCRIPTION_BASE_URL,
 };
+pub use aimux_provider_utils::provider_support::shared::TransformRequestBody;
+pub use image_model::CodexImageModel;
+pub use oauth::{codex_refresh, codex_refresh_at};
+pub use provider::{CodexMode, CodexProvider, CodexProviderSettings, codex, create_codex};
 pub use responses_model::CodexModel;
 
 /// Tokens returned by the Codex OAuth token endpoint (RFC-0018 §2 V3).

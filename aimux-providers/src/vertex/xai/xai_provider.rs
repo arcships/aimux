@@ -1,11 +1,10 @@
 //! The Vertex AI xAI provider (xai/google-vertex-xai-provider.ts and its
 //! `-node` wrapper).
 
-use crate::openai_compatible::internal::{
-    CompatibleBodyRewrite, OpenAICompatibleChatModel, OpenAICompatibleProvider,
-    OpenAICompatibleProviderSettings, build,
+use crate::openai_compatible::{ChatSettings, OpenAICompatibleChatModel, OpenAICompatibleProvider};
+use crate::vertex::partner_provider::{
+    VertexXaiProviderSettings, partner_config, xai_request_body,
 };
-use crate::vertex::partner_provider::{VertexXaiProviderSettings, partner_parts};
 use aimux_provider::embedding_model::EmbeddingModel;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::image_model::ImageModel;
@@ -46,34 +45,20 @@ fn xai_usage(usage: Option<&Value>) -> Usage {
 pub fn create_google_vertex_xai(
     settings: VertexXaiProviderSettings,
 ) -> Result<VertexXaiProvider, AiMuxError> {
-    let (base_url, fetch_headers) = partner_parts(&settings, false)?;
+    let mut config = partner_config(settings, "googleVertex.xai", false, xai_request_body);
     let http = Regex::new(r"^https?://.*$").expect("valid URL pattern");
-    let provider = build(
-        OpenAICompatibleProviderSettings {
-            name: "googleVertex.xai".into(),
-            fetch: settings.fetch,
-            include_usage: Some(true),
-            supports_structured_outputs: Some(true),
-            supported_urls: Some(Arc::new(move || {
-                Box::pin(std::future::ready(SupportedUrls(
-                    std::iter::once(("image/*".to_string(), vec![http.clone()])).collect(),
-                )))
-            })),
-            convert_usage: Some(Arc::new(xai_usage)),
-            ..Default::default()
-        },
-        base_url,
-        aimux_provider_utils::ProviderHeaders::new(
-            aimux_provider_utils::Credential::None,
-            aimux_provider_utils::AuthScheme::Bearer,
-            Vec::new(),
-            None,
-        ),
-        Some(fetch_headers),
-        Some(CompatibleBodyRewrite::VertexXai),
-        crate::shared::aisdk_pins::GOOGLE_VERTEX_OPENAI_COMPATIBLE,
-    )?;
-    Ok(VertexXaiProvider(provider))
+    config.chat = ChatSettings {
+        include_usage: true,
+        supports_structured_outputs: true,
+        supported_urls: Some(Arc::new(move || {
+            Box::pin(std::future::ready(SupportedUrls(
+                std::iter::once(("image/*".to_string(), vec![http.clone()])).collect(),
+            )))
+        })),
+        convert_usage: Some(Arc::new(xai_usage)),
+        ..Default::default()
+    };
+    config.build().map(VertexXaiProvider)
 }
 
 /// The default Vertex xAI provider. Creating it reads nothing from the

@@ -1,13 +1,13 @@
 //! Voyage AI provider factory and configuration.
 
+use aimux_provider_utils::catalog::endpoints::voyage::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, TransformRequestBody};
 use std::sync::OnceLock;
 
 use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::{
     Credential, FetchFunction, HeaderMapOpt, ProviderHeaders, Resolvable, validate_base_url,
 };
-
-use crate::shared::{EndpointConfig, TransformRequestBody};
 
 use super::embedding::VoyageEmbeddingModel;
 use super::reranking::VoyageRerankingModel;
@@ -29,8 +29,6 @@ pub(super) fn voyage_failed_response_handler() -> aimux_provider_utils::Response
     })
 }
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.voyageai.com/v1";
-pub(crate) const API_KEY_ENV_VAR: &str = "VOYAGE_API_KEY";
 const DEFAULT_NAME: &str = "voyage";
 
 /// Settings of [`create_voyage`].

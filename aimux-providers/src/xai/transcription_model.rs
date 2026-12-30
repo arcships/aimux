@@ -27,7 +27,7 @@ use aimux_provider::transcription_model::{
 use aimux_provider_utils::{HttpBody, MultipartForm, media_type_to_extension};
 
 use super::options;
-use crate::shared::EndpointConfig;
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 
 /// An xAI transcription model. It has no model id: `model_id()` is `""`.
 pub struct XaiTranscriptionModel {

@@ -1,6 +1,5 @@
 //! OpenAI internal exports (`@ai-sdk/openai/internal`, `src/internal/index.ts`),
-//! consumed by the sibling hosted-OpenAI packages (`azure`, `codex`,
-//! `huggingface`).
+//! used by `azure` and `codex`.
 
 pub(crate) use super::chat::chat_language_model_options::{ChatOptionsProfile, parse_chat_options};
 pub(crate) use super::config::{

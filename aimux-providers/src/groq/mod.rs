@@ -21,9 +21,9 @@ mod transcription_model;
 mod transcription_model_options;
 
 pub use chat_language_model::GroqChatLanguageModel;
-#[cfg(test)]
-pub(crate) use chat_language_model::chat_test_stream;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use chat_language_model::chat_test_stream;
 pub use provider::{GroqProvider, GroqProviderSettings, create_groq, groq};
 pub use transcription_model::GroqTranscriptionModel;
 

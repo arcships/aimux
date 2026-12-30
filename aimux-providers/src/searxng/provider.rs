@@ -1,3 +1,5 @@
+use aimux_provider_utils::catalog::endpoints::searxng::BASE_URL_ENV_VAR;
+use aimux_provider_utils::provider_support::shared::{BaseUrl, EndpointConfig, HttpEndpoint};
 use std::sync::OnceLock;
 
 use aimux_provider::error::AiMuxError;
@@ -5,11 +7,8 @@ use aimux_provider_utils::{
     Credential, FetchFunction, HeaderMapOpt, ProviderHeaders, Resolvable, validate_base_url,
 };
 
-use crate::shared::{BaseUrl, EndpointConfig, HttpEndpoint};
-
 use super::search_model::SearxngSearchModel;
 
-const BASE_URL_ENV_VAR: &str = "SEARXNG_URL";
 const DEFAULT_NAME: &str = "searxng";
 
 /// Settings of [`create_searxng`].

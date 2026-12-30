@@ -10,12 +10,12 @@
 //! features). It returns `results[]` with `alternatives[]` containing
 //! `transcript` and `words[]` with timing offsets.
 
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, audio_input_to_base64};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::google::internal::{Namespace, google_failed_response_handler};
-use crate::shared::{EndpointConfig, audio_input_to_base64};
 use aimux_provider::error::AiMuxError;
 use aimux_provider::shared::Warning;
 use aimux_provider::transcription_model::{

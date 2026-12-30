@@ -1,6 +1,11 @@
 //! `mistral-provider.ts`: `createMistral`, `MistralProviderSettings` and
 //! the default `mistral` instance.
 
+use aimux_provider_utils::catalog::endpoints::mistral::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::catalog::pins::MISTRAL;
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, ModelListLimits, SupportedUrlsSource, list_data_models, package_fetch,
+};
 use std::sync::{Arc, OnceLock};
 
 use futures::future::BoxFuture;
@@ -15,14 +20,10 @@ use aimux_provider::speech_model::SpeechModel;
 use aimux_provider::transcription_model::TranscriptionModel;
 use aimux_provider_utils::{FetchFunction, HeaderMapOpt, Resolvable, validate_base_url};
 
-use crate::shared::{EndpointConfig, SupportedUrlsSource};
 use aimux_provider_utils::{Credential, ProviderHeaders};
 
 use super::error::mistral_failed_response_handler;
 use super::{MistralEmbeddingModel, MistralModel, MistralSpeechModel, MistralTranscriptionModel};
-
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.mistral.ai/v1";
-pub(crate) const API_KEY_ENV_VAR: &str = "MISTRAL_API_KEY";
 
 /// The URL patterns the chat model fetches itself (`supportedUrls` of the AI
 /// SDK's `MistralChatLanguageModel`): `https` PDFs.
@@ -93,17 +94,11 @@ pub fn create_mistral(settings: MistralProviderSettings) -> Result<MistralProvid
         Vec::new(),
         settings.headers,
     )
-    .with_user_agent(
-        crate::shared::aisdk_pins::MISTRAL.name,
-        crate::shared::aisdk_pins::MISTRAL.version,
-    );
+    .with_user_agent(MISTRAL.name, MISTRAL.version);
     Ok(MistralProvider {
         base_url,
         headers,
-        fetch: Some(crate::shared::package_fetch(
-            settings.fetch,
-            crate::shared::aisdk_pins::MISTRAL,
-        )),
+        fetch: Some(package_fetch(settings.fetch, MISTRAL)),
         generate_id: settings.generate_id,
     })
 }
@@ -228,7 +223,12 @@ impl ProviderDiscovery for MistralProvider {
     fn list_models(&self) -> BoxFuture<'_, Result<Vec<RuntimeModel>, AiMuxError>> {
         let config = self.model_config("models");
         Box::pin(async move {
-            crate::shared::list_data_models(&config, mistral_failed_response_handler()).await
+            list_data_models(
+                &config,
+                mistral_failed_response_handler(),
+                ModelListLimits::Read,
+            )
+            .await
         })
     }
 }

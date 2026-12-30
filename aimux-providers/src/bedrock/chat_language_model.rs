@@ -16,8 +16,6 @@ use super::map_finish_reason::map_finish_reason;
 use super::normalize_tool_call_id::normalize_tool_call_id;
 use super::options;
 use super::prepare_tools::{is_strict_schema_compatible, prepare_tools};
-use crate::shared::EndpointConfig;
-use crate::stream::{Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext, strict_error};
 use aimux_provider::ErrorCause;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::language_model::{LanguageModel, SupportedUrls};
@@ -28,6 +26,11 @@ use aimux_provider::stream_part::StreamPart;
 use aimux_provider::tool::{FunctionTool, RawToolCall, Tool};
 use aimux_provider::types::{
     FinishReason, FinishReasonUnified, ProviderMetadata, ResponseMetadata, Usage,
+};
+use aimux_provider_utils::provider_support::anthropic_tools::sanitize_json_schema;
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
+use aimux_provider_utils::provider_support::stream::{
+    Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext, strict_error, strict_guard,
 };
 use aimux_provider_utils::{
     HttpBody, Transformer, inject_json_instruction_into_messages, pipe_through,
@@ -248,7 +251,7 @@ impl LanguageModel for BedrockModel {
             },
         );
 
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
                 request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
@@ -1464,7 +1467,8 @@ pub fn build_request_body_checked(
         if !output_config.is_object() {
             *output_config = json!({});
         }
-        output_config["format"] = json!({"type":"json_schema", "schema":crate::anthropic::internal::sanitize_json_schema(schema.unwrap())});
+        output_config["format"] =
+            json!({"type":"json_schema", "schema":sanitize_json_schema(schema.unwrap())});
     }
     let tools = call.tools.as_deref().unwrap_or_default();
     let augmented_tools;

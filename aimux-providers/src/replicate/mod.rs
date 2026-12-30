@@ -15,6 +15,5 @@ mod provider;
 mod video_model;
 
 pub use image_model::ReplicateImageModel;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{ReplicateProvider, ReplicateProviderSettings, create_replicate, replicate};
 pub use video_model::ReplicateVideoModel;

@@ -1,5 +1,10 @@
 //! AssemblyAI transcription (STT) model.
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, POLL_INTERVAL_MS_KEY, PollStep, audio_input_to_bytes, is_poll_control_key,
+    json_error_code, namespaced_options, poll_interval_ms, poll_until, task_failed,
+    transcription_response, unsupported,
+};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -13,12 +18,6 @@ use aimux_provider::transcription_model::{
     TranscriptionSegment,
 };
 use aimux_provider_utils::HttpBody;
-
-use crate::shared::{
-    EndpointConfig, POLL_INTERVAL_MS_KEY, PollStep, audio_input_to_bytes, is_poll_control_key,
-    namespaced_options, poll_interval_ms, poll_until, task_failed, transcription_response,
-    unsupported,
-};
 
 /// The providerOptions key, read whatever the provider is named.
 pub(crate) const NAMESPACE: &str = "assemblyai";
@@ -49,7 +48,7 @@ fn assemblyai_error_parts(data: &Value) -> aimux_provider_utils::ProviderErrorPa
         message,
         provider_code: error
             .and_then(|value| value.get("code"))
-            .and_then(crate::shared::json_error_code),
+            .and_then(json_error_code),
     }
 }
 

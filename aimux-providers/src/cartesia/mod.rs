@@ -22,7 +22,6 @@ mod provider;
 mod speech_model;
 mod transcription_model;
 
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{CartesiaProvider, CartesiaProviderSettings, cartesia, create_cartesia};
 pub use speech_model::CartesiaSpeechModel;
 pub use transcription_model::CartesiaTranscriptionModel;

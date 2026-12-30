@@ -1,5 +1,7 @@
 //! Replicate provider factory and configuration.
 
+use aimux_provider_utils::catalog::endpoints::replicate::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use std::sync::OnceLock;
 
 use serde_json::Value;
@@ -10,13 +12,9 @@ use aimux_provider_utils::{
     validate_base_url,
 };
 
-use crate::shared::EndpointConfig;
-
 use super::image_model::ReplicateImageModel;
 use super::video_model::ReplicateVideoModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.replicate.com/v1";
-pub(crate) const API_KEY_ENV_VAR: &str = "REPLICATE_API_TOKEN";
 const DEFAULT_NAME: &str = "replicate";
 
 pub(super) fn replicate_failed_response_handler()

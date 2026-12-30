@@ -1,3 +1,6 @@
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, SearchOption, post_json_search,
+};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -6,8 +9,6 @@ use aimux_provider::error::AiMuxError;
 use aimux_provider::search_model::{
     SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
 };
-
-use crate::shared::{EndpointConfig, SearchOption, post_json_search};
 
 const MODEL_ID: &str = "firecrawl-search";
 

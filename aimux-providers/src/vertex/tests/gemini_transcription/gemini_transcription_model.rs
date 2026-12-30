@@ -10,9 +10,9 @@ use aimux_provider::transcription_model::{
 };
 use aimux_provider_utils::{HeaderMapOpt, Resolvable};
 
-use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use crate::test_support::mock_fetch::{Canned, RouteFetch};
 use crate::vertex::{VertexGeminiTranscriptionModel, VertexProviderSettings, create_google_vertex};
+use aimux_provider_utils::provider_support::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 
 const BASE_URL: &str = "https://us-central1-aiplatform.googleapis.com/v1beta1/projects/test-project/locations/us-central1/publishers/google";
 

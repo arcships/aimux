@@ -47,6 +47,53 @@ L1_FORBIDDEN_REEXPORTS = (
     ("aimux-providers", ("aimux_provider", "aimux_provider_utils", "aimux_core", "aimux_devtools")),
 )
 
+# Public paths retained when provider support and catalog data moved to utils.
+TRANSFORM_REQUEST_BODY = "provider_support::shared::TransformRequestBody"
+PROVIDER_UTILS_EXPORTS = {
+    "lib.rs": {
+        "impl_modality_provider", "impl_single_modality_provider", "test_support",
+        "provider_support::decision::DecisionProbabilitySource",
+        "catalog::package_descriptor", "catalog::package_descriptors", "catalog::package_ids",
+        "catalog::exchange_policy::exchange_policy", "catalog::exchange_policy::offline_provider_name",
+    },
+    "catalogue.rs": {"catalog::normalize_provider_name"},
+    "preset/mod.rs": {
+        f"catalog::preset::{name}" for name in (
+            "AuthMode", "DeriveSpec", "MediaOverlayKind", "ParamSpec", "PresetDescriptor",
+            "PresetEntry", "PresetSettings", "PresetUsageProfile", "entries", "lookup", "names",
+        )
+    },
+    "anthropic/mod.rs": {"provider_support::anthropic_tools::sanitize_json_schema"},
+    "minimax/mod.rs": {"catalog::endpoints::minimax::MINIMAX_CN_BASE_URL"},
+    "codex/mod.rs": {
+        TRANSFORM_REQUEST_BODY,
+        "catalog::endpoints::codex::CODEX_API_BASE_URL",
+        "catalog::endpoints::codex::CODEX_API_KEY_ENV_VAR",
+        "catalog::endpoints::codex::CODEX_OAUTH_TOKEN_URL",
+        "catalog::endpoints::codex::CODEX_SUBSCRIPTION_BASE_URL",
+    },
+    "anthropic_aws/mod.rs": {TRANSFORM_REQUEST_BODY},
+    "huggingface/mod.rs": {TRANSFORM_REQUEST_BODY},
+    "openai/config.rs": {TRANSFORM_REQUEST_BODY},
+    "openai_compatible/mod.rs": {TRANSFORM_REQUEST_BODY},
+    "voyage/mod.rs": {TRANSFORM_REQUEST_BODY},
+}
+
+
+def _provider_utils_export(path: str, statement: str) -> bool:
+    allowed = PROVIDER_UTILS_EXPORTS.get(path)
+    if not allowed or not statement.startswith("aimux_provider_utils::"):
+        return False
+    target = statement.removeprefix("aimux_provider_utils::").strip()
+    prefix, group, names = target.partition("{")
+    if not group:
+        return target in allowed
+    if not names.endswith("}"):
+        return False
+    items = names[:-1].strip().removesuffix(",").split(",")
+    return all(prefix + name.strip() in allowed for name in items)
+
+
 DEVTOOLS_GLOBAL_RE = re.compile(
     r"\b(RECORDER|SESSION_STORE|SESSION_INFERER|INFER_ENV_CHECKED|AIMUX_SESSION_INFER)\b"
     r"|\bstruct\s+TraceLayer\b"
@@ -216,6 +263,10 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
         )
     )
 
+    utils_id = workspace_by_name.get("aimux-provider-utils")
+    if utils_id and any(dep["name"] == "regex" for dep in pkg_by_id[utils_id]["dependencies"]):
+        errors.append("aimux-provider-utils must not directly depend on `regex`")
+
     # 5 & 7. aimux-core: no direct aimux-providers/reqwest, no non-dev tokio/net, no aimux-devtools.
     if "aimux-core" not in workspace_by_name:
         errors.append("workspace member `aimux-core` not found in cargo metadata")
@@ -290,6 +341,10 @@ def check_no_core_reexports(repo_root: Path) -> list[str]:
             raw_lines = path.read_text(encoding="utf-8").splitlines()
             stripped = "\n".join(line.split("//", 1)[0] for line in raw_lines)
             for stmt in PUB_USE_STMT_RE.finditer(stripped):
+                if crate_dir == "aimux-providers" and _provider_utils_export(
+                    path.relative_to(src_dir).as_posix(), stmt.group(1)
+                ):
+                    continue
                 if target_re.search(stmt.group(1)):
                     lineno = stripped.count("\n", 0, stmt.start()) + 1
                     errors.append(

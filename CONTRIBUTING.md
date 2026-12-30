@@ -86,7 +86,7 @@ aimux distinguishes three kinds of providers:
    (OpenAI, Anthropic, Google, Bedrock, …). Implement the full `convert`/model
    path and handle provider-specific differences.
 2. **OpenAI-compatible preset** — the majority. One row of
-   `aimux-providers/src/provider_registry.json` (base URL, key variable or
+   `aimux-provider-utils/src/catalog/provider_registry.json` (base URL, key variable or
    `auth: none`, optional URL variable and template parameters) that
    is embedded and parsed once into a runtime table. Create presets by name
    through `provider(name, ...)`. Vendors with behavior of their own get a package on

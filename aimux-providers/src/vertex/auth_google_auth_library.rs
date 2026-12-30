@@ -1,6 +1,7 @@
 //! Application default Google credentials and OAuth access-token generation.
 
 use aimux_provider::SourceError;
+use aimux_provider_utils::catalog::endpoints::vertex::TOKEN_URL;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -19,7 +20,6 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
-const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const CLOUD_SCOPE: &str = "https://www.googleapis.com/auth/cloud-platform";
 
 /// OAuth scopes, as a space-delimited string or an array.

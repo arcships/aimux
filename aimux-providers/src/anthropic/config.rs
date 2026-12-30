@@ -1,14 +1,8 @@
-//! The private per-model configuration every host of the Anthropic Messages
-//! API shares.
-//!
-//! This is the Rust shape of the object `createAnthropic` hands
-//! `AnthropicLanguageModel` (`{ provider, baseURL, headers, fetch,
-//! supportedUrls, ... }`). The first-party provider, Claude Platform on AWS and
-//! Anthropic on Vertex each build one; the model reads nothing else, so what
-//! differs between the hosts (endpoint, credentials, a signing transport, a
-//! body envelope) is data here, never a branch in the model. It has no getters
-//! for the credential or the settings that produced it.
+//! Configuration for the Anthropic Messages protocol.
 
+use aimux_provider_utils::provider_support::shared::{
+    Endpoint, ResolveEndpoint, TransformRequestBody,
+};
 use indexmap::IndexSet;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -24,106 +18,96 @@ use aimux_provider_utils::{
 };
 
 use super::language_model::RequestProfile;
+use super::language_model_options::options_name_of;
 use super::request_rewrite::{AnthropicBodyRewrite, AnthropicRequestUrl};
-pub use crate::shared::TransformRequestBody;
-use crate::shared::{Endpoint, ResolveEndpoint};
 
-/// Where a model's endpoint (base URL and provider headers) comes from.
-#[derive(Clone, Default)]
-pub(crate) enum AnthropicEndpoint {
-    /// The config's own `base_url` and `headers`.
-    #[default]
-    Fixed,
-    /// An endpoint the host resolves for every request (Anthropic on Vertex
-    /// AI, Claude Platform on AWS): the project, location, region or
-    /// credentials are only known when a call is made. The config's own
-    /// `base_url` and `headers` then only describe the model's static
-    /// identity. The host implements [`ResolveEndpoint`], so this crate's
-    /// Anthropic code never names the hosts (RFC-0046 §3.3).
+/// Source of the base URL and headers for a Messages request.
+#[derive(Clone)]
+pub enum AnthropicEndpoint {
+    Fixed {
+        base_url: String,
+        headers: ProviderHeaders,
+    },
+    /// Resolve the location and credentials for each request.
     Resolved(Arc<dyn ResolveEndpoint>),
-    /// An invalid base URL setting (`ANTHROPIC_BASE_URL`): every request
-    /// fails with this error before it is sent.
+    /// Report an invalid environment setting when a request is made.
     Invalid(AiMuxError),
 }
-
-/// Builds the host's error handler for non-2xx responses.
-pub(crate) type ErrorHandlerFn = fn() -> ResponseHandler<AiMuxError>;
 
 /// What a model needs to talk to the API (upstream `AnthropicConfig`). Built
 /// by the provider that owns the model; read by
 /// [`AnthropicMessagesModel`](super::AnthropicMessagesModel) and the files
 /// interface.
 #[derive(Clone)]
-pub(crate) struct AnthropicConfig {
+pub struct AnthropicConfig {
     /// The identity the model reports from `provider()`.
-    pub(crate) provider: String,
-    /// Provider headers (credential, `anthropic-version`, user headers),
-    /// resolved on every request.
-    pub(crate) headers: ProviderHeaders,
+    pub provider: String,
     /// Transport; `None` uses the process default, resolved per request.
-    pub(crate) fetch: Option<FetchFunction>,
+    pub fetch: Option<FetchFunction>,
     /// URLs the model fetches itself. Empty: the caller downloads them.
-    pub(crate) supported_urls: SupportedUrls,
+    pub supported_urls: SupportedUrls,
     /// Where the messages call goes.
-    pub(crate) build_request_url: AnthropicRequestUrl,
+    pub build_request_url: AnthropicRequestUrl,
     /// The host's rewrite of the finished request body, before
     /// `transform_request_body`.
-    pub(crate) body_rewrite: Option<AnthropicBodyRewrite>,
+    pub body_rewrite: Option<AnthropicBodyRewrite>,
     /// The user's request-body rewrite from the public settings.
-    pub(crate) transform_request_body: Option<TransformRequestBody>,
+    pub transform_request_body: Option<TransformRequestBody>,
     /// Structured outputs and their beta header.
-    pub(crate) supports_native_structured_output: bool,
+    pub supports_native_structured_output: bool,
     /// `strict` on tool definitions.
-    pub(crate) supports_strict_tools: bool,
+    pub supports_strict_tools: bool,
     /// Parses a failed response (aimux: the host's error shape).
-    pub(crate) failed_response_handler: ErrorHandlerFn,
-    /// The URL every endpoint path is appended to; also the origin
-    /// credentialed headers may be sent to.
-    pub(crate) base_url: String,
+    pub failed_response_handler: fn() -> ResponseHandler<AiMuxError>,
     /// The providerOptions key read in addition to `anthropic` and written
     /// on response metadata.
-    pub(crate) provider_options_name: String,
+    pub provider_options_name: String,
     /// Where `base_url` and `headers` of a request come from.
-    pub(crate) endpoint: AnthropicEndpoint,
+    pub endpoint: AnthropicEndpoint,
 }
 
 impl AnthropicConfig {
-    /// The configuration to use for one request: itself, or itself with the
-    /// endpoint the host resolves now.
-    ///
-    /// # Errors
-    ///
-    /// Returns the error of the host's setting or credential loading, for
-    /// instance `AiMuxError::LoadSetting` for an unset Vertex project.
-    pub(crate) async fn resolved(&self) -> Result<Self, AiMuxError> {
-        match &self.endpoint {
-            AnthropicEndpoint::Fixed => Ok(self.clone()),
-            AnthropicEndpoint::Invalid(error) => Err(error.clone()),
-            AnthropicEndpoint::Resolved(endpoint) => {
-                let Endpoint { base_url, headers } = endpoint.resolve().await?;
-                Ok(Self {
-                    base_url,
-                    headers: ProviderHeaders::bearer(Credential::None, Vec::new(), Some(headers)),
-                    endpoint: AnthropicEndpoint::Fixed,
-                    ..self.clone()
-                })
-            }
+    /// Configure a Messages endpoint. Hosted APIs can override URL construction,
+    /// request-body conversion, capabilities and error handling independently.
+    #[must_use]
+    pub fn new(provider: impl Into<String>, endpoint: AnthropicEndpoint) -> Self {
+        let provider = provider.into();
+        Self {
+            provider_options_name: options_name_of(&provider),
+            provider,
+            endpoint,
+            fetch: None,
+            supported_urls: SupportedUrls::default(),
+            build_request_url: AnthropicRequestUrl::Messages,
+            body_rewrite: None,
+            transform_request_body: None,
+            supports_native_structured_output: true,
+            supports_strict_tools: true,
+            failed_response_handler: super::error::anthropic_failed_response_handler,
         }
     }
 
-    /// The full URL of an endpoint path: `base_url` followed by `path`.
-    pub(crate) fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.base_url)
-    }
-
-    /// The URL of the messages call for a model.
-    pub(crate) fn messages_url(&self, model_id: &str, stream: bool) -> String {
-        self.build_request_url
-            .build(&self.base_url, model_id, stream)
+    pub(super) async fn resolved(&self) -> Result<ResolvedConfig<'_>, AiMuxError> {
+        let (base_url, headers) = match &self.endpoint {
+            AnthropicEndpoint::Fixed { base_url, headers } => (base_url.clone(), headers.clone()),
+            AnthropicEndpoint::Invalid(error) => return Err(error.clone()),
+            AnthropicEndpoint::Resolved(endpoint) => {
+                let Endpoint { base_url, headers } = endpoint.resolve().await?;
+                (
+                    base_url,
+                    ProviderHeaders::bearer(Credential::None, Vec::new(), Some(headers)),
+                )
+            }
+        };
+        Ok(ResolvedConfig {
+            config: self,
+            base_url,
+            headers,
+        })
     }
 
     /// What the request body builder needs to know about this host.
-    pub(crate) fn request_profile(&self) -> RequestProfile {
+    pub(super) fn request_profile(&self) -> RequestProfile {
         RequestProfile {
             options_name: self.provider_options_name.clone(),
             supports_native_structured_output: self.supports_native_structured_output,
@@ -132,8 +116,39 @@ impl AnthropicConfig {
     }
 
     /// The host's error handler.
-    pub(crate) fn failed_response_handler(&self) -> ResponseHandler<AiMuxError> {
+    pub(super) fn failed_response_handler(&self) -> ResponseHandler<AiMuxError> {
         (self.failed_response_handler)()
+    }
+
+    /// Run the host's body rewrite, then the user's.
+    pub(super) fn transform_body(&self, mut body: Value) -> Value {
+        if let Some(rewrite) = self.body_rewrite {
+            body = rewrite(body);
+        }
+        match &self.transform_request_body {
+            Some(transform) => transform(body),
+            None => body,
+        }
+    }
+}
+
+pub(super) struct ResolvedConfig<'a> {
+    config: &'a AnthropicConfig,
+    base_url: String,
+    headers: ProviderHeaders,
+}
+
+impl ResolvedConfig<'_> {
+    /// The full URL of an endpoint path: `base_url` followed by `path`.
+    pub(super) fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base_url)
+    }
+
+    /// The URL of the messages call for a model.
+    pub(super) fn messages_url(&self, model_id: &str, stream: bool) -> String {
+        self.config
+            .build_request_url
+            .build(&self.base_url, model_id, stream)
     }
 
     /// Resolve the provider headers, add the `anthropic-beta` header and
@@ -148,7 +163,7 @@ impl AnthropicConfig {
     /// Returns the error of the credential or header producer, for instance
     /// `AiMuxError::LoadApiKey` when no key was given and the environment
     /// variable is unset.
-    pub(crate) async fn request_headers(
+    pub(super) async fn request_headers(
         &self,
         call_headers: Option<&HashMap<String, String>>,
         betas: &IndexSet<String>,
@@ -193,7 +208,7 @@ impl AnthropicConfig {
 
     /// An exchange that inherits the operation's cancellation and recording
     /// context and carries this config's transport and credential origin.
-    pub(crate) fn http_request(
+    pub(super) fn http_request(
         &self,
         url: String,
         headers: Vec<(String, String)>,
@@ -203,20 +218,9 @@ impl AnthropicConfig {
     }
 
     /// Attach the transport and the credential origin to a request.
-    pub(crate) fn with_transport(&self, mut request: HttpRequest) -> HttpRequest {
-        request.fetch = self.fetch.clone();
+    pub(super) fn with_transport(&self, mut request: HttpRequest) -> HttpRequest {
+        request.fetch = self.config.fetch.clone();
         request.credentialed_origin = Some(self.base_url.clone());
         request
-    }
-
-    /// Run the host's body rewrite, then the user's.
-    pub(crate) fn transform_body(&self, mut body: Value) -> Value {
-        if let Some(rewrite) = self.body_rewrite {
-            body = rewrite.apply(body);
-        }
-        match &self.transform_request_body {
-            Some(transform) => transform(body),
-            None => body,
-        }
     }
 }

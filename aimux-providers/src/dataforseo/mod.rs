@@ -16,6 +16,5 @@
 mod provider;
 mod search_model;
 
-pub(crate) use provider::DEFAULT_BASE_URL;
 pub use provider::{DataforseoProvider, DataforseoProviderSettings, create_dataforseo, dataforseo};
 pub use search_model::DataforseoSearchModel;

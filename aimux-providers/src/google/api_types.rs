@@ -9,6 +9,7 @@
 
 #![allow(dead_code)]
 
+use aimux_provider_utils::provider_support::stream::deserialize_optional_cow;
 use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
@@ -132,11 +133,7 @@ pub struct TokenDetail {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamChunk<'a> {
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub response_id: Option<Cow<'a, str>>,
     #[serde(default, borrow)]
     pub candidates: Option<Vec<Candidate<StreamContentPart<'a>>>>,
@@ -147,11 +144,7 @@ pub struct StreamChunk<'a> {
     /// An error document sent inside the event stream.
     #[serde(default)]
     pub error: Option<super::error::GoogleError>,
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub model_version: Option<Cow<'a, str>>,
 }
 

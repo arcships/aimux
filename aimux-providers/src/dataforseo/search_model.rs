@@ -1,3 +1,6 @@
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, SearchOption, json_error_code, post_json_search,
+};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -6,8 +9,6 @@ use aimux_provider::error::AiMuxError;
 use aimux_provider::search_model::{
     SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
 };
-
-use crate::shared::{EndpointConfig, SearchOption, post_json_search};
 
 /// Fixed model id for the DataForSEO search model.
 const MODEL_ID: &str = "dataforseo-search";
@@ -27,9 +28,7 @@ fn dataforseo_failed_response_handler() -> aimux_provider_utils::ResponseHandler
                 .and_then(Value::as_str)
                 .unwrap_or("DataForSEO request failed")
                 .to_string(),
-            provider_code: data
-                .get("status_code")
-                .and_then(crate::shared::json_error_code),
+            provider_code: data.get("status_code").and_then(json_error_code),
         }
     })
 }

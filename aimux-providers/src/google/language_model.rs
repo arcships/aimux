@@ -2,6 +2,10 @@
 //! (`getArgs`) and the response parsing, used by both the Gemini API and
 //! Vertex AI providers.
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
+use aimux_provider_utils::provider_support::stream::{
+    Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext, decode_sse_event, strict_guard,
+};
 use std::borrow::Cow;
 use std::collections::HashSet;
 
@@ -40,8 +44,6 @@ use super::options::{GOOGLE, Namespace};
 use super::prepare_tools::prepare_all_tools;
 use super::prompt::GooglePrompt;
 use super::sanitize_response_json_schema::sanitize_response_json_schema;
-use crate::shared::EndpointConfig;
-use crate::stream::{Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext};
 
 /// A Google Gemini language model (the AI SDK's `GoogleLanguageModel`), used
 /// by both the Gemini API and Vertex AI providers.
@@ -288,7 +290,7 @@ impl LanguageModel for GoogleModel {
             },
         );
 
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
                 request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
@@ -794,10 +796,8 @@ impl Transformer for GoogleLanguageModelStream {
     fn transform(&mut self, item: Self::Input, controller: &mut Controller) {
         let event = match item {
             Ok(ref data) => {
-                let (raw, event) = crate::stream::decode_sse_event::<GoogleStreamEvent<'_>>(
-                    data,
-                    self.ctx.include_raw_chunks,
-                );
+                let (raw, event) =
+                    decode_sse_event::<GoogleStreamEvent<'_>>(data, self.ctx.include_raw_chunks);
                 if let Some(raw) = &raw {
                     self.ctx.raw(raw, controller);
                 }

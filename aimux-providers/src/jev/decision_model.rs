@@ -1,5 +1,6 @@
 //! TypeSafe / Jev decision models over the SystemOne wire protocol.
 
+use aimux_provider_utils::provider_support::shared::json_error_code;
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -14,11 +15,11 @@ use aimux_provider_utils::{
     normalize_headers, post_form_data_to_api, post_json_to_api,
 };
 
-use super::options::{NAMESPACE, parse_provider_options, prepare_images_and_state};
+use super::decision_api::{TypeSafeWireResponse, convert_typesafe_response};
+use super::options::{parse_provider_options, prepare_images_and_state};
 use super::provider::{JevConfig, TypeSafeEndpoint};
-use crate::decision::systemone::{
-    ResponseProfile, TypeSafeWireResponse, WireResponse, convert_response,
-    convert_typesafe_response, request_body_with_state,
+use aimux_provider_utils::provider_support::decision::systemone::{
+    ResponseProfile, WireResponse, convert_response, request_body_with_state,
 };
 
 /// Failed-response handler covering both `@ai-sdk/typesafe-ai` error envelopes
@@ -55,7 +56,7 @@ pub(crate) fn typesafe_failed_response_handler() -> ResponseHandler<AiMuxError> 
             .get("type")
             .or_else(|| error_obj.get("code"))
             .or_else(|| data.get("error_type"))
-            .and_then(crate::shared::json_error_code);
+            .and_then(json_error_code);
 
         ProviderErrorParts {
             message,
@@ -332,7 +333,6 @@ impl DecisionModel for TypeSafeAiDecisionModel {
         let raw = response.raw_value.unwrap_or(Value::Null);
         let response_headers = response.response_headers;
         let result = convert_typesafe_response(
-            NAMESPACE,
             &self.model_id,
             options,
             response.value,

@@ -9,6 +9,7 @@
 //! any id containing `-live`) stream over the Gemini Live WebSocket. Vertex
 //! reuses the options and the live stream loop below.
 
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, audio_input_to_base64};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -17,7 +18,6 @@ use super::transcription_model_options::{TranscriptionOptions, parse_offset_seco
 #[cfg(feature = "realtime")]
 use crate::google::get_realtime_base_url::live_web_socket_url;
 use crate::google::options::google_metadata;
-use crate::shared::{EndpointConfig, audio_input_to_base64};
 use aimux_provider::error::AiMuxError;
 use aimux_provider::transcription_model::{
     TranscriptionCallOptions, TranscriptionModel, TranscriptionResponse, TranscriptionResult,

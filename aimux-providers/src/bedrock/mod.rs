@@ -11,7 +11,7 @@
 //! gives one interface to every Bedrock-hosted model family (Anthropic Claude,
 //! Meta Llama, Mistral, Amazon Nova, ...), plus `invoke` for embeddings and
 //! images and the Agent Runtime `rerank` endpoint. Claude's native Messages
-//! protocol on AWS is a different package ([`crate::anthropic_aws`]) and the
+//! protocol on AWS is a separate package and the
 //! OpenAI-compatible Mantle endpoint is a preset; neither is served from here.
 //!
 //! Authentication is decided for each request, the way `createAmazonBedrock`
@@ -57,7 +57,6 @@ pub use embedding_model_options::{
     AmazonBedrockEmbeddingModelFamily, AmazonBedrockEmbeddingModelSettings,
 };
 pub use image_model::BedrockImageModel;
-pub(crate) use provider::BEARER_TOKEN_ENV_VAR;
 pub use provider::{
     AmazonBedrockProvider, AmazonBedrockProviderSettings, amazon_bedrock, create_amazon_bedrock,
 };

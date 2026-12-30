@@ -1,11 +1,12 @@
 //! Cartesia provider factory and configuration.
 
+use aimux_provider_utils::catalog::endpoints::cartesia::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 use serde_json::Value;
 
 use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::AuthScheme;
 
-use crate::shared::define_vendor_provider;
+use aimux_provider_utils::define_vendor_provider;
 
 use super::speech_model::CartesiaSpeechModel;
 use super::transcription_model::CartesiaTranscriptionModel;
@@ -17,8 +18,6 @@ const CARTESIA_API_VERSION: &str = "2026-03-01";
 /// The providerOptions key, read whatever the provider is named.
 pub(crate) const NAMESPACE: &str = "cartesia";
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.cartesia.ai";
-pub(crate) const API_KEY_ENV_VAR: &str = "CARTESIA_API_KEY";
 const DEFAULT_NAME: &str = "cartesia";
 
 pub(super) fn cartesia_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMuxError>

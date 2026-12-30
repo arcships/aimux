@@ -1,5 +1,6 @@
 //! Codex language model over the OpenAI Responses API.
 
+use aimux_provider_utils::provider_support::stream::strict_guard;
 use async_trait::async_trait;
 use futures::StreamExt;
 use serde_json::Value;
@@ -243,7 +244,7 @@ impl CodexModel {
             options.strict_stream == Some(true),
         )?;
 
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream,
                 request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),

@@ -1,5 +1,6 @@
 //! The Azure Speech REST protocol (azure-speech-transcription-model.ts).
 
+use aimux_provider_utils::provider_support::shared::audio_input_to_bytes;
 use std::collections::HashSet;
 
 use aimux_provider::error::AiMuxError;
@@ -15,7 +16,6 @@ use super::options::NAMESPACE;
 use super::speech_transcription_model_options::Timestamps;
 use super::transcription_model_options::{AzureOptions, speech_model_name};
 use crate::openai::internal::OpenAIModelConfig;
-use crate::shared::audio_input_to_bytes;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -16,7 +16,6 @@ pub(crate) mod options;
 mod provider;
 
 pub use image_model::LumaImageModel;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{LumaProvider, LumaProviderSettings, create_luma, luma};
 
 #[cfg(test)]

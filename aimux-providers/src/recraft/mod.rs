@@ -18,5 +18,4 @@ mod image_model;
 mod provider;
 
 pub use image_model::RecraftImageModel;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{RecraftProvider, RecraftProviderSettings, create_recraft, recraft};

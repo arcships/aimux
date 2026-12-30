@@ -1,13 +1,12 @@
 //! Hume provider factory and configuration.
 
 use aimux_provider_utils::AuthScheme;
+use aimux_provider_utils::catalog::endpoints::hume::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 
-use crate::shared::define_vendor_provider;
+use aimux_provider_utils::define_vendor_provider;
 
 use super::speech_model::HumeSpeechModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.hume.ai";
-pub(crate) const API_KEY_ENV_VAR: &str = "HUME_API_KEY";
 const DEFAULT_NAME: &str = "hume";
 
 define_vendor_provider! {

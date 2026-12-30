@@ -1,5 +1,6 @@
 //! Replicate video generation model.
 
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, task_failed, video_response};
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
@@ -9,8 +10,6 @@ use aimux_provider::video_model::{
     VideoCallOptions, VideoData, VideoFile, VideoModel, VideoOperationStart, VideoOperationStatus,
     VideoResult,
 };
-
-use crate::shared::{EndpointConfig, task_failed, video_response};
 
 use super::provider::replicate_failed_response_handler;
 

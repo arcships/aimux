@@ -1,11 +1,10 @@
 use aimux_provider_utils::AuthScheme;
+use aimux_provider_utils::catalog::endpoints::exa_ai::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 
-use crate::shared::define_vendor_provider;
+use aimux_provider_utils::define_vendor_provider;
 
 use super::search_model::ExaAiSearchModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.exa.ai";
-pub(crate) const API_KEY_ENV_VAR: &str = "EXA_API_KEY";
 const DEFAULT_NAME: &str = "exa_ai";
 
 define_vendor_provider! {

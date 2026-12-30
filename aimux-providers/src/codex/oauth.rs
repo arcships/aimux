@@ -1,5 +1,6 @@
 //! Codex OAuth token types and stateless refresh helpers (RFC-0018).
 
+use aimux_provider_utils::catalog::endpoints::codex::CODEX_OAUTH_TOKEN_URL;
 use serde_json::{Value, json};
 
 use aimux_provider::error::AiMuxError;
@@ -7,9 +8,6 @@ use aimux_provider_utils::HttpRequest;
 
 use super::CodexTokens;
 use crate::openai::internal::openai_failed_response_handler;
-
-/// OAuth token endpoint used by [`codex_refresh`] (RFC-0018 §2 V3).
-pub const CODEX_OAUTH_TOKEN_URL: &str = "https://auth.openai.com/oauth/token";
 
 /// Stateless OAuth token-refresh helper for the Codex subscription channel
 /// (RFC-0018 §3.2). Performs one `POST auth.openai.com/oauth/token` call and

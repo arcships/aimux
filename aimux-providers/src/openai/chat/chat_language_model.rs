@@ -19,6 +19,11 @@ use aimux_provider::shared::{SharedProviderOptions, provider_namespace};
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::tool::{FunctionTool, RawToolCall, Tool};
 use aimux_provider::types::{FinishReason, ReasoningEffort, Usage, Warning};
+use aimux_provider_utils::provider_support::stream::{
+    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
+    FINISH_OTHER, SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta, decode_sse_event,
+    strict_guard,
+};
 use aimux_provider_utils::{HttpRequest, SseFrame, Transformer, pipe_through};
 use async_trait::async_trait;
 use futures::StreamExt;
@@ -35,10 +40,6 @@ use crate::openai::language_model_capabilities::{
     ModelCapabilities, SystemMessageMode, get_model_capabilities,
 };
 use crate::openai::normalize_json_schema::normalize_json_schema;
-use crate::stream::{
-    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
-    FINISH_OTHER, SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta,
-};
 
 /// An OpenAI chat-completions language model.
 ///
@@ -416,7 +417,7 @@ pub(crate) async fn execute_stream(
     let events = futures::stream::iter(first_event).chain(sse_stream);
     let stream = pipe_through(events, transformer);
 
-    Ok(crate::stream::strict_guard(
+    Ok(strict_guard(
         StreamResult {
             stream: Box::pin(stream),
             request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
@@ -460,8 +461,8 @@ pub(crate) struct OpenAIChatStream {
 
 /// A chat stream with an empty request context and tool-call ids from
 /// `generate_id`, for tests that drive it chunk by chunk.
-#[cfg(test)]
-pub(crate) fn chat_test_stream(
+#[cfg(feature = "test-support")]
+pub fn chat_test_stream(
     generate_id: std::sync::Arc<dyn Fn() -> String + Send + Sync>,
 ) -> impl Transformer<Input = Result<Value, AiMuxError>, Output = StreamPart> {
     struct TestStream(OpenAIChatStream);
@@ -515,10 +516,9 @@ impl Transformer for OpenAIChatStream {
         controller: &mut Controller,
     ) {
         let (raw, chunk) = match event {
-            Ok(SseFrame::Data(ref data)) => crate::stream::decode_sse_event::<StreamChunk<'_>>(
-                data,
-                self.ctx.include_raw_chunks,
-            ),
+            Ok(SseFrame::Data(ref data)) => {
+                decode_sse_event::<StreamChunk<'_>>(data, self.ctx.include_raw_chunks)
+            }
             Ok(SseFrame::Done) => {
                 self.sse_end = SseStreamEnd::Done;
                 return;

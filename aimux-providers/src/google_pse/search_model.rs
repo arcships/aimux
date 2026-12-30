@@ -1,3 +1,8 @@
+use aimux_provider_utils::catalog::endpoints::google_pse::CX_ENV_VAR;
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, SearchOption, get_query_search_with_exchange, namespaced_options,
+    nested_error_response_handler,
+};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::Value;
@@ -9,21 +14,15 @@ use aimux_provider::search_model::{
 use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider_utils::Credential;
 
-use crate::shared::{
-    EndpointConfig, SearchOption, get_query_search_with_exchange, namespaced_options,
-};
-
 /// The providerOptions key, read whatever the provider is named.
 pub(crate) const NAMESPACE: &str = "google_pse";
 
 /// Fixed model ID for the Google PSE search model.
 const MODEL_ID: &str = "google-pse-search";
 
-const CX_ENV_VAR: &str = "GOOGLE_CSE_ID";
-
 /// Google PSE error response structure: `{ "error": { "code", "message" } }`.
 fn google_pse_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMuxError> {
-    crate::shared::nested_error_response_handler("Google PSE request failed")
+    nested_error_response_handler("Google PSE request failed")
 }
 
 /// Resolve the `cx` (search-engine ID): the `cx` setting, then

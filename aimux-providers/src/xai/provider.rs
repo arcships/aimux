@@ -1,5 +1,10 @@
 //! The xAI provider factory and default instance (`xai-provider.ts`).
 
+use aimux_provider_utils::catalog::endpoints::xai::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::catalog::pins::XAI;
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, ModelListLimits, list_data_models, package_fetch,
+};
 use std::sync::{Arc, OnceLock};
 
 use aimux_provider::embedding_model::EmbeddingModel;
@@ -14,14 +19,10 @@ use aimux_provider::video_model::VideoModel;
 use aimux_provider_utils::{FetchFunction, HeaderMapOpt, Resolvable};
 use futures::future::BoxFuture;
 
-use crate::shared::EndpointConfig;
 use aimux_provider_utils::{Credential, ProviderHeaders};
 
 use super::error::xai_failed_response_handler;
 use super::{XaiResponsesModel, XaiSpeechModel, XaiTranscriptionModel, XaiVideoModel};
-
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.x.ai/v1";
-pub(crate) const API_KEY_ENV_VAR: &str = "XAI_API_KEY";
 
 /// Settings of [`create_xai`] (the AI SDK's `XaiProviderSettings`).
 ///
@@ -90,14 +91,8 @@ pub fn create_xai(settings: XAIProviderSettings) -> Result<XAIProvider, AiMuxErr
             Vec::new(),
             settings.headers,
         )
-        .with_user_agent(
-            crate::shared::aisdk_pins::XAI.name,
-            crate::shared::aisdk_pins::XAI.version,
-        ),
-        fetch: Some(crate::shared::package_fetch(
-            settings.fetch,
-            crate::shared::aisdk_pins::XAI,
-        )),
+        .with_user_agent(XAI.name, XAI.version),
+        fetch: Some(package_fetch(settings.fetch, XAI)),
         #[cfg(feature = "realtime")]
         web_socket: settings.web_socket,
     })
@@ -230,7 +225,12 @@ impl ProviderDiscovery for XAIProvider {
     fn list_models(&self) -> BoxFuture<'_, Result<Vec<RuntimeModel>, AiMuxError>> {
         let config = self.model_config("models");
         Box::pin(async move {
-            crate::shared::list_data_models(&config, xai_failed_response_handler()).await
+            list_data_models(
+                &config,
+                xai_failed_response_handler(),
+                ModelListLimits::Read,
+            )
+            .await
         })
     }
 }

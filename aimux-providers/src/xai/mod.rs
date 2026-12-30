@@ -25,7 +25,6 @@ mod supports_reasoning_effort;
 mod transcription_model;
 mod video_model;
 
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{XAIProvider, XAIProviderSettings, create_xai, xai};
 pub use responses::XaiResponsesModel;
 pub use speech_model::XaiSpeechModel;

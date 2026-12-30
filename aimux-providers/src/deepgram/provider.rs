@@ -1,13 +1,13 @@
 //! The Deepgram provider (`deepgram-provider.ts`).
 
 use aimux_provider_utils::AuthScheme;
+use aimux_provider_utils::catalog::endpoints::deepgram::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::catalog::pins::DEEPGRAM;
 
-use crate::shared::define_vendor_provider;
+use aimux_provider_utils::define_vendor_provider;
 
 use super::transcription_model::DeepgramTranscriptionModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.deepgram.com";
-pub(crate) const API_KEY_ENV_VAR: &str = "DEEPGRAM_API_KEY";
 const DEFAULT_NAME: &str = "deepgram";
 
 define_vendor_provider! {
@@ -21,7 +21,7 @@ define_vendor_provider! {
     default_name: DEFAULT_NAME,
     auth: AuthScheme::Scheme("Token"),
     extra_headers: Vec::new(),
-    package: Some(crate::shared::aisdk_pins::DEEPGRAM),
+    package: Some(DEEPGRAM),
 }
 
 impl DeepgramProvider {

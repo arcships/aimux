@@ -30,6 +30,9 @@
 //! function — only the shared framework is extracted. The provider tool output
 //! items map to content parts in `provider_tool_content`.
 
+use aimux_provider_utils::provider_support::stream::{
+    Controller, Emit, FINISH_ERROR, StreamContext, strict_guard,
+};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::pin::Pin;
 
@@ -65,7 +68,6 @@ use crate::openai::responses::responses_language_model_options::{
     ResponsesNamespace, openai_option,
 };
 use crate::openai::responses::responses_prepare_tools::prepare_responses_tools_for;
-use crate::stream::{Controller, Emit, FINISH_ERROR, StreamContext};
 
 /// An OpenAI Responses API language model.
 ///
@@ -327,7 +329,7 @@ impl LanguageModel for OpenAIResponsesModel {
             prompt_approval_tool_call_ids(options),
         )?;
 
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream,
                 request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),

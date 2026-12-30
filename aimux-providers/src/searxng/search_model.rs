@@ -1,3 +1,4 @@
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, get_query_search};
 use async_trait::async_trait;
 use serde::Deserialize;
 
@@ -5,8 +6,6 @@ use aimux_provider::error::AiMuxError;
 use aimux_provider::search_model::{
     SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
 };
-
-use crate::shared::{EndpointConfig, get_query_search};
 
 /// Fixed model ID for the SearXNG search model.
 const MODEL_ID: &str = "searxng-search";

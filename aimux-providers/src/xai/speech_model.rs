@@ -7,6 +7,7 @@
 //! `withTimestamps` it is a JSON envelope carrying base64 audio plus
 //! character-level timings.
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use indexmap::IndexMap;
 use serde::Deserialize;
@@ -20,7 +21,6 @@ use aimux_provider::speech_model::{
 };
 
 use super::options::{self, xai_metadata};
-use crate::shared::EndpointConfig;
 
 /// An xAI speech model. It has no model id: `model_id()` is `""`.
 pub struct XaiSpeechModel {

@@ -2,6 +2,7 @@
 
 #![allow(dead_code)]
 
+use aimux_provider_utils::provider_support::stream::deserialize_optional_cow;
 use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
@@ -330,37 +331,17 @@ pub struct MessageStartData {
 
 #[derive(Debug, Deserialize)]
 pub struct DeltaBlock<'a> {
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub text: Option<Cow<'a, str>>,
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub partial_json: Option<Cow<'a, str>>,
     /// `thinking_delta` payload — incremental reasoning text.
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub thinking: Option<Cow<'a, str>>,
     /// `signature_delta` payload — incremental signature text.
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub signature: Option<Cow<'a, str>>,
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub content: Option<Cow<'a, str>>,
     #[serde(default)]
     pub citation: Option<Value>,

@@ -19,6 +19,9 @@ use aimux_provider::types::{
     FinishReason, FinishReasonUnified, InputTokenUsage, OutputTokenUsage, ResponseMetadata, Usage,
     Warning,
 };
+use aimux_provider_utils::provider_support::stream::{
+    Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext, strict_guard,
+};
 use aimux_provider_utils::{HttpRequest, Transformer, pipe_through};
 use async_trait::async_trait;
 use futures::StreamExt;
@@ -28,7 +31,6 @@ use serde_json::{Map, Value, json};
 use crate::openai::chat::map_finish_reason::parse_finish_reason;
 use crate::openai::config::OpenAIModelConfig;
 use crate::openai::{openai_failed_response_handler, openai_stream_error};
-use crate::stream::{Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext};
 
 /// The native provider's `/completions` model.
 #[derive(Clone)]
@@ -467,7 +469,7 @@ impl LanguageModel for OpenAICompletionModel {
                 ..OpenAICompletionStream::default()
             },
         );
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
                 request: Some(RequestInfo { body: Some(body) }),

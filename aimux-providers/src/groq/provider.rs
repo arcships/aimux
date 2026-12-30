@@ -1,6 +1,11 @@
 //! `groq-provider.ts`: `createGroq`, `GroqProviderSettings` and the default
 //! `groq` instance.
 
+use aimux_provider_utils::catalog::endpoints::groq::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::catalog::pins::GROQ;
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, ModelListLimits, list_data_models, package_fetch,
+};
 use std::sync::{Arc, OnceLock};
 
 use futures::future::BoxFuture;
@@ -14,13 +19,10 @@ use aimux_provider::provider::{Provider, ProviderDiscovery};
 use aimux_provider::transcription_model::TranscriptionModel;
 use aimux_provider_utils::{FetchFunction, HeaderMapOpt, Resolvable, validate_base_url};
 
-use crate::shared::EndpointConfig;
 use aimux_provider_utils::{Credential, ProviderHeaders};
 
 use super::{GroqChatLanguageModel, GroqTranscriptionModel};
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.groq.com/openai/v1";
-pub(crate) const API_KEY_ENV_VAR: &str = "GROQ_API_KEY";
 const DEFAULT_NAME: &str = "groq";
 
 /// Settings of [`create_groq`] (the AI SDK's `GroqProviderSettings`).
@@ -77,14 +79,8 @@ pub fn create_groq(settings: GroqProviderSettings) -> Result<GroqProvider, AiMux
             Vec::new(),
             settings.headers,
         )
-        .with_user_agent(
-            crate::shared::aisdk_pins::GROQ.name,
-            crate::shared::aisdk_pins::GROQ.version,
-        ),
-        fetch: Some(crate::shared::package_fetch(
-            settings.fetch,
-            crate::shared::aisdk_pins::GROQ,
-        )),
+        .with_user_agent(GROQ.name, GROQ.version),
+        fetch: Some(package_fetch(settings.fetch, GROQ)),
     })
 }
 
@@ -182,8 +178,12 @@ impl ProviderDiscovery for GroqProvider {
     fn list_models(&self) -> BoxFuture<'_, Result<Vec<RuntimeModel>, AiMuxError>> {
         let config = self.model_config("models");
         Box::pin(async move {
-            crate::shared::list_data_models(&config, super::error::groq_failed_response_handler())
-                .await
+            list_data_models(
+                &config,
+                super::error::groq_failed_response_handler(),
+                ModelListLimits::Read,
+            )
+            .await
         })
     }
 }

@@ -1,3 +1,5 @@
+use aimux_provider_utils::catalog::endpoints::google_pse::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use std::sync::OnceLock;
 
 use aimux_provider::error::AiMuxError;
@@ -6,12 +8,8 @@ use aimux_provider_utils::{
     validate_base_url,
 };
 
-use crate::shared::EndpointConfig;
-
 use super::search_model::GooglePseSearchModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://www.googleapis.com/customsearch/v1";
-pub(crate) const API_KEY_ENV_VAR: &str = "GOOGLE_API_KEY";
 const DEFAULT_NAME: &str = "google_pse";
 
 /// Settings of [`create_google_pse`].

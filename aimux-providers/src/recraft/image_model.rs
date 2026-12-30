@@ -1,5 +1,9 @@
 //! Recraft image generation model.
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, POLL_INTERVAL_MS_KEY, image_response, message_type_error_response_handler,
+    namespaced_options, poll_interval_ms, retry_download, unsupported,
+};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -9,13 +13,8 @@ use aimux_provider::error::AiMuxError;
 use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs, ImageResult};
 use aimux_provider_utils::HttpRequest;
 
-use crate::shared::{
-    EndpointConfig, POLL_INTERVAL_MS_KEY, image_response, namespaced_options, poll_interval_ms,
-    retry_download, unsupported,
-};
-
 fn recraft_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMuxError> {
-    crate::shared::message_type_error_response_handler()
+    message_type_error_response_handler()
 }
 
 /// Milliseconds between two attempts to download a generated image

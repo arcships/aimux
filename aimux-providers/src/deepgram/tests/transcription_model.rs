@@ -19,8 +19,8 @@ use aimux_provider::transcription_model::{
 use aimux_provider_utils::{HeaderMapOpt, Resolvable};
 
 use crate::deepgram::{DeepgramProviderSettings, DeepgramTranscriptionModel, create_deepgram};
-use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
+use aimux_provider_utils::provider_support::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 
 const LISTEN_URL: &str = "https://api.deepgram.com/v1/listen";
 

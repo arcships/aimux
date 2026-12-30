@@ -1,4 +1,3 @@
-use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use crate::test_support::mock_fetch::{Canned, RouteFetch};
 use crate::vertex::{VertexImageModel, VertexProviderSettings, create_google_vertex};
 use aimux_provider::error::AiMuxError;
@@ -7,6 +6,7 @@ use aimux_provider::image_model::{
 };
 use aimux_provider::provider::Provider;
 use aimux_provider::shared::{AspectRatio, SharedProviderOptions, Size};
+use aimux_provider_utils::provider_support::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use aimux_provider_utils::{HeaderMapOpt, Resolvable};
 use serde_json::{Value, json};
 use std::sync::Arc;

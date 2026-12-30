@@ -1,5 +1,6 @@
 //! Multipart creation and asynchronous status for compatible `/videos` gateways.
 
+use aimux_provider_utils::provider_support::shared::{retry_download, task_failed};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -15,7 +16,6 @@ use aimux_provider_utils::{HttpBody, HttpRequest, MultipartForm};
 use super::super::CompatModelConfig;
 use super::super::provider::RequestHeaders;
 use super::super::utils::to_camel_case;
-use crate::shared::{retry_download, task_failed};
 
 /// How long a failed result download waits before its next attempt.
 const DOWNLOAD_RETRY_INTERVAL: Duration = Duration::from_millis(500);
@@ -577,8 +577,7 @@ mod tests {
                 headers: ProviderHeaders::bearer(Credential::None, Vec::new(), None),
                 fetch_headers: None,
                 fetch: None,
-                body_rewrite: None,
-                transform_request_body: None,
+                body_rewrite: Default::default(),
                 chat: ChatSettings::default(),
             },
         )

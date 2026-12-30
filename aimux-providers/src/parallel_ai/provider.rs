@@ -1,6 +1,13 @@
 //! Parallel provider settings, factory and provider object
 //! (`parallel-provider.ts`).
 
+use aimux_provider_utils::catalog::endpoints::parallel_ai::{
+    API_KEY_ENV_VAR, DEFAULT_DECISIONS_BASE_URL, DEFAULT_SEARCH_BASE_URL,
+};
+use aimux_provider_utils::catalog::pins::PARALLEL;
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, debug_vendor_settings, package_fetch,
+};
 use std::sync::OnceLock;
 
 use aimux_provider::error::AiMuxError;
@@ -9,17 +16,6 @@ use aimux_provider_utils::{
     validate_base_url,
 };
 
-use crate::shared::aisdk_pins::PARALLEL;
-use crate::shared::{EndpointConfig, debug_vendor_settings};
-
-/// Default Parallel Search base URL (`POST {base_url}/v1/search`).
-pub(crate) const DEFAULT_SEARCH_BASE_URL: &str = "https://api.parallel.ai";
-/// Default Parallel Decisions API root (`POST {base_url}/decisions`), matching
-/// `@ai-sdk/parallel@3.0.26`.
-pub(crate) const DEFAULT_DECISIONS_BASE_URL: &str = "https://api.parallel.ai/v1";
-/// Package descriptor default base URL (`default_method = SearchModel`).
-pub(crate) const DEFAULT_BASE_URL: &str = DEFAULT_SEARCH_BASE_URL;
-pub(crate) const API_KEY_ENV_VAR: &str = "PARALLEL_API_KEY";
 const DEFAULT_NAME: &str = "parallel_ai";
 
 /// Endpoint paths under each modality's base URL.
@@ -135,7 +131,7 @@ impl ParallelAiProvider {
             name,
             base_url,
             headers,
-            fetch: Some(crate::shared::package_fetch(fetch, PARALLEL)),
+            fetch: Some(package_fetch(fetch, PARALLEL)),
         }
     }
 

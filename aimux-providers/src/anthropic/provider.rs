@@ -1,5 +1,10 @@
 //! `createAnthropic` and the provider (`anthropic-provider.ts`).
 
+use aimux_provider_utils::catalog::endpoints::anthropic::{
+    API_KEY_ENV_VAR, BASE_URL_ENV_VAR, DEFAULT_BASE_URL,
+};
+use aimux_provider_utils::catalog::pins::ANTHROPIC;
+use aimux_provider_utils::provider_support::shared::package_fetch;
 use std::sync::{Arc, OnceLock};
 
 use futures::future::BoxFuture;
@@ -21,12 +26,9 @@ use aimux_provider_utils::{AuthScheme, Credential};
 
 use super::config::{AnthropicConfig, AnthropicEndpoint};
 use super::language_model_options;
-use super::request_rewrite::AnthropicRequestUrl;
 use super::{AnthropicFiles, AnthropicMessagesModel, AnthropicSkills};
 
 const API_ORIGIN: &str = "https://api.anthropic.com";
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.anthropic.com/v1";
-pub(crate) const API_KEY_ENV_VAR: &str = "ANTHROPIC_API_KEY";
 const API_VERSION: &str = "2023-06-01";
 const DEFAULT_NAME: &str = "anthropic.messages";
 
@@ -128,7 +130,7 @@ pub fn create_anthropic(
 ) -> Result<AnthropicProvider, AiMuxError> {
     let base_url = aimux_provider_utils::base_url_setting(
         settings.base_url.as_deref(),
-        "ANTHROPIC_BASE_URL",
+        BASE_URL_ENV_VAR,
         DEFAULT_BASE_URL,
         normalize_base_url,
     )?;
@@ -165,14 +167,8 @@ pub fn create_anthropic(
             vec![("anthropic-version".to_string(), API_VERSION.to_string())],
             settings.headers,
         )
-        .with_user_agent(
-            crate::shared::aisdk_pins::ANTHROPIC.name,
-            crate::shared::aisdk_pins::ANTHROPIC.version,
-        ),
-        fetch: Some(crate::shared::package_fetch(
-            settings.fetch,
-            crate::shared::aisdk_pins::ANTHROPIC,
-        )),
+        .with_user_agent(ANTHROPIC.name, ANTHROPIC.version),
+        fetch: Some(package_fetch(settings.fetch, ANTHROPIC)),
         supported_urls: supported_urls(),
         generate_id: settings.generate_id,
     })
@@ -205,26 +201,18 @@ pub struct AnthropicProvider {
 impl AnthropicProvider {
     /// The model configuration reporting `provider` as its identity.
     pub(super) fn model_config(&self, provider: String) -> AnthropicConfig {
-        let base_url = self.base_url.clone().unwrap_or_default();
+        let endpoint = match &self.base_url {
+            Ok(url) => AnthropicEndpoint::Fixed {
+                base_url: url.clone(),
+                headers: self.headers.clone(),
+            },
+            Err(error) => AnthropicEndpoint::Invalid(error.clone()),
+        };
         AnthropicConfig {
-            provider,
-            headers: self.headers.clone(),
             fetch: self.fetch.clone(),
             supported_urls: self.supported_urls.clone(),
-            transform_request_body: None,
-            base_url,
             provider_options_name: language_model_options::options_name_of(&self.name),
-            build_request_url: AnthropicRequestUrl::Messages,
-            body_rewrite: None,
-            supports_native_structured_output: true,
-            supports_strict_tools: true,
-            failed_response_handler: super::error::anthropic_failed_response_handler,
-            // Every request resolves its configuration first; an invalid
-            // `ANTHROPIC_BASE_URL` fails it there.
-            endpoint: match &self.base_url {
-                Ok(_) => AnthropicEndpoint::Fixed,
-                Err(error) => AnthropicEndpoint::Invalid(error.clone()),
-            },
+            ..AnthropicConfig::new(provider, endpoint)
         }
     }
 
@@ -344,7 +332,7 @@ impl ProviderDiscovery for AnthropicProvider {
 pub(crate) async fn list_models_once(
     config: &AnthropicConfig,
 ) -> Result<Vec<RuntimeModel>, AiMuxError> {
-    let config = &config.resolved().await?;
+    let endpoint = config.resolved().await?;
     #[derive(serde::Deserialize)]
     struct Resp {
         #[serde(default)]
@@ -357,12 +345,12 @@ pub(crate) async fn list_models_once(
         display_name: Option<String>,
     }
 
-    let headers = config
+    let headers = endpoint
         .request_headers(None, &indexmap::IndexSet::new(), &[])
         .await?;
     let resp = aimux_provider_utils::get_from_api(
-        config.with_transport(aimux_provider_utils::HttpRequest {
-            url: config.url("/models"),
+        endpoint.with_transport(aimux_provider_utils::HttpRequest {
+            url: endpoint.url("/models"),
             headers,
             ..Default::default()
         }),

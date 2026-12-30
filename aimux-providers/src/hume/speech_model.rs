@@ -1,5 +1,8 @@
 //! Hume speech (TTS) model.
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, json_error_code, namespaced_options, speech_response, unsupported,
+};
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
@@ -8,8 +11,6 @@ use aimux_provider::shared::{SharedProviderOptions, Warning};
 use aimux_provider::speech_model::{
     AudioData, SpeechCallOptions, SpeechModel, SpeechRequest, SpeechResult,
 };
-
-use crate::shared::{EndpointConfig, namespaced_options, speech_response, unsupported};
 
 /// The providerOptions key, read whatever the provider is named.
 pub(crate) const NAMESPACE: &str = "hume";
@@ -41,7 +42,7 @@ fn hume_error_parts(data: &Value) -> aimux_provider_utils::ProviderErrorParts {
         provider_code: data
             .get("code")
             .or_else(|| error.and_then(|value| value.get("code")))
-            .and_then(crate::shared::json_error_code),
+            .and_then(json_error_code),
     }
 }
 

@@ -8,6 +8,7 @@
 //! credential origin is the one of each request's own URL, so the transport
 //! refuses to send credentialed headers to any other origin after a redirect.
 
+use aimux_provider_utils::catalog::endpoints::azure::AZURE_RESOURCE_NAME_ENV_VAR;
 use std::collections::HashMap;
 
 use serde_json::Value;
@@ -21,9 +22,6 @@ use aimux_provider_utils::{
 };
 
 use super::responses::ResponsesProfile;
-
-/// The environment variable Azure reads its resource name from.
-const AZURE_RESOURCE_NAME_ENV_VAR: &str = "AZURE_RESOURCE_NAME";
 
 /// What the AI SDK's `getAzureOpenAIBaseURLInfo` derives from a base URL.
 #[derive(Debug, Clone, Copy)]
@@ -178,7 +176,7 @@ impl OpenAIUrl {
     }
 }
 
-pub use crate::shared::TransformRequestBody;
+pub use aimux_provider_utils::provider_support::shared::TransformRequestBody;
 
 /// What a model needs to talk to the API. Built by the provider that owns the
 /// model: `OpenAIProvider`, Azure, Codex and the Hugging Face chat extension.

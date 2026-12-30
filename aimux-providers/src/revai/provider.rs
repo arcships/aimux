@@ -1,13 +1,12 @@
 //! Rev.ai provider factory and configuration.
 
 use aimux_provider_utils::AuthScheme;
+use aimux_provider_utils::catalog::endpoints::revai::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 
-use crate::shared::define_vendor_provider;
+use aimux_provider_utils::define_vendor_provider;
 
 use super::transcription_model::RevaiTranscriptionModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.rev.ai";
-pub(crate) const API_KEY_ENV_VAR: &str = "REVAI_API_KEY";
 const DEFAULT_NAME: &str = "revai";
 
 define_vendor_provider! {

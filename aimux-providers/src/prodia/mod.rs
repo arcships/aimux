@@ -18,6 +18,5 @@ mod provider;
 mod video_model;
 
 pub use image_model::ProdiaImageModel;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{ProdiaProvider, ProdiaProviderSettings, create_prodia, prodia};
 pub use video_model::ProdiaVideoModel;

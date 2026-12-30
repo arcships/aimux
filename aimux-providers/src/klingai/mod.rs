@@ -17,6 +17,5 @@
 mod provider;
 mod video_model;
 
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{KlingAIProvider, KlingAIProviderSettings, create_klingai, klingai};
 pub use video_model::KlingAIVideoModel;

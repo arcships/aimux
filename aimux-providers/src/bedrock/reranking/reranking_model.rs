@@ -8,13 +8,13 @@
 use super::super::sigv4_fetch::Auth;
 use super::reranking_api::BedrockRerankingResponse;
 use super::reranking_model_options::parse_bedrock_reranking_options;
-use crate::shared::EndpointConfig;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::reranking_model::{
     RerankingCallOptions, RerankingDocuments, RerankingModel, RerankingRank, RerankingResponse,
     RerankingResult,
 };
 use aimux_provider_utils::HttpBody;
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use std::sync::Arc;

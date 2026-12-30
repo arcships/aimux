@@ -1,6 +1,7 @@
 //! The ElevenLabs speech model (`elevenlabs-speech-model.ts`) and its
 //! options (`elevenlabs-speech-model-options.ts`, `elevenlabs-speech-options.ts`).
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -11,8 +12,6 @@ use aimux_provider::speech_model::{
     AudioData, SpeechCallOptions, SpeechModel, SpeechRequest, SpeechResponse, SpeechResult,
 };
 use aimux_provider_utils::optional_field;
-
-use crate::shared::EndpointConfig;
 
 use super::error::elevenlabs_failed_response_handler;
 use super::options;

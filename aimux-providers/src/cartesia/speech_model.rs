@@ -1,5 +1,8 @@
 //! Cartesia speech (TTS) model.
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, namespaced_options, speech_response, unsupported,
+};
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
@@ -8,8 +11,6 @@ use aimux_provider::shared::{SharedProviderOptions, Warning};
 use aimux_provider::speech_model::{
     AudioData, SpeechCallOptions, SpeechModel, SpeechRequest, SpeechResult,
 };
-
-use crate::shared::{EndpointConfig, namespaced_options, speech_response, unsupported};
 
 use super::provider::{NAMESPACE, cartesia_failed_response_handler};
 

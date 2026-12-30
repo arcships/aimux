@@ -5,6 +5,7 @@
 //!
 //! Endpoint: `POST {base_url}/embed`
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -13,8 +14,6 @@ use aimux_provider::embedding_model::{
     EmbeddingCallOptions, EmbeddingModel, EmbeddingResponse, EmbeddingResult, EmbeddingUsage,
 };
 use aimux_provider::error::AiMuxError;
-
-use crate::shared::EndpointConfig;
 
 use super::embedding_model_options::parse_cohere_provider_options;
 

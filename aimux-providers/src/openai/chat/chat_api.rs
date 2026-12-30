@@ -2,6 +2,7 @@
 
 #![allow(dead_code)]
 
+use aimux_provider_utils::provider_support::stream::deserialize_optional_cow;
 use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
@@ -125,17 +126,9 @@ pub struct CompletionTokensDetails {
 
 #[derive(Debug, Deserialize)]
 pub struct StreamChunk<'a> {
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub id: Option<Cow<'a, str>>,
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub model: Option<Cow<'a, str>>,
     #[serde(default)]
     pub created: Option<u64>,
@@ -151,11 +144,7 @@ pub struct StreamChunk<'a> {
 pub struct StreamChoice<'a> {
     #[serde(default, borrow)]
     pub delta: Delta<'a>,
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub finish_reason: Option<Cow<'a, str>>,
     /// Logprobs returned when `logprobs` is requested.
     #[serde(default)]
@@ -164,33 +153,17 @@ pub struct StreamChoice<'a> {
 
 #[derive(Debug, Deserialize, Default)]
 pub struct Delta<'a> {
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub content: Option<Cow<'a, str>>,
     /// Refusal text delta, visible output like `content` (#461).
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub refusal: Option<Cow<'a, str>>,
     /// Reasoning text delta (`reasoning` field of OpenAI-shaped servers).
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub reasoning: Option<Cow<'a, str>>,
     /// `reasoning_content` delta of OpenAI-shaped servers (DashScope and others).
     /// 优先于 `reasoning`。
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub reasoning_content: Option<Cow<'a, str>>,
     #[serde(default, borrow)]
     pub tool_calls: Option<Vec<DeltaToolCall<'a>>>,
@@ -204,17 +177,13 @@ pub struct DeltaToolCall<'a> {
     /// Required, as in `@ai-sdk/openai` (`index: z.number()`); a chunk without
     /// it fails to parse. Servers that omit it go through `openai_compatible`.
     pub index: usize,
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub id: Option<Cow<'a, str>>,
     #[serde(
         default,
         borrow,
         rename = "type",
-        deserialize_with = "crate::stream::deserialize_optional_cow"
+        deserialize_with = "deserialize_optional_cow"
     )]
     pub r#type: Option<Cow<'a, str>>,
     #[serde(default, borrow)]
@@ -223,17 +192,9 @@ pub struct DeltaToolCall<'a> {
 
 #[derive(Debug, Deserialize, Default)]
 pub struct DeltaFunction<'a> {
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub name: Option<Cow<'a, str>>,
-    #[serde(
-        default,
-        borrow,
-        deserialize_with = "crate::stream::deserialize_optional_cow"
-    )]
+    #[serde(default, borrow, deserialize_with = "deserialize_optional_cow")]
     pub arguments: Option<Cow<'a, str>>,
 }
 

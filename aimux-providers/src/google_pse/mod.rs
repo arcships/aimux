@@ -17,6 +17,5 @@
 mod provider;
 mod search_model;
 
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{GooglePseProvider, GooglePseProviderSettings, create_google_pse, google_pse};
 pub use search_model::GooglePseSearchModel;

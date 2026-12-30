@@ -7,7 +7,7 @@ use serde_json::Value;
 
 /// Maps a provider error payload to the message and code of the API error
 /// (the AI SDK's `errorStructure`).
-pub(crate) type ErrorStructure = Arc<dyn Fn(&Value) -> ProviderErrorParts + Send + Sync>;
+pub type ErrorStructure = Arc<dyn Fn(&Value) -> ProviderErrorParts + Send + Sync>;
 
 /// `{ error: { message, type?, param?, code? } }`, the structure nearly every
 /// compatible server answers errors with (the AI SDK's default

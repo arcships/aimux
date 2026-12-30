@@ -2,6 +2,10 @@
 //! `fal-transcription-model-options.ts`, `fal-transcription-options.ts`,
 //! `fal-api-types.ts`).
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, POLL_INTERVAL_MS_KEY, PollStep, audio_input_to_base64, poll_interval_ms,
+    poll_until, transcription_response,
+};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -13,11 +17,6 @@ use aimux_provider::shared::Warning;
 use aimux_provider::transcription_model::{
     TranscriptionCallOptions, TranscriptionModel, TranscriptionRequest, TranscriptionResult,
     TranscriptionSegment,
-};
-
-use crate::shared::{
-    EndpointConfig, POLL_INTERVAL_MS_KEY, PollStep, audio_input_to_base64, poll_interval_ms,
-    poll_until, transcription_response,
 };
 
 use super::error::{fal_failed_response_handler, is_in_progress};

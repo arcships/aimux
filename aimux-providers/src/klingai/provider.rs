@@ -1,13 +1,12 @@
 //! KlingAI provider factory and configuration.
 
 use aimux_provider_utils::AuthScheme;
+use aimux_provider_utils::catalog::endpoints::klingai::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 
-use crate::shared::define_vendor_provider;
+use aimux_provider_utils::define_vendor_provider;
 
 use super::video_model::KlingAIVideoModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.klingai.com";
-pub(crate) const API_KEY_ENV_VAR: &str = "KLINGAI_API_KEY";
 const DEFAULT_NAME: &str = "klingai";
 
 define_vendor_provider! {

@@ -98,12 +98,13 @@ fn image_model(
                 Some(header_opt_map(headers)),
             ),
             fetch_headers: None,
-            fetch: Some(crate::shared::package_fetch(
-                Some(server.transport()),
-                crate::shared::aisdk_pins::OPENAI_COMPATIBLE,
-            )),
-            body_rewrite: None,
-            transform_request_body: None,
+            fetch: Some(
+                aimux_provider_utils::provider_support::shared::package_fetch(
+                    Some(server.transport()),
+                    aimux_provider_utils::catalog::pins::OPENAI_COMPATIBLE,
+                ),
+            ),
+            body_rewrite: Default::default(),
             chat,
         },
     )

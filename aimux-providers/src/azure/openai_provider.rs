@@ -1,6 +1,10 @@
 //! The Azure OpenAI provider (azure-openai-provider.ts).
 
 use aimux_provider::SourceError;
+use aimux_provider_utils::catalog::endpoints::azure::API_KEY_ENV_VAR;
+use aimux_provider_utils::catalog::pins::AZURE;
+use aimux_provider_utils::provider_support::decision::OpenAIDecisionsModel;
+use aimux_provider_utils::provider_support::shared::package_fetch;
 use std::sync::{Arc, OnceLock};
 
 use aimux_provider::ErrorCause;
@@ -51,7 +55,6 @@ pub struct AzureOpenAILanguageModelSettings {
     pub model_id: Option<String>,
 }
 
-pub(crate) const API_KEY_ENV_VAR: &str = "AZURE_API_KEY";
 /// The `api-version` of the AI SDK's v1 URL form.
 const DEFAULT_API_VERSION: &str = "v1";
 /// The `api-version` the deployments listing needs: the v1 API has no such
@@ -216,21 +219,12 @@ pub fn create_azure(
         resource_name: settings.resource_name,
         base_url,
         speech_base_url,
-        speech_headers: speech_headers.with_user_agent(
-            crate::shared::aisdk_pins::AZURE.name,
-            crate::shared::aisdk_pins::AZURE.version,
-        ),
+        speech_headers: speech_headers.with_user_agent(AZURE.name, AZURE.version),
         info,
         api_version: settings.api_version,
         use_deployment_based_urls: settings.use_deployment_based_urls,
-        fetch: Some(crate::shared::package_fetch(
-            fetch,
-            crate::shared::aisdk_pins::AZURE,
-        )),
-        headers: headers.with_user_agent(
-            crate::shared::aisdk_pins::AZURE.name,
-            crate::shared::aisdk_pins::AZURE.version,
-        ),
+        fetch: Some(package_fetch(fetch, AZURE)),
+        headers: headers.with_user_agent(AZURE.name, AZURE.version),
         tools: AzureOpenAITools,
     })
 }
@@ -516,7 +510,7 @@ impl Provider for AzureOpenAIProvider {
 
     fn decision_model(&self, model_id: &str) -> Option<Result<Arc<dyn DecisionModel>, AiMuxError>> {
         Some(
-            crate::decision::openai_decisions::OpenAIDecisionsModel::new(
+            OpenAIDecisionsModel::new(
                 options::NAMESPACE,
                 options::NAMESPACE,
                 model_id,

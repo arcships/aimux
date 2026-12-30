@@ -1,11 +1,10 @@
 use aimux_provider_utils::AuthScheme;
+use aimux_provider_utils::catalog::endpoints::you_com::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 
-use crate::shared::define_vendor_provider;
+use aimux_provider_utils::define_vendor_provider;
 
 use super::search_model::YouComSearchModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://ydc-index.io";
-pub(crate) const API_KEY_ENV_VAR: &str = "YDC_API_KEY";
 const DEFAULT_NAME: &str = "you_com";
 
 define_vendor_provider! {

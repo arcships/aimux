@@ -96,7 +96,7 @@ impl Skills for AnthropicSkills {
             }),
             HttpBody::Bytes(body, format!("multipart/form-data; boundary={boundary}")),
             aimux_provider_utils::create_json_response_handler(),
-            config.failed_response_handler(),
+            self.config.failed_response_handler(),
         )
         .await?;
         let response: SkillResponse = response.value;
@@ -112,7 +112,7 @@ impl Skills for AnthropicSkills {
                     ..HttpRequest::default()
                 }),
                 aimux_provider_utils::create_json_response_handler(),
-                config.failed_response_handler(),
+                self.config.failed_response_handler(),
             )
             .await?;
             Some(result.value)

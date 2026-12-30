@@ -2,6 +2,7 @@
 
 use aimux_provider::AiMuxError;
 use aimux_provider::shared::SharedProviderOptions;
+use aimux_provider_utils::provider_support::shared::nested_error_response_handler;
 use serde_json::{Map, Value};
 
 pub(super) fn options(
@@ -51,7 +52,7 @@ pub(super) fn not_retryable_unless_rate_limited(error: AiMuxError) -> AiMuxError
 }
 
 pub(super) fn failed_response() -> aimux_provider_utils::ResponseHandler<AiMuxError> {
-    crate::shared::nested_error_response_handler("Ark request failed")
+    nested_error_response_handler("Ark request failed")
 }
 
 pub(super) fn http_url(value: &str) -> Result<(), AiMuxError> {

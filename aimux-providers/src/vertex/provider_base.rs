@@ -13,9 +13,6 @@ use super::video_model::VertexVideoModel;
 use crate::google::internal::{
     GoogleDecisionModel, GoogleModel, GoogleSpeechModel, Namespace, list_models_once,
 };
-use crate::shared::{
-    Endpoint, EndpointConfig, ResolveEndpoint, SupportedUrlsSource, TransformRequestBody,
-};
 use aimux_provider::decision_model::DecisionModel;
 use aimux_provider::embedding_model::EmbeddingModel;
 use aimux_provider::error::AiMuxError;
@@ -26,6 +23,14 @@ use aimux_provider::provider::{Provider, ProviderDiscovery};
 use aimux_provider::speech_model::SpeechModel;
 use aimux_provider::transcription_model::TranscriptionModel;
 use aimux_provider::video_model::VideoModel;
+use aimux_provider_utils::catalog::endpoints::vertex::{
+    ACCESS_TOKEN_ENV_VAR, API_KEY_ENV_VAR, EXPRESS_MODE_BASE_URL, LOCATION_ENV_VAR, PROJECT_ENV_VAR,
+};
+use aimux_provider_utils::catalog::pins::GOOGLE_VERTEX;
+use aimux_provider_utils::provider_support::shared::{
+    Endpoint, EndpointConfig, ResolveEndpoint, SupportedUrlsSource, TransformRequestBody,
+    package_fetch,
+};
 use aimux_provider_utils::{
     FetchFunction, HeaderMapOpt, Resolvable, combine_headers, is_valid_hostname_part, load_setting,
     normalize_headers, with_user_agent_suffix,
@@ -40,13 +45,6 @@ pub type VertexModel = GoogleModel;
 /// The Vertex AI Gemini Decisions model: the native Decisions model reading
 /// Vertex namespaces (`googleVertex` / `vertex` / `google`).
 pub type VertexDecisionModel = GoogleDecisionModel;
-
-/// The Express-mode base URL.
-const EXPRESS_MODE_BASE_URL: &str = "https://aiplatform.googleapis.com/v1/publishers/google";
-pub(crate) const API_KEY_ENV_VAR: &str = "GOOGLE_VERTEX_API_KEY";
-const ACCESS_TOKEN_ENV_VAR: &str = "GOOGLE_VERTEX_ACCESS_TOKEN";
-pub(super) const PROJECT_ENV_VAR: &str = "GOOGLE_VERTEX_PROJECT";
-pub(super) const LOCATION_ENV_VAR: &str = "GOOGLE_VERTEX_LOCATION";
 
 /// Tuned models are addressed by their `endpoints/{id}` resource.
 const ENDPOINT_MODEL_PREFIX: &str = "endpoints/";
@@ -351,7 +349,7 @@ impl Resolver {
         let headers = match publisher {
             // google-vertex-provider-base.ts:283-289 appends the package part.
             Publisher::Google => {
-                let package = crate::shared::aisdk_pins::GOOGLE_VERTEX;
+                let package = GOOGLE_VERTEX;
                 let mut headers = normalize_headers(headers).into_iter().collect();
                 with_user_agent_suffix(
                     &mut headers,
@@ -405,10 +403,7 @@ pub fn create_google_vertex(
             use_access_token_env: true,
             auth: auth::GoogleAuth::new(google_auth_options, settings.fetch.clone()),
         }),
-        fetch: Some(crate::shared::package_fetch(
-            settings.fetch,
-            crate::shared::aisdk_pins::GOOGLE_VERTEX,
-        )),
+        fetch: Some(package_fetch(settings.fetch, GOOGLE_VERTEX)),
         #[cfg(feature = "realtime")]
         web_socket: settings.web_socket,
         transform_request_body: settings.transform_request_body,

@@ -1,8 +1,8 @@
 //! aimux 扩展: the native OpenAI Decisions API (the AI SDK's OpenAI package
 //! decides through its Responses model instead).
 //!
-//! Thin wrapper delegating wire encoding and decoding to
-//! `crate::decision::openai_decisions`.
+//! [`OpenAIDecisionsModel`] encodes and decodes the Decisions API requests and responses.
+use aimux_provider_utils::provider_support::decision::{DecisionEndpoint, OpenAIDecisionsModel};
 use std::sync::Arc;
 
 use aimux_provider::AiMuxError;
@@ -11,8 +11,6 @@ use aimux_provider::decision_model::{
 };
 use async_trait::async_trait;
 
-use crate::decision::openai_decisions::OpenAIDecisionsModel;
-use crate::decision::support::DecisionEndpoint;
 use crate::openai::config::OpenAIModelConfig;
 
 /// Native OpenAI Decisions model; [`OpenAIProvider::decision`](super::OpenAIProvider::decision)

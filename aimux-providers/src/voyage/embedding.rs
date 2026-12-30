@@ -8,6 +8,7 @@
 //! Unlike OpenAI, Voyage returns `data` items with an `index` field that may
 //! be out of order; the model sorts by `index` before extracting embeddings.
 
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, namespaced_options};
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -18,8 +19,6 @@ use aimux_provider::embedding_model::{
 };
 use aimux_provider::error::AiMuxError;
 use aimux_provider::shared::SharedProviderOptions;
-
-use crate::shared::{EndpointConfig, namespaced_options};
 
 use super::provider::{NAMESPACE, voyage_failed_response_handler};
 

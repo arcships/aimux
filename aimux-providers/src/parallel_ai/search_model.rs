@@ -1,3 +1,6 @@
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, message_type_error_response_handler, post_json_search,
+};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -7,8 +10,6 @@ use aimux_provider::search_model::{
     SearchCallOptions, SearchModel, SearchResult, SearchResultItem,
 };
 
-use crate::shared::{EndpointConfig, post_json_search};
-
 /// Fixed model ID for the Parallel AI search model.
 const MODEL_ID: &str = "parallel-search";
 
@@ -17,7 +18,7 @@ const MODEL_ID: &str = "parallel-search";
 /// the top level when there is none. This is the mapping the endpoint used
 /// with the removed shared handler; it is not an AI SDK schema.
 fn parallel_ai_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMuxError> {
-    crate::shared::message_type_error_response_handler()
+    message_type_error_response_handler()
 }
 
 /// Build the Parallel AI search request body (pure function).

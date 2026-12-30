@@ -1,6 +1,7 @@
 //! The Deepgram transcription model (`deepgram-transcription-model.ts`) and
 //! its response schema (`deepgram-api-types.ts`).
 
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, audio_input_to_bytes};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Number, Value};
@@ -12,8 +13,6 @@ use aimux_provider::transcription_model::{
     TranscriptionResult, TranscriptionSegment,
 };
 use aimux_provider_utils::HttpBody;
-
-use crate::shared::{EndpointConfig, audio_input_to_bytes};
 
 use super::error::deepgram_failed_response_handler;
 use super::options::{NAMESPACE, is_js_whitespace, parse_deepgram_options, query_params};

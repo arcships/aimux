@@ -9,6 +9,11 @@
 //! holds data, or a package's own data behind [`ResolveBaseUrl`] /
 //! [`ResolveFetchHeaders`]. The shared model never compares a provider name.
 
+use aimux_provider_utils::catalog::pins::{OPENAI_COMPATIBLE, Package};
+use aimux_provider_utils::provider_support::decision::{DecisionEndpoint, RuntimeDecisionModel};
+use aimux_provider_utils::provider_support::shared::{
+    ModelListLimits, get_model_list, package_fetch,
+};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -25,10 +30,8 @@ use aimux_provider_utils::{
     HttpRequest, Resolvable, combine_headers, normalize_headers, validate_base_url,
 };
 use futures::future::BoxFuture;
-use serde_json::Value;
 
-use crate::shared::aisdk_pins::Package;
-use aimux_provider_utils::{AuthScheme, Credential, ProviderHeaders};
+use aimux_provider_utils::{Credential, ProviderHeaders};
 
 use super::chat::{ChatSettings, ConvertUsage, MetadataExtractor, SupportedUrlsFn};
 use super::request_rewrite::CompatibleBodyRewrite;
@@ -121,54 +124,20 @@ impl std::fmt::Debug for OpenAICompatibleProviderSettings {
 pub fn create_openai_compatible(
     settings: OpenAICompatibleProviderSettings,
 ) -> Result<OpenAICompatibleProvider, AiMuxError> {
-    let base_url = validate_base_url(&settings.base_url)?;
     let credential = settings
         .api_key
-        .clone()
         .filter(|key| !key.is_empty())
         .map_or(Credential::None, |key| {
             Credential::Explicit(Resolvable::Value(key))
         });
-    let headers = ProviderHeaders::bearer(credential, Vec::new(), settings.headers.clone());
-    build(
-        settings,
-        BaseUrl::Fixed(base_url),
-        headers,
-        None,
-        None,
-        crate::shared::aisdk_pins::OPENAI_COMPATIBLE,
-    )
-}
-
-/// [`create_openai_compatible`] for a package that builds on it with its own
-/// base URL source and provider headers (the AI SDK's sub-providers that
-/// call `createOpenAICompatible`). `settings.base_url`, `api_key` and
-/// `headers` are not read; the user-agent part of `package` (the
-/// openai-compatible version the calling package depends on) is added to
-/// `headers`. `fetch_headers` go over the per-call headers, as headers a
-/// package adds in its own fetch wrapper do. `body_rewrite` is the package's
-/// own change to the chat request body, run before
-/// `settings.transform_request_body`.
-pub(crate) fn build(
-    settings: OpenAICompatibleProviderSettings,
-    base_url: BaseUrl,
-    headers: ProviderHeaders,
-    fetch_headers: Option<Arc<dyn ResolveFetchHeaders>>,
-    body_rewrite: Option<CompatibleBodyRewrite>,
-    package: Package,
-) -> Result<OpenAICompatibleProvider, AiMuxError> {
-    let defaults = ChatSettings::default();
-    let mut provider = OpenAICompatibleProvider::assemble(Assembly {
-        name: settings.name,
-        base_url,
-        credential: Credential::None,
-        fixed_headers: Vec::new(),
-        headers: None,
+    OpenAICompatibleConfig {
+        headers: ProviderHeaders::bearer(credential, Vec::new(), settings.headers),
         query_params: settings.query_params,
         fetch: settings.fetch,
-        body_rewrite,
-        transform_request_body: settings.transform_request_body,
-        package,
+        body_rewrite: CompatibleBodyRewrite {
+            user: settings.transform_request_body,
+            ..Default::default()
+        },
         chat: ChatSettings {
             include_usage: settings.include_usage.unwrap_or(false),
             supports_structured_outputs: settings.supports_structured_outputs.unwrap_or(false),
@@ -178,33 +147,76 @@ pub(crate) fn build(
             supported_urls: settings.supported_urls,
             convert_usage: settings.convert_usage,
             metadata_extractor: settings.metadata_extractor,
-            ..defaults
+            ..Default::default()
         },
-    })?;
-    provider.headers = headers.with_user_agent(package.name, package.version);
-    provider.fetch_headers = fetch_headers;
-    Ok(provider)
+        ..OpenAICompatibleConfig::new(
+            settings.name,
+            BaseUrl::Fixed(settings.base_url),
+            OPENAI_COMPATIBLE,
+        )
+    }
+    .build()
 }
 
-/// Everything a compatible provider is made of. The public factory fills it
-/// from the settings; presets fill it from their registry row.
-pub(crate) struct Assembly {
+/// Protocol configuration for APIs with a fixed or per-request endpoint.
+pub struct OpenAICompatibleConfig {
     pub name: String,
     pub base_url: BaseUrl,
-    pub credential: Credential,
-    /// Headers sent before the user's (organization, project, ...).
-    pub fixed_headers: Vec<(String, String)>,
-    pub headers: Option<HeaderMapOpt>,
+    pub headers: ProviderHeaders,
+    /// Resolved for each request after provider and per-call headers.
+    pub fetch_headers: Option<Arc<dyn ResolveFetchHeaders>>,
     pub query_params: Option<HashMap<String, String>>,
     pub fetch: Option<FetchFunction>,
-    /// A host package's own rewrite of the chat request body.
-    pub body_rewrite: Option<CompatibleBodyRewrite>,
-    /// The user's rewrite of the chat request body, after `body_rewrite`.
-    pub transform_request_body: Option<TransformRequestBody>,
+    pub body_rewrite: CompatibleBodyRewrite,
     pub chat: ChatSettings,
-    /// The package the user-agent names: its `ai-sdk-{name}/{version}` part
-    /// in the provider headers, and its provider-utils in the transport.
+    /// The package and provider-utils versions in the user agent.
     pub package: Package,
+}
+
+impl OpenAICompatibleConfig {
+    #[must_use]
+    pub fn new(name: impl Into<String>, base_url: BaseUrl, package: Package) -> Self {
+        Self {
+            name: name.into(),
+            base_url,
+            package,
+            headers: ProviderHeaders::bearer(Credential::None, Vec::new(), None),
+            fetch_headers: None,
+            query_params: None,
+            fetch: None,
+            body_rewrite: CompatibleBodyRewrite::default(),
+            chat: ChatSettings::default(),
+        }
+    }
+
+    /// Build a provider without resolving credentials or dynamic URLs.
+    ///
+    /// # Errors
+    ///
+    /// Returns `InvalidArgument` for an invalid fixed base URL.
+    pub fn build(self) -> Result<OpenAICompatibleProvider, AiMuxError> {
+        let base_url = match self.base_url {
+            BaseUrl::Fixed(url) => BaseUrl::Fixed(validate_base_url(&url)?),
+            dynamic => dynamic,
+        };
+        let query_params = self.query_params.map(|params| {
+            let mut pairs: Vec<_> = params.into_iter().collect();
+            pairs.sort();
+            Arc::new(pairs)
+        });
+        Ok(OpenAICompatibleProvider {
+            name: self.name,
+            base_url,
+            query_params,
+            headers: self
+                .headers
+                .with_user_agent(self.package.name, self.package.version),
+            fetch_headers: self.fetch_headers,
+            fetch: Some(package_fetch(self.fetch, self.package)),
+            body_rewrite: self.body_rewrite,
+            chat: self.chat,
+        })
+    }
 }
 
 /// An OpenAI-compatible provider (the AI SDK's `OpenAICompatibleProvider`).
@@ -216,40 +228,11 @@ pub struct OpenAICompatibleProvider {
     headers: ProviderHeaders,
     fetch_headers: Option<Arc<dyn ResolveFetchHeaders>>,
     fetch: Option<FetchFunction>,
-    body_rewrite: Option<CompatibleBodyRewrite>,
-    transform_request_body: Option<TransformRequestBody>,
+    body_rewrite: CompatibleBodyRewrite,
     chat: ChatSettings,
 }
 
 impl OpenAICompatibleProvider {
-    pub(crate) fn assemble(assembly: Assembly) -> Result<Self, AiMuxError> {
-        let query_params = assembly.query_params.map(|params| {
-            let mut pairs: Vec<(String, String)> = params.into_iter().collect();
-            pairs.sort();
-            Arc::new(pairs)
-        });
-        Ok(Self {
-            name: assembly.name,
-            base_url: assembly.base_url,
-            query_params,
-            headers: ProviderHeaders {
-                credential: assembly.credential,
-                scheme: AuthScheme::Bearer,
-                fixed: assembly.fixed_headers,
-                user: assembly.headers,
-                user_agent: Some((assembly.package.name, assembly.package.version)),
-            },
-            fetch_headers: None,
-            fetch: Some(crate::shared::package_fetch(
-                assembly.fetch,
-                assembly.package,
-            )),
-            body_rewrite: assembly.body_rewrite,
-            transform_request_body: assembly.transform_request_body,
-            chat: assembly.chat,
-        })
-    }
-
     fn model_config(&self, method: &str) -> CompatModelConfig {
         CompatModelConfig {
             provider: format!("{}.{method}", self.name),
@@ -258,11 +241,10 @@ impl OpenAICompatibleProvider {
             headers: self.headers.clone(),
             fetch_headers: self.fetch_headers.clone(),
             fetch: self.fetch.clone(),
-            body_rewrite: self.body_rewrite.filter(|_| method == "chat"),
-            transform_request_body: if method == "chat" {
-                self.transform_request_body.clone()
+            body_rewrite: if method == "chat" {
+                self.body_rewrite.clone()
             } else {
-                None
+                CompatibleBodyRewrite::default()
             },
             chat: self.chat.clone(),
         }
@@ -360,7 +342,7 @@ impl Provider for OpenAICompatibleProvider {
         model_id: &str,
     ) -> Option<Result<Arc<dyn aimux_provider::DecisionModel>, AiMuxError>> {
         Some(
-            crate::decision::runtime::RuntimeDecisionModel::new(
+            RuntimeDecisionModel::new(
                 &self.name,
                 model_id,
                 Arc::new(self.model_config("decision")),
@@ -379,9 +361,8 @@ impl ProviderDiscovery for OpenAICompatibleProvider {
     }
 }
 
-/// A base URL a package builds from settings read when a request is made
-/// (a Vertex AI partner sub-provider's project and location).
-pub(crate) trait ResolveBaseUrl: std::fmt::Debug + Send + Sync {
+/// A base URL evaluated when a request is made.
+pub trait ResolveBaseUrl: std::fmt::Debug + Send + Sync {
     /// The base URL of one request.
     fn resolve(&self) -> Result<String, AiMuxError>;
 }
@@ -389,7 +370,7 @@ pub(crate) trait ResolveBaseUrl: std::fmt::Debug + Send + Sync {
 /// The headers a package adds in its own fetch wrapper
 /// ([`CompatModelConfig::fetch_headers`]).
 #[async_trait::async_trait]
-pub(crate) trait ResolveFetchHeaders: Send + Sync {
+pub trait ResolveFetchHeaders: Send + Sync {
     /// The headers of one request.
     async fn resolve(&self) -> Result<HeaderMapOpt, AiMuxError>;
 }
@@ -402,14 +383,14 @@ pub(crate) trait ResolveFetchHeaders: Send + Sync {
 /// evaluated per request, so creating the provider never reads the
 /// environment and never fails.
 #[derive(Clone, Debug)]
-pub(crate) enum BaseUrl {
+pub enum BaseUrl {
     Fixed(String),
     /// A package's own base URL, resolved when a request is made.
     Dynamic(Arc<dyn ResolveBaseUrl>),
 }
 
 impl BaseUrl {
-    pub(crate) fn resolve(&self) -> Result<String, AiMuxError> {
+    pub fn resolve(&self) -> Result<String, AiMuxError> {
         match self {
             Self::Fixed(url) => Ok(url.clone()),
             Self::Dynamic(resolver) => resolver.resolve(),
@@ -435,18 +416,15 @@ pub(crate) struct CompatModelConfig {
     pub fetch_headers: Option<Arc<dyn ResolveFetchHeaders>>,
     /// Transport; `None` uses the process default, resolved per request.
     pub fetch: Option<FetchFunction>,
-    /// The host package's rewrite of the request body (chat only).
-    pub body_rewrite: Option<CompatibleBodyRewrite>,
-    /// The user's rewrite of the request body (chat only), after
-    /// `body_rewrite`.
-    pub transform_request_body: Option<TransformRequestBody>,
+    /// Request body transformations for chat calls.
+    pub body_rewrite: CompatibleBodyRewrite,
     pub chat: ChatSettings,
 }
 
 /// The decision endpoint of a runtime preset: the base URL, credential and
 /// transport of its other models.
 #[async_trait::async_trait]
-impl crate::decision::support::DecisionEndpoint for CompatModelConfig {
+impl DecisionEndpoint for CompatModelConfig {
     fn url(&self, path: &str) -> Result<String, AiMuxError> {
         Ok(format!(
             "{}{}",
@@ -595,18 +573,6 @@ impl CompatModelConfig {
         request
     }
 
-    /// Run the host's body rewrite, then the user's, when there are any.
-    pub(crate) fn transform_body(&self, body: Value) -> Value {
-        let body = match self.body_rewrite {
-            Some(rewrite) => rewrite.apply(body),
-            None => body,
-        };
-        match &self.transform_request_body {
-            Some(transform) => transform(body),
-            None => body,
-        }
-    }
-
     /// The failed-response handler of this provider's error structure.
     pub(crate) fn failed_response_handler(
         &self,
@@ -663,15 +629,9 @@ impl Fetch for FetchUserAgent {
 pub(crate) async fn list_models_once(
     config: &CompatModelConfig,
 ) -> Result<Vec<aimux_provider::provider::RuntimeModel>, AiMuxError> {
-    #[derive(serde::Deserialize)]
-    struct ModelsList {
-        #[serde(default)]
-        data: Vec<crate::shared::ModelListEntry>,
-    }
-
     let headers = config.request_headers(None).await?;
     let (url, origin) = config.url("/models")?;
-    let resp = aimux_provider_utils::get_from_api(
+    get_model_list(
         config.with_transport(
             aimux_provider_utils::HttpRequest {
                 url,
@@ -681,14 +641,8 @@ pub(crate) async fn list_models_once(
             origin,
             headers.fetch_user_agent,
         ),
-        aimux_provider_utils::create_json_response_handler::<ModelsList>(),
         config.failed_response_handler(),
+        ModelListLimits::Read,
     )
-    .await?;
-    Ok(resp
-        .value
-        .data
-        .into_iter()
-        .map(aimux_provider::provider::RuntimeModel::from)
-        .collect())
+    .await
 }

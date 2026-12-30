@@ -13,6 +13,7 @@
 //! 3. If the file state is `PROCESSING`, poll `{base_url}/{file.name}` until
 //!    the state becomes `ACTIVE` or `FAILED`.
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -28,7 +29,6 @@ use aimux_provider::types::Warning;
 use aimux_provider_utils::{HttpBody, HttpRequest, sleep_or_abort};
 
 use super::options::GOOGLE;
-use crate::shared::EndpointConfig;
 
 /// Google-specific error structure: `{ "error": { "message": "..." } }`.
 /// Google provider-specific file upload options.

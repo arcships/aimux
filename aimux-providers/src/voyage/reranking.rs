@@ -3,6 +3,7 @@
 //! Aligned with Vercel AI SDK `VoyageRerankingModel`
 //! (`reference/ai/packages/voyage/src/reranking/voyage-reranking-model.ts`).
 
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, namespaced_options};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -14,8 +15,6 @@ use aimux_provider::reranking_model::{
 };
 use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider::types::Warning;
-
-use crate::shared::{EndpointConfig, namespaced_options};
 
 use super::provider::{NAMESPACE, voyage_failed_response_handler};
 

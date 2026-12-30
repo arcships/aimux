@@ -1,5 +1,9 @@
 //! The Open Responses language model (responses/open-responses-language-model.ts).
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
+use aimux_provider_utils::provider_support::stream::{
+    Controller, Emit, strict_error, strict_guard,
+};
 use std::collections::HashMap;
 
 use aimux_provider::error::AiMuxError;
@@ -18,9 +22,6 @@ use aimux_provider_utils::{Transformer, pipe_through};
 use async_trait::async_trait;
 use futures::StreamExt;
 use serde_json::{Map, Value, json};
-
-use crate::shared::EndpointConfig;
-use crate::stream::{Controller, Emit};
 
 /// A clean end of the stream without the provider's completion signal
 /// (open-responses-language-model.ts:655-660).
@@ -408,7 +409,7 @@ impl LanguageModel for OpenResponsesModel {
             },
         );
 
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
                 request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
@@ -817,7 +818,7 @@ impl Transformer for OpenResponsesStream {
 
     fn flush(self, controller: &mut Controller) {
         if self.strict && !self.terminal_seen {
-            controller.error(crate::stream::strict_error(
+            controller.error(strict_error(
                 "the stream ended without a response.completed, response.incomplete or \
                  response.failed event",
             ));

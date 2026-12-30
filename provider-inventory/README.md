@@ -5,7 +5,7 @@ a runtime source of truth. It is no longer maintained and has been removed from
 the current checkout.
 
 - Current OpenAI-compatible provider configuration:
-  [`aimux-providers/src/provider_registry.json`](../aimux-providers/src/provider_registry.json)
+  [`aimux-provider-utils/src/catalog/provider_registry.json`](../aimux-provider-utils/src/catalog/provider_registry.json)
 - Current provider-development evidence rules:
   [RFC-0006](../rfc/0006-provider-development.md)
 - Historical inventory, including provenance and candidate metadata:

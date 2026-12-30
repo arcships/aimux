@@ -25,7 +25,7 @@ pub use provider::{
     anthropic_aws, create_anthropic_aws,
 };
 
-pub use crate::shared::TransformRequestBody;
+pub use aimux_provider_utils::provider_support::shared::TransformRequestBody;
 
 #[cfg(test)]
 mod tests;

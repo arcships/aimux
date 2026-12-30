@@ -1,3 +1,4 @@
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, namespaced_options};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -9,8 +10,6 @@ use aimux_provider::reranking_model::{
 };
 use aimux_provider::shared::SharedProviderOptions;
 use aimux_provider::types::Warning;
-
-use crate::shared::{EndpointConfig, namespaced_options};
 
 /// The providerOptions key, read whatever the provider is named.
 pub(crate) const NAMESPACE: &str = "jina";

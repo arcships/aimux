@@ -29,8 +29,8 @@ use aimux_provider::shared::{AspectRatio, Size, Warning};
 use aimux_provider_utils::HeaderMapOpt;
 
 use crate::luma::LumaImageModel;
-use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use crate::test_support::mock_fetch::{Canned, RouteFetch, Seen};
+use aimux_provider_utils::provider_support::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 
 const PROMPT: &str = "A cute baby sea otter";
 const GENERATIONS_PATH: &str = "/dream-machine/v1/generations/image";

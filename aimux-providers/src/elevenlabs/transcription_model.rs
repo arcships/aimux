@@ -18,7 +18,7 @@ use aimux_provider::transcription_model::{
 };
 use aimux_provider_utils::{HttpBody, MultipartForm, media_type_to_extension};
 
-use crate::shared::{EndpointConfig, audio_input_to_bytes};
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, audio_input_to_bytes};
 
 use super::error::elevenlabs_failed_response_handler;
 use super::options;

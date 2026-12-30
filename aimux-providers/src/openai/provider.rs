@@ -2,6 +2,13 @@
 //! [`openai()`] and [`OpenAIProvider`], with the `/models` listing of
 //! provider discovery (aimux, RFC-0027).
 
+use aimux_provider_utils::catalog::endpoints::openai::{
+    API_KEY_ENV_VAR, BASE_URL_ENV_VAR, DEFAULT_BASE_URL,
+};
+use aimux_provider_utils::catalog::pins::OPENAI;
+use aimux_provider_utils::provider_support::shared::{
+    ModelListLimits, get_model_list, package_fetch,
+};
 use std::sync::{Arc, OnceLock};
 
 use aimux_provider::decision_model::DecisionModel;
@@ -30,10 +37,6 @@ use crate::openai::responses::responses_language_model::OpenAIResponsesModel;
 use crate::openai::speech::speech_model::OpenAISpeechModel;
 use crate::openai::transcription::transcription_model::OpenAITranscriptionModel;
 use aimux_provider_utils::{Credential, ProviderHeaders};
-
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
-
-pub(crate) const API_KEY_ENV_VAR: &str = "OPENAI_API_KEY";
 
 /// Settings of [`create_openai`] (the AI SDK's `OpenAIProviderSettings`).
 ///
@@ -99,7 +102,7 @@ impl std::fmt::Debug for OpenAIProviderSettings {
 pub fn create_openai(settings: OpenAIProviderSettings) -> Result<OpenAIProvider, AiMuxError> {
     let base_url = aimux_provider_utils::base_url_setting(
         settings.base_url.as_deref(),
-        "OPENAI_BASE_URL",
+        BASE_URL_ENV_VAR,
         DEFAULT_BASE_URL,
         validate_base_url,
     )?;
@@ -122,14 +125,8 @@ pub fn create_openai(settings: OpenAIProviderSettings) -> Result<OpenAIProvider,
             .collect(),
             settings.headers,
         )
-        .with_user_agent(
-            crate::shared::aisdk_pins::OPENAI.name,
-            crate::shared::aisdk_pins::OPENAI.version,
-        ),
-        fetch: Some(crate::shared::package_fetch(
-            settings.fetch,
-            crate::shared::aisdk_pins::OPENAI,
-        )),
+        .with_user_agent(OPENAI.name, OPENAI.version),
+        fetch: Some(package_fetch(settings.fetch, OPENAI)),
         #[cfg(feature = "realtime")]
         web_socket: settings.web_socket,
         tools: super::tools::OpenAITools,
@@ -337,22 +334,6 @@ impl ProviderDiscovery for OpenAIProvider {
 
 // ── Model listing (RFC-0027) ─────────────────────────────────────────────────
 
-/// OpenAI-compatible `/models` response shape.
-#[derive(serde::Deserialize)]
-struct ModelsListResponse {
-    #[serde(default)]
-    data: Vec<ModelEntry>,
-}
-
-#[derive(serde::Deserialize)]
-struct ModelEntry {
-    id: String,
-    #[serde(default)]
-    owned_by: Option<String>,
-    #[serde(default)]
-    created: Option<u64>,
-}
-
 /// One `GET {base_url}/models` exchange (OpenAI-compatible): no retry, no
 /// recording. Discovery is not a Core operation and the AI SDK has no
 /// equivalent, so a failure is reported to the caller as it happened.
@@ -366,26 +347,14 @@ pub(crate) async fn list_models_once(
     config: &OpenAIModelConfig,
 ) -> Result<Vec<aimux_provider::provider::RuntimeModel>, AiMuxError> {
     let headers = config.request_headers(None).await?;
-    let resp = aimux_provider_utils::get_from_api(
+    get_model_list(
         config.with_transport(HttpRequest {
             url: config.url("/models")?,
             headers,
             ..Default::default()
         }),
-        aimux_provider_utils::create_json_response_handler(),
         crate::openai::error::openai_failed_response_handler(),
+        ModelListLimits::Ignore,
     )
-    .await?;
-    let parsed: ModelsListResponse = resp.value;
-
-    Ok(parsed
-        .data
-        .into_iter()
-        .map(|m| aimux_provider::provider::RuntimeModel {
-            id: m.id,
-            owned_by: m.owned_by,
-            created: m.created,
-            limits: None,
-        })
-        .collect())
+    .await
 }

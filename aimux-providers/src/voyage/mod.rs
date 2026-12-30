@@ -14,8 +14,7 @@ mod embedding;
 mod provider;
 mod reranking;
 
-pub use crate::shared::TransformRequestBody;
+pub use aimux_provider_utils::provider_support::shared::TransformRequestBody;
 pub use embedding::VoyageEmbeddingModel;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{VoyageProvider, VoyageProviderSettings, create_voyage, voyage};
 pub use reranking::VoyageRerankingModel;

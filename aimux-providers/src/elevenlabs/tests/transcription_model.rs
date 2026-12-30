@@ -30,8 +30,8 @@ use aimux_provider_utils::{HeaderMapOpt, Resolvable};
 use crate::elevenlabs::{
     ElevenLabsProviderSettings, ElevenLabsTranscriptionModel, create_elevenlabs,
 };
-use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
+use aimux_provider_utils::provider_support::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 
 /// `prepareJsonFixtureResponse('elevenlabs-transcription', headers)`.
 fn fixture() -> Value {

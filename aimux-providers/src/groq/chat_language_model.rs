@@ -5,6 +5,11 @@
 //! [`ChatToolCalls`].
 
 use aimux_provider::tool::RawToolCall;
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
+use aimux_provider_utils::provider_support::stream::{
+    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
+    SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta, strict_guard,
+};
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -18,12 +23,6 @@ use aimux_provider::shared::{RequestInfo, ResponseInfo, StreamResponseInfo};
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::{FinishReason, ReasoningEffort, Warning};
 use aimux_provider_utils::{SseFrame, Transformer, generate_id, pipe_through};
-
-use crate::shared::EndpointConfig;
-use crate::stream::{
-    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
-    SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta,
-};
 
 use super::api_types::{GroqChatChunk, GroqChatResponse, GroqUsage};
 use super::chat_language_model_options::{
@@ -371,7 +370,7 @@ impl LanguageModel for GroqChatLanguageModel {
             },
         );
 
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
                 request: Some(RequestInfo { body: Some(body) }),
@@ -402,11 +401,11 @@ struct GroqChatStream {
 
 /// A chat stream with an empty request context and tool-call ids from
 /// `generate_id`, for tests that drive it chunk by chunk.
-#[cfg(test)]
-pub(crate) fn chat_test_stream(
+#[cfg(feature = "test-support")]
+pub fn chat_test_stream(
     generate_id: std::sync::Arc<dyn Fn() -> String + Send + Sync>,
 ) -> impl Transformer<Input = Result<Value, AiMuxError>, Output = StreamPart> {
-    crate::stream::testing::value_stream(GroqChatStream {
+    aimux_provider_utils::provider_support::stream::testing::value_stream(GroqChatStream {
         tool_calls: ChatToolCalls::new(generate_id),
         ..GroqChatStream::default()
     })

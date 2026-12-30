@@ -5,6 +5,7 @@
 //!
 //! Uses the Gemini language model endpoint for image generation.
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
@@ -12,7 +13,6 @@ use crate::google::internal::{
     Namespace, build_vertex_request_body, google_failed_response_handler,
     validate_call_options_for_namespace,
 };
-use crate::shared::EndpointConfig;
 use aimux_provider::language_model_message::{FilePart, LanguageModelMessage, TextPart, UserPart};
 use aimux_provider::options::CallOptions;
 

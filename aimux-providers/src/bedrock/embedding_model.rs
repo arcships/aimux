@@ -13,12 +13,12 @@ use super::embedding_model_options::{
     AmazonBedrockEmbeddingModelFamily, parse_bedrock_provider_options,
 };
 use super::options;
-use crate::shared::EndpointConfig;
 use aimux_provider::embedding_model::{
     EmbeddingCallOptions, EmbeddingModel, EmbeddingResult, EmbeddingUsage,
 };
 use aimux_provider::error::AiMuxError;
 use aimux_provider_utils::HttpBody;
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 

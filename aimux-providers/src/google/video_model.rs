@@ -8,6 +8,7 @@
 //! 2. GET `{base_url}/{operation_name}` — polled by Core via `do_status` until `done: true`
 //! 3. Return video URL(s) from operation result
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
@@ -19,7 +20,6 @@ use aimux_provider::video_model::{
 };
 
 use super::options::GOOGLE;
-use crate::shared::EndpointConfig;
 
 /// A Google video generation model.
 ///

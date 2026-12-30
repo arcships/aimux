@@ -8,6 +8,9 @@ use aimux_provider::result::{GenerateContent, GenerateResult, StreamResult};
 use aimux_provider::shared::{RequestInfo, ResponseInfo, StreamResponseInfo};
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::{FinishReason, Warning};
+use aimux_provider_utils::provider_support::stream::{
+    Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext, strict_guard,
+};
 use aimux_provider_utils::{
     HttpRequest, Transformer, optional_field, parse_provider_options, pipe_through,
 };
@@ -19,7 +22,6 @@ use serde_json::{Map, Value, json};
 use crate::openai_compatible::CompatModelConfig;
 use crate::openai_compatible::chat::parse_finish_reason;
 use crate::openai_compatible::utils::to_camel_case;
-use crate::stream::{Controller, Emit, FINISH_ERROR, FINISH_OTHER, StreamContext};
 
 use super::convert_completion_usage::usage;
 use super::convert_to_completion_prompt::completion_prompt;
@@ -292,7 +294,7 @@ impl LanguageModel for OpenAICompatibleCompletionModel {
                 ..OpenAICompatibleCompletionStream::default()
             },
         );
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
                 request: Some(RequestInfo { body: Some(body) }),

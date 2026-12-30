@@ -15,7 +15,6 @@ mod image_model;
 mod provider;
 
 pub use image_model::BlackForestLabsImageModel;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{
     BlackForestLabsProvider, BlackForestLabsProviderSettings, black_forest_labs,
     create_black_forest_labs,

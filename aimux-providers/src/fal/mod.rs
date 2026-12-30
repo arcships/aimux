@@ -17,7 +17,6 @@ mod transcription_model;
 mod video_model;
 
 pub use image_model::FalImageModel;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{FalProvider, FalProviderSettings, create_fal, fal};
 pub use transcription_model::FalTranscriptionModel;
 pub use video_model::FalVideoModel;

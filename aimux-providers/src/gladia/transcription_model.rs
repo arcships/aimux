@@ -1,5 +1,10 @@
 //! Gladia transcription (STT) model.
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, POLL_INTERVAL_MS_KEY, PollStep, audio_input_to_bytes, is_poll_control_key,
+    namespaced_options, nested_error_response_handler, poll_interval_ms, poll_until, task_failed,
+    transcription_response,
+};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -14,11 +19,6 @@ use aimux_provider::transcription_model::{
 };
 use aimux_provider_utils::{HttpBody, MultipartForm, media_type_to_extension};
 
-use crate::shared::{
-    EndpointConfig, POLL_INTERVAL_MS_KEY, PollStep, audio_input_to_bytes, is_poll_control_key,
-    namespaced_options, poll_interval_ms, poll_until, task_failed, transcription_response,
-};
-
 /// The providerOptions key, read whatever the provider is named.
 pub(crate) const NAMESPACE: &str = "gladia";
 
@@ -30,7 +30,7 @@ const POLL_INTERVAL_MS: u64 = 100;
 const MAX_POLL_ATTEMPTS: u32 = 6_000;
 
 fn gladia_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMuxError> {
-    crate::shared::nested_error_response_handler("Gladia request failed")
+    nested_error_response_handler("Gladia request failed")
 }
 
 // ── Response schema ─────────────────────────────────────────────────────────

@@ -3323,7 +3323,7 @@ mod do_stream {
 mod older_stream {
     use serde_json::json;
 
-    use crate::stream::testing::run;
+    use aimux_provider_utils::provider_support::stream::testing::run;
 
     use crate::openai::chat::chat_language_model::*;
     use aimux_provider::error::AiMuxError;

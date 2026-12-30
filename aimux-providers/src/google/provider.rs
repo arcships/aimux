@@ -1,6 +1,11 @@
 //! `google-provider.ts`: [`create_google`], [`google()`] and
 //! [`GoogleProvider`].
 
+use aimux_provider_utils::catalog::endpoints::google::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::catalog::pins::GOOGLE;
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, SupportedUrlsSource, package_fetch,
+};
 use std::sync::{Arc, OnceLock};
 
 use futures::future::BoxFuture;
@@ -31,11 +36,8 @@ use super::options::{self, Namespace};
 use super::speech_model::GoogleSpeechModel;
 use super::transcription::GoogleTranscriptionModel;
 use super::video_model::GoogleVideoModel;
-use crate::shared::{EndpointConfig, SupportedUrlsSource};
 use aimux_provider_utils::{AuthScheme, Credential, ProviderHeaders};
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta";
-pub(crate) const API_KEY_ENV_VAR: &str = "GOOGLE_GENERATIVE_AI_API_KEY";
 const DEFAULT_NAME: &str = "google.generative-ai";
 
 /// The media types the API fetches from an external `https` URL itself
@@ -178,14 +180,8 @@ pub fn create_google(settings: GoogleProviderSettings) -> Result<GoogleProvider,
             Vec::new(),
             settings.headers,
         )
-        .with_user_agent(
-            crate::shared::aisdk_pins::GOOGLE.name,
-            crate::shared::aisdk_pins::GOOGLE.version,
-        ),
-        fetch: Some(crate::shared::package_fetch(
-            settings.fetch,
-            crate::shared::aisdk_pins::GOOGLE,
-        )),
+        .with_user_agent(GOOGLE.name, GOOGLE.version),
+        fetch: Some(package_fetch(settings.fetch, GOOGLE)),
         generate_id: settings.generate_id,
         #[cfg(feature = "realtime")]
         web_socket: settings.web_socket,

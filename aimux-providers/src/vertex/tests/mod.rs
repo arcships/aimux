@@ -12,6 +12,7 @@ mod location_validation;
 mod maas;
 mod provider;
 mod provider_base;
+mod request_rewrite;
 mod transcription_model;
 mod video_model;
 mod xai;

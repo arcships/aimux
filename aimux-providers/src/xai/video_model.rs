@@ -7,6 +7,7 @@
 //! `/videos/extensions` (by mode) and returns the `request_id`; `do_status`
 //! polls `GET /videos/{request_id}`.
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
@@ -21,7 +22,6 @@ use aimux_provider::video_model::{
 use aimux_provider_utils::get_top_level_media_type;
 
 use super::options::{self, xai_metadata};
-use crate::shared::EndpointConfig;
 
 /// An xAI video model (`grok-imagine-video`, `grok-imagine-video-1.5`, ...).
 pub struct XaiVideoModel {

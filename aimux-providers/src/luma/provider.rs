@@ -1,13 +1,13 @@
 //! The Luma provider (`luma-provider.ts`).
 
 use aimux_provider_utils::AuthScheme;
+use aimux_provider_utils::catalog::endpoints::luma::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::catalog::pins::LUMA;
 
-use crate::shared::define_vendor_provider;
+use aimux_provider_utils::define_vendor_provider;
 
 use super::image_model::LumaImageModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.lumalabs.ai";
-pub(crate) const API_KEY_ENV_VAR: &str = "LUMA_API_KEY";
 const DEFAULT_NAME: &str = "luma";
 
 define_vendor_provider! {
@@ -21,7 +21,7 @@ define_vendor_provider! {
     default_name: DEFAULT_NAME,
     auth: AuthScheme::Bearer,
     extra_headers: Vec::new(),
-    package: Some(crate::shared::aisdk_pins::LUMA),
+    package: Some(LUMA),
 }
 
 impl LumaProvider {

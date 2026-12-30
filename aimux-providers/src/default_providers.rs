@@ -16,85 +16,17 @@ use std::sync::Arc;
 
 use aimux_provider::error::AiMuxError;
 use aimux_provider::provider::Provider;
+use aimux_provider_utils::catalog::{self, descriptors, endpoints};
 
 use crate::preset::{self, PresetSettings};
-
-/// The vendor packages, by the name of their default instance.
-const PACKAGES: [&str; 47] = [
-    "amazon_bedrock",
-    "anthropic",
-    "anthropic_aws",
-    "assemblyai",
-    "aws_polly",
-    "azure",
-    "black_forest_labs",
-    "cartesia",
-    "codex",
-    "cohere",
-    "dataforseo",
-    "deepgram",
-    "deepseek",
-    "elevenlabs",
-    "exa_ai",
-    "fal",
-    "firecrawl",
-    "gladia",
-    "google",
-    "google_pse",
-    "google_vertex",
-    "groq",
-    "huggingface",
-    "hume",
-    "jev",
-    "jina_ai",
-    "klingai",
-    "linkup",
-    "lmnt",
-    "luma",
-    "mistral",
-    "openai",
-    "parallel_ai",
-    "prodia",
-    "recraft",
-    "replicate",
-    "revai",
-    "runwayml",
-    "searxng",
-    "serper",
-    "stability",
-    "tavily",
-    "tinyfish",
-    "typesafe",
-    "voyage",
-    "xai",
-    "you_com",
-];
 
 /// The names [`create_provider`] accepts: the vendor packages, the
 /// `open_responses` protocol package, and every registry row, sorted.
 #[must_use]
 pub fn provider_names() -> Vec<&'static str> {
-    let mut names: Vec<&'static str> = PACKAGES.to_vec();
-    names.push(crate::open_responses::PACKAGE_ID);
-    names.extend(
-        preset::names()
-            .filter(|name| !PACKAGES.contains(name) && *name != crate::open_responses::PACKAGE_ID),
-    );
-    names.sort_unstable();
+    let mut names = catalog::package_ids();
+    names.retain(|name| *name != endpoints::openai_compatible::PACKAGE_ID);
     names
-}
-
-/// `name` as an exact built-in package or registry row, without alias
-/// normalization.
-pub(crate) fn provider_name_exact(name: &str) -> Option<&'static str> {
-    if name == "open_responses" {
-        return Some("open_responses");
-    }
-    PACKAGES
-        .iter()
-        .copied()
-        .chain(preset::names())
-        .find(|candidate| *candidate == name)
 }
 
 /// Create the built-in provider `name` with `settings` (key, base URL, extra
@@ -110,25 +42,37 @@ pub fn create_provider(
     name: &str,
     settings: PresetSettings,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
-    let name = crate::descriptors::canonical_package_id(name);
-    if name == crate::open_responses::PACKAGE_ID {
+    let name = descriptors::canonical_package_id(name);
+    if name == endpoints::open_responses::PACKAGE_ID {
         if !settings.params.is_empty() {
             return Err(AiMuxError::invalid_argument(format!(
                 "provider '{name}' has no `params` setting"
             )));
         }
-        let provider = crate::open_responses::OpenResponsesProviderConfig {
-            name: None,
-            base_url: settings.base_url,
-            api_key: settings.api_key,
-            headers: settings.headers,
-            fetch: settings.fetch,
-            transform_request_body: settings.transform_request_body,
-        }
-        .create()?;
+        let base_url = settings
+            .base_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|url| !url.is_empty())
+            .ok_or_else(|| {
+                AiMuxError::invalid_argument(format!(
+                    "provider '{name}' requires a non-empty `baseUrl` setting"
+                ))
+            })?;
+        let provider = crate::open_responses::create_open_responses(
+            crate::open_responses::OpenResponsesProviderSettings {
+                api_key: settings.api_key,
+                headers: settings
+                    .headers
+                    .map(aimux_provider_utils::Resolvable::Value),
+                fetch: settings.fetch,
+                transform_request_body: settings.transform_request_body,
+                ..crate::open_responses::OpenResponsesProviderSettings::new(name, base_url)
+            },
+        )?;
         return Ok(Arc::new(provider));
     }
-    if !PACKAGES.contains(&name) {
+    if !descriptors::is_native_package(name) {
         // Checked here, not left to `preset::create`: its error lists only the
         // registry rows, and a misspelled package name must list the packages.
         let Some(entry) = preset::lookup(name) else {
@@ -347,8 +291,12 @@ pub fn create_provider(
             if transform_request_body.is_some() {
                 return unsupported("transform_request_body");
             }
-            Ok(Arc::new(crate::jev::create_jev_from_preset(
-                api_key, base_url, headers, fetch,
+            Ok(Arc::new(crate::jev::JevProvider::from_settings(
+                api_key,
+                base_url,
+                headers,
+                fetch,
+                crate::DecisionProbabilitySource::Native,
             )?))
         }
         "jina_ai" => {
@@ -456,7 +404,7 @@ pub fn create_provider(
                 )?))
             }
         }
-        _ => unreachable!("every name in PACKAGES has an arm"),
+        _ => unreachable!("every native package has a constructor"),
     }
 }
 
@@ -471,13 +419,8 @@ pub fn create_provider(
 /// console's `env:VAR`) use it to allow only the provider's own variable.
 #[must_use]
 pub fn provider_api_key_env(name: &str) -> Option<&'static str> {
-    let name = crate::descriptors::canonical_package_id(name);
-    if PACKAGES.contains(&name) {
-        return crate::descriptors::native_api_key_env(name);
-    }
-    preset::lookup(name)
-        .map(|entry| entry.descriptor.env_var.as_str())
-        .filter(|var| !var.is_empty())
+    catalog::package_descriptor_exact(catalog::canonical_package_id(name))
+        .and_then(|descriptor| descriptor.api_key_env.as_deref())
 }
 
 /// The endpoint `name`'s factory calls when [`create_provider`] gets no
@@ -491,13 +434,8 @@ pub fn provider_api_key_env(name: &str) -> Option<&'static str> {
 /// to tell the provider's own endpoint from one the caller picked.
 #[must_use]
 pub fn provider_default_base_url(name: &str) -> Option<&'static str> {
-    let name = crate::descriptors::canonical_package_id(name);
-    if PACKAGES.contains(&name) {
-        return crate::descriptors::native_default_base_url(name);
-    }
-    preset::lookup(name)
-        .filter(|entry| entry.descriptor.params.is_empty())
-        .map(|entry| entry.descriptor.base_url.as_str())
+    catalog::package_descriptor_exact(catalog::canonical_package_id(name))
+        .and_then(|descriptor| descriptor.default_base_url.as_deref())
 }
 
 /// Whether `name` may read credentials other than its `api_key` setting from
@@ -511,8 +449,8 @@ pub fn provider_default_base_url(name: &str) -> Option<&'static str> {
 /// `canonical_package_id` normalizes hyphenated package spellings first.
 #[must_use]
 pub fn provider_reads_ambient_credentials(name: &str) -> bool {
-    let name = crate::descriptors::canonical_package_id(name);
-    PACKAGES.contains(&name) && crate::descriptors::native_reads_ambient_credentials(name)
+    let name = descriptors::canonical_package_id(name);
+    descriptors::native_reads_ambient_credentials(name)
 }
 
 /// Every built-in provider with default settings, keyed by name: pass it to
@@ -530,7 +468,7 @@ pub fn default_providers() -> BTreeMap<String, Arc<dyn Provider>> {
     provider_names()
         .into_iter()
         .filter(|name| {
-            crate::descriptors::package_descriptor(name)
+            catalog::package_descriptor_exact(name)
                 .is_some_and(|descriptor| descriptor.supports_default_instance)
         })
         .map(|name| {
@@ -646,7 +584,10 @@ mod tests {
             "dataforseo",
             "searxng",
         ];
-        for name in PACKAGES {
+        for name in provider_names()
+            .into_iter()
+            .filter(|name| descriptors::is_native_package(name))
+        {
             assert_eq!(
                 provider_api_key_env(name).is_some(),
                 !keyless.contains(&name),

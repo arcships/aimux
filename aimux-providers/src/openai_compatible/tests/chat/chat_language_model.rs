@@ -382,8 +382,7 @@ fn config_model(provider: &str) -> OpenAICompatibleChatModel {
             headers: ProviderHeaders::new(Credential::None, AuthScheme::Bearer, Vec::new(), None),
             fetch_headers: None,
             fetch: None,
-            body_rewrite: None,
-            transform_request_body: None,
+            body_rewrite: Default::default(),
             chat: ChatSettings::default(),
         },
     )
@@ -4698,27 +4697,24 @@ mod error_structure_and_base_url {
     use aimux_provider::options::CallOptions;
     use aimux_provider_utils::ProviderErrorParts;
 
-    use crate::openai_compatible::{Assembly, BaseUrl, ChatSettings, OpenAICompatibleProvider};
-    use aimux_provider_utils::Credential;
+    use crate::openai_compatible::{
+        BaseUrl, ChatSettings, OpenAICompatibleConfig, OpenAICompatibleProvider,
+    };
 
     fn hello() -> CallOptions {
         CallOptions::new(vec![LanguageModelMessage::user_text("hi")])
     }
 
     fn provider(base_url: BaseUrl, chat: ChatSettings) -> OpenAICompatibleProvider {
-        OpenAICompatibleProvider::assemble(Assembly {
-            name: "acme".to_string(),
-            base_url,
-            credential: Credential::None,
-            fixed_headers: Vec::new(),
-            headers: None,
-            query_params: None,
-            fetch: None,
-            body_rewrite: None,
-            transform_request_body: None,
+        OpenAICompatibleConfig {
             chat,
-            package: crate::shared::aisdk_pins::OPENAI_COMPATIBLE,
-        })
+            ..OpenAICompatibleConfig::new(
+                "acme",
+                base_url,
+                aimux_provider_utils::catalog::pins::OPENAI_COMPATIBLE,
+            )
+        }
+        .build()
         .unwrap()
     }
 

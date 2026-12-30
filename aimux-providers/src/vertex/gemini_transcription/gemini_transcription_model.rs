@@ -1,5 +1,6 @@
 //! Gemini transcription through Vertex generateContent and Live API.
 
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, audio_input_to_base64};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -7,7 +8,6 @@ use serde_json::{Value, json};
 use crate::google::internal::{
     GOOGLE, Namespace, TranscriptionOptions, google_failed_response_handler, parse_offset_seconds,
 };
-use crate::shared::{EndpointConfig, audio_input_to_base64};
 use crate::vertex::provider_base::ProjectLocationSource;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::shared::{Warning, provider_namespace};

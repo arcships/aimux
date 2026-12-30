@@ -1,6 +1,7 @@
 //! Native Gemini Decisions wire response and error schemas
 //! (`google-decision-api.ts`).
 
+use aimux_provider_utils::provider_support::shared::json_error_code;
 use indexmap::IndexMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -108,7 +109,7 @@ pub(crate) fn google_decision_failed_response_handler() -> ResponseHandler<AiMux
                 .get("status")
                 .and_then(Value::as_str)
                 .map(str::to_owned)
-                .or_else(|| error.get("code").and_then(crate::shared::json_error_code)),
+                .or_else(|| error.get("code").and_then(json_error_code)),
         }
     })
 }

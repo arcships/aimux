@@ -5,6 +5,7 @@
 //! plain text and becomes the transcript; otherwise it is the JSON of
 //! `groqTranscriptionResponseSchema`.
 
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, audio_input_to_bytes};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::Value;
@@ -15,8 +16,6 @@ use aimux_provider::transcription_model::{
     TranscriptionResult, TranscriptionSegment,
 };
 use aimux_provider_utils::{HttpBody, MultipartForm, media_type_to_extension};
-
-use crate::shared::{EndpointConfig, audio_input_to_bytes};
 
 use super::error::groq_failed_response_handler;
 use super::transcription_model_options::parse_groq_transcription_options;

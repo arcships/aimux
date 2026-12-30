@@ -686,7 +686,7 @@ status = "mapped"
 
 [[openai_compatible.files]]
 upstream = "src/internal/index.ts"
-rust = "openai_compatible/internal/mod.rs"
+rust = "openai_compatible/mod.rs"
 status = "mapped"
 
 [openai_compatible.files.tests]
@@ -724,7 +724,7 @@ reason = "the crate version is used instead (RFC-0046 §4.2)"
 [[openai_compatible.files]]
 rust = "openai_compatible/request_rewrite.rs"
 status = "aimux"
-reason = "closed enum of host body rewrites for OpenAICompatibleConfig (RFC-0046 §3.5)"
+reason = "applies the endpoint request transformation before the caller transformation"
 
 [[openai_compatible.files]]
 rust = "openai_compatible/video/video_model.rs"
@@ -1593,7 +1593,7 @@ sub-feature = [
 [[google.files]]
 upstream = "src/version.ts"
 status = "not-applicable"
-reason = "VERSION is the package version string; aimux pins it in shared/aisdk_pins.rs, which the user-agent tests read"
+reason = "user-agent tests read the package version in aimux-provider-utils/src/catalog/pins.rs"
 
 [[google.files]]
 rust = "google/api_types.rs"
@@ -1649,7 +1649,7 @@ status = "mapped"
 [[anthropic_aws.files]]
 upstream = "src/version.ts"
 status = "not-applicable"
-reason = "VERSION is the package version string; aimux pins it in shared/aisdk_pins.rs, which the user-agent tests read"
+reason = "user-agent tests read the package version in aimux-provider-utils/src/catalog/pins.rs"
 
 [openai]
 package = "@ai-sdk/openai"
@@ -2253,7 +2253,7 @@ ts-only = [
 [[openai.files]]
 upstream = "src/version.ts"
 status = "not-applicable"
-reason = "VERSION is the package version string; aimux pins it in shared/aisdk_pins.rs, which the user-agent tests read"
+reason = "user-agent tests read the package version in aimux-provider-utils/src/catalog/pins.rs"
 
 [[openai.files]]
 rust = "openai/decision.rs"
@@ -2538,7 +2538,7 @@ status = "mapped"
 [[bedrock.files]]
 upstream = "src/version.ts"
 status = "not-applicable"
-reason = "VERSION is the package version string; aimux pins it in shared/aisdk_pins.rs, which the user-agent tests read"
+reason = "user-agent tests read the package version in aimux-provider-utils/src/catalog/pins.rs"
 
 [[bedrock.files]]
 rust = "bedrock/options.rs"
@@ -2980,7 +2980,7 @@ status = "mapped"
 [[azure.files]]
 upstream = "src/version.ts"
 status = "not-applicable"
-reason = "VERSION is the package version string; aimux pins it in shared/aisdk_pins.rs, which the user-agent tests read"
+reason = "user-agent tests read the package version in aimux-provider-utils/src/catalog/pins.rs"
 
 [open_responses]
 package = "@ai-sdk/open-responses"
@@ -3086,7 +3086,7 @@ sub-feature = [
 [[open_responses.files]]
 upstream = "src/version.ts"
 status = "not-applicable"
-reason = "VERSION is the package version string; aimux pins it in shared/aisdk_pins.rs, which the user-agent tests read"
+reason = "user-agent tests read the package version in aimux-provider-utils/src/catalog/pins.rs"
 
 [parallel_ai]
 package = "@ai-sdk/parallel"
@@ -3145,7 +3145,7 @@ status = "mapped"
 [[parallel_ai.files]]
 upstream = "src/version.ts"
 status = "not-applicable"
-reason = "VERSION is the package version string; aimux pins it in shared/aisdk_pins.rs, which the user-agent tests read"
+reason = "user-agent tests read the package version in aimux-provider-utils/src/catalog/pins.rs"
 
 [[parallel_ai.files]]
 rust = "parallel_ai/search_model.rs"
@@ -3314,8 +3314,8 @@ version = "4.0.127"
 
 [[anthropic.files]]
 upstream = "src/sanitize-json-schema.ts"
-rust = "anthropic/sanitize_json_schema.rs"
-status = "mapped"
+rust = "aimux-provider-utils/src/provider_support/anthropic_tools/sanitize_json_schema.rs"
+status = "elsewhere"
 
 [anthropic.files.tests]
 
@@ -3474,7 +3474,7 @@ reason = "no tool factory on the Anthropic provider (#275 厂商内置工具工�
 [[anthropic.files]]
 upstream = "src/version.ts"
 status = "not-applicable"
-reason = "VERSION is the package version string; aimux pins it in shared/aisdk_pins.rs, which the user-agent tests read"
+reason = "user-agent tests read the package version in aimux-provider-utils/src/catalog/pins.rs"
 
 [[anthropic.files]]
 rust = "anthropic/config.rs"
@@ -3863,7 +3863,7 @@ status = "mapped"
 [[fal.files]]
 upstream = "src/version.ts"
 status = "not-applicable"
-reason = "VERSION is the package version string; aimux pins it in shared/aisdk_pins.rs, which the user-agent tests read"
+reason = "user-agent tests read the package version in aimux-provider-utils/src/catalog/pins.rs"
 
 [[fal.files]]
 rust = "fal/options.rs"
@@ -3883,8 +3883,8 @@ status = "mapped"
 
 [[jev.files]]
 upstream = "src/typesafe-ai-decision-api.ts"
-rust = "decision/systemone.rs"
-status = "elsewhere"
+rust = "jev/decision_api.rs"
+status = "mapped"
 
 [jev.files.tests]
 
@@ -3929,4 +3929,4 @@ status = "mapped"
 [[jev.files]]
 upstream = "src/version.ts"
 status = "not-applicable"
-reason = "VERSION is the package version string; aimux pins it in shared/aisdk_pins.rs, which the user-agent tests read"
+reason = "user-agent tests read the package version in aimux-provider-utils/src/catalog/pins.rs"

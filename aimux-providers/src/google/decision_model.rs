@@ -1,6 +1,7 @@
 //! Native Gemini Decisions model (`POST .../decisions`,
 //! ported from `@ai-sdk/google` `google-decision-model.ts`).
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
@@ -11,8 +12,6 @@ use aimux_provider::shared::{FileBytes, FileData, ResponseInfo};
 use aimux_provider::types::Warning;
 use aimux_provider_utils::post_json_to_api;
 use base64::Engine;
-
-use crate::shared::EndpointConfig;
 
 use super::decision_api::{
     GoogleWireAnswer, google_decision_failed_response_handler, google_decision_response_handler,

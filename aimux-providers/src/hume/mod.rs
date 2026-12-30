@@ -23,6 +23,5 @@
 mod provider;
 mod speech_model;
 
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{HumeProvider, HumeProviderSettings, create_hume, hume};
 pub use speech_model::HumeSpeechModel;

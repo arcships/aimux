@@ -5,6 +5,7 @@
 //!
 //! Endpoint: `POST {base_url}/audio/transcriptions` (multipart form-data).
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Number, Value, json};
@@ -17,8 +18,6 @@ use aimux_provider::transcription_model::{
     TranscriptionResult, TranscriptionSegment,
 };
 use aimux_provider_utils::{MultipartForm, media_type_to_extension};
-
-use crate::shared::EndpointConfig;
 
 #[derive(Deserialize)]
 struct ResponseBody {

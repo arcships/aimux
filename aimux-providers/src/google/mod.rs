@@ -70,7 +70,6 @@ pub use transcription::GoogleTranscriptionModel;
 pub use video_model::GoogleVideoModel;
 
 use error::google_failed_response_handler;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 
 #[cfg(test)]
 mod tests;

@@ -1,5 +1,9 @@
 //! Amazon Polly provider factory, AWS credential chain, and endpoint resolution.
 
+use aimux_provider_utils::catalog::endpoints::aws::{
+    ACCESS_KEY_ID_ENV_VAR, REGION_ENV_VAR, SECRET_ACCESS_KEY_ENV_VAR, SESSION_TOKEN_ENV_VAR,
+};
+use aimux_provider_utils::provider_support::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use std::sync::{Arc, OnceLock};
 
 use aimux_provider::error::AiMuxError;
@@ -7,8 +11,6 @@ use aimux_provider_utils::{
     AwsCredentials, FetchFunction, HeaderMapOpt, Resolvable, SigV4Fetch, SigV4Signing,
     default_fetch, load_optional_setting, load_setting, validate_base_url,
 };
-
-use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 
 use super::speech_model::AwsPollySpeechModel;
 
@@ -19,10 +21,6 @@ const SERVICE_NAME: &str = "polly";
 const DEFAULT_REGION: &str = "us-east-1";
 
 const DEFAULT_NAME: &str = "amazon-polly";
-const REGION_ENV_VAR: &str = "AWS_REGION";
-const ACCESS_KEY_ID_ENV_VAR: &str = "AWS_ACCESS_KEY_ID";
-const SECRET_ACCESS_KEY_ENV_VAR: &str = "AWS_SECRET_ACCESS_KEY";
-const SESSION_TOKEN_ENV_VAR: &str = "AWS_SESSION_TOKEN";
 
 /// Settings of [`create_aws_polly`].
 ///

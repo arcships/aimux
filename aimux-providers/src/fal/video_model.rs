@@ -1,6 +1,9 @@
 //! Fal video generation model (`fal-video-model.ts`,
 //! `fal-video-model-options.ts`).
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, is_poll_control_key, video_response,
+};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -13,11 +16,8 @@ use aimux_provider::video_model::{
 };
 use aimux_provider_utils::HttpRequest;
 
-use crate::shared::{EndpointConfig, is_poll_control_key, video_response};
-
 use super::error::{fal_failed_response_handler, is_in_progress};
-use super::image_model::number_in;
-use super::options;
+use super::options::{self, number_in};
 
 /// The video queue's answer (fal-video-model.ts `falJobResponseSchema`):
 /// both fields nullish, and only `response_url` is used.

@@ -1,6 +1,9 @@
 //! `cohere-provider.ts`: `createCohere`, `CohereProviderSettings` and the
 //! default `cohere` instance.
 
+use aimux_provider_utils::catalog::endpoints::cohere::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::catalog::pins::COHERE;
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, package_fetch};
 use std::sync::{Arc, OnceLock};
 
 use futures::future::BoxFuture;
@@ -14,14 +17,11 @@ use aimux_provider::provider::{Provider, ProviderDiscovery};
 use aimux_provider::reranking_model::RerankingModel;
 use aimux_provider_utils::{FetchFunction, HeaderMapOpt, Resolvable, without_trailing_slash};
 
-use crate::shared::EndpointConfig;
 use aimux_provider_utils::{Credential, ProviderHeaders};
 
 use super::error::cohere_failed_response_handler;
 use super::{CohereEmbeddingModel, CohereModel, CohereRerankingModel};
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.cohere.com/v2";
-pub(crate) const API_KEY_ENV_VAR: &str = "COHERE_API_KEY";
 const DEFAULT_NAME: &str = "cohere";
 
 /// Settings of [`create_cohere`] (the AI SDK's `CohereProviderSettings`).
@@ -87,18 +87,12 @@ pub fn create_cohere(settings: CohereProviderSettings) -> Result<CohereProvider,
         Vec::new(),
         settings.headers,
     );
-    let headers = headers.with_user_agent(
-        crate::shared::aisdk_pins::COHERE.name,
-        crate::shared::aisdk_pins::COHERE.version,
-    );
+    let headers = headers.with_user_agent(COHERE.name, COHERE.version);
     Ok(CohereProvider {
         generate_id: settings.generate_id,
         base_url,
         headers,
-        fetch: Some(crate::shared::package_fetch(
-            settings.fetch,
-            crate::shared::aisdk_pins::COHERE,
-        )),
+        fetch: Some(package_fetch(settings.fetch, COHERE)),
     })
 }
 

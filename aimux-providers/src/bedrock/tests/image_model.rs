@@ -26,8 +26,8 @@ use aimux_provider::shared::{AspectRatio, SharedProviderOptions, Size};
 use aimux_provider_utils::{FetchFunction, HeaderMapOpt};
 
 use crate::bedrock::{AmazonBedrockProviderSettings, BedrockImageModel, create_amazon_bedrock};
-use crate::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 use crate::test_support::mock_fetch::{Canned, MockFetch};
+use aimux_provider_utils::provider_support::shared::{Endpoint, EndpointConfig, ResolveEndpoint};
 
 use super::support::inject_fetch_headers;
 

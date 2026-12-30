@@ -1,5 +1,6 @@
 //! Seedance asynchronous task protocol.
 
+use aimux_provider_utils::provider_support::shared::{EndpointConfig, task_failed, video_response};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
@@ -13,7 +14,6 @@ use aimux_provider::video_model::{
 use super::options::{
     check_types, failed_response, http_url, image_url, not_retryable_unless_rate_limited, options,
 };
-use crate::shared::{EndpointConfig, task_failed, video_response};
 
 const PATH: &str = "/contents/generations/tasks";
 const ALLOWED: &[&str] = &[

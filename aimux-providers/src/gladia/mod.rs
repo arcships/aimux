@@ -16,6 +16,5 @@
 mod provider;
 mod transcription_model;
 
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{GladiaProvider, GladiaProviderSettings, create_gladia, gladia};
 pub use transcription_model::GladiaTranscriptionModel;

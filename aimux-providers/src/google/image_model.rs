@@ -5,7 +5,6 @@ use super::convert_usage::convert_usage;
 use super::image_settings::GoogleImageSettings;
 use super::language_model::{build_request_body_with_warnings, validate_call_options};
 use super::options::{GOOGLE, google_metadata};
-use crate::shared::EndpointConfig;
 use aimux_provider::error::AiMuxError;
 use aimux_provider::image_model::{
     ImageCallOptions, ImageFile, ImageFileData, ImageModel, ImageOutputs, ImageResponse,
@@ -16,6 +15,7 @@ use aimux_provider::options::CallOptions;
 use aimux_provider::shared::{FileBytes, FileData, Warning};
 use aimux_provider::tool::{ProviderTool, Tool};
 use aimux_provider::types::NamespacedKind;
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde_json::json;
 

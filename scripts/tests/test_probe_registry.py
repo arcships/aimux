@@ -36,7 +36,7 @@ def _entry(pid: str, origin: str = "https://api.example.com", base_path: str = "
 class ProbeRegistryTest(unittest.TestCase):
     def test_repo_allowlist_and_registry_stay_valid_offline(self):
         entries = probe.load_allowlist(ROOT / "registry" / "probe_allowlist.json")
-        reg = probe.load_registry_urls(ROOT / "aimux-providers" / "src" / "provider_registry.json")
+        reg = probe.load_registry_urls(probe.DEFAULT_REGISTRY)
         self.assertGreater(len(entries), 200)
         for e in entries:
             self.assertIn(e["id"], reg)

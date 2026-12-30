@@ -1,13 +1,12 @@
 //! Recraft provider factory and configuration.
 
 use aimux_provider_utils::AuthScheme;
+use aimux_provider_utils::catalog::endpoints::recraft::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 
-use crate::shared::define_vendor_provider;
+use aimux_provider_utils::define_vendor_provider;
 
 use super::image_model::RecraftImageModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://external.api.recraft.ai/v1";
-pub(crate) const API_KEY_ENV_VAR: &str = "RECRAFT_API_TOKEN";
 const DEFAULT_NAME: &str = "recraft";
 
 define_vendor_provider! {

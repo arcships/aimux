@@ -1,13 +1,14 @@
 //! Prodia image generation model.
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, image_response, namespaced_options,
+};
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
 use aimux_provider::error::AiMuxError;
 use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs, ImageResult};
 use aimux_provider::shared::Warning;
-
-use crate::shared::{EndpointConfig, image_response, namespaced_options};
 
 use super::provider::prodia_failed_response_handler;
 

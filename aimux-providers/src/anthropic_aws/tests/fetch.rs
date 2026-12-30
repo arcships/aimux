@@ -39,8 +39,8 @@ use crate::anthropic_aws::fetch::{Auth, authenticated};
 use crate::anthropic_aws::{
     AnthropicAwsAuth, AnthropicAwsProvider, AnthropicAwsProviderSettings, create_anthropic_aws,
 };
-use crate::shared::aisdk_pins::ANTHROPIC_AWS;
 use crate::test_support::mock_fetch::{Canned, MockFetch, Seen};
+use aimux_provider_utils::catalog::pins::ANTHROPIC_AWS;
 
 /// The Claude Platform on AWS endpoint of the provider cases. Its host is not
 /// contacted: the mock transport answers.

@@ -6,6 +6,7 @@
 //! Endpoint: `POST {base_url}/audio/speech`; the audio comes back base64 in a
 //! JSON body.
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -15,8 +16,6 @@ use aimux_provider::shared::Warning;
 use aimux_provider::speech_model::{
     AudioData, SpeechCallOptions, SpeechModel, SpeechRequest, SpeechResponse, SpeechResult,
 };
-
-use crate::shared::EndpointConfig;
 
 const OUTPUT_FORMATS: &[&str] = &["pcm", "wav", "mp3", "flac", "opus"];
 

@@ -6,7 +6,6 @@
 //! Endpoint: `POST {base_url}/model/{model_id}/invoke`
 
 use super::options;
-use crate::shared::EndpointConfig;
 use aimux_provider::ErrorCause;
 use aimux_provider::error::{AiMuxError, ApiCallError};
 use aimux_provider::image_model::{
@@ -14,6 +13,7 @@ use aimux_provider::image_model::{
 };
 use aimux_provider::shared::Warning;
 use aimux_provider_utils::HttpBody;
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 

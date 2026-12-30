@@ -9,6 +9,7 @@
 //! first inline-data part. Vertex reuses this model under a `google.vertex.*`
 //! provider name and then reads its options under `googleVertex`/`vertex`.
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
@@ -23,7 +24,6 @@ use super::options::{GOOGLE, Namespace, google_metadata};
 use super::speech_api::SpeechResponseBody;
 use super::speech_input::google_speech_input;
 use super::speech_model_options::{SpeechMetadata, parse_options};
-use crate::shared::EndpointConfig;
 
 const DEFAULT_VOICE: &str = "Kore";
 /// Gemini TTS returns raw PCM at 24kHz when the response does not specify a rate.

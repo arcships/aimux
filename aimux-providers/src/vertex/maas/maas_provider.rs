@@ -1,10 +1,10 @@
 //! The Vertex AI MaaS provider (maas/google-vertex-maas-provider.ts and its
 //! `-node` wrapper).
 
-use crate::openai_compatible::internal::{
-    CompatibleBodyRewrite, OpenAICompatibleProvider, OpenAICompatibleProviderSettings, build,
+use crate::openai_compatible::OpenAICompatibleProvider;
+use crate::vertex::partner_provider::{
+    VertexMaasProviderSettings, maas_request_body, partner_config,
 };
-use crate::vertex::partner_provider::{VertexMaasProviderSettings, partner_parts};
 use aimux_provider::error::AiMuxError;
 use std::sync::OnceLock;
 
@@ -20,24 +20,7 @@ use std::sync::OnceLock;
 pub fn create_google_vertex_maas(
     settings: VertexMaasProviderSettings,
 ) -> Result<OpenAICompatibleProvider, AiMuxError> {
-    let (base_url, fetch_headers) = partner_parts(&settings, true)?;
-    build(
-        OpenAICompatibleProviderSettings {
-            name: "vertex.maas".into(),
-            fetch: settings.fetch,
-            ..Default::default()
-        },
-        base_url,
-        aimux_provider_utils::ProviderHeaders::new(
-            aimux_provider_utils::Credential::None,
-            aimux_provider_utils::AuthScheme::Bearer,
-            Vec::new(),
-            None,
-        ),
-        Some(fetch_headers),
-        Some(CompatibleBodyRewrite::VertexMaas),
-        crate::shared::aisdk_pins::GOOGLE_VERTEX_OPENAI_COMPATIBLE,
-    )
+    partner_config(settings, "vertex.maas", true, maas_request_body).build()
 }
 
 /// The default Vertex MaaS provider. Creating it reads nothing from the

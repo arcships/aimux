@@ -19,7 +19,6 @@ use crate::openai::internal::{
     FileSearchFilterValue, FileSearchRanking, ImageGenerationArgs, ImageOutputFormat, ImageQuality,
     WebSearchPreviewArgs,
 };
-use crate::shared::aisdk_pins;
 use crate::test_support::mock_fetch::{Canned, MockFetch, RouteFetch, Seen};
 use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};
 use aimux_provider::error::AiMuxError;
@@ -39,6 +38,7 @@ use aimux_provider::transcription_model::{
     AudioInput, TranscriptionCallOptions, TranscriptionModel,
 };
 use aimux_provider_utils::Resolvable;
+use aimux_provider_utils::catalog::pins;
 use futures::StreamExt;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -145,7 +145,7 @@ fn sent_headers(seen: &Seen) -> Value {
 /// `ai-sdk-azure/<version>` in the user agent. Upstream pins the version to
 /// `0.0.0-test` through a module mock; here it is the crate's pinned version.
 fn assert_user_agent(seen: &Seen) {
-    let expected = format!("ai-sdk-azure/{}", aisdk_pins::AZURE.version);
+    let expected = format!("ai-sdk-azure/{}", pins::AZURE.version);
     let user_agent = &seen.headers["user-agent"];
     assert!(
         user_agent.contains(&expected),

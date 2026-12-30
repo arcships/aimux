@@ -1,6 +1,7 @@
 //! Native Parallel Decisions model (`parallel-decision-model.ts`,
 //! `POST {baseURL}/decisions`).
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
@@ -14,8 +15,6 @@ use aimux_provider::decision_model::{
 use aimux_provider::shared::{ResponseInfo, provider_namespace};
 use aimux_provider::types::Warning;
 use aimux_provider_utils::post_json_to_api;
-
-use crate::shared::EndpointConfig;
 
 use super::decision_api::{
     ParallelDecisionResponse, ParallelWireAnswer, parallel_decision_response_handler,

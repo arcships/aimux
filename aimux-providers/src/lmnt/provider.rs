@@ -1,13 +1,12 @@
 //! LMNT provider factory and configuration.
 
 use aimux_provider_utils::AuthScheme;
+use aimux_provider_utils::catalog::endpoints::lmnt::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 
-use crate::shared::define_vendor_provider;
+use aimux_provider_utils::define_vendor_provider;
 
 use super::speech_model::LMNTSpeechModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.lmnt.com";
-pub(crate) const API_KEY_ENV_VAR: &str = "LMNT_API_KEY";
 const DEFAULT_NAME: &str = "lmnt";
 
 define_vendor_provider! {

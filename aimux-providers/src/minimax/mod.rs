@@ -33,25 +33,25 @@
 //! every request, from the setting or from `MINIMAX_API_KEY`. [`minimax()`] is
 //! the default instance; it reads nothing and cannot fail.
 
+mod error;
 mod image_model;
 mod image_probe;
 pub(crate) mod options;
 mod provider;
 mod video_model;
 
+pub use aimux_provider_utils::catalog::endpoints::minimax::MINIMAX_CN_BASE_URL;
 pub use image_model::MiniMaxImageModel;
-pub use provider::{
-    MINIMAX_CN_BASE_URL, MiniMaxProvider, MiniMaxProviderSettings, create_minimax, minimax,
-};
+pub use provider::{MiniMaxProvider, MiniMaxProviderSettings, create_minimax, minimax};
 pub use video_model::MiniMaxVideoModel;
 
 /// The image model IDs the native provider serves, and the only image IDs the
 /// named MiniMax presets route to it.
-pub(crate) const IMAGE_MODEL_IDS: [&str; 2] = ["MiniMax-H3-Image", "MiniMax-H3-Image-Highspeed"];
+pub const IMAGE_MODEL_IDS: [&str; 2] = ["MiniMax-H3-Image", "MiniMax-H3-Image-Highspeed"];
 
 /// The video model IDs the native provider serves, and the only video IDs the
 /// named MiniMax presets route to it.
-pub(crate) const VIDEO_MODEL_IDS: [&str; 4] = [
+pub const VIDEO_MODEL_IDS: [&str; 4] = [
     "MiniMax-H3",
     "MiniMax-H3-Highspeed",
     "MiniMax-H3-Lite",

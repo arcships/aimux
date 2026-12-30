@@ -22,7 +22,6 @@ mod transcription_model;
 
 #[cfg(test)]
 use error::elevenlabs_error_parts;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{ElevenLabsProvider, ElevenLabsProviderSettings, create_elevenlabs, elevenlabs};
 pub use speech_model::ElevenLabsSpeechModel;
 pub use transcription_model::ElevenLabsTranscriptionModel;

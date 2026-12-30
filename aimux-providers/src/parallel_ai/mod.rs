@@ -36,7 +36,6 @@ pub use decision_model_options::{
 };
 pub use model_capabilities::parallel_model_capabilities;
 pub use model_catalog::{PARALLEL_DECISION_MODEL_IDS, PARALLEL_SUPPORTED_QUESTION_TYPES};
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{
     ParallelAiProvider, ParallelAiProviderSettings, create_parallel_ai, parallel_ai,
 };
@@ -68,9 +67,17 @@ impl ParallelAiProvider {
 }
 
 impl Provider for ParallelAiProvider {
-    crate::__unsupported_required_model!(language_model, LanguageModel, "languageModel");
-    crate::__unsupported_required_model!(embedding_model, EmbeddingModel, "embeddingModel");
-    crate::__unsupported_required_model!(image_model, ImageModel, "imageModel");
+    aimux_provider_utils::__unsupported_required_model!(
+        language_model,
+        LanguageModel,
+        "languageModel"
+    );
+    aimux_provider_utils::__unsupported_required_model!(
+        embedding_model,
+        EmbeddingModel,
+        "embeddingModel"
+    );
+    aimux_provider_utils::__unsupported_required_model!(image_model, ImageModel, "imageModel");
 
     fn search_model(&self, _id: &str) -> Option<Result<Arc<dyn SearchModel>, AiMuxError>> {
         Some(Ok(Arc::new(self.search_model())))

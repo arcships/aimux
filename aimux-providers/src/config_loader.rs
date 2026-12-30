@@ -5,14 +5,15 @@ use std::sync::Arc;
 
 use aimux_provider::error::AiMuxError;
 use aimux_provider::provider::Provider;
+use aimux_provider_utils::catalog::endpoints;
 use aimux_provider_utils::{
     AwsCredentials, FetchFunction, Resolvable, StringOrEnv, package_descriptor::EnvVarRef,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::descriptors::package_descriptor;
 use crate::preset::PresetSettings;
+use aimux_provider_utils::catalog::package_descriptor;
 
 /// Host policy controlling which environment variables may be read for `{ "env": "VAR" }` fields.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -298,7 +299,7 @@ fn validate_settings_for_package(
     settings: &ProviderConfigSettings,
 ) -> Result<aimux_provider_utils::PackageDescriptor, AiMuxError> {
     let descriptor = package_descriptor(package).ok_or_else(|| {
-        let available_providers = crate::descriptors::package_descriptors()
+        let available_providers = aimux_provider_utils::catalog::package_descriptors()
             .into_iter()
             .map(|d| d.id)
             .collect();
@@ -419,12 +420,19 @@ fn build_jev(
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
     let api_key = resolve_opt_cred(settings.api_key.as_ref(), policy)?.map(Resolvable::Value);
     let headers = (!settings.headers.is_empty()).then(|| settings.headers.clone());
-    let mut provider =
-        crate::jev::create_jev_from_preset(api_key, settings.endpoint.clone(), headers, fetch)?;
-    if let Some(source) = settings.probability_source.as_deref() {
-        provider = provider.with_probability_source(source.parse()?);
-    }
-    Ok(Arc::new(provider))
+    let source = settings
+        .probability_source
+        .as_deref()
+        .map(str::parse)
+        .transpose()?
+        .unwrap_or(crate::DecisionProbabilitySource::Native);
+    Ok(Arc::new(crate::jev::JevProvider::from_settings(
+        api_key,
+        settings.endpoint.clone(),
+        headers,
+        fetch,
+        source,
+    )?))
 }
 
 fn build_native_provider(
@@ -686,13 +694,12 @@ fn build_provider_with_key_and_fetch(
             let headers =
                 (!spec.settings.headers.is_empty()).then(|| spec.settings.headers.clone());
             match descriptor.id.as_str() {
-                id if id == crate::openai_compatible::PACKAGE_ID => {
+                endpoints::openai_compatible::PACKAGE_ID => {
                     let api_key = resolve_opt_cred(spec.settings.api_key.as_ref(), policy)?;
                     let query_params = (!spec.settings.query_params.is_empty())
                         .then(|| spec.settings.query_params.clone());
                     Ok(Arc::new(
                         crate::openai_compatible::create_openai_compatible(
-                            #[allow(clippy::needless_update)]
                             crate::openai_compatible::OpenAICompatibleProviderSettings {
                                 name,
                                 base_url,
@@ -712,18 +719,19 @@ fn build_provider_with_key_and_fetch(
                         )?,
                     ))
                 }
-                id if id == crate::open_responses::PACKAGE_ID => {
+                endpoints::open_responses::PACKAGE_ID => {
                     let api_key = resolve_opt_cred(spec.settings.api_key.as_ref(), policy)?;
-                    let provider = crate::open_responses::OpenResponsesProviderConfig {
-                        name: Some(name),
-                        base_url: Some(base_url),
-                        api_key: api_key.map(Resolvable::Value),
-                        headers,
-                        fetch,
-                        transform_request_body: None,
-                    }
-                    .create()?;
-                    Ok(Arc::new(provider))
+                    Ok(Arc::new(crate::open_responses::create_open_responses(
+                        crate::open_responses::OpenResponsesProviderSettings {
+                            api_key: api_key.map(Resolvable::Value),
+                            headers: headers.map(Resolvable::Value),
+                            fetch,
+                            ..crate::open_responses::OpenResponsesProviderSettings::new(
+                                name,
+                                base_url.trim(),
+                            )
+                        },
+                    )?))
                 }
                 other => Err(AiMuxError::invalid_argument(format!(
                     "unsupported protocol package '{other}'"

@@ -1,5 +1,9 @@
 //! Fal image model (`fal-image-model.ts`, `fal-image-model-options.ts`).
 
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, POLL_INTERVAL_MS_KEY, image_response, is_poll_control_key, poll_interval_ms,
+    retry_download,
+};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -11,13 +15,8 @@ use aimux_provider::image_model::{ImageCallOptions, ImageModel, ImageOutputs, Im
 use aimux_provider::shared::Warning;
 use aimux_provider_utils::HttpRequest;
 
-use crate::shared::{
-    EndpointConfig, POLL_INTERVAL_MS_KEY, image_response, is_poll_control_key, poll_interval_ms,
-    retry_download,
-};
-
 use super::error::fal_failed_response_handler;
-use super::options;
+use super::options::{self, number_in};
 
 /// Milliseconds between two attempts to download a generated image
 /// (`providerOptions.fal.pollIntervalMs` overrides it for one call).
@@ -110,20 +109,6 @@ enum FalAcceleration {
     Off,
     Regular,
     High,
-}
-
-/// A nullish number within `min..=max`.
-pub(super) fn number_in<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-    min: f64,
-    max: f64,
-) -> Result<Option<f64>, D::Error> {
-    match Option::<f64>::deserialize(deserializer)? {
-        Some(value) if !(min..=max).contains(&value) => Err(serde::de::Error::custom(format!(
-            "expected a number from {min} to {max}"
-        ))),
-        value => Ok(value),
-    }
 }
 
 /// `guidanceScale`: `z.number().min(1).max(20)`.

@@ -3,6 +3,10 @@
 
 use aimux_provider::tool::RawToolCall;
 use aimux_provider::tool::ToolResult;
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
+use aimux_provider_utils::provider_support::stream::{
+    Controller, Emit, StreamContext, strict_guard,
+};
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -20,10 +24,6 @@ use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::{FinishReason, FinishReasonUnified, Warning};
 
 use aimux_provider_utils::{Transformer, pipe_through};
-
-use crate::stream::{Controller, Emit, StreamContext};
-
-use crate::shared::EndpointConfig;
 
 use super::convert_responses_usage::convert_usage;
 use super::convert_to_responses_messages::convert_to_huggingface_responses_messages;
@@ -280,7 +280,7 @@ impl LanguageModel for HuggingFaceResponsesModel {
             },
         );
 
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
                 request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),

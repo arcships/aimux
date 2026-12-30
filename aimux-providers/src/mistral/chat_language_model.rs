@@ -10,6 +10,11 @@
 //! - Finish reasons include `model_length`.
 
 use aimux_provider::tool::{RawToolCall, Tool};
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
+use aimux_provider_utils::provider_support::stream::{
+    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
+    FINISH_OTHER, SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta, strict_guard,
+};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -24,12 +29,6 @@ use aimux_provider::types::{FinishReason, ReasoningEffort, Usage, Warning};
 
 use aimux_provider_utils::{
     SseFrame, Transformer, inject_json_instruction_into_messages, pipe_through,
-};
-
-use crate::shared::EndpointConfig;
-use crate::stream::{
-    ChatStreamTerminalState, ChatToolCalls, Controller, Emit, FINISH_ERROR, FINISH_INTERRUPTED,
-    FINISH_OTHER, SseStreamEnd, StreamContext, StrictChatFlush, ToolCallDelta,
 };
 
 use super::api_types::{ChatCompletionResponse, StreamChunk};
@@ -262,7 +261,7 @@ impl LanguageModel for MistralModel {
             }),
         );
 
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
                 request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),
@@ -300,14 +299,16 @@ struct MistralChatStream {
 
 /// A chat stream with an empty request context and tool-call ids from
 /// `generate_id`, for tests that drive it chunk by chunk.
-#[cfg(test)]
-pub(crate) fn chat_test_stream(
+#[cfg(feature = "test-support")]
+pub fn chat_test_stream(
     generate_id: Arc<dyn Fn() -> String + Send + Sync>,
 ) -> impl Transformer<Input = Result<Value, AiMuxError>, Output = StreamPart> {
-    crate::stream::testing::value_stream(MistralChatStream::new(StreamContext {
-        generate_id,
-        ..StreamContext::default()
-    }))
+    aimux_provider_utils::provider_support::stream::testing::value_stream(MistralChatStream::new(
+        StreamContext {
+            generate_id,
+            ..StreamContext::default()
+        },
+    ))
 }
 
 impl MistralChatStream {

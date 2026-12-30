@@ -8,6 +8,7 @@
 //! 2. POST fetchPredictOperation — polled by Core until `done: true`
 //! 3. Return video URL(s)
 
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
@@ -20,7 +21,6 @@ use aimux_provider::video_model::{
 use crate::google::internal::{
     Namespace, VERTEX_VIDEO_METADATA_KEYS, google_failed_response_handler,
 };
-use crate::shared::EndpointConfig;
 use aimux_provider::shared::{JsonObject, SharedProviderOptions, Warning, provider_namespace};
 use aimux_provider::video_model::{VideoFile, VideoFrameType};
 

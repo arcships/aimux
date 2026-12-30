@@ -29,10 +29,10 @@ mod transcription_model;
 mod transcription_model_options;
 
 pub use chat_language_model::MistralModel;
-#[cfg(test)]
-pub(crate) use chat_language_model::chat_test_stream;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use chat_language_model::chat_test_stream;
 pub use embedding_model::MistralEmbeddingModel;
-pub(crate) use provider::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 pub use provider::{MistralProvider, MistralProviderSettings, create_mistral, mistral};
 pub use speech_model::MistralSpeechModel;
 pub use transcription_model::MistralTranscriptionModel;

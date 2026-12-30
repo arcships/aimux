@@ -1,5 +1,12 @@
 //! Fal provider factory and configuration (`fal-provider.ts`, `fal-config.ts`).
 
+use aimux_provider_utils::catalog::endpoints::fal::{
+    API_KEY_ENV_VAR, DEFAULT_BASE_URL, DEFAULT_QUEUE_BASE_URL,
+};
+use aimux_provider_utils::catalog::pins::FAL;
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, debug_vendor_settings, package_fetch,
+};
 use std::sync::OnceLock;
 
 use aimux_provider::error::AiMuxError;
@@ -8,21 +15,10 @@ use aimux_provider_utils::{
     validate_base_url,
 };
 
-use crate::shared::{EndpointConfig, debug_vendor_settings};
-
 use super::image_model::FalImageModel;
 use super::transcription_model::FalTranscriptionModel;
 use super::video_model::FalVideoModel;
 
-/// The default `base_url` (`createFal`'s `defaultBaseURL`). Upstream uses it
-/// for the image model; the transcription and video models hard-code the
-/// queue host themselves (see [`DEFAULT_QUEUE_BASE_URL`]).
-pub(crate) const DEFAULT_BASE_URL: &str = "https://fal.run";
-/// The host the transcription and video models talk to, which upstream
-/// hard-codes in `fal-transcription-model.ts` and `fal-video-model.ts`
-/// rather than reading `baseURL`.
-const DEFAULT_QUEUE_BASE_URL: &str = "https://queue.fal.run";
-pub(crate) const API_KEY_ENV_VAR: &str = "FAL_KEY";
 const DEFAULT_NAME: &str = "fal";
 
 /// Settings of [`create_fal`].
@@ -89,14 +85,8 @@ pub fn create_fal(settings: FalProviderSettings) -> Result<FalProvider, AiMuxErr
             Vec::new(),
             settings.headers,
         )
-        .with_user_agent(
-            crate::shared::aisdk_pins::FAL.name,
-            crate::shared::aisdk_pins::FAL.version,
-        ),
-        fetch: Some(crate::shared::package_fetch(
-            settings.fetch,
-            crate::shared::aisdk_pins::FAL,
-        )),
+        .with_user_agent(FAL.name, FAL.version),
+        fetch: Some(package_fetch(settings.fetch, FAL)),
     })
 }
 

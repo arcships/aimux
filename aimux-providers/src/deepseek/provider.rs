@@ -1,6 +1,11 @@
 //! `deepseek-provider.ts`: `createDeepSeek`, `DeepSeekProviderSettings` and
 //! the default `deepseek` instance.
 
+use aimux_provider_utils::catalog::endpoints::deepseek::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
+use aimux_provider_utils::catalog::pins::DEEPSEEK;
+use aimux_provider_utils::provider_support::shared::{
+    EndpointConfig, ModelListLimits, SupportedUrlsSource, list_data_models, package_fetch,
+};
 use std::sync::{Arc, OnceLock};
 
 use futures::future::BoxFuture;
@@ -16,11 +21,7 @@ use aimux_provider_utils::{FetchFunction, HeaderMapOpt, Resolvable, validate_bas
 use super::chat::{
     DeepSeekChatConfig, DeepSeekChatLanguageModel, deepseek_failed_response_handler,
 };
-use crate::shared::{EndpointConfig, SupportedUrlsSource};
 use aimux_provider_utils::{Credential, ProviderHeaders};
-
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.deepseek.com";
-pub(crate) const API_KEY_ENV_VAR: &str = "DEEPSEEK_API_KEY";
 
 /// The URL patterns the chat model fetches itself (`supportedUrls` of the AI
 /// SDK's `DeepSeekChatLanguageModel`): `http(s)` images.
@@ -83,14 +84,8 @@ pub fn create_deepseek(settings: DeepSeekProviderSettings) -> Result<DeepSeekPro
             Vec::new(),
             settings.headers,
         )
-        .with_user_agent(
-            crate::shared::aisdk_pins::DEEPSEEK.name,
-            crate::shared::aisdk_pins::DEEPSEEK.version,
-        ),
-        fetch: Some(crate::shared::package_fetch(
-            settings.fetch,
-            crate::shared::aisdk_pins::DEEPSEEK,
-        )),
+        .with_user_agent(DEEPSEEK.name, DEEPSEEK.version),
+        fetch: Some(package_fetch(settings.fetch, DEEPSEEK)),
     })
 }
 
@@ -180,7 +175,12 @@ impl ProviderDiscovery for DeepSeekProvider {
     fn list_models(&self) -> BoxFuture<'_, Result<Vec<RuntimeModel>, AiMuxError>> {
         let config = self.endpoint_config("models");
         Box::pin(async move {
-            crate::shared::list_data_models(&config, deepseek_failed_response_handler()).await
+            list_data_models(
+                &config,
+                deepseek_failed_response_handler(),
+                ModelListLimits::Read,
+            )
+            .await
         })
     }
 }

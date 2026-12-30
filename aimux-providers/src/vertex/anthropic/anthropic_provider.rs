@@ -18,12 +18,10 @@
 //!
 //! Reference: <https://docs.cloud.google.com/claude-on-vertex-ai>
 
-use crate::anthropic::internal::{
-    AnthropicBodyRewrite, AnthropicConfig, AnthropicEndpoint, AnthropicMessagesModel,
-    AnthropicRequestUrl, TransformRequestBody, options_name_of,
+use crate::anthropic::{
+    AnthropicConfig, AnthropicEndpoint, AnthropicMessagesModel, AnthropicRequestUrl,
 };
 use crate::google::internal::google_failed_response_handler;
-use crate::shared::{Endpoint, ResolveEndpoint};
 use crate::vertex::auth_google_auth_library::GoogleAuth;
 use crate::vertex::provider_base::{Publisher, Resolver};
 use crate::vertex::{
@@ -32,10 +30,13 @@ use crate::vertex::{
 use aimux_provider::AiMuxError;
 use aimux_provider::embedding_model::EmbeddingModel;
 use aimux_provider::image_model::ImageModel;
-use aimux_provider::language_model::{LanguageModel, SupportedUrls};
+use aimux_provider::language_model::LanguageModel;
 use aimux_provider::provider::Provider;
-use aimux_provider_utils::{Credential, ProviderHeaders};
+use aimux_provider_utils::provider_support::shared::{
+    Endpoint, ResolveEndpoint, TransformRequestBody,
+};
 use aimux_provider_utils::{FetchFunction, HeaderMapOpt, Resolvable};
+use serde_json::{Value, json};
 use std::sync::{Arc, OnceLock};
 
 /// Settings for the Vertex Anthropic provider.
@@ -168,24 +169,36 @@ pub(super) fn model(
     fetch: Option<FetchFunction>,
     transform_request_body: Option<TransformRequestBody>,
 ) -> VertexAnthropicModel {
-    // The model's own `base_url` and `headers` only describe its identity;
-    // every request uses the endpoint resolved for it.
+    let endpoint = AnthropicEndpoint::Resolved(Arc::new(ClaudeEndpoint { resolver }));
     let config = AnthropicConfig {
-        provider: PROVIDER.to_string(),
-        headers: ProviderHeaders::bearer(Credential::None, Vec::new(), None),
         fetch,
-        supported_urls: SupportedUrls::default(),
         transform_request_body,
-        base_url: String::new(),
-        provider_options_name: options_name_of(PROVIDER),
-        build_request_url: AnthropicRequestUrl::VertexRawPredict,
-        body_rewrite: Some(AnthropicBodyRewrite::VertexRawPredict),
+        build_request_url: AnthropicRequestUrl::Custom(request_url),
+        body_rewrite: Some(request_body),
         supports_native_structured_output: false,
         supports_strict_tools: false,
         failed_response_handler: google_failed_response_handler,
-        endpoint: AnthropicEndpoint::Resolved(Arc::new(ClaudeEndpoint { resolver })),
+        ..AnthropicConfig::new(PROVIDER, endpoint)
     };
     AnthropicMessagesModel::with_config(model_id.to_string(), config)
+}
+
+fn request_url(base_url: &str, model_id: &str, stream: bool) -> String {
+    let method = if stream {
+        "streamRawPredict"
+    } else {
+        "rawPredict"
+    };
+    format!("{base_url}/{model_id}:{method}")
+}
+
+fn request_body(body: Value) -> Value {
+    let mut envelope = serde_json::Map::new();
+    envelope.insert("anthropic_version".into(), json!("vertex-2023-10-16"));
+    if let Value::Object(map) = body {
+        envelope.extend(map.into_iter().filter(|(key, _)| key != "model"));
+    }
+    Value::Object(envelope)
 }
 
 /// The Vertex endpoint of Anthropic's models (the `anthropic` publisher),

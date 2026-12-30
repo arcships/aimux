@@ -9,6 +9,9 @@
 //! the hosts (endpoint, credentials, a SigV4 transport decorator, a body
 //! envelope) lives in the model's configuration, not here.
 
+use aimux_provider_utils::provider_support::stream::{
+    Controller, Emit, FINISH_OTHER, StreamContext, decode_sse_event, strict_guard,
+};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -48,7 +51,6 @@ use super::language_model_options::{CANONICAL, anthropic_options_in, parse_anthr
 use super::map_stop_reason::parse_stop_reason;
 use super::prepare_tools::{AnthropicTool, prepare_tools_with_validator};
 use super::redact_anthropic_request_credentials::with_anthropic_request_telemetry_redaction;
-use crate::stream::{Controller, Emit, FINISH_OTHER, StreamContext};
 
 /// The call's tool name mapping, with the provider tool names of
 /// `doGenerate`/`doStream` in anthropic-language-model.ts.
@@ -152,7 +154,8 @@ pub struct AnthropicMessagesModel {
 
 impl AnthropicMessagesModel {
     /// A model of the host the config describes.
-    pub(crate) fn with_config(model_id: String, config: AnthropicConfig) -> Self {
+    #[must_use]
+    pub fn with_config(model_id: String, config: AnthropicConfig) -> Self {
         Self {
             model_id,
             config,
@@ -223,9 +226,13 @@ impl AnthropicMessagesModel {
         stream: bool,
     ) -> Result<PreparedCall, AiMuxError> {
         let config = self.config.resolved().await?;
-        let built =
-            build_request_body_for(&self.model_id, options, stream, &config.request_profile())?;
-        let body = config.transform_body(built.body);
+        let built = build_request_body_for(
+            &self.model_id,
+            options,
+            stream,
+            &self.config.request_profile(),
+        )?;
+        let body = self.config.transform_body(built.body);
         let headers = config
             .request_headers(options.headers.as_ref(), &built.betas, &built.option_betas)
             .await?;
@@ -1520,7 +1527,7 @@ pub(crate) async fn anthropic_stream_core(
     };
     if let Some(Ok(data)) = &first_event
         && let (_, Ok(StreamEvent::Error { error })) =
-            crate::stream::decode_sse_event::<StreamEvent<'_>>(data, false)
+            decode_sse_event::<StreamEvent<'_>>(data, false)
     {
         // The thrown `APICallError` (anthropic-language-model.ts:3150-3160):
         // `statusCode: error.statusCode ?? 500`, `responseBody:
@@ -1562,7 +1569,7 @@ pub(crate) async fn anthropic_stream_core(
     // Strict mode still fails a stream that ended without its terminal
     // event; the interrupted-finish fallback only sees streams strict mode
     // left alone.
-    let mut result = crate::stream::strict_guard(
+    let mut result = strict_guard(
         StreamResult {
             stream: Box::pin(stream),
             request: Some(aimux_provider::shared::RequestInfo {
@@ -2194,10 +2201,7 @@ impl Transformer for AnthropicMessagesStream {
 
     fn transform(&mut self, item: Self::Input, controller: &mut Controller) {
         let (raw, event) = match item {
-            Ok(ref data) => crate::stream::decode_sse_event::<StreamEvent<'_>>(
-                data,
-                self.ctx.include_raw_chunks,
-            ),
+            Ok(ref data) => decode_sse_event::<StreamEvent<'_>>(data, self.ctx.include_raw_chunks),
             Err(error) => (None, Err(error)),
         };
         // Every chunk, valid or not, is forwarded first when raw chunks are

@@ -1,11 +1,10 @@
 use aimux_provider_utils::AuthScheme;
+use aimux_provider_utils::catalog::endpoints::jina_ai::{API_KEY_ENV_VAR, DEFAULT_BASE_URL};
 
-use crate::shared::define_vendor_provider;
+use aimux_provider_utils::define_vendor_provider;
 
 use super::reranking_model::JinaAiRerankingModel;
 
-pub(crate) const DEFAULT_BASE_URL: &str = "https://api.jina.ai";
-pub(crate) const API_KEY_ENV_VAR: &str = "JINA_AI_API_KEY";
 const DEFAULT_NAME: &str = "jina_ai";
 
 define_vendor_provider! {

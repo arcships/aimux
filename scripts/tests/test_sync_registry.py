@@ -38,8 +38,7 @@ class SyncRegistryTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
-        self.packages_rs = self.dir / "default_providers.rs"
-        self.packages_rs.write_text('const PACKAGES: [&str; 1] = ["openai"];\n', encoding="utf-8")
+        self.packages_rs = sync.DEFAULT_PACKAGES_RS
 
     def tearDown(self):
         self.tmp.cleanup()

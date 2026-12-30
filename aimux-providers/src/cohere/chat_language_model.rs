@@ -5,6 +5,10 @@
 //! (`event: type\ndata: json`).
 
 use aimux_provider::tool::RawToolCall;
+use aimux_provider_utils::provider_support::shared::EndpointConfig;
+use aimux_provider_utils::provider_support::stream::{
+    Controller, Emit, FINISH_ERROR, StreamContext, strict_guard,
+};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
@@ -22,9 +26,6 @@ use aimux_provider::types::{
 };
 
 use aimux_provider_utils::{Transformer, pipe_through};
-
-use crate::shared::EndpointConfig;
-use crate::stream::{Controller, Emit, FINISH_ERROR, StreamContext};
 
 use super::api_types::{ChatResponse, CohereLogprob, StreamEvent};
 use super::chat_language_model_options::CohereChatOptions;
@@ -258,7 +259,7 @@ impl LanguageModel for CohereModel {
             },
         );
 
-        Ok(crate::stream::strict_guard(
+        Ok(strict_guard(
             StreamResult {
                 stream: Box::pin(stream),
                 request: Some(aimux_provider::shared::RequestInfo { body: Some(body) }),

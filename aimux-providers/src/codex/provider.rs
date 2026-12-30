@@ -1,5 +1,9 @@
 //! Codex provider factory, settings, and channel configuration.
 
+use aimux_provider_utils::catalog::endpoints::codex::{
+    CODEX_API_BASE_URL, CODEX_API_KEY_ENV_VAR, CODEX_SUBSCRIPTION_BASE_URL,
+};
+use aimux_provider_utils::provider_support::shared::TransformRequestBody;
 use std::sync::{Arc, OnceLock};
 
 use futures::future::BoxFuture;
@@ -16,19 +20,9 @@ use aimux_provider_utils::{
 };
 
 use crate::openai::internal::{OpenAIModelConfig, list_models_once, supported_urls};
-use crate::shared::TransformRequestBody;
 
 use super::image_model::CodexImageModel;
 use super::responses_model::CodexModel;
-
-/// Default API-key base URL (official OpenAI Responses endpoint).
-pub const CODEX_API_BASE_URL: &str = "https://api.openai.com/v1";
-/// Default subscription base URL (undocumented ChatGPT backend endpoint). The
-/// Responses path is appended, giving `https://chatgpt.com/backend-api/codex/responses`
-/// (the endpoint the `chatgpt` cassettes record).
-pub const CODEX_SUBSCRIPTION_BASE_URL: &str = "https://chatgpt.com/backend-api/codex";
-/// Environment variable the API-key mode reads when no key is given.
-pub const CODEX_API_KEY_ENV_VAR: &str = "CODEX_API_KEY";
 
 const DEFAULT_NAME: &str = "codex";
 const DEFAULT_ORIGINATOR: &str = "aimux";
