@@ -1,0 +1,391 @@
+# RFC-0052：Provider 协议与领域分包及中心纯数据目录解耦
+
+> **Status**: Draft
+>
+> **Date**: 2026-12-30
+>
+> **Scope**: 将当前单体 `aimux-providers`（`3,812 KiB` 生产源码、51 个厂商/协议子目录）拆分为「下沉至 `aimux-provider-utils` 的中心纯数据目录 + 11 个按协议生态与专职领域凝聚的实现 crate + 薄动态组装壳 `aimux-providers`」；为 `aimux_provider::Provider` 的三个必填方法补齐默认 `NoSuchModel` 实现并删除 `impl_modality_provider!` 宏；移除 `aimux-providers` 根路径对 250+ 个具体厂商类型的平铺重导出；以包级按需依赖与 11 个扁平聚合 feature 替代 [RFC-0043](0043-size-performance-budgets.md) §6.2 / [#547](https://github.com/arcships/aimux/issues/547) 拟议的 `slim-text` 捆绑构建。`aimux-ops`、`aimux-ffi` 及多语言绑定的线协议、Manifest Schema 摘要、C ABI 导出符号与官方全量预编译产物保持不变。
+>
+> **Baseline**: `origin/master@d6de5c9f6`（`v0.9.0` 之后）。文中 `文件:行号` 均指该提交。
+>
+> **Related**: [对齐文档](../docs/aisdk-architecture-alignment.md) §2、[RFC-0036](0036-positioning-and-layered-architecture.md)、[RFC-0043](0043-size-performance-budgets.md) §6.2 / §15.3、[RFC-0044](0044-crate-layering-and-dependency-inversion.md)、[RFC-0045](0045-upstream-test-parity.md)、[RFC-0046](0046-provider-protocol-abstraction.md)、[RFC-0048](0048-recording-schema-3-and-transport-replay.md)、[RFC-0051](0051-call-observation-and-devtools.md)、[#547](https://github.com/arcships/aimux/issues/547)、[#328](https://github.com/arcships/aimux/issues/328)、[#583](https://github.com/arcships/aimux/issues/583)、[#584](https://github.com/arcships/aimux/issues/584)、[#74](https://github.com/arcships/aimux/issues/74)。
+>
+> **Amends**: 修订 [RFC-0043](0043-size-performance-budgets.md) §6.2 中以 `feature_set=slim-text` 发布双轨预编译产物的设计：官方预编译二进制维持单轨默认全量发布；编译期按需裁剪通过直接依赖具体协议 crate（纯 Rust 调用方）或开关 `aimux-providers` 的 11 个包级 feature（自定义组装宿主）实现。
+
+---
+
+## 1. 决策摘要
+
+| 编号 | 决定 | 后果 |
+|---|---|---|
+| P1 | 废除 `slim-text` 捆绑配方与厂商内部的模态级 `#[cfg]`，官方预编译产物保持单轨全量 | 不在厂商结构体内部按模态切分条件编译，不在 npm / PyPI / Flutter / Maven / GitHub Release 维护 `full` 与 `slim` 两套平行产物矩阵 |
+| P2 | 不拆 50 个微型 crate；按「协议生态 + 专职领域」在 `providers/*` 下划分为 11 个高内聚实现 crate | 8 个大模型协议生态包（`aimux-openai`、`aimux-anthropic`、`aimux-google`、`aimux-bedrock`、`aimux-openai-compatible`、`aimux-xai`、`aimux-cohere`、`aimux-mistral`）+ 3 个专职垂直领域包（`aimux-audio`、`aimux-media`、`aimux-search`），单包生产源码体量分布在 `81~818 KiB`，无 `4 KiB` 微型包 |
+| P3 | 保留中心纯数据目录（Central Catalog）并下沉至 `aimux-provider-utils::catalog`，切断对厂商实现代码的反向引用 | 包描述符（`descriptors.rs`）、上游版本锁（`aisdk_pins.rs`）、预设表数据定义（`provider_registry.json`）、别名表（`provider_aliases.json`）、录制脱敏策略（`ExchangePolicy`）以及后续对齐上游 `7.1.x` 的 `model_catalog` 保持集中纯数据维护；各实现 crate 从中心表读取默认 URL、环境变量名与 User-Agent 版本号 |
+| P4 | `aimux_provider::Provider` 补齐三个必填方法的默认 `NoSuchModel` 实现，删除 `impl_modality_provider!` 系列宏 | `language_model`、`embedding_model`、`image_model` 在 trait 层默认返回既有 `AiMuxError::no_such_model(id, ...)`（关闭 `#74`）；删除 `aimux-providers/src/lib.rs:11-157` 共 6 个宏定义（147 行），所有厂商统一写标准 `impl Provider` |
+| P5 | 下沉公共协议辅助并闭合跨包 `::internal` 依赖，全仓跨 crate `#[doc(hidden)] pub mod internal` 数量为 0 | 原 `aimux-providers/src/{shared, stream, decision, test_support}`（除 `media_overlay.rs` 外）与 `bedrock` 引用的两处 JSON Schema / 工具规格辅助下沉至 `aimux-provider-utils`；同协议托管变体收归同一生态 crate 内以 `pub(crate)` 闭合；`aimux-google` 的 Vertex Claude / MaaS 桥接通过可选 feature 调用目标包公开配置接口 |
+| P6 | `aimux-providers` 退化为 ~25 KiB 的薄动态组装壳，移除根路径 250+ 个具体厂商类型的平铺重导出（Breaking） | `aimux-providers` 仅保留动态名称构造（`create_provider`、`default_providers`、`config_loader`、`offline`）、`MediaOverlay` 组合与 `catalogue`；其 `[features]` 仅含 11 个一对一 `dep:aimux-*` 开关与 `realtime` 弱特性转发 |
+| P7 | `aimux-ops` 与 `aimux-ffi` 保持全量依赖 `aimux-providers` 不变 | 多语言绑定宿主继续走默认全量 `aimux-providers`，Op 表、预计算 Manifest 摘要与 C ABI 零变更；纯 Rust 调用方直接依赖 `aimux-core` + 所需协议 crate（如 `aimux-openai`），完全绕开 `aimux-providers` |
+| P8 | Rust 公开源码破坏性变更归属 `0.10.0` | 任何 `0.9.x` 补丁版本均不包含根路径重导出移除与模块迁移；多语言绑定无破坏性变更 |
+
+---
+
+## 2. 现状与定量依据
+
+### 2.1 `aimux-providers` 生产源码体积分布
+
+按 `origin/master@d6de5c9f6` 统计，`aimux-providers/src/`（排除 `**/tests/**`、`*_tests.rs` 与 `test_support/`）共有生产源码 **`3,812,359 B`（`3,723.0 KiB`）**，全量编译作为单个 `rustc` 编译单元串行展开所有 `serde` 派生宏：
+
+| 分组 | 包含目录 / 文件 | 生产源码大小 | 占比 | 关键特征 |
+|---|---|---:|---:|---|
+| OpenAI 协议生态 | `openai` (`544.3 KiB`), `open_responses` (`96.2 KiB`), `codex` (`71.7 KiB`), `huggingface` (`64.0 KiB`), `azure` (`41.9 KiB`) | `818.1 KiB` | `22.0%` | `azure` / `codex` / `huggingface` 均引用 `openai::internal` |
+| Google & Vertex 生态 | `google` (`340.1 KiB`), `vertex` (`179.2 KiB`) | `519.3 KiB` | `13.9%` | `vertex` 共享 `google::internal`，且全仓唯一直接调用 `ring` 做 GCP JWT 签名 |
+| OpenAI-Compatible 生态 | `openai_compatible` (`173.3 KiB`), `deepseek` (`70.0 KiB`), `groq` (`57.5 KiB`), `preset/mod.rs` (`32.2 KiB`) | `333.0 KiB` | `8.9%` | `preset` 引用 `openai_compatible::internal` |
+| Anthropic 协议生态 | `anthropic` (`344.6 KiB`), `anthropic_aws` (`23.0 KiB`) | `367.6 KiB` | `9.9%` | `anthropic_aws` 引用 `anthropic::internal` |
+| AWS Bedrock 生态 | `bedrock` (`226.2 KiB`), `aws_polly` (`23.2 KiB`) | `249.4 KiB` | `6.7%` | SigV4 + EventStream 二进制帧解码 |
+| 三个独立原生多模态协议 | `xai` (`202.8 KiB`), `cohere` (`83.7 KiB`), `mistral` (`81.2 KiB`) | `367.7 KiB` | `9.9%` | 各自独立的原生协议与多模态实现，无跨厂商引用 |
+| 专职图像/视频厂商（11 家） | `minimax` (`73.4 KiB`), `fal` (`50.6 KiB`), `bytedance` (`31.8 KiB`), `replicate` (`22.7 KiB`), `luma` (`20.5 KiB`), `prodia` (`19.7 KiB`), `black_forest_labs` (`17.3 KiB`), `klingai` (`13.8 KiB`), `stability` (`11.3 KiB`), `recraft` (`10.1 KiB`), `runwayml` (`9.6 KiB`) | `280.8 KiB` | `7.5%` | 0 跨厂商依赖，无核心 LLM 厂商引用它们 |
+| 专职语音/转写厂商（8 家） | `elevenlabs` (`60.5 KiB`), `deepgram` (`38.7 KiB`), `cartesia` (`24.2 KiB`), `assemblyai` (`13.9 KiB`), `revai` (`11.9 KiB`), `hume` (`11.0 KiB`), `gladia` (`10.2 KiB`), `lmnt` (`9.5 KiB`) | `179.9 KiB` | `4.8%` | 0 跨厂商依赖，无核心 LLM 厂商引用它们 |
+| 搜索/检索/决策专职厂商（14 家） | `jev`/`typesafe` (`34.2 KiB`), `parallel_ai` (`34.0 KiB`), `voyage` (`17.6 KiB`), `google_pse` (`10.6 KiB`), `dataforseo` (`10.2 KiB`), `searxng` (`7.8 KiB`), `jina_ai` (`7.6 KiB`), `linkup` (`7.1 KiB`), `tavily` (`5.0 KiB`), `you_com` (`4.9 KiB`), `tinyfish` (`4.9 KiB`), `firecrawl` (`4.8 KiB`), `exa_ai` (`4.7 KiB`), `serper` (`4.2 KiB`) | `167.6 KiB` | `4.5%` | 0 跨厂商依赖，单模块中位数仅 `7.4 KiB` |
+| 公共协议辅助层 | `decision/` (`90.1 KiB`), `shared/` (`75.3 KiB`), `stream/` (`47.7 KiB`) | `213.1 KiB` | `5.7%` | 生产代码对具体厂商 0 引用 |
+| 中心元数据与组装层 | `provider_registry.json` (`56.2 KiB`), `descriptors.rs` (`54.4 KiB`), `config_loader.rs` (`33.9 KiB`), `default_providers.rs` (`31.1 KiB`), `catalogue.rs` (`27.5 KiB`), `lib.rs` (`16.5 KiB`), `offline.rs` (`14.9 KiB`), `provider_aliases.json` | `226.5 KiB` | `6.1%` | 静态描述表 + 动态名称构造分发 |
+
+厂商内部模态占比进一步证明「按模态裁剪」不可行：以 `openai`（`544.3 KiB`）为例，`responses`（`260.9 KiB`）+ `chat`（`87.6 KiB`）+ `tool`（`22.7 KiB`）+ `completion`（`20.6 KiB`）+ 共享配置/能力表合计超过 `430 KiB`，而 `image`（`25.5 KiB`）与 `speech`（`6.5 KiB`）仅占 `5.9%`。编译耗时与 `.text` 体积（[RFC-0043](0043-size-performance-budgets.md) §15.3 实测 `serde` 反序列化展开 `1.73 MB` + `aimux-providers` `1.72 MB` 合计占 `.text` 的 `37.2%`）的根源是**编译了未使用的厂商协议**，而非同一厂商内的副模态。
+
+### 2.2 第三方依赖隔离真值
+
+核查 `Cargo.lock` 可确认，`aimux-providers/Cargo.toml` 声明的外部库均已被底层 `aimux-provider-utils` 或 `aimux-core` 无条件引入：
+- `ring 0.17.14`（`aimux-providers` 内仅 `vertex/auth_external.rs` 与 `vertex/auth_google_auth_library.rs` 直接调用）已被 `aimux-provider-utils` 的 `reqwest`（`rustls-tls` → `rustls 0.23.45`，`Cargo.lock:1900-1906`）无条件编译；
+- `percent-encoding 2` 已被 `url` 无条件编译；
+- `regex 1` 已被 `aimux-core` 的 `jsonschema` 无条件编译；
+- 唯一能从依赖树中彻底剥离的第三方协议栈是已有的 `realtime`（`aimux-provider-utils/ws` → `tokio-tungstenite` + `webpki-roots`）。
+
+因此，把 50 个厂商拆成 50 个独立 crates.io 微型包在第三方依赖隔离上**收益为 0**，反而会将 14 个 `4~10 KiB` 的搜索/音频小模块拆成独立 `rustc` 编译单元（重复加载 `.rmeta` 元数据），并在首次发布时触发 crates.io 新建包名限流（突发 5 个后每 10 分钟限建 1 个，50 个新包需 ~7.5 小时）。
+
+### 2.3 跨模块耦合点全量审计
+
+对 `origin/master@d6de5c9f6` 的 `aimux-providers/src/` 做全量 `crate::` 静态扫描，跨目录引用仅剩以下 4 类：
+
+1. **同协议生态变体引用（5 处，`scripts/check_provider_boundaries.sh:452-460`）**：
+   - `azure`、`codex`、`huggingface` → `openai::internal`
+   - `anthropic_aws` → `anthropic::internal`
+   - `preset` → `openai_compatible::internal`
+2. **跨协议生态引用（仅 2 组、共 6 个文件）**：
+   - `bedrock/chat_language_model.rs:1467` 调用 `anthropic::internal::sanitize_json_schema`，`bedrock/prepare_tools.rs:5` 调用 `anthropic::internal::{AnthropicTool, prepare_tools_with_provider}`（纯 JSON Schema 与工具格式转换，不涉及 `AnthropicMessagesModel`）；
+   - `vertex/anthropic/anthropic_provider.rs:21` 调用 `anthropic::internal`；`vertex/maas/maas_provider.rs:4`、`vertex/partner_provider.rs:16`、`vertex/xai/xai_provider.rs:4` 调用 `openai_compatible::internal`。
+3. **中心表与别名表对厂商实现的反向绑定（2 处）**：
+   - `descriptors.rs:10-18` 顶层 `use` 了全部厂商模块，仅为了读取各模块的 `API_KEY_ENV_VAR` 与 `DEFAULT_BASE_URL` 两个字符串常量，以及遍历 `preset::entries()`（`descriptors.rs:1419`）；
+   - `catalogue.rs:40-62` 的 `parse_provider_aliases()` 调用 `default_providers::provider_name_exact(&to)` 校验 `provider_aliases.json`，并在失败时直接 `panic!`（`catalogue.rs:72`）——若不将「全量已知包名」与「当前已编译实现」分离，裁剪任意被 alias 指向的厂商都会导致 `get_model_specs()` 在首次调用时崩溃。
+4. **公共辅助层内的跨厂商测试（1 个测试文件）**：
+   - `shared/`、`decision/`、`test_support/` 对具体厂商均为 **0 引用**；
+   - `stream/` 生产代码对具体厂商 **0 引用**，仅测试文件 `stream/chat_tool_calls_tests.rs` 同时驱动 `openai`、`openai_compatible`、`groq`、`mistral` 四家流以验证 tracker 行为（[RFC-0046](0046-provider-protocol-abstraction.md) §5 第 7 条已预留将其外移至集成测试目录）。
+
+### 2.4 方案对比
+
+| 方案 | 新增 crate 数 | 裁剪体验 | 跨包耦合与维护成本 | 结论 |
+|---|---:|---|---|---|
+| `slim-text` 固定配方（原 `#547`） | 0 | 钦定单一组合无法满足「OpenAI + DeepSeek」或「Google + ElevenLabs」等真实按需组合 | 需维护双轨预编译制品、双套下载链接与能力矩阵 | **不采纳** |
+| 按模态分包（`aimux-lm`、`aimux-image` 等） | 7~9 | `aimux-lm` 单包仍占 70%+ 代码且照样拉入 Vertex/Bedrock | 与 Rust 孤儿规则正面冲突（同一 `OpenAIProvider` 无法跨多个 crate 分片实现 `Provider` trait），且 `fal`、`elevenlabs`、`parallel_ai` 等垂直厂本身跨多模态 | **不采纳** |
+| 单 crate 内设 51 个厂商 feature | 0 | 可裁剪，但在 50 合 1 总包上做减法，无法释放全量构建的多核并行 codegen | `[features]` 需手写跨包蕴含链，5 个中央注册文件需同步维护数百处 `#[cfg]` | **不采纳** |
+| 1:1 拆成 50 个厂商 crate | 50 | 纯 Rust 直连体验好 | 产生 30+ 个 `4~25 KiB` 微型包，外部依赖隔离收益为 0，暴露跨 crate `internal` 后门，发版拓扑过碎 | **不采纳** |
+| **中心纯数据表 + 11 个协议/领域 crate + 薄组装壳（本方案）** | **11** | 纯 Rust 直接引 `aimux-core` + `aimux-openai`；动态组装宿主用 11 个扁平 feature | 同生态 `internal` 包内 `pub(crate)` 自然闭合，中心表 0 厂商代码依赖，全量构建 11 路并行编译 | **采纳** |
+
+---
+
+## 3. 目标分层与 11 个实现 Crate 划分
+
+### 3.1 源码依赖与调用拓扑树
+
+```text
+① 规范底座 aimux-provider（0 内部依赖）
+   └─ Provider / LanguageModel / ImageModel / ... V4 Traits（language/embedding/image_model 补默认 NoSuchModel）
+      └─ ② 公共工具与中心纯数据层 aimux-provider-utils（仅依赖 aimux-provider；可选 feature: ws, test-support）
+            ├─ 现有 HTTP / SSE / SigV4 / parse_provider_options / ws
+            ├─ 下沉公共协议辅助：shared（除 media_overlay）、stream、decision、JSON Schema 清洗、test_support
+            └─ catalog（中心纯数据表，0 厂商实现依赖）：
+                 descriptors + aisdk_pins + exchange_policy + provider_registry.json (PresetDescriptor) + provider_aliases.json
+                 ├─ ③ 11 个协议生态与专职领域实现 crates（providers/*，从 ②::catalog 读默认 URL/Env/UA 常量）
+                 │    ├─ aimux-openai            (openai + azure + codex + open_responses + huggingface)
+                 │    ├─ aimux-anthropic         (anthropic + anthropic_aws)
+                 │    ├─ aimux-openai-compatible (openai_compatible + deepseek + groq + preset 构造器)
+                 │    ├─ aimux-google            (google + vertex；可选 feature: vertex-anthropic -> aimux-anthropic, vertex-maas -> aimux-openai-compatible)
+                 │    ├─ aimux-bedrock           (bedrock + aws_polly)
+                 │    ├─ aimux-xai               (xai)
+                 │    ├─ aimux-cohere            (cohere)
+                 │    ├─ aimux-mistral           (mistral)
+                 │    ├─ aimux-audio             (8 家专职 TTS/STT 厂商)
+                 │    ├─ aimux-media             (11 家专职图像/视频厂商)
+                 │    └─ aimux-search            (14 家专职搜索/检索/决策厂商)
+                 │
+                 ├─ ④a 消费路径 A（纯 Rust 按需直连，完全不经过 aimux-providers）
+                 │     用户二进制 ──► aimux-core + aimux-openai（按需叠加其余 crate，零无关厂商参与编译）
+                 │
+                 └─ ④b 消费路径 B（动态配置宿主、CLI/Web 与 8 语言 FFI 全内置运行时）
+                       aimux-ffi ──► aimux-ops ──► aimux-providers（~25 KiB 薄组装壳：create_provider / config_loader / offline / MediaOverlay / catalogue）
+```
+
+### 3.2 全部 51 个现有模块到 11 个新 Crate 的精确映射
+
+工作区新增 `providers/` 目录（与 `tools/` 对称），每个子目录对应一个独立发布 crate，完整覆盖现有 51 个模块，无一遗漏：
+
+| Crate 名称 | 工作区路径 | 迁入的现有模块（共 51 个） | 生产源码体量 | 内部依赖与可选 Feature |
+|---|---|---|---:|---|
+| `aimux-openai` | `providers/openai` | `openai`, `azure`, `codex`, `open_responses`, `huggingface` | `818.1 KiB` | `aimux-provider`, `aimux-provider-utils`；`default = ["realtime"]`，`realtime = ["aimux-provider-utils/ws"]` |
+| `aimux-anthropic` | `providers/anthropic` | `anthropic`, `anthropic_aws` | `367.6 KiB` | `aimux-provider`, `aimux-provider-utils` |
+| `aimux-google` | `providers/google` | `google`, `vertex` | `519.3 KiB` | `aimux-provider`, `aimux-provider-utils`, `ring`, `percent-encoding`；`default = ["realtime"]`，`realtime = ["aimux-provider-utils/ws"]`，`vertex-anthropic = ["dep:aimux-anthropic"]`，`vertex-maas = ["dep:aimux-openai-compatible"]` |
+| `aimux-bedrock` | `providers/bedrock` | `bedrock`, `aws_polly` | `249.4 KiB` | `aimux-provider`, `aimux-provider-utils`, `percent-encoding` |
+| `aimux-openai-compatible` | `providers/openai-compatible` | `openai_compatible`, `deepseek`, `groq`, `preset`（仅执行器） | `333.0 KiB` | `aimux-provider`, `aimux-provider-utils`, `percent-encoding` |
+| `aimux-xai` | `providers/xai` | `xai` | `202.8 KiB` | `aimux-provider`, `aimux-provider-utils`, `percent-encoding`；`default = ["realtime"]`，`realtime = ["aimux-provider-utils/ws"]` |
+| `aimux-cohere` | `providers/cohere` | `cohere` | `83.7 KiB` | `aimux-provider`, `aimux-provider-utils` |
+| `aimux-mistral` | `providers/mistral` | `mistral` | `81.2 KiB` | `aimux-provider`, `aimux-provider-utils` |
+| `aimux-audio` | `providers/audio` | `elevenlabs`, `deepgram`, `cartesia`, `assemblyai`, `revai`, `hume`, `gladia`, `lmnt` | `179.9 KiB` | `aimux-provider`, `aimux-provider-utils`；`default = ["realtime"]`，`realtime = ["aimux-provider-utils/ws"]` |
+| `aimux-media` | `providers/media` | `minimax`, `fal`, `bytedance`, `replicate`, `luma`, `prodia`, `black_forest_labs`, `klingai`, `stability`, `recraft`, `runwayml` | `280.8 KiB` | `aimux-provider`, `aimux-provider-utils`, `percent-encoding` |
+| `aimux-search` | `providers/search` | `jev`（及 `typesafe` 别名）, `parallel_ai`, `voyage`, `jina_ai`, `google_pse`, `dataforseo`, `searxng`, `linkup`, `tavily`, `you_com`, `tinyfish`, `firecrawl`, `exa_ai`, `serper` | `167.6 KiB` | `aimux-provider`, `aimux-provider-utils` |
+
+两个关键边界设计：
+1. **为什么 `deepseek` 与 `groq` 归入 `aimux-openai-compatible`**：两者均是 OpenAI Chat 衍生协议族，实查 `src/deepseek` 与 `src/groq` 仅依赖公共 `EndpointConfig` 与 `ChatToolCalls` 流状态机；与 `openai_compatible` 及 `preset` 同处一包，避免为 `57~70 KiB` 衍生协议单开顶层包，同时让只用 OpenAI 兼容生态的用户装一个 `aimux-openai-compatible` 即可覆盖通用兼容端点、DeepSeek、Groq 与 285 个预设。
+2. **为什么 `aimux-google` 默认不开启 `vertex-anthropic` 与 `vertex-maas`**：纯 Rust 用户依赖 `aimux-google` 调用 Gemini Developer API 或 Vertex Gemini 时，不应被迫编译 `aimux-anthropic`（`368 KiB`）与 `aimux-openai-compatible`（`333 KiB`）。需要 Vertex Claude 或 Vertex MaaS 的 Rust 用户显式启用 `aimux-google = { features = ["vertex-anthropic", "vertex-maas"] }`；而在 `aimux-providers` 聚合包中，开启 `full`（或同时开启对应包）时自动激活这两个桥接特性。
+
+---
+
+## 4. 第一刀：中心纯数据表（`aimux_provider_utils::catalog`）与实现解耦
+
+### 4.1 保持中心表作为单一真值（不打散为各厂商虚函数）
+
+在 `#587` 收口后的 `descriptors.rs` 以及上游 AI SDK `7.1.x` 新增的 `<provider>-model-catalog.ts` + `@ai-sdk/provider-utils` `getModelCapabilities` 中，包元数据与模型能力均已收敛为集中声明的纯数据表。若改由每个厂商 crate 各自实现 `fn descriptor()` 虚函数，不仅会使 50 家厂商的配置字段规则散落漂移，还会导致未编译某厂商 crate 时丢失其脱敏规则与别名校验信息。
+
+本方案将全部**零行为、零具体厂商结构体引用**的静态元数据统一下沉至 `aimux-provider-utils::catalog`：
+
+1. **包级静态规格表（原 `aimux-providers/src/descriptors.rs`）**：
+   - 将 `API_KEY_ENV_VAR` 与 `DEFAULT_BASE_URL` 字符串字面量直接定义在中心表（如 `catalog::native_spec("openai")`），删除原 `descriptors.rs:10-18` 对 47 个具体厂商模块的 `use`；
+   - 各厂商实现 crate（如 `aimux-openai`）反过来引用 `aimux_provider_utils::catalog` 中的常量，彻底消除双份字符串定义。
+2. **上游版本锁表（原 `aimux-providers/src/shared/aisdk_pins.rs`）**：
+   - `Package { name, version, provider_utils }` 纯常量表迁入 `catalog::pins`，供各实现 crate 构造 `UserAgentFetch` 使用。
+3. **预设纯数据表与别名表（`provider_registry.json` + `provider_aliases.json`）**：
+   - 原 `aimux-providers/build.rs` 的编译期 JSON 压缩逻辑及 `PresetDescriptor`、`AuthMode`、`MediaOverlayKind`、`ParamSpec`、`DeriveSpec` 纯数据结构迁入 `aimux-provider-utils::catalog::preset`；
+   - 原 `PresetDescriptor::convert_usage` 函数指针（引用 `openai_compatible::internal::usage_from_raw`）改为纯数据枚举 `Option<PresetUsageProfile>`（`Alibaba | MoonshotAi`），并将 `parse_registry`（`preset/mod.rs:250-252`）中的 3 条 ASCII 标识符/占位符校验由 `regex::Regex` 改为无依赖 ASCII 字节扫描（与 `config_loader.rs` 的 `is_valid_env_name` 一致），使 `aimux-provider-utils` 保持对 `openai_compatible` 与 `regex` 的零依赖；
+   - `preset::create()`（将 `PresetDescriptor` 组装为 `OpenAICompatibleProvider` 并挂载 `PresetUsageProfile` 转换函数的 ~120 行构造器）迁入 `aimux-openai-compatible::preset`。
+4. **录制与回放脱敏策略表（原 `aimux-providers/src/offline.rs` 的 `exchange_policy`）**：
+   - `ExchangePolicy` 纯静态映射表迁入 `catalog::exchange_policy(provider_name)`。即使在裁剪掉 `aimux-audio` 或 `aimux-google` 的精简构建中回放或脱敏历史 cassette，`xi-api-key`、`x-goog-api-key` 等敏感头依然按全量中心表精确脱敏。
+5. **模型能力中心表预留位**：
+   - 为 `#584` 规划的上游 `get_model_capabilities` 与各厂商 `model_catalog` 提供统一的纯数据承载层。
+
+### 4.2 已知包名与已编译实现的分离语义
+
+中心表常驻后，`aimux-providers` 动态组装层天然区分「已知但未编译」与「未知拼写错误」：
+
+- **`catalogue::normalize_provider_name`（原 `catalogue.rs:40-82`）**：`parse_provider_aliases` 针对 `catalog::is_known_package(name)` 全量静态表校验 `provider_aliases.json` 的完整性，**在任何 feature 裁剪组合下永不 `panic!`**；解析社区目录时，中心表已知但当前未在 `aimux-providers` 编译启用的厂商自动归入 `Catalogue.unmapped`。
+- **`aimux-providers` 动态查询与构造（`provider_names`、`package_descriptors`、`create_provider`、`config_loader`、`create_offline_provider`）**：
+  - `provider_names()`、`package_descriptors()`、`offline_provider_names()` 仅返回当前 `aimux-providers` 已启用 feature 对应的可用集合，真实反映当前构建能力；
+  - 当调用 `create_provider(name, ...)`、`provider_from_config(...)` 或 `create_offline_provider(name, ...)` 未命中已编译分支时：
+    - 若 `catalog::lookup_package_crate(name)` 命中某个已知包（例如 `"elevenlabs"` → feature `"audio"`）：返回 `AiMuxError::UnsupportedFunctionality("provider 'elevenlabs' is not compiled in; enable Cargo feature 'audio' on aimux-providers")`；
+    - 若中心表亦不存在该名称：维持现有 `AiMuxError::NoSuchProvider` 及基于当前已启用列表的拼写建议。
+
+---
+
+## 5. 第二刀：底座正交化与公共协议件下沉（拆包前置清场）
+
+第二刀不新建任何 crate，先在原位剪断所有跨生态耦合边：
+
+### 5.1 `Provider` Trait 默认方法补齐与去宏（关闭 `#74`）
+
+在 `aimux-provider/src/provider.rs:85-114` 中，为 `Provider` 的三个无默认实现方法补上与 `ProviderV4` 规范完全一致的默认错误返回：
+
+```rust
+pub trait Provider: Send + Sync {
+    fn specification_version(&self) -> &'static str {
+        "v4"
+    }
+
+    fn language_model(&self, id: &str) -> Result<Arc<dyn LanguageModel>, AiMuxError> {
+        Err(AiMuxError::no_such_model(id, "languageModel"))
+    }
+
+    fn embedding_model(&self, id: &str) -> Result<Arc<dyn EmbeddingModel>, AiMuxError> {
+        Err(AiMuxError::no_such_model(id, "embeddingModel"))
+    }
+
+    fn image_model(&self, id: &str) -> Result<Arc<dyn ImageModel>, AiMuxError> {
+        Err(AiMuxError::no_such_model(id, "imageModel"))
+    }
+    // 其余可选模态方法保持现有默认 None 不变
+}
+```
+
+随之删除 `aimux-providers/src/lib.rs:11-157` 中的 `__unsupported_required_model!`、`impl_single_modality_provider!`、`impl_modality_provider!`、`__modality_provider!`、`__required_model!`、`__optional_model!` 共 6 个宏，30+ 个单模态与双模态厂商直接编写标准 `impl Provider for XxxProvider`，只实现自身提供的模态方法。
+
+### 5.2 公共协议辅助下沉至 `aimux-provider-utils`
+
+将原 `aimux-providers/src/` 中对具体厂商零依赖的公共基础设施迁入 `aimux-provider-utils`（不属于 `@ai-sdk/provider-utils` 上游公开平面的模块挂在 `#[doc(hidden)] pub mod provider_support` 下，供工作区内 11 个实现 crate 复用）：
+
+1. **`shared/`（除 `media_overlay.rs` 外）**：`EndpointConfig`、`BaseUrl`、`HttpEndpoint`、`ResolveEndpoint`、`VendorFactoryConfig`、`poll_until`、`retry_download`、`size_to_aspect_ratio`、`audio_input_to_bytes`、`video_file_to_url_or_base64`、`namespaced_options`、`list_data_models`、错误体解析与结果构造辅助、`package_fetch`。
+2. **`stream/`**：`ChatToolCalls`、`ToolCallArguments`、strict stream 终态守卫；其中跨 4 家厂商做端到端验证的测试文件 `stream/chat_tool_calls_tests.rs` 移至 `aimux-providers/tests/chat_tool_calls_test.rs`。
+3. **`decision/`**：SystemOne 与 `/v1/decisions` 协议引擎、打分器与 `DecisionProbabilitySource`。
+4. **`test_support/`**：`MockFetch`、`Canned`、`RouteFetch` 与 cassette 回放夹具辅助迁入 `aimux-provider-utils`（受可选 feature `test-support = ["dep:wiremock"]` 门控），供 11 个实现 crate 的 `[dev-dependencies]` 统一复用，无需每个子 crate 重复拷贝 mock transport。
+
+### 5.3 消除跨生态 `::internal` 后门
+
+1. **`bedrock → anthropic` 清零**：将 `bedrock/chat_language_model.rs:1467` 调用的 JSON Schema 清洗函数 `sanitize_json_schema` 与 `bedrock/prepare_tools.rs:5` 调用的 Anthropic 工具 schema 映射辅助提取到 `aimux-provider-utils::provider_support`，`aimux-anthropic` 与 `aimux-bedrock` 共同调用该纯函数，`aimux-bedrock` 对 `aimux-anthropic` 零依赖。
+2. **`vertex → {anthropic, openai_compatible}` 走公开配置接口**：`aimux-anthropic` 公开标准化的 `AnthropicConfig` / `AnthropicEndpoint` / `AnthropicBodyRewrite` / `AnthropicRequestUrl`（即 [RFC-0046](0046-provider-protocol-abstraction.md) V1 定义的协议配置层），`aimux-openai-compatible` 公开标准化的 `Assembly` / `BaseUrl` / `CompatibleBodyRewrite`。`aimux-google` 在开启 `vertex-anthropic` 或 `vertex-maas` 时通过正式公开 API 组装模型，**全仓不再需要任何跨 crate 的 `#[doc(hidden)] pub mod internal`**。
+3. **`MediaOverlay` 留在 `aimux-providers` 组装层**：`shared/media_overlay.rs` 仅组合两个 `Arc<dyn Provider>`，不引用任何具体厂商类型。将其留在顶层 `aimux-providers` 内：当 `openai-compatible` 与 `media` 两个 feature 同时启用时，`create_provider` 自动为 `MediaOverlayKind::{ByteDance, MiniMax}` 预设叠加对应原生媒体 provider（完整保留 `#544` 的非原生视频 ID 回退行为）；若未启用 `media`，预设仅提供兼容层模型。由此 `aimux-media` 对 `aimux-openai-compatible` 保持 0 依赖。
+
+---
+
+## 6. 第三刀：11 个实现 Crate 的公开表面、`aimux-providers` Facade 与测试归属
+
+### 6.1 各实现 Crate 的模块导出规范
+
+每个新 crate 以清晰的子模块导出所含厂商，并在包根重导出主协议工厂，对齐上游 `@ai-sdk/<package>` 导入体验：
+
+- **多成员协议生态包**（以 `aimux-openai` 为例）：
+  - 子模块：`pub mod openai; pub mod azure; pub mod codex; pub mod open_responses; pub mod huggingface;`
+  - 包根便捷重导出主协议：`pub use openai::{OpenAIProvider, OpenAIProviderSettings, create_openai, openai, ...};`（其余同生态变体通过 `aimux_openai::azure::create_azure`、`aimux_openai::codex::create_codex` 等子模块访问）。
+- **单成员协议包**（`aimux-xai`、`aimux-cohere`、`aimux-mistral`）：包根直接导出该厂商的 `XxxProvider`、`XxxProviderSettings`、`create_xxx`、`xxx()` 及公开模型/选项类型。
+- **三个专职垂直领域包**（`aimux-audio`、`aimux-media`、`aimux-search`）：按厂商名暴露公开子模块（如 `aimux_audio::elevenlabs::create_elevenlabs`、`aimux_media::fal::create_fal`、`aimux_search::tavily::create_tavily`、`aimux_search::typesafe::create_typesafe_ai`），不在包根平铺混放十余家厂商的符号。
+
+### 6.2 `aimux-providers` 薄组装壳的 `Cargo.toml` 与公开 API
+
+移除 `aimux-providers/src/lib.rs` 中全部 50 个厂商子模块与 250+ 个具体厂商类型的根重导出后，`aimux-providers` 仅暴露统一动态注册、配置加载、离线构造与社区模型目录 API：
+
+- 保留导出：`create_provider`、`default_providers`、`provider_names`、`provider_api_key_env`、`provider_default_base_url`、`provider_reads_ambient_credentials`、`package_descriptor`、`package_descriptors`、`package_ids`、`PresetSettings`、`PresetDescriptor`、`PresetEntry`、`AuthMode`、`MediaOverlayKind`、`ProviderConfigDocument`、`ProviderEntrySpec`、`ProviderConfigSettings`、`CodexModeSpec`、`EnvLookupPolicy`、`provider_from_config*`、`providers_from_config*`、`OFFLINE_API_KEY`、`create_offline_provider`、`exchange_policy`、`is_known_provider`、`is_offline_provider_supported`、`offline_provider_name`、`offline_provider_names`、`catalogue`、`Catalogue`、`get_model_specs`、`DecisionProbabilitySource`。
+
+`aimux-providers/Cargo.toml` 的 `[features]` 完全扁平化，无任何跨厂商硬编码或 `dep:ring`：
+
+```toml
+[features]
+default = ["full", "realtime"]
+
+full = [
+    "openai",
+    "anthropic",
+    "google",
+    "bedrock",
+    "openai-compatible",
+    "xai",
+    "cohere",
+    "mistral",
+    "audio",
+    "media",
+    "search",
+]
+
+openai = ["dep:aimux-openai"]
+anthropic = ["dep:aimux-anthropic"]
+google = [
+    "dep:aimux-google",
+    "aimux-google/vertex-anthropic",  # 仅在 anthropic 同时启用时组合完整 Vertex，或拆为独立可选开关；见下注
+]
+```
+
+> **注（`aimux-google` 桥接特性在 `aimux-providers` 中的精确写法）**：为避免在 `aimux-providers` 中开启 `google` 时反向拉入 `aimux-anthropic` 与 `aimux-openai-compatible`，`aimux-providers` 采用纯正交定义：
+> - `google = ["dep:aimux-google"]`
+> - `vertex-anthropic = ["google", "anthropic", "aimux-google/vertex-anthropic"]`
+> - `vertex-maas = ["google", "openai-compatible", "aimux-google/vertex-maas"]`
+> - `full` 同时包含 `vertex-anthropic` 与 `vertex-maas`。
+> - 横向 WebSocket 开关使用 Cargo 弱依赖特性转发，绝不反向激活未勾选的厂商包：
+>   `realtime = ["aimux-provider-utils/ws", "aimux-openai?/realtime", "aimux-google?/realtime", "aimux-xai?/realtime", "aimux-audio?/realtime"]`。
+
+### 6.3 集成测试与打包排除规则
+
+1. **单元测试（`src/<vendor>/tests/`）**：随各自 `<vendor>` 目录直接迁入对应的 `providers/<crate>/src/<vendor>/tests/`，总用例数不变。
+2. **集成测试（现 `aimux-providers/tests/*.rs` 共 75 个文件）**：
+   - 单厂商测试文件（如 `codex_test.rs`、`codex_image_test.rs` → `providers/openai/tests/`；`elevenlabs_*_test.rs`、`cartesia_*_test.rs`、`deepgram_transcription_test.rs` → `providers/audio/tests/`；`fal_*_test.rs`、`luma_image_test.rs`、`replicate_*_test.rs` → `providers/media/tests/`；`tavily_test.rs`、`parallel_ai_test.rs`、`voyage_*_test.rs`、`jev_test.rs` → `providers/search/tests/`）随厂商迁入对应实现 crate；
+   - 跨厂商矩阵与动态组装测试（`cassette_exhaustive_test.rs`、`cassette_full_test.rs`、`cassette_multimodal_test.rs`、`conformance_test.rs`、`presets_test.rs`、`preset_structured_outputs_test.rs`、`provider_config_test.rs`、`offline_assembly_test.rs`、`list_models_test.rs`、`package_user_agent_test.rs`、`bytedance_media_test.rs`、`minimax_media_test.rs`、`chat_tool_calls_test.rs` 等）保留在 `aimux-providers/tests/`。
+3. **`.crate` 打包体积门禁**：全部 11 个新增 `providers/*/Cargo.toml` 统一设置 `exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"]`，受 `quality/size-budgets.json` 既有 `"globs": ["aimux-*.crate"]`（`packed <= 9.5 MB`、`unpacked <= 20.0 MB`）自动约束。
+4. **仓内工具引用同步**：`tools/aimux-replay/src/main.rs:282-325` 中直接引用 `aimux_providers::{JevConfig, JevProvider, OpenAIProviderSettings, create_openai}` 的代码同步改为通过 `create_provider` 或在 `[dev-dependencies]` 引入 `aimux-openai`；`aimux-ops` 与 `aimux-ffi` 代码无需改动依赖结构。
+
+---
+
+## 7. 实施切分、门禁同步与升级指南
+
+### 7.1 分步实施顺序（每步独立编译与 CI 全绿）
+
+| 步骤 | 范围 | 性质 |
+|---|---|---|
+| **S1：底座清场与中心表下沉** | 完成 §4 与 §5：`aimux-provider` 补 `Provider` 默认方法并删 `impl_modality_provider!` 宏；`catalog` 中心纯数据表、`shared`（除 `media_overlay`）、`stream`、`decision`、`test_support` 与 `bedrock` schema 辅助下沉至 `aimux-provider-utils`；`chat_tool_calls_tests.rs` 移入 `aimux-providers/tests/` | 内部重构，零新 crate，对外 API 不变 |
+| **S2：拆出 7 个零入边独立与垂直领域 crate** | 新建 `aimux-bedrock`、`aimux-xai`、`aimux-cohere`、`aimux-mistral`、`aimux-audio`、`aimux-media`、`aimux-search`，迁入对应源码与单厂商测试，`aimux-providers` 改由 optional 依赖接入这 7 个包 | 新增 workspace 成员 |
+| **S3：拆出 4 个核心协议生态 crate 并收敛 `aimux-providers`（Breaking）** | 新建 `aimux-anthropic`、`aimux-openai-compatible`、`aimux-openai`、`aimux-google`；移除 `aimux-providers` 根路径具体厂商类型重导出，完成 11-feature 薄组装壳与 `catalogue` 未编译包分流测试 | Breaking（归属 `0.10.0`） |
+| **S4：CI 门禁、发布拓扑与文档同步** | 更新 `check_crate_deps.py`、`check_layout.py`、`check_provider_boundaries.sh`、`ci.yml` 裁剪构建矩阵、`release.yml` 分层发版脚本、README / `adding-a-provider.md` / `CHANGELOG.md` | 门禁与文档收口 |
+
+### 7.2 门禁脚本与 `release.yml` 发布拓扑同步
+
+1. **`scripts/check_crate_deps.py`**：
+   - 规则扩展覆盖全部 11 个 `providers/*` crate：它们的内部依赖（含 `normal` / `dev` / `build`）严格限制在 `{aimux-provider, aimux-provider-utils}`，唯一白名单为 `aimux-google` 的可选依赖 `{aimux-anthropic, aimux-openai-compatible}`；
+   - 严禁任何 `providers/*` crate 依赖 `aimux-core`、`aimux-devtools`、`aimux-providers`、`aimux-ops` 或 `tracing-subscriber`；
+   - L1 禁止跨层 `pub use aimux_provider*` 重导出规则同样覆盖全部 11 个 `providers/*` crate。
+2. **`scripts/check_layout.py` 与 `scripts/check_provider_boundaries.sh`**：
+   - `layout.toml` 的 `[<vendor>]` 表增加或自动解析 `providers/<crate>/src/<vendor>/` 路径，保持上游锁定包的逐文件映射校验不退化；
+   - `check_provider_boundaries.sh` 扫描根目录由 `aimux-providers/src` 扩为 `providers/*/src` 与 `aimux-providers/src`，原跨包 `allowed_internal` 豁免表收敛为同 crate 内子模块边界检查。
+3. **`.github/workflows/release.yml`（`rust-publish`，第 `772` 行）**：
+   - 按 5 层依赖拓扑顺序发布（同层 crate 互不依赖，无需逐包串行轮询 sparse index，只需在跨层边界等待上一层索引就绪）：
+     - **Tier 1**：`aimux-provider`
+     - **Tier 2**：`aimux-provider-utils`
+     - **Tier 3**：`aimux-core`、`aimux-openai`、`aimux-anthropic`、`aimux-openai-compatible`、`aimux-bedrock`、`aimux-xai`、`aimux-cohere`、`aimux-mistral`、`aimux-audio`、`aimux-media`、`aimux-search`
+     - **Tier 4**：`aimux-devtools`、`aimux-google`（依赖 Tier 3 的 `aimux-anthropic` 与 `aimux-openai-compatible`）
+     - **Tier 5**：`aimux-providers` → `aimux-ops` → `aimux-ffi`
+   - 首次向 crates.io 注册 11 个新包名时（受 crates.io 新包突发 5 个 + 后续 1 个/10 分钟限流约束，总计约 65 分钟，远低于 50 包方案的 7.5 小时），在 `0.10.0` 正式 tag 前通过同一幂等跳重逻辑完成首次预注册或分段重试。
+
+### 7.3 Rust 调用方升级指南（`0.9.x → 0.10.0`）
+
+#### 场景 1：只使用特定厂商的纯 Rust 项目（推荐直连，零多余厂商编译）
+
+```toml
+# Before (0.9.x) —— 被迫编译全部 50 个厂商
+[dependencies]
+aimux-core = "0.9"
+aimux-providers = { version = "0.9", default-features = false }
+
+# After (0.10.0) —— 仅编译所选协议包
+[dependencies]
+aimux-core = "0.10"
+aimux-openai = { version = "0.10", default-features = false }
+aimux-anthropic = "0.10"
+```
+
+```rust
+// Before (0.9.x)
+use aimux_providers::{anthropic, create_azure, openai};
+
+// After (0.10.0)
+use aimux_anthropic::anthropic;
+use aimux_openai::{azure::create_azure, openai};
+```
+
+#### 场景 2：使用声明式配置或动态名称路由的 Rust 宿主
+
+```toml
+# 按需裁剪动态注册表（例如仅保留核心大模型，排除专职音视频与搜索包）
+[dependencies]
+aimux-core = "0.10"
+aimux-providers = { version = "0.10", default-features = false, features = [
+    "openai",
+    "anthropic",
+    "google",
+    "openai-compatible",
+] }
+```
+
+`aimux_providers::{create_provider, providers_from_config, package_descriptors}` 等动态入口签名保持不变。
+
+---
+
+## 8. 验收门禁与不采纳项
+
+### 8.1 验收门禁
+
+1. **依赖图与无后门门禁**：`python3 scripts/check_crate_deps.py` 与 `bash scripts/check_provider_boundaries.sh` 全绿；全仓 `grep` 确认 `providers/*/src` 中不存在任何 `pub mod internal`。
+2. **上游布局映射门禁**：`python3 scripts/check_layout.py` 在 11 个新 crate 路径下全绿，已追踪厂商的文件与测试映射条目数不减少。
+3. **CI 4 组确定性构建矩阵（均开启 `-D warnings`）**：
+   - 默认全量工作区构建与测试；
+   - `cargo check -p aimux-providers --no-default-features`（0 实现 crate、0 WebSocket 极简基线，`cargo tree -p aimux-providers --no-default-features -e features` 断言无 `tokio-tungstenite` 且无任何 `aimux-*` 实现子包）；
+   - `cargo test -p aimux-providers --no-default-features --features openai,anthropic`（断言未编译厂商返回 `UnsupportedFunctionality` 并指明缺失 feature，断言 `catalogue::normalize_provider_name` 不 panic 且将未启用别名归入 `unmapped`）；
+   - 单包独立构建验证：`cargo check -p aimux-google --no-default-features`（断言不拉入 `aimux-anthropic`、`aimux-openai-compatible` 与 `tokio-tungstenite`）。
+4. **单厂商编译耗时与体积实测证据**：在 S3 PR 描述中记录固定工具链下「`aimux-core + aimux-openai` 干净构建耗时与 stripped 二进制体积」对比 `0.9.0` 基线 `aimux-core + aimux-providers` 的实测数据。
+5. **打包体积预算门禁**：对全部 11 个新 crate 与 `aimux-providers` 执行 `cargo package`，均通过 `scripts/quality/check_budgets.py` 的 `.crate` 阈值校验。
+6. **多语言宿主兼容性门禁**：`aimux-ops` 预计算 Manifest 摘要与 `manifest_contract` 测试零差异，全量 cassette 与契约测试通过数不低于拆分前基线。
+
+### 8.2 不采纳项
+
+- **不采纳 `slim-text` 双轨预编译产物**：不发布第二套功能残缺的 FFI 动态库、wheel 或 npm 包；预编译全量包的体积优化继续通过无损内部减重（如泛型去单态化膨胀、可选 Schema 校验器等独立提案）推进。
+- **不采纳按模态分包（`aimux-lm` / `aimux-image` 等）**：避免与 Rust 孤儿规则（同一厂商 `Provider` 实现不可跨 crate 分片）冲突，也避免将 70%+ 代码重新捆死在单一 `aimux-lm` 大包中。
+- **不采纳 50 个微型厂商 crate**：避免在零第三方依赖隔离收益的前提下制造几十个 `4~25 KiB` 微型包与 7.5 小时 crates.io 首次发版瓶颈。
+- **不采纳将中心元数据表打散回各实现 crate**：包描述符、环境变量、默认端点、版本锁、脱敏规则与模型能力目录统一保留在 `aimux-provider-utils::catalog` 纯数据中心表内。
