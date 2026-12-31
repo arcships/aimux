@@ -10,7 +10,7 @@
 >
 > **Related**: [对齐文档](../docs/aisdk-architecture-alignment.md) §2、[RFC-0036](0036-positioning-and-layered-architecture.md)、[RFC-0043](0043-size-performance-budgets.md) §6.2 / §15.3、[RFC-0044](0044-crate-layering-and-dependency-inversion.md)、[RFC-0045](0045-upstream-test-parity.md)、[RFC-0046](0046-provider-protocol-abstraction.md)、[RFC-0048](0048-recording-schema-3-and-transport-replay.md)、[RFC-0051](0051-call-observation-and-devtools.md)、[#547](https://github.com/arcships/aimux/issues/547)、[#328](https://github.com/arcships/aimux/issues/328)、[#583](https://github.com/arcships/aimux/issues/583)、[#584](https://github.com/arcships/aimux/issues/584)、[#74](https://github.com/arcships/aimux/issues/74)。
 >
-> **Amends**: 修订 [RFC-0043](0043-size-performance-budgets.md) §6.2 中以 `feature_set=slim-text` 发布双轨预编译产物的设计：官方预编译二进制维持单轨默认全量发布；编译期按需裁剪通过直接依赖具体协议/领域 crate（纯 Rust 调用方）或在 `aimux-providers` 中按单个厂商 feature / 模态分组 feature 勾选（自定义组装宿主）实现。
+> **Amends**: 修订 [RFC-0043](0043-size-performance-budgets.md) §6.2 中以 `feature_set=slim-text` 发布双轨预编译产物的设计：官方预编译二进制维持单轨默认全量发布；第一阶段（本 RFC，`Refs #547`）聚焦纯 Rust crate 拓扑与 feature 编译期裁剪，不宣称关闭 `#547` 中下游 `aimux-ops` / `aimux-ffi` / 多语言绑定源码级裁剪诉求（后者作为独立议题由维护者裁定是单列二期源码构建配方还是将 `#547` 范围收敛至 Rust 层）。
 
 ---
 
@@ -18,14 +18,14 @@
 
 | 编号 | 决定 | 后果 |
 |---|---|---|
-| P1 | 废除 `slim-text` 捆绑配方与大模型协议包内部的副模态切分，官方预编译产物保持单轨全量 | 不在 `OpenAIProvider` 等大模型协议内部按副模态切碎条件编译，不在 npm / PyPI / Flutter / Maven / GitHub Release 维护 `full` 与 `slim` 两套平行产物矩阵 |
+| P1 | 废除 `slim-text` 双轨官方预编译产物与大模型协议包内部的副模态切分；本 RFC 作为第一阶段聚焦 Rust 层按需裁剪（`Refs #547`） | 不在 `OpenAIProvider` 等大模型协议内部按副模态切碎条件编译，不在 npm / PyPI / Flutter / Maven / GitHub Release 维护 `full` 与 `slim` 两套平行预编译矩阵；下游 `aimux-ops` / `aimux-ffi` 源码级裁剪不在本阶段顺带耦合，留待 `#547` 独立产品范围裁决 |
 | P2 | 确立「单厂商零伴随编译」准则：在 `providers/*` 下划分为 15 个实现 crate（12 个独立大模型协议包 + 3 个支持逐厂商 `#[cfg]` 物理删除的专职领域包） | 零共享代码的 `aimux-deepseek`、`aimux-groq`、`aimux-huggingface`、`aimux-open-responses` 独立成包，`aws_polly` 归入 `aimux-audio`；单向复用主协议模型的托管变体（`azure`、`codex`、`anthropic_aws`、`vertex`、`preset`）作为宿主包**默认关闭**的可选 feature；`aimux-audio`（9 家）、`aimux-media`（11 家）、`aimux-search`（14 家）对每个子模块加 `#[cfg(feature = "<vendor>")]`，任选 50 家中的任意 1 家均在 AST 阶段与动态注册表 `match` 中 100% 剔除其余厂商，同时避免 34 个 `4~23 KiB` 微型包 |
 | P3 | 保留中心纯数据目录（Central Catalog）并下沉至 `aimux-provider-utils::catalog`，切断对厂商实现代码的反向引用 | 包描述符（`descriptors.rs`）、上游版本锁（`aisdk_pins.rs`）、预设表数据定义（`provider_registry.json`）、别名表（`provider_aliases.json`）、录制脱敏策略（`ExchangePolicy`）以及后续对齐上游 `7.1.x` 的 `model_catalog` 保持集中纯数据维护；各实现 crate 从中心表读取默认 URL、环境变量名与 User-Agent 版本号 |
 | P4 | `aimux_provider::Provider` 保持与上游 `ProviderV4` 一致的三个必填方法不变；`impl_modality_provider!` 下沉至 `aimux-provider-utils` 并增加分支级 `#[cfg]` 支持，不引入单模态 `*ModelProvider` 平行 Trait | 保留 `WrappedProvider` / `CustomProvider` / `MediaOverlay` 等装饰器对 `language_model`、`embedding_model`、`image_model` 的编译期漏转发拦截；30+ 个专职厂商继续用声明式宏生成 `Provider` 实现，跨多模态的专职厂商（如 `elevenlabs`、`cartesia`、`fal`、`bytedance`、`minimax`、`prodia`、`replicate`、`voyage`、`parallel_ai`）支持按「单厂商」或「单模态」裁剪，未启用分支自动回退 `NoSuchModel` 或 `None` |
 | P5 | 下沉公共协议辅助并闭合跨包 `::internal` 依赖，全仓跨 crate `#[doc(hidden)] pub mod internal` 数量为 0 | 原 `aimux-providers/src/{shared, stream, decision, test_support}`（除 `media_overlay.rs` 外）与 `bedrock` 引用的两处 JSON Schema / 工具规格辅助下沉至 `aimux-provider-utils`；`huggingface` 的 `list_models` 改调公共 `list_data_models` 以切断对 `openai` 的唯一引用；同协议托管变体留在宿主 crate 内以 `pub(crate)` 闭合；`aimux-google` 的 Vertex Claude / MaaS 桥接通过可选 feature 调用目标包公开配置接口 |
 | P6 | `aimux-providers` 收敛为兼容 Facade + 动态组装层：提供逐厂商与模态聚合两级 feature，按 feature 重导出厂商子模块，并以 `#[doc(hidden)]` 保留存量根路径平铺重导出（冻结不新增） | 无论直接引子包还是通过 `aimux-providers` 动态 `create_provider`，未勾选的同包兄弟厂商均不进入 `match` 分发表、不逃逸链接器 `--gc-sections` / `-dead_strip`；默认 `full` 下与 `0.9.x` 公开调用代码 **零源码破坏**，同时净化 `docs.rs/aimux-providers` 根页面且避免多厂商宿主双写子包依赖 |
-| P7 | `aimux-ops` 与 `aimux-ffi` 保持全量依赖 `aimux-providers` 不变 | 多语言绑定宿主继续走默认全量 `aimux-providers`，Op 表、线协议 JSON Schema 与 C ABI 零变更；纯 Rust 调用方可直接依赖 `aimux-core` + 所需协议 crate（如 `aimux-openai`），完全绕开 `aimux-providers` |
-| P8 | 工作区分包与新 crate 拓扑归属 `0.10.0` | 在 `0.10.0` 一次性发布 15 个新实现 crate 与重构后的 `aimux-providers` feature 矩阵；依赖默认全量 `aimux-providers` 的下游 Rust 项目与多语言绑定升级零源码改动 |
+| P7 | 本阶段 `aimux-ops` 与 `aimux-ffi` 保持全量依赖 `aimux-providers` 不变（`Refs #547`） | 多语言绑定官方预编译产物继续走默认全量 `aimux-providers`，Op 表、线协议 JSON Schema 与 C ABI 零变更；纯 Rust 调用方可直接依赖 `aimux-core` + 所需协议 crate（如 `aimux-openai`），完全绕开 `aimux-providers` |
+| P8 | 工作区分包与新 `default-features = false` 契约作为 Breaking Change 归属 `0.10.0` | 在 `0.10.0` 一次性发布 15 个新实现 crate 与重构后的 `aimux-providers` feature 矩阵；依赖默认全量 `aimux-providers` 的下游升级零源码改动，原先写 `default-features = false` 以关闭 `realtime` 但保留全部厂商的调用方（如 `dim`）显式改为 `default-features = false, features = ["full"]` 或所需厂商列表 |
 
 ---
 
@@ -185,16 +185,16 @@
 5. **模型能力中心表预留位**：
    - 为 `#584` 规划的上游 `get_model_capabilities` 与各厂商 `model_catalog` 提供统一的纯数据承载层。
 
-### 4.2 已知包名与已编译实现的分离语义
+### 4.2 已知包名与已编译实现的单一可用性谓词（Known vs. Available）
 
-中心表常驻后，`aimux-providers` 动态组装层天然区分「已知但未编译」与「未知拼写错误」：
+中心表常驻后，`aimux-providers` 严格执行「全量静态已知（Known） vs. 单一叶子析取可用（Available）」契约：
 
-- **`catalogue::normalize_provider_name`（原 `catalogue.rs:40-82`）**：`parse_provider_aliases` 针对 `catalog::is_known_package(name)` 全量静态表校验 `provider_aliases.json` 的完整性，**在任何 feature 裁剪组合下永不 `panic!`**；解析社区目录时，中心表已知但当前未在 `aimux-providers` 编译启用的厂商自动归入 `Catalogue.unmapped`。
-- **`aimux-providers` 动态查询与构造（`provider_names`、`package_descriptors`、`create_provider`、`config_loader`、`create_offline_provider`）**：
-  - `provider_names()`、`package_descriptors()`、`offline_provider_names()` 仅返回当前 `aimux-providers` 已启用 feature 对应的可用集合，真实反映当前构建能力；
-  - 当调用 `create_provider(name, ...)`、`provider_from_config(...)` 或 `create_offline_provider(name, ...)` 未命中已编译分支时：
-    - 若 `catalog::lookup_package_feature(name)` 命中某个已知包（精确指明该厂商对应的单厂商 feature，例如 `"tavily"` → feature `"tavily"`，`"azure"` → feature `"azure"`，预设名 → feature `"preset"`）：返回 `AiMuxError::UnsupportedFunctionality("provider 'tavily' is not compiled in; enable Cargo feature 'tavily' (or 'search') on aimux-providers")`；
-    - 若中心表亦不存在该名称：维持现有 `AiMuxError::NoSuchProvider` 及基于当前已启用列表的拼写建议。
+- **全量静态已知与脱敏策略（与 feature 编译开关完全无关）**：
+  - `is_known_provider(name)`、`exchange_policy(provider_name)`（敏感头/查询参数录制回放脱敏规则）以及 `catalogue::normalize_provider_name` 对 `provider_aliases.json` 的静态完整性校验一律读取 `aimux-provider-utils::catalog` 全量表，**在任何 feature 裁剪组合下脱敏不降级、别名初始化永不 `panic!`**；解析社区目录时，已知但当前未编译启用的厂商归入 `Catalogue.unmapped`。
+- **单一「启用叶子析取（OR-of-enabled-leaves）」可用性谓词**：
+  - Cargo 的聚合 feature（如 `full -> speech + transcription -> elevenlabs-speech + elevenlabs-transcription`）不会反向激活同厂商复合别名 `elevenlabs`。因此，所有跨模态专职厂商（`elevenlabs`、`cartesia`、`fal`、`minimax`、`bytedance`、`replicate`、`prodia`、`voyage`、`parallel_ai`）在 `aimux-providers` 内的可用性统一定义为**其任一模态叶子 feature 已启用**（如 `any(feature = "elevenlabs-speech", feature = "elevenlabs-transcription")`）；`vertex` 桥接模型与 `bytedance` / `minimax` `MediaOverlay` 同样按实际启用的叶子 feature 精确投影模态能力（`package_descriptor(id)` 中的 `modalities` 仅列出当前已编译的模态）。
+  - 单数与列表查询、动态构造、配置加载、离线装配与模块重导出共享**同一套可用性表**：`package_descriptor(id)`、`package_descriptors()`、`package_ids()`、`provider_names()`、`offline_provider_name(name)`、`offline_provider_names()`、`is_offline_provider_supported(name)`、`create_provider(name, ...)`、`provider_from_config(...)`、`create_offline_provider(name, ...)` 及 `pub use` 厂商模块重导出对同一输入必然给出一致结论。
+  - 当构造未编译厂商（或调用跨模态厂商未启用的模态）时：若 `catalog::lookup_package_feature(name)` 命中已知包，返回指明具体 Cargo feature 的 `AiMuxError::UnsupportedFunctionality`；若中心表亦不存在该名称，返回 `AiMuxError::NoSuchProvider`。
 
 ---
 
@@ -261,7 +261,7 @@ aimux_provider_utils::impl_modality_provider!(FalProvider {
 `aimux-providers` 承担动态组装与兼容 Facade 双重职责，分三层组织公开导出：
 
 1. **常驻核心组装 API（无 feature 门控）**：`create_provider`、`default_providers`、`provider_names`、`provider_api_key_env`、`provider_default_base_url`、`provider_reads_ambient_credentials`、`package_descriptor`、`package_descriptors`、`package_ids`、`PresetSettings`、`PresetDescriptor`、`PresetEntry`、`AuthMode`、`MediaOverlayKind`、`ProviderConfigDocument`、`ProviderEntrySpec`、`ProviderConfigSettings`、`CodexModeSpec`、`EnvLookupPolicy`、`provider_from_config*`、`providers_from_config*`、`OFFLINE_API_KEY`、`create_offline_provider`、`exchange_policy`、`is_known_provider`、`is_offline_provider_supported`、`offline_provider_name`、`offline_provider_names`、`catalogue`、`Catalogue`、`get_model_specs`、`DecisionProbabilitySource`。
-2. **按单厂商 feature 精确门控的厂商子模块重导出与 `create_provider` 分发分支**：例如 `#[cfg(feature = "openai")] pub use aimux_openai::openai;`、`#[cfg(feature = "azure")] pub use aimux_openai::azure;`、`#[cfg(feature = "tavily")] pub use aimux_search::tavily;`。`default_providers.rs` 的 `match` 分发表同样逐厂商绑定各自的 `#[cfg(feature = "<vendor>")]`，确保在 `aimux-providers` 中只勾选 `features = ["openai", "tavily"]` 时，任何未勾选的兄弟厂商都不会进入 `match` 表或最终二进制。
+2. **按「启用叶子析取（OR-of-enabled-leaves）」统一门控的厂商子模块重导出与动态分发表**：单叶厂商绑定 `#[cfg(feature = "<vendor>")]`（如 `openai`、`azure`、`tavily`），跨模态专职厂商绑定其模态叶子的 `any(...)`（如 `#[cfg(any(feature = "elevenlabs-speech", feature = "elevenlabs-transcription"))] pub use aimux_audio::elevenlabs;`），确保无论是勾选 `features = ["full"]`、`features = ["speech"]`、`features = ["elevenlabs-speech"]` 还是 `features = ["elevenlabs"]`，子模块重导出、`packages.rs` 单数/列表描述符投影与 `default_providers.rs` / `config_loader.rs` / `offline.rs` 分发均完全一致，同时未启用任何叶子的兄弟厂商不进入 `match` 表或最终二进制。
 3. **`#[doc(hidden)]` 存量根路径平铺重导出（兼容冻结，不新增）**：`0.9.x` 已存在于 `aimux_providers::*` 根路径的厂商类型与构造函数（及 `impl_modality_provider!` 宏别名）全部按对应单厂商 feature 套上 `#[cfg(...)]` 与 `#[doc(hidden)]` 原样重导出。默认 `full` 构建下对现有仓内 50+ 个集成测试、`aimux-ops` 的 `source_symbols`、文档示例与下游调用方保持 **100% 零源码破坏**，同时使 `docs.rs/aimux-providers` 根页面只展示核心组装 API 与厂商子模块；自 `0.10.0` 起新增厂商仅导出子模块，不再向根路径追加平铺符号。
 
 `aimux-providers/Cargo.toml` 中所有含默认特性的可选子包均显式声明 `default-features = false`，顶层 `[features]` 同时支持「逐厂商单选（全部 50 家 + `preset`）」与「按模态/领域分组勾选」：
@@ -394,7 +394,13 @@ decision = ["typesafe", "parallel-ai-decision"]
 # 领域便捷分组与测试支持转发
 audio = ["speech", "transcription"]
 media = ["image", "video"]
-test-support = ["aimux-provider-utils/test-support"]
+test-support = [
+    "aimux-provider-utils/test-support",
+    "aimux-openai?/test-support",
+    "aimux-openai-compatible?/test-support",
+    "aimux-groq?/test-support",
+    "aimux-mistral?/test-support",
+]
 
 # 横向 WebSocket 能力（Cargo 弱依赖特性转发，绝不反向激活未勾选的包）
 realtime = [
@@ -446,9 +452,11 @@ realtime = [
      - **Tier 5**：`aimux-providers`
      - **Tier 6**：`aimux-ops`
      - **Tier 7**：`aimux-ffi`
-   - 首次向 crates.io 注册 15 个新包名时（受 crates.io 新包突发 5 个 + 后续 1 个/10 分钟限流约束，总计约 105 分钟，远低于 50 包方案的 7.5 小时），在 `0.10.0` 正式 tag 前通过同一幂等跳重逻辑完成首次预注册或分段重试。
+   - **单一冻结发布源原则**：严禁在 `release-gate` 之前的非发版修订上预先抢注正式版本号（如 `0.10.0`）的空包或半成品包。全部 22 个 crate 必须仅从通过 `rust-build`（含 22 个 `.crate` 打包与 `check_budgets.py` 校验）及 `release-gate` 的**同一冻结发版 commit SHA** 按上述 7 层顺序发布；若首次发布 15 个新包名触发 crates.io 突发速率限制（突发 5 个后每 10 分钟 1 个），直接在**同一冻结发版 workflow run** 上重跑幂等的 `rust-publish` 步骤续发其余未上索引的包。
 
-### 7.3 Rust 调用方升级指南（`0.9.x → 0.10.0`）
+### 7.3 Rust 调用方升级指南（`0.9.x → 0.10.0`，`default-features = false` Breaking 说明）
+
+> **Breaking 变更提示（`0.10.0`）**：在 `0.9.x` 中，`aimux-providers = { version = "0.9", default-features = false }` 表示「关闭 `realtime` 但仍编译全部 50 个厂商」；自 `0.10.0` 起，`default-features = false` 表示**零实现基线（0 个厂商实现）**。需要「全部厂商但不含 `realtime`」的宿主只需改为 `default-features = false, features = ["full"]`；专职模态开关（如 `speech`、`decision`）仅勾选对应的**专职领域厂商实现**，已选中的原生大模型包（如 `openai`）仍保留其包内固有模态方法。
 
 #### 场景 1：只使用特定厂商的纯 Rust 项目（推荐直连，单厂商零伴随编译）
 
@@ -499,13 +507,13 @@ aimux-providers = { version = "0.10", default-features = false, features = [
 3. **CI 6 组确定性构建与单厂商零残留门禁（均开启 `-D warnings`）**：
    - 默认全量工作区构建与测试（含 `full` 关闭 `realtime` 的独立检查）；
    - `cargo check -p aimux-providers --no-default-features`（0 实现 crate、0 WebSocket 极简基线，`cargo tree -p aimux-providers --no-default-features --edges no-dev -e features` 断言无 `tokio-tungstenite` 且无任何 `aimux-*` 实现子包）；
-   - **单厂商 AST 与链接符号零残留验证**：以保留符号、关闭 LTO 的专用配置（`strip = false`, `lto = false`）构建调用 `aimux_providers::create_provider` 的最小目标（`--no-default-features --features openai,deepgram,tavily`），同时校验编译期 `.d` dep-info 文件与产物符号表——正例断言选中厂商（`openai`、`deepgram`、`tavily`）存在，反例断言未选变体/同包兄弟厂商（如 `azure`、`codex`、`elevenlabs`、`assemblyai`、`serper`、`parallel_ai`）既未被 `rustc` 读取源文件、也在符号表中为 **0 符号**，且请求它们时返回指明缺失单厂商 feature 名的 `UnsupportedFunctionality`，同时断言 `catalogue::normalize_provider_name` 不 panic；
+   - **单厂商 AST 与链接符号零残留及多组合可用性一致性验证**：以保留符号、关闭 LTO 的专用配置（`strip = "none"`, `lto = false`）构建调用 `aimux_providers::create_provider` 的测试目标（`--no-default-features --features openai,deepgram,tavily`），同时校验本次编译产出的 `.d` dep-info 文件与 `nm` 已定义实现符号表——正例断言选中厂商（`openai`、`deepgram`、`tavily`）存在，反例断言其余 48 个厂商模块既未被 `rustc` 读取源文件、也在实现符号表中为 **0 符号**；并验证 `full`、部分叶子选择、`MediaOverlay` 三态（仅原生媒体 / 仅 `preset` / `preset + 单媒体模态`）及 `Vertex` 桥接开闭组合下，`package_descriptor`（单数）、`package_descriptors`（列表）、`package_ids`、`config_loader`、`offline`、`create_provider` 与模型可用性完全一致，且 `exchange_policy` 静态凭据脱敏表始终保持全量；
    - 专职领域包单厂商独立构建验证：`cargo check -p aimux-audio --no-default-features --features deepgram`、`cargo check -p aimux-media --no-default-features --features luma`、`cargo check -p aimux-search --no-default-features --features tavily` 全绿且零 `dead_code` 告警；
    - 专职跨模态厂商单模态及 `MediaOverlay` 组合验证：`cargo check -p aimux-media --no-default-features --features video`、`cargo check -p aimux-search --no-default-features --features reranking`、`cargo check -p aimux-providers --no-default-features --features minimax` 及 `--features preset,minimax-video` 全绿；
-   - 核心托管变体隔离验证：`cargo tree -p aimux-google --no-default-features --edges no-dev -d`（断言 `aimux-google` 未直接启用 `ring`、`aimux-anthropic`、`aimux-openai-compatible` 与 `tokio-tungstenite`）、`cargo check -p aimux-google --no-default-features --features vertex-anthropic` 与 `--features vertex-maas`、以及 `cargo check -p aimux-openai --no-default-features`（断言不编译 `azure` 与 `codex`）。
-4. **单厂商编译耗时与体积实测证据**：在 S3 PR 描述中记录固定工具链下「`aimux-core + aimux-openai (no-default-features)` 干净构建耗时与 stripped 二进制体积」对比 `0.9.0` 基线 `aimux-core + aimux-providers` 的实测数据。
-5. **打包体积预算门禁**：对全部 15 个新 crate 与 `aimux-providers` 执行 `cargo package`，均通过 `scripts/quality/check_budgets.py` 的 `.crate` 阈值校验。
-6. **多语言宿主兼容性门禁**：在 `aimux-ops/src/ops/misc.rs` 固定 `auth.codexRefresh` 返回类型的 `TypeRef.id` 为 `"aimux_providers::codex::CodexTokens"`，保持同工作区版本下 `aimux-ops` 全部 `typeDefs`、`schemaHash`、`manifest.digest`、`aimux.h` 与 Node/Python 生成绑定 **逐字节零差异**（`0.10.0` 版本号升级单独验证 `generatorVersion` 更新），全量 cassette 与契约测试通过数不低于拆分前基线。
+   - 核心托管变体隔离验证：`cargo tree -p aimux-google --no-default-features --edges no-dev`（结合 `--depth 1` 直接依赖检查，断言 `aimux-google` 未直接依赖 `ring`，且非开发依赖闭包不含 `aimux-anthropic`、`aimux-openai-compatible` 与 `tokio-tungstenite`；共享 HTTP 层 `reqwest/rustls` 传递依赖的 TLS `ring` 不在此列）、`cargo check -p aimux-google --no-default-features --features vertex-anthropic` 与 `--features vertex-maas`、以及 `cargo check -p aimux-openai --no-default-features`（断言不编译 `azure` 与 `codex`）。
+4. **单厂商编译耗时与体积实测证据**：在实现 PR 描述中记录固定工具链下「`aimux-core + aimux-openai (no-default-features)` 干净构建耗时与 stripped 二进制体积」对比 `aimux-core + aimux-providers (full)` 的实测数据。
+5. **打包体积预算门禁**：对全部 22 个可发布 crate 按 7 层拓扑执行 `cargo package`，均通过 `scripts/quality/check_budgets.py` 的 `.crate` 阈值校验。
+6. **多语言宿主兼容性与发版重生成门禁**：在 `aimux-ops/src/ops/misc.rs` 固定 `auth.codexRefresh` 返回类型的 `TypeRef.id` 为 `"aimux_providers::codex::CodexTokens"`，保持线协议 JSON Schema、C ABI 导出符号与全量构建能力集 100% 不变；同工作区版本下预计算快照零漂移，切入 `0.10.0` 发版版本号时从该冻结源码运行 `aimux-codegen` 完整重生成 `schema/manifest.json` 及全部多语言绑定（接受由 `generatorVersion` 版本号变化带来的预期摘要更新），全量 cassette 与契约测试通过数不低于拆分前基线。
 
 ### 8.2 不采纳项
 
