@@ -14,6 +14,16 @@ from provider_paths import PROVIDER_CRATES, ROOT, VENDOR_DIRS
 CRATE_NAMES = {path: name.replace("-", "_") for name, path in PROVIDER_CRATES.items()}
 SELECTED = {name: VENDOR_DIRS[name].parents[1] for name in ("openai", "deepgram", "tavily")}
 EXPECTED = {f"{CRATE_NAMES[path]}::{name}" for name, path in SELECTED.items()}
+ACCEPTANCE_MATRIX = (
+    "",
+    "elevenlabs-speech",
+    "minimax-video",
+    "preset",
+    "preset,minimax-video",
+    "vertex",
+    "vertex-anthropic",
+    "full",
+)
 
 
 def tree(package: str, *options: str) -> set[str]:
@@ -117,12 +127,40 @@ def verify(label: str, counts: Counter[str]) -> None:
         raise SystemExit(f"Unexpected {label}, expected only {sorted(EXPECTED)}")
 
 
+def run_acceptance_matrix() -> None:
+    for features in ACCEPTANCE_MATRIX:
+        cmd = [
+            "cargo",
+            "test",
+            "-p",
+            "aimux-providers",
+            "--no-default-features",
+            "--test",
+            "provider_features",
+            "--target-dir",
+            "target/provider-pruning",
+        ]
+        if features:
+            cmd.extend(["--features", features])
+        subprocess.run(
+            cmd,
+            cwd=ROOT,
+            check=True,
+            env={
+                **os.environ,
+                "RUSTFLAGS": f"{os.environ.get('RUSTFLAGS', '')} -D warnings",
+            },
+        )
+    print(f"Acceptance matrix OK ({len(ACCEPTANCE_MATRIX) + 1} feature configurations)")
+
+
 def main() -> None:
     check_dependencies()
     executable, dep_files = build()
     subprocess.run([executable], cwd=ROOT, check=True)
     verify("rustc source files", source_counts(dep_files))
     verify("linked symbols", symbol_counts(executable))
+    run_acceptance_matrix()
     print(f"Provider pruning OK ({len(VENDOR_DIRS) - len(SELECTED)} modules excluded)")
 
 
