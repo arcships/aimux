@@ -964,6 +964,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Provider and crate dependency boundaries (RFC-0036, RFC-0044 §8)
         run: |
+          python3 scripts/check_crate_deps.py
           python3 -m unittest scripts/tests/test_check_crate_deps.py
           bash scripts/check_provider_boundaries.sh
       - name: Ops manifest and generated artifact drift

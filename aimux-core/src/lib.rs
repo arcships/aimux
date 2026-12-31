@@ -20,8 +20,12 @@
 //! ## Cargo Features
 //!
 //! - `generate-text` *(enabled by default)*: compiles `generate_text`,
-//!   `stream_text`, `generate_object`, `openai_output`, and
-//!   runtime JSON Schema validation (`jsonschema`). Hosts that drive
+//!   `stream_text`, `generate_object`, `openai_output`, `Output`, tool-call
+//!   validation/repair APIs, and runtime JSON Schema validation (`jsonschema`).
+//!   Disabling default features (`default-features = false`) is a breaking 0.10
+//!   opt-out that omits those modules; callers with `default-features = false`
+//!   that still require high-level text generation should enable
+//!   `features = ["generate-text"]`. Hosts that drive
 //!   [`aimux_provider::language_model::LanguageModel::do_stream`] directly can
 //!   set `default-features = false` to keep prompt conversion,
 //!   [`parse_tool_call::parse_json_input`], media/search/decision operations,

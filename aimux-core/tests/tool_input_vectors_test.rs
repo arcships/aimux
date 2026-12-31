@@ -11,10 +11,15 @@
 //! - the core DTO (`ToolCall`) survives Rust -> JSON -> Rust with its value
 //!   equal under JSON semantics.
 
+#[cfg(feature = "generate-text")]
 use aimux_core::generate_text::ToolCall;
+use aimux_core::parse_tool_call::parse_json_input;
+#[cfg(feature = "generate-text")]
 use aimux_core::parse_tool_call::parse_tool_call;
 use aimux_provider::error::AiMuxError;
-use aimux_provider::tool::{FunctionTool, RawToolCall, Tool};
+use aimux_provider::tool::RawToolCall;
+#[cfg(feature = "generate-text")]
+use aimux_provider::tool::{FunctionTool, Tool};
 use serde_json::{Value, json};
 
 const FIXTURE: &str = include_str!("../../fixtures/v4/tool-input-vectors.json");
@@ -58,6 +63,7 @@ fn raw(input: &str) -> RawToolCall {
     }
 }
 
+#[cfg(feature = "generate-text")]
 fn error_text(call: &ToolCall) -> Option<&str> {
     match call.error.as_ref()? {
         AiMuxError::InvalidToolInput { tool_input, .. } => Some(tool_input),
@@ -94,45 +100,71 @@ async fn check(vector: &Vector) {
         "{label}: provider text"
     );
 
-    // Core parsing.
-    let call = parse_tool_call(back, None, None, &[], None).await;
-    if vector.valid {
-        assert_eq!(call.invalid, None, "{label}: expected a valid call");
-        let expected = vector.input.as_ref().expect("valid vectors carry input");
-        assert!(
-            json_eq(&call.input, expected),
-            "{label}: parsed value {} != {expected}",
-            call.input
-        );
-    } else {
-        assert_eq!(
-            call.invalid,
-            Some(true),
-            "{label}: expected an invalid call"
-        );
-        assert_eq!(
-            error_text(&call),
-            Some(vector.provider_input.as_str()),
-            "{label}: error keeps the original text"
-        );
-        assert_eq!(
-            call.input,
-            Value::String(vector.provider_input.clone()),
-            "{label}: input is the verbatim text"
-        );
+    match parse_json_input(&back) {
+        Ok(parsed) => {
+            assert!(
+                vector.valid,
+                "{label}: expected parse_json_input error, got {parsed}"
+            );
+            let expected = vector.input.as_ref().expect("valid vectors carry input");
+            assert!(
+                json_eq(&parsed, expected),
+                "{label}: parse_json_input value {parsed} != {expected}"
+            );
+        }
+        Err(AiMuxError::InvalidToolInput { tool_input, .. }) => {
+            assert!(!vector.valid, "{label}: expected valid parse_json_input");
+            assert_eq!(
+                tool_input, vector.provider_input,
+                "{label}: parse_json_input error keeps the original text"
+            );
+        }
+        Err(other) => panic!("{label}: unexpected error variant {other:?}"),
     }
 
-    // Core DTO: JSON-semantic equality across the binding wire. A bare JSON
-    // string stays a string (no second JSON.parse).
-    let core_back: ToolCall = serde_json::from_str(&serde_json::to_string(&call).unwrap()).unwrap();
-    assert!(
-        json_eq(&core_back.input, &call.input),
-        "{label}: core value"
-    );
-    assert_eq!(
-        core_back.invalid, call.invalid,
-        "{label}: core invalid flag"
-    );
+    #[cfg(feature = "generate-text")]
+    {
+        // Core parsing.
+        let call = parse_tool_call(back, None, None, &[], None).await;
+        if vector.valid {
+            assert_eq!(call.invalid, None, "{label}: expected a valid call");
+            let expected = vector.input.as_ref().expect("valid vectors carry input");
+            assert!(
+                json_eq(&call.input, expected),
+                "{label}: parsed value {} != {expected}",
+                call.input
+            );
+        } else {
+            assert_eq!(
+                call.invalid,
+                Some(true),
+                "{label}: expected an invalid call"
+            );
+            assert_eq!(
+                error_text(&call),
+                Some(vector.provider_input.as_str()),
+                "{label}: error keeps the original text"
+            );
+            assert_eq!(
+                call.input,
+                Value::String(vector.provider_input.clone()),
+                "{label}: input is the verbatim text"
+            );
+        }
+
+        // Core DTO: JSON-semantic equality across the binding wire. A bare JSON
+        // string stays a string (no second JSON.parse).
+        let core_back: ToolCall =
+            serde_json::from_str(&serde_json::to_string(&call).unwrap()).unwrap();
+        assert!(
+            json_eq(&core_back.input, &call.input),
+            "{label}: core value"
+        );
+        assert_eq!(
+            core_back.invalid, call.invalid,
+            "{label}: core invalid flag"
+        );
+    }
 }
 
 #[tokio::test]
@@ -142,11 +174,25 @@ async fn tool_input_vectors_match_the_ai_sdk_parse() {
     for vector in &vectors {
         check(vector).await;
     }
+    assert_eq!(parse_json_input(&raw(" \t\n ")).unwrap(), json!({}));
+    for forbidden in [
+        r#"{"outer":{"__proto__":{"polluted":true}}}"#,
+        r#"{"items":[{"constructor":{"prototype":{"polluted":true}}}]}"#,
+    ] {
+        assert!(
+            matches!(
+                parse_json_input(&raw(forbidden)),
+                Err(AiMuxError::InvalidToolInput { ref tool_input, .. }) if tool_input == forbidden
+            ),
+            "{forbidden}"
+        );
+    }
 }
 
 /// An error on a duplicate-key call keeps the original text, duplicate keys
 /// included: `InvalidToolInputError.toolInput` is `toolCall.input`
 /// (`parse-tool-call.ts:258-263`).
+#[cfg(feature = "generate-text")]
 #[tokio::test]
 async fn duplicate_key_text_survives_in_the_error() {
     let text = r#"{"a":1,"a":2}"#;

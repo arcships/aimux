@@ -77,9 +77,5 @@ required-features = ["generate-text"]
 name = "tool_input_test"
 required-features = ["generate-text"]
 
-[[test]]
-name = "tool_input_vectors_test"
-required-features = ["generate-text"]
-
 [lints]
 workspace = true
