@@ -1725,7 +1725,7 @@ mod tests {
             .await
             .unwrap();
         let items = all.as_array().unwrap();
-        assert_eq!(items.len(), 334);
+        assert_eq!(items.len(), 335);
 
         let typesafe = call(
             owner,
