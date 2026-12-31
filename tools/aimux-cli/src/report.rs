@@ -50,7 +50,6 @@ pub fn render_stats_text(stats: &[TraceStats]) -> String {
                 out.push_str(&format!("    {kind:<22} {count}\n"));
             }
         }
-        // 掺水嫌疑(High)高亮提示。
         let overclaim_high = s
             .verdict_counts
             .get(kind_name(VerdictKind::SuspectOverclaim))

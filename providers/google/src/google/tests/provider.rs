@@ -153,7 +153,6 @@ mod google_provider {
     /// upstream: @ai-sdk/google src/google-provider.test.ts › google-provider › should pass custom generateId function to the model constructor
     #[tokio::test]
     async fn should_pass_custom_generate_id_function_to_the_model_constructor() {
-        // The model calls `generateId` for a function call that has no id.
         let (provider, _mock) = create_answering(
             GoogleProviderSettings {
                 generate_id: Some(Arc::new(|| "custom-id".to_string())),
@@ -513,21 +512,6 @@ mod google_provider_speech {
     }
 }
 
-// ── Older ports (previously `tests/google_factory_test.rs`) ──
-//
-// `create_google` against the recorded AI SDK behavior.
-//
-// `fixtures/aisdk/google/*.json` hold what `@ai-sdk/google`'s `createGoogle`
-// sent over a mocked fetch for a fixed input: URL, headers, body and the
-// model's `provider` string. Each fixture is replayed here through an
-// injected [`Fetch`] (the factory's `fetch` setting), so the test also proves
-// the transport is the one the settings name. The expected request comes from
-// the fixture; the inputs are rebuilt from the fixture's recorded `sdk.input`.
-//
-// The recorded `x-goog-api-key` is redacted, so the key the case used is
-// substituted back. The user-agent aimux sends is checked against the
-// recorded one (package and provider-utils parts).
-
 mod older_factory {
     use aimux_provider::tool::RawToolCall;
     use std::collections::BTreeMap;
@@ -558,8 +542,6 @@ mod older_factory {
             ..Default::default()
         }
     }
-
-    // ── fixtures ─────────────────────────────────────────────────────────────────
 
     /// Every fixture under `fixtures/aisdk/google/`; the directory listing is
     /// compared to this so a new fixture cannot go unreplayed.
@@ -641,10 +623,6 @@ mod older_factory {
                 .iter()
                 .map(|(k, v)| (k.to_ascii_lowercase(), v.as_str().unwrap().to_string()))
                 .collect();
-            // The user-agent is checked against the recording, not overwritten:
-            // aimux sends `ai-sdk-google/<v> ai-sdk-provider-utils/<v>`; every
-            // recording carries the same provider-utils part, and a provider-layer
-            // recording (not made through `ai`) starts with the same package part.
             let recorded_ua = expected.remove("user-agent").expect("recorded user-agent");
             let mut sent_headers = seen.headers.clone();
             let sent_ua = sent_headers.remove("user-agent").expect("sent user-agent");
@@ -791,7 +769,6 @@ mod older_factory {
             "{}: raw finish",
             fixture.name
         );
-        // The usage metadata comes back under the Gemini namespace.
         assert_eq!(
             result.provider_metadata.as_ref().unwrap()["google"]["usageMetadata"],
             recorded["providerMetadata"]["google"]["usageMetadata"],
@@ -799,8 +776,6 @@ mod older_factory {
             fixture.name
         );
     }
-
-    // ── the fixtures ─────────────────────────────────────────────────────────────
 
     #[test]
     fn every_fixture_is_replayed() {
@@ -850,7 +825,6 @@ mod older_factory {
     #[tokio::test]
     async fn generate_provider_options_are_read_from_the_google_namespace() {
         let (fixture, _, _) = replay_generate("generate-provider-options").await;
-        // The recorded body carries both option groups the case set.
         let body = &fixture.json["request"]["body"];
         assert_eq!(
             body["generationConfig"]["thinkingConfig"]["thinkingBudget"],
@@ -899,8 +873,6 @@ mod older_factory {
             .collect()
             .await;
 
-        // The recording's user-agent names the provider package; the stream case
-        // is checked like the others.
         assert!(
             fixture.json["request"]["headers"]["user-agent"]
                 .as_str()

@@ -65,7 +65,6 @@ async fn oversize_is_rejected_before_payload_allocation_even_when_full() {
     assert_resource_limit(tx.reserve(usize::MAX, None).await);
     assert_resource_limit(QueueLimits::output().check_item(ITEM_BYTES + 1));
     QueueLimits::output().check_item(ITEM_BYTES).unwrap();
-    // A lowered total-byte budget can be stricter than the single-item budget.
     let lower = QueueLimits::output().lowered(1, 2, 4).unwrap();
     assert_resource_limit(lower.check_item(3));
 }
@@ -281,7 +280,7 @@ async fn close_releases_only_queued_budget_not_outstanding_reservations() {
     let permit = tx.reserve(2, None).await.unwrap();
     tx.send(vec![0; 2], None).await.unwrap();
     rx.close();
-    drop(permit); // Must not underflow the budget after close.
+    drop(permit);
     assert_closed(tx.reserve(1, None).await);
 }
 
@@ -378,7 +377,6 @@ async fn cancelling_waiting_send_does_not_consume_future_capacity() {
         let waiting = tx.send(vec![2].into_boxed_slice(), None);
         tokio::pin!(waiting);
         assert!(poll!(waiting.as_mut()).is_pending());
-        // Dropping this future must not consume capacity or enqueue the item.
     }
     assert_eq!(
         rx.recv().await,

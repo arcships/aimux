@@ -286,11 +286,8 @@ mod tests {
 
     #[test]
     fn base64_matches_btoa_and_atob() {
-        // `btoa(String.fromCodePoint(0, 1, 2, 250, 255))` and the reverse.
         assert_eq!(encode_base64(&[0, 1, 2, 250, 255]), "AAEC+v8=");
         assert_eq!(decode_base64("AAEC+v8=").unwrap(), [0, 1, 2, 250, 255]);
-        // URL-safe characters, missing padding and whitespace are accepted
-        // (uint8-utils.ts:7, atob's forgiving decode).
         assert_eq!(decode_base64("AAEC-v8").unwrap(), [0, 1, 2, 250, 255]);
         assert_eq!(decode_base64(" AAEC\n+v8= ").unwrap(), [0, 1, 2, 250, 255]);
         assert!(decode_base64("not base64!").is_err());

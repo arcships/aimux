@@ -55,18 +55,16 @@ const TEXT_CHUNKS: &str = include_str!("fixtures/deepseek-text.chunks.txt");
 const REASONING_CHUNKS: &str = include_str!("fixtures/deepseek-reasoning.chunks.txt");
 const TOOL_CALL_CHUNKS: &str = include_str!("fixtures/deepseek-tool-call.chunks.txt");
 
-// #478: the unreported reasoning count stays unknown (the AI SDK fills 0).
+// The reasoning count is unknown (#478).
 const SNAPSHOT_DO_GENERATE_TEXT: &str = include_str!("snapshots/do_generate_text.json");
 const SNAPSHOT_DO_GENERATE_REASONING: &str = include_str!("snapshots/do_generate_reasoning.json");
 const SNAPSHOT_DO_GENERATE_JSON_RESPONSE_FORMAT: &str =
     include_str!("snapshots/do_generate_json_response_format.json");
 const SNAPSHOT_DO_GENERATE_TOOL_CALL: &str = include_str!("snapshots/do_generate_tool_call.json");
-// #478: the unreported reasoning count stays unknown (the AI SDK fills 0).
+// The reasoning count is unknown (#478).
 const SNAPSHOT_DO_STREAM_TEXT: &str = include_str!("snapshots/do_stream_text.json");
 const SNAPSHOT_DO_STREAM_REASONING: &str = include_str!("snapshots/do_stream_reasoning.json");
 const SNAPSHOT_DO_STREAM_TOOL_CALL: &str = include_str!("snapshots/do_stream_tool_call.json");
-
-// ── helpers ─────────────────────────────────────────────────────────────────
 
 fn json_value(source: &str) -> Value {
     serde_json::from_str(source).expect("fixture or snapshot is JSON")
@@ -179,8 +177,6 @@ async fn fixture_stream_parts(result: StreamResult) -> Value {
             .await,
     )
 }
-
-// ── doGenerate and doStream ────────────────────────────────────────────────
 
 mod deep_seek_chat_language_model {
     use super::*;
@@ -594,8 +590,6 @@ mod deep_seek_chat_language_model {
                         json!({ "role": "user", "content": "Hello" })
                     );
                     assert_eq!(body["response_format"], json!({ "type": "json_object" }));
-                    // upstream: supportsStructuredOutputs is false, so the schema is injected
-                    // into the system message with a compatibility warning.
                     assert_eq!(
                         warning_values(&result.warnings),
                         warning_values(&[compatibility(
@@ -862,7 +856,6 @@ mod deep_seek_chat_language_model {
                 );
                 let body = generate_body("deepseek-reasoner", &options).await;
                 assert_eq!(body["reasoning_effort"], "max");
-                // When only reasoningEffort is set without thinking, thinking stays unset.
                 assert!(body.get("thinking").is_none());
             }
 
@@ -1315,7 +1308,6 @@ mod deep_seek_chat_language_model {
             assert_eq!(error.provider_code.as_deref(), Some("rate_limit_exceeded"));
             assert_eq!(error.status_code, Some(429));
             assert!(error.is_retryable);
-            // upstream: `data` is the whole error envelope.
             let envelope: Value =
                 serde_json::from_str(error.response_body.as_deref().unwrap()).unwrap();
             assert_eq!(envelope, data);
@@ -1451,8 +1443,6 @@ mod deep_seek_chat_language_model {
     }
 }
 
-// ---- Tests without a matching upstream case (aimux-own, or a partial port) ----
-
 #[tokio::test]
 async fn text_should_send_max_tokens_and_stop_sequences() {
     let mut options = options();
@@ -1466,8 +1456,6 @@ async fn text_should_send_max_tokens_and_stop_sequences() {
 
 #[tokio::test]
 async fn text_should_not_send_unknown_provider_options() {
-    // upstream: `deepseekLanguageModelChatOptions` is a zod object, which
-    // strips keys it does not declare.
     let options =
         with_provider_options(options(), json!({ "deepseek": { "user": "u1", "foo": 1 } }));
     let body = generate_body("deepseek-chat", &options).await;
@@ -1497,7 +1485,6 @@ async fn text_should_extract_text_content() {
 
 #[tokio::test]
 async fn text_should_report_usage_with_prompt_cache_tokens() {
-    // upstream convert-to-deepseek-usage.ts: cache hits are the cache-read tokens.
     let mut body = text_response();
     body["usage"] = json!({
         "prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120,
@@ -1521,8 +1508,6 @@ async fn text_should_report_usage_with_prompt_cache_tokens() {
 
 #[tokio::test]
 async fn text_should_report_the_provider_metadata() {
-    // upstream doGenerate: promptCacheHitTokens, promptCacheMissTokens,
-    // responseObject, choiceIndex, messageRole, systemFingerprint.
     let result = generate_result("deepseek-chat", &options()).await;
     assert_eq!(
         serde_json::to_value(result.provider_metadata.unwrap()).unwrap(),
@@ -1557,7 +1542,6 @@ async fn reasoning_should_extract_reasoning_before_text() {
 
 #[tokio::test]
 async fn reasoning_should_not_read_the_reasoning_field() {
-    // upstream deepseekChatResponseSchema only declares `reasoning_content`.
     let mut body = reasoning_response();
     let message = body["choices"][0]["message"].as_object_mut().unwrap();
     let reasoning = message.remove("reasoning_content").unwrap();
@@ -1573,7 +1557,6 @@ async fn reasoning_should_not_read_the_reasoning_field() {
 
 #[tokio::test]
 async fn top_level_reasoning_none_should_keep_the_temperature() {
-    // thinking is disabled, so temperature applies and is not warned about.
     let mut options = reasoning_options(ReasoningEffort::None);
     options.temperature = Some(0.4);
     let result = generate_result("deepseek-reasoner", &options).await;
@@ -1752,7 +1735,6 @@ async fn stream_text_should_stream_text() {
         } => {
             assert_eq!(finish_reason.unified, FinishReasonUnified::Stop);
             assert_eq!(finish_reason.raw.as_deref(), Some("stop"));
-            // usage with prompt-cache tokens
             assert_eq!(usage.input_tokens.total, Some(13));
             assert_eq!(usage.input_tokens.cache_read, Some(5));
             assert_eq!(usage.input_tokens.no_cache, Some(8));

@@ -384,7 +384,6 @@ fn build_request(
     let mode = match xai.mode.as_deref() {
         Some(mode) => Some(mode),
         None if xai.video_url.is_some() => Some("edit-video"),
-        // Video-only references must not flip a standard generation into R2V.
         None if has_image_ref || has_audio_ref || legacy_refs => Some("reference-to-video"),
         None => None,
     };
@@ -542,7 +541,6 @@ fn build_request(
         }
     }
 
-    // Edit and extension pass the source video as a nested object.
     if is_edit || is_extension {
         body.insert(
             "video".into(),
@@ -578,7 +576,6 @@ fn build_request(
             body.insert("image".into(), json!({ "url": file_to_xai_url(start) }));
         }
     }
-    // Only grok-imagine-video-1.5 supports a pinned last frame.
     if let Some(last) = frame(VideoFrameType::LastFrame) {
         if !is_v15 || is_edit || is_extension || is_video(last) {
             unsupported(
@@ -596,7 +593,6 @@ fn build_request(
     }
 
     if has_reference_images {
-        // First-class `inputReferences` win over the legacy `referenceImageUrls`.
         let reference_images: Option<Vec<Value>> = if !references.is_empty() {
             let mut images = Vec::new();
             for reference in references.iter().filter(|r| !is_audio_reference(r)) {
@@ -629,7 +625,6 @@ fn build_request(
             Some(images) => {
                 body.insert("reference_images".into(), Value::Array(images));
             }
-            // Explicit R2V with no usable image would silently send a plain request.
             None if no_audio_refs => unsupported(
                 &mut warnings,
                 "referenceImages",
@@ -655,7 +650,6 @@ fn build_request(
             audio_inputs.truncate(3);
             body.insert("reference_audios".into(), Value::Array(audio_inputs));
         }
-        // Reference-to-video is capped at 720p.
         if body.get("resolution").and_then(Value::as_str) == Some("1080p") {
             unsupported(
                 &mut warnings,
@@ -666,7 +660,6 @@ fn build_request(
         }
     }
 
-    // 1080p needs grok-imagine-video-1.5; warn, but send what the user asked.
     if body.get("resolution").and_then(Value::as_str) == Some("1080p")
         && model_id == "grok-imagine-video"
     {
@@ -816,12 +809,14 @@ impl VideoModel for XaiVideoModel {
         Some(1)
     }
 
+    /// Video references alone do not select reference-to-video mode. In that mode,
+    /// nonempty `inputReferences` take precedence over `referenceImageUrls`. The
+    /// operation includes `hasUploadUrl` only for direct uploads.
     async fn do_start(
         &self,
         options: &VideoCallOptions,
     ) -> Result<VideoOperationStart, AiMuxError> {
         let (path, body, warnings) = build_request(&self.model_id, options)?;
-        // Upstream decides the result shape from the requested output.
         let has_upload_url = body.get("output").is_some();
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let resp = aimux_provider_utils::post_json_to_api(
@@ -838,8 +833,6 @@ impl VideoModel for XaiVideoModel {
             .ok_or_else(|| AiMuxError::other("No request_id returned from xAI API."))?;
         let mut operation = Map::new();
         operation.insert("requestId".into(), json!(request_id));
-        // The upload flag is kept only when it changes the result shape, so an
-        // operation without one keeps its original form.
         if has_upload_url {
             operation.insert("hasUploadUrl".into(), json!(true));
         }
@@ -855,6 +848,8 @@ impl VideoModel for XaiVideoModel {
         })
     }
 
+    /// Direct uploads return `VideoData::Uploaded` even without a video URL.
+    /// Expired and failed tasks return non-retryable errors.
     async fn do_status(
         &self,
         operation: &Value,
@@ -881,8 +876,6 @@ impl VideoModel for XaiVideoModel {
         let headers = resp.response_headers;
         let status = resp.value;
 
-        // A terminal failure is reported as a non-retryable error so the poll
-        // loop stops (the AI SDK's `status: 'error'` result).
         let terminal = |message: String| {
             AiMuxError::ApiCall(Box::new(ApiCallError {
                 status_code: Some(200),
@@ -929,8 +922,6 @@ impl VideoModel for XaiVideoModel {
                     .or_else(|| v.file_output.as_ref()?.public_url.clone())
             })
             .filter(|u| !u.is_empty());
-        // An upload URL delivers the video itself: no URL is expected in the
-        // status response.
         if !has_upload_url && video_url.is_none() {
             return Err(terminal(
                 "Video generation completed but no video URL was returned.".into(),

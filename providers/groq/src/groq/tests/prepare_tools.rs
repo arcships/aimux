@@ -434,7 +434,6 @@ mod tool_conversion {
         let result = model.do_generate(&options).await.unwrap();
 
         let body = first_request_body(&server).await;
-        // Upstream's prepared `tools: []`: no tool reaches the request.
         assert!(body.get("tools").is_none_or(|tools| *tools == json!([])));
         assert!(body.get("tool_choice").is_none());
         assert_eq!(
@@ -463,7 +462,6 @@ mod tool_conversion {
         model.do_generate(&options).await.unwrap();
 
         let body = first_request_body(&server).await;
-        // upstream groq-prepare-tools.ts: `case 'auto': tool_choice: 'auto'`
         assert_eq!(body["tool_choice"], "auto");
     }
 

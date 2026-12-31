@@ -1,6 +1,9 @@
 //! Compatibility facade re-exporting [`crate::generate_text`] and [`crate::generate_object`].
 
-#[allow(deprecated)]
+#[allow(
+    deprecated,
+    reason = "preserve the generate_object compatibility export"
+)]
 pub use crate::generate_object::generate_object;
 pub use crate::generate_object::{GenerateObjectResponse, GenerateObjectResult};
 pub(crate) use crate::generate_text::invalid_tool_call_error;

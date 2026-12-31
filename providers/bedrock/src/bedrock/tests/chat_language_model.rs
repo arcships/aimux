@@ -47,8 +47,6 @@ fn options_with(extra: Value) -> CallOptions {
     call_options(options)
 }
 
-// ── AWS event-stream frames ──────────────────────────────────────────────────
-
 fn crc32(data: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for &byte in data {
@@ -136,8 +134,6 @@ fn fixture_chunks(text: &str) -> Vec<Value> {
         .collect()
 }
 
-// ── Mock responses and transports ────────────────────────────────────────────
-
 /// A `createTestServer` `stream-chunks` response: its default headers, then
 /// `headers`.
 fn stream_response(body: Vec<u8>, headers: &[(&str, &str)]) -> Canned {
@@ -223,8 +219,6 @@ fn model(mock: &Arc<MockFetch>) -> BedrockModel {
 fn request_body(seen: &[Seen], index: usize) -> Value {
     seen.get(index).expect("request was sent").json_body()
 }
-
-// ── Stream output ────────────────────────────────────────────────────────────
 
 /// `convertReadableStreamToArray`, keeping errors the stream threw.
 async fn stream_items(result: StreamResult) -> Vec<Result<StreamPart, AiMuxError>> {
@@ -3960,9 +3954,6 @@ mod do_generate {
         )
         .await;
 
-        // Upstream injects `generateId: () => 'test-id'`; aimux has no id
-        // generator seam, so the generated id must be non-empty and the rest
-        // of the part is compared with the id replaced by `test-id`.
         let content = g.content();
         let call = content
             .as_array()
@@ -3972,7 +3963,7 @@ mod do_generate {
             .expect("a tool-call part");
         assert!(
             call["toolCallId"].as_str().is_some_and(|id| !id.is_empty()),
-            "expected a generated toolCallId, got {call:#}"
+            "a generated toolCallId must be present before snapshot normalization, got {call:#}"
         );
         let mut call = call.clone();
         call["toolCallId"] = json!("test-id");
@@ -4050,7 +4041,6 @@ mod do_generate {
         /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › text › should ignore citation content when generated content is %s
         #[tokio::test]
         async fn should_ignore_citation_content_when_generated_content_is_s() {
-            // `undefined` leaves the key out; `null` sends it as null.
             for generated_content in [None, Some(Value::Null)] {
                 let mut citations_content = json!({ "citations": [] });
                 if let Some(value) = generated_content {
@@ -5130,9 +5120,6 @@ mod do_generate {
     /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-chat-language-model.test.ts › doGenerate › should handle Anthropic provider-defined tools
     #[tokio::test]
     async fn should_handle_anthropic_provider_defined_tools() {
-        // Upstream mocks Anthropic `prepareTools` to return what the real
-        // function returns for `bash_20241022` (tool choice `auto`, beta
-        // `computer-use-2024-10-22`); aimux runs the real one.
         let g = generate(
             ANTHROPIC_MODEL_ID,
             json_response(&json!({
@@ -7891,17 +7878,6 @@ mod do_generate {
     }
 }
 
-// ── Older ports (previously `tests/bedrock_remaining_test.rs`) ──
-//
-// Remaining Amazon Bedrock upstream tests, restored from the tool-types branch.
-//
-// Pinned translation sources (`amazon-bedrock/src/`):
-// - `normalize-tool-call-id.test.ts`
-// - `convert-amazon-bedrock-usage.test.ts` (raw echo)
-// - `amazon-bedrock-provider.test.ts` (factory/auth variants)
-// - `convert-to-amazon-bedrock-chat-messages.test.ts` (Mistral IDs)
-// - `amazon-bedrock-chat-language-model.test.ts` (request/response cases)
-
 mod bedrock_remaining {
     use crate::bedrock::tests::remaining_support::*;
     use aimux_provider::tool::RawToolCall;
@@ -7920,12 +7896,6 @@ mod bedrock_remaining {
 
     use crate::bedrock::{AmazonBedrockProviderSettings, create_amazon_bedrock};
 
-    // ════════════════════════════════════════════════════════════════════════════
-    // amazon-bedrock-chat-language-model.test.ts — request URL / body / response
-    // ════════════════════════════════════════════════════════════════════════════
-
-    // ── supportedUrls ────────────────────────────────────────────────────────────
-
     /// partial: `should support S3 URLs for image and video parts`; full port in src/bedrock/tests/chat_language_model.rs.
     #[tokio::test]
     async fn model_supported_urls_s3() {
@@ -7939,8 +7909,6 @@ mod bedrock_remaining {
             assert_eq!(urls.0[kind][0].as_str(), "^s3://");
         }
     }
-
-    // ── ARN model IDs containing a slash ─────────────────────────────────────────
 
     /// partial: `should generate text through the encoded Converse route`; full port in src/bedrock/tests/chat_language_model.rs.
     ///
@@ -8042,8 +8010,6 @@ mod bedrock_remaining {
             format!("https://bedrock.test/model/{encoded}/converse-stream")
         );
     }
-
-    // ── temperature clamping ─────────────────────────────────────────────────────
 
     /// partial: `should clamp temperature above 1 to 1 and add warning`; full port in src/bedrock/tests/chat_language_model.rs.
     #[tokio::test]
@@ -8167,8 +8133,6 @@ mod bedrock_remaining {
         );
     }
 
-    // ── guardrails ───────────────────────────────────────────────────────────────
-
     /// partial: `should support guardrails`; full port in src/bedrock/tests/chat_language_model.rs.
     /// `providerOptions.bedrock.guardrailConfig` is forwarded as a top-level `guardrailConfig` in the request body.
     #[tokio::test]
@@ -8201,8 +8165,6 @@ mod bedrock_remaining {
             })
         );
     }
-
-    // ── trace in providerMetadata ────────────────────────────────────────────────
 
     /// partial: `should include trace information in providerMetadata`; full port in src/bedrock/tests/chat_language_model.rs.
     /// The response `trace` field is surfaced as `providerMetadata.bedrock.trace`.
@@ -8246,8 +8208,6 @@ mod bedrock_remaining {
         assert_eq!(pm["bedrock"]["trace"], trace);
     }
 
-    // ── stop_sequence in providerMetadata ────────────────────────────────────────
-
     /// partial: `should include stop_sequence in provider metadata`; full port in src/bedrock/tests/chat_language_model.rs.
     /// When the response carries `additionalModelResponseFields.delta.stop_sequence`, it is surfaced as `providerMetadata.bedrock.stopSequence` (and `amazonBedrock.stopSequence`).
     #[tokio::test]
@@ -8276,8 +8236,6 @@ mod bedrock_remaining {
         assert_eq!(pm["amazonBedrock"]["stopSequence"], json!("STOP"));
     }
 
-    // ── tool calls with empty input ──────────────────────────────────────────────
-
     /// partial: `should support tool calls with empty input (no arguments)`; full port in src/bedrock/tests/chat_language_model.rs.
     /// (stream).
     ///
@@ -8292,7 +8250,6 @@ mod bedrock_remaining {
                 "contentBlockStart",
                 r#"{"contentBlockIndex":0,"start":{"toolUse":{"name":"updateIssueList","toolUseId":"tool_1"}}}"#,
             ),
-            // No input deltas — the tool call has no arguments.
             ("event", "contentBlockStop", r#"{"contentBlockIndex":0}"#),
             ("event", "messageStop", r#"{"stopReason":"tool_use"}"#),
         ];
@@ -8331,8 +8288,6 @@ mod bedrock_remaining {
         assert_eq!(tool_calls[0].1, "updateIssueList");
         assert_eq!(tool_calls[0].2, "{}");
     }
-
-    // ── omit toolConfig ──────────────────────────────────────────────────────────
 
     /// partial: `should omit toolConfig and filter tool content when conversation has tool calls but no active tools`; full port in src/bedrock/tests/chat_language_model.rs.
     ///
@@ -8426,8 +8381,6 @@ mod bedrock_remaining {
         );
     }
 
-    // ── doGenerate: tool call with empty input (non-streaming) ───────────────────
-
     /// partial: `should support tool calls with empty input (no arguments)`; full port in src/bedrock/tests/chat_language_model.rs.
     /// (generate).
     #[tokio::test]
@@ -8443,7 +8396,6 @@ mod bedrock_remaining {
                                 "toolUse": {
                                     "toolUseId": "tool_1",
                                     "name": "updateIssueList"
-                                    // no "input" field
                                 }
                             }
                         ]
@@ -8498,9 +8450,6 @@ mod bedrock_remaining {
         assert_eq!(name, "test-tool");
         assert_eq!(input, r#"{"value":"test"}"#);
     }
-
-    // ── doGenerate: basic text + finish reason (sanity, already covered but
-    //    exercised here against the remaining-test helper set) ────────────────────
 
     /// partial: `should pass the model and the messages`; full port in src/bedrock/tests/chat_language_model.rs.
     /// The request body carries the model id implicitly via the URL path and the messages array.
@@ -8617,10 +8566,6 @@ mod bedrock_remaining {
         assert!(parts.iter().any(|part| matches!(part, StreamPart::Finish { finish_reason, .. } if finish_reason.unified == FinishReasonUnified::Error)));
     }
 
-    // ── doStream: error handling ─────────────────────────────────────────────────
-
-    // ── doStream: request body parity ────────────────────────────────────────────
-
     /// partial: `should return the request body`; full port in src/bedrock/tests/chat_language_model.rs.
     /// (stream) — the stream result carries the request body for debugging.
     #[tokio::test]
@@ -8656,8 +8601,6 @@ mod bedrock_remaining {
         assert_eq!(body["inferenceConfig"]["maxTokens"], 256);
     }
 }
-
-// ── Older ports (previously `tests/bedrock_upstream_e2e_test.rs`) ──
 
 mod bedrock_upstream_e2e {
     use crate::bedrock::tests::upstream_e2e_support::*;

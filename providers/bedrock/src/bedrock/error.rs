@@ -6,8 +6,7 @@ use serde_json::Value;
 pub(crate) fn bedrock_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMuxError>
 {
     aimux_provider_utils::create_json_error_response_handler(|data| {
-        // Converse errors may be a top-level AWS error object or be wrapped
-        // as `{ "error": { ... } }` by compatible gateways.
+        // Compatible gateways can nest a Converse error under `error`.
         let error = data.get("error").unwrap_or(data);
         aimux_provider_utils::ProviderErrorParts {
             message: {

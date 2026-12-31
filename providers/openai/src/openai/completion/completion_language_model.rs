@@ -82,7 +82,7 @@ impl OpenAICompletionModel {
         }
         let mut provider_options = Map::new();
         for namespace in ["openai", self.provider_options_name()] {
-            // openai-completion-language-model.ts:111-120
+            // @ai-sdk/openai@4.0.83 src/completion/openai-completion-language-model.ts:111-120
             aimux_provider_utils::parse_provider_options::<CompletionOptions>(
                 namespace,
                 options.provider_options.as_ref(),
@@ -242,8 +242,7 @@ pub(crate) fn usage(raw: Option<Map<String, Value>>) -> Usage {
     });
     let input = raw.get("prompt_tokens").and_then(Value::as_u64);
     let output = raw.get("completion_tokens").and_then(Value::as_u64);
-    // #478: a count the provider did not report stays unknown (the AI SDK
-    // fills 0); a reported zero stays zero.
+    // An unreported token count differs from an explicit zero (#478).
     Usage {
         input_tokens: InputTokenUsage::from_inclusive_total(input, None, None),
         output_tokens: OutputTokenUsage::from_inclusive_total(output, None),
@@ -350,7 +349,6 @@ impl LanguageModel for OpenAICompletionModel {
         &self.model_id
     }
     async fn supported_urls(&self) -> SupportedUrls {
-        // No URLs are supported for completion models.
         SupportedUrls::default()
     }
 
@@ -397,6 +395,7 @@ impl LanguageModel for OpenAICompletionModel {
         })
     }
 
+    /// A provider error before the first text returns `Err` from `do_stream`.
     async fn do_stream(&self, options: &CallOptions) -> Result<StreamResult, AiMuxError> {
         let (mut body, warnings) = self.arguments(options)?;
         body["stream"] = json!(true);
@@ -413,8 +412,6 @@ impl LanguageModel for OpenAICompletionModel {
         .await?;
         let mut events = response.value;
         let response_headers = response.response_headers;
-        // `throwIfOpenAIStreamErrorBeforeOutput`: an error frame before the
-        // first text fails the call itself.
         let mut buffered = Vec::new();
         while let Some(event) = events.next().await {
             if let Ok(parsed_event) = &event {
@@ -500,7 +497,7 @@ impl Transformer for OpenAICompletionStream {
         };
         self.ctx.raw(&event, controller);
         if let Some(error) = event.get("error").filter(|error| !error.is_null()) {
-            // The frame maps to a status (openai-completion-language-model.ts:305-313).
+            // @ai-sdk/openai@4.0.83 src/completion/openai-completion-language-model.ts:305-313
             let error = openai_stream_error(
                 error,
                 &self.ctx.url,
@@ -546,8 +543,8 @@ impl Transformer for OpenAICompletionStream {
             controller.text_end("0");
         }
         controller.enqueue(StreamPart::Finish {
-            // A clean end without the provider's completion signal is
-            // interrupted (openai-completion-language-model.ts:275-278).
+            // EOF without completion interrupts the stream
+            // (openai-completion-language-model.ts:275-278).
             finish_reason: self.finish_reason.unwrap_or(FinishReason {
                 unified: FinishReasonUnified::Interrupted,
                 raw: None,

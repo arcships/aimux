@@ -213,13 +213,11 @@ async fn integral_input_numbers_are_written_as_javascript_writes_them() {
     let text = r#"{"city":"SG","n":[1e2,100.0,-2.0E1,1.5,0.0,-0.0,9007199254740993.0,1e300,7]}"#;
     let call = parse_tool_call(raw_call("call-1", text), Some(&tools), None, &[], None).await;
     assert_eq!(call.invalid, None);
-    // `JSON.stringify(JSON.parse(text))` in Node.
     assert_eq!(
         serde_json::to_string(&call.input).unwrap(),
         r#"{"city":"SG","n":[100,100,-20,1.5,0,0,9007199254740992,1e+300,7]}"#
     );
 
-    // An invalid call keeps the parsed value, normalized the same way.
     let invalid = parse_tool_call(
         raw_call("call-2", r#"{"town":1e1}"#),
         Some(&tools),
@@ -234,17 +232,16 @@ async fn integral_input_numbers_are_written_as_javascript_writes_them() {
         r#"{"town":10}"#
     );
 
-    // Shortest round-trip digits then zeros, as `Number::toString` (2 ** 60).
     let number = |text: &str| js_integer(&serde_json::from_str(text).unwrap());
     assert_eq!(
         number("1152921504606846976.0"),
-        Some(1_152_921_504_606_847_000_u64.into())
+        Some(1_152_921_504_606_847_000_u64.into()),
+        "JavaScript prints 2^60 using the shortest decimal that rounds to the same number"
     );
     assert_eq!(
         number("-1e18"),
         Some((-1_000_000_000_000_000_000_i64).into())
     );
-    // Past `u64` serde_json has no integer; the float is kept.
     assert_eq!(number("1e20"), None);
     assert_eq!(number("12"), None);
 }

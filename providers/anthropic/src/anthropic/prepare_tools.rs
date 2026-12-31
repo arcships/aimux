@@ -73,10 +73,6 @@ pub fn prepare_tools(
     )
 }
 
-// =============================================================================
-// Provider-defined tools (computer use, web search, code execution, ...)
-// =============================================================================
-
 /// A tool definition that may be either a function tool or a provider-defined
 /// tool (e.g. `anthropic.computer_20241022`). Mirrors the Vercel AI SDK
 /// `LanguageModelV4CallOptions['tools']` discriminated union.
@@ -127,7 +123,10 @@ pub fn prepare_tools_with_provider(
     Ok(result)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "tool validation uses separate model capabilities and the message cache validator"
+)]
 pub(crate) fn prepare_tools_with_validator(
     tools: Option<&[AnthropicTool]>,
     tool_choice: Option<&LanguageModelV4ToolChoice>,

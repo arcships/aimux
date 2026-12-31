@@ -26,7 +26,7 @@ pub fn convert_usage(usage: Option<&BedrockUsage>) -> Usage {
     Usage {
         input_tokens: InputTokenUsage::from_parts(Some(input), Some(cache_read), Some(cache_write)),
         output_tokens: OutputTokenUsage::from_inclusive_total(Some(output), None),
-        // RFC-0015 P0-3: keep the raw provider usage payload.
+        // RFC-0015 P0-3 preserves the original usage object.
         raw: usage.raw.clone().or_else(|| {
             serde_json::to_value(usage)
                 .ok()

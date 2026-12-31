@@ -129,6 +129,8 @@ enum OperationPrompt {
 ///
 /// It runs inside the operation, before the model call: the download
 /// observes the caller's abort signal and the operation timeout.
+/// A custom download function is called even for an empty download list.
+/// Only callers that request repair context receive the original messages.
 pub(super) async fn prepare_prompt(
     model: &dyn LanguageModel,
     prompt: ModelPrompt,
@@ -139,10 +141,6 @@ pub(super) async fn prepare_prompt(
     retain_messages: bool,
 ) -> Result<(LanguageModelPrompt, Vec<ModelMessage>), AiMuxError> {
     let (messages, instructions) = standardize_prompt(prompt, instructions)?;
-    // A prompt without file parts plans no download, so the default download
-    // function has nothing to do and the model's supported URLs (a map of
-    // compiled patterns, cloned per call) are not needed. A caller's own
-    // download function is still called, as before, even with nothing planned.
     let assets = if download.is_none() && !may_need_downloads(&messages) {
         Default::default()
     } else {
@@ -163,9 +161,6 @@ pub(super) async fn prepare_prompt(
     };
     let lm_prompt =
         convert_with_downloaded_assets(&messages, instructions, provider_id(model), &assets)?;
-    // The messages are kept only as the context of a tool-call repair; without
-    // a repair function nothing reads them again, so they are released here
-    // rather than held for the whole call (a stream holds them until it ends).
     Ok((
         lm_prompt,
         if retain_messages {
@@ -176,8 +171,6 @@ pub(super) async fn prepare_prompt(
     ))
 }
 
-// The operation body runs inside its settings' scope, where the model, the
-// composite children and the recorder read them.
 async fn generate_in_operation(
     model: &dyn LanguageModel,
     prompt: OperationPrompt,

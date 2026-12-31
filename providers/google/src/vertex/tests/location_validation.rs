@@ -45,7 +45,6 @@ mod name_location_validation {
         for &name in KINDS {
             let fetch = MockFetch::new(vec![]);
             let model = model(name, None, None, Some("https://proxy.example/v1"), &fetch);
-            // The mock answers nothing, so the request fails after it is sent.
             let error = model
                 .do_generate(&CallOptions::new(vec![LanguageModelMessage::user_text(
                     "Hello",
@@ -127,8 +126,6 @@ async fn validates_location_for_the_separate_transcription_host_of_s() {
         .unwrap()
         .transcription(model_id);
 
-        // The live model only streams (over a WebSocket); the others are
-        // unary.
         let error = if model_id.contains("-live") {
             let options = TranscriptionStreamOptions {
                 audio: Box::pin(futures::stream::empty()),
@@ -156,14 +153,6 @@ async fn validates_location_for_the_separate_transcription_host_of_s() {
         assert!(fetch.seen().is_empty(), "{model_id}");
     }
 }
-
-// ── Older ports (previously `tests/vertex_location_validation_test.rs`) ──
-//
-// Port of @ai-sdk/google-vertex `src/google-vertex-location-validation.test.ts`
-// (tag `@ai-sdk/google-vertex@5.0.100`, the locked version): a location that goes into a host name is one DNS
-// label. Upstream throws when the model is created; aimux resolves the
-// location per request, so the request fails before anything is fetched.
-// Tests that set `GOOGLE_VERTEX_LOCATION` are serial.
 
 const INVALID: [&str; 6] = [
     "evil.example.com/#",

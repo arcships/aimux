@@ -386,6 +386,7 @@ impl Emitter for Swift {
         ]
     }
 
+    /// The vector runner accepts primitive aliases even when the model omits their declarations.
     fn files(&self, model: &Model) -> Result<Vec<(PathBuf, String)>> {
         let mut out = SUPPORT.to_owned();
         for named in &model.types {
@@ -575,7 +576,6 @@ impl Emitter for Swift {
             )
             .unwrap();
         }
-        // The shared model omits unreferenced primitive aliases from declarations.
         for (name, value) in [
             ("AnyValue", "JSONValue"),
             ("null", "Optional<JSONValue>"),

@@ -23,9 +23,6 @@ fn rejects_values_outside_the_schema_with_the_serde_cause() {
         json!({ "promptCacheOptions": { "ttl": "1h" } }),
         json!({ "promptCacheRetention": "forever" }),
         json!({ "store": "true" }),
-        // `z.record(z.coerce.number<string>(), z.number())`: a value that is
-        // not a number, a key `Number()` reads as `NaN` or `Infinity`, and
-        // `null` (`.optional()`) all fail in the schema, with its cause.
         json!({ "logitBias": { "50256": "-100" } }),
         json!({ "logitBias": { "50256": null } }),
         json!({ "logitBias": { "token": -100 } }),

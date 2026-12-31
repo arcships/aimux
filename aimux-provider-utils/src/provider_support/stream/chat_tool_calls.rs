@@ -86,6 +86,9 @@ enum Resolution {
 ///
 /// An ambiguous delta is dropped (`hasEmptyArguments` in 5.0.55 keeps
 /// parallel calls apart when labels are missing or reused).
+/// Without an ID, a new name at a reused index starts a call. A named delta
+/// at a new index also starts a call even with a repeated ID. With an unseen
+/// ID and empty arguments, a delta can continue an incomplete matching call.
 pub struct ChatToolCalls {
     calls: Vec<ToolCall>,
     /// Names a call without a usable wire id. Blank or repeated outputs are
@@ -113,6 +116,7 @@ impl ChatToolCalls {
     /// A delta that starts a call with an invalid `type` or without a
     /// function name is the upstream `InvalidResponseDataError`: the stream
     /// ends with it and `false` is returned.
+    /// A blank name can continue a matching call. An unmatched blank name is ignored.
     #[must_use]
     pub fn delta(&mut self, delta: ToolCallDelta<'_>, controller: &mut Controller) -> bool {
         let ToolCallDelta {
@@ -130,9 +134,6 @@ impl ChatToolCalls {
 
         let call = match self.resolve(wire_id, index, name, explicit_start, empty_arguments) {
             Resolution::Ambiguous => return true,
-            // Blank names cannot start a usable call, but some providers
-            // repeat a blank name on continuations; those were matched
-            // above, so only an unmatched blank-name delta is ignored.
             Resolution::New if wire_name.is_some() && name.is_none() => return true,
             Resolution::New => match (invalid_type, name) {
                 (false, Some(name)) => {
@@ -255,16 +256,16 @@ impl ChatToolCalls {
 
     /// End every call with `ToolInputEnd` and `ToolCall`, ordered by index
     /// when every call has one, otherwise by arrival.
+    /// Equal indices keep arrival order. Argument text is emitted unparsed.
     pub fn finish(mut self, controller: &mut Controller) {
         if self.calls.iter().all(|c| c.index.is_some()) {
-            self.calls.sort_by_key(|c| c.index); // stable: ties keep arrival order
+            self.calls.sort_by_key(|c| c.index);
         }
         for call in self.calls {
             controller.tool_input_end(call.id.clone());
             controller.enqueue(StreamPart::ToolCall(RawToolCall {
                 tool_call_id: call.id,
                 tool_name: call.name,
-                // Raw argument text; Core parses it.
                 input: call.arguments,
                 provider_executed: None,
                 dynamic: None,
@@ -288,9 +289,6 @@ impl ChatToolCalls {
 
         let Some(wire_id) = wire_id else {
             if index_known {
-                // Repeated names are valid on continuations; a different name
-                // at the same index is a new call from a provider that reuses
-                // indices across parallel calls.
                 return self.matching(|c| at_index(c) && named(c), explicit_start);
             }
             if name.is_some() {
@@ -301,10 +299,6 @@ impl ChatToolCalls {
 
         let has_id = |c: &ToolCall| c.wire_ids.iter().any(|w| w == wire_id);
         if !self.calls.iter().any(has_id) {
-            // A named structured start with an unseen id is a new call.
-            // Empty arguments also occur when a continuation changes its id:
-            // keep the incomplete matching call then, and start a new call
-            // only once its structured arguments are complete.
             if explicit_start {
                 return Resolution::New;
             }
@@ -326,13 +320,9 @@ impl ChatToolCalls {
             return resolution;
         }
         if name.is_some() {
-            // A named delta at a distinct index starts a new call even when
-            // its id and name repeat: providers may reuse ids across
-            // parallel calls.
             return Resolution::New;
         }
         if index_known {
-            // Conflicting labels on a continuation cannot be resolved safely.
             return Resolution::Ambiguous;
         }
         self.matching(has_id, false)
@@ -410,11 +400,8 @@ impl ChatToolCalls {
         if !used(generated) {
             return generated.to_string();
         }
-        // `generated` is one of the `n` ids in use, so at most `n - 1` of
-        // `generated-1 ..= generated-n` are: one of them is free (the
-        // pigeonhole bound of streaming-tool-call-tracker.ts:468-485). Ids are
-        // never released, so the first free suffix is what upstream's
-        // resume-from-the-last-suffix search returns.
+        // The base ID occupies one of `n` slots, leaving at least one suffix in `1..=n`
+        // (@ai-sdk/provider-utils@5.0.55 src/streaming-tool-call-tracker.ts:468-485).
         let n = self.calls.len();
         let suffix = (1..=n)
             .find(|suffix| !used(&format!("{generated}-{suffix}")))

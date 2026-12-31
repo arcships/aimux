@@ -218,6 +218,7 @@ pub fn bounded_queue<T: QueueItem, E>(
 
 impl<T: QueueItem, E> QueueSender<T, E> {
     /// Wait for both budgets before the caller allocates the payload.
+    /// Releasing capacity or closing the queue wakes pending reservations.
     ///
     /// # Errors
     /// Returns ResourceLimit for oversized items, Aborted on abort, or
@@ -231,7 +232,6 @@ impl<T: QueueItem, E> QueueSender<T, E> {
         loop {
             let notified = self.shared.writable.notified();
             tokio::pin!(notified);
-            // Register before checking state so release/close cannot be missed.
             notified.as_mut().enable();
             {
                 let mut state = self.shared.lock();
@@ -383,6 +383,7 @@ impl<T, E> QueueReceiver<T, E> {
 
     /// Explicitly abandon queued data and wake blocked producers. The caller
     /// must abort the associated operation and report cancelled/consumerClosed.
+    /// Queued values are dropped after the queue lock is released.
     pub fn close(&mut self) {
         let abandoned = {
             let mut state = self.shared.lock();
@@ -395,7 +396,6 @@ impl<T, E> QueueReceiver<T, E> {
             state.used_bytes -= abandoned.iter().map(|(_, bytes)| bytes).sum::<usize>();
             abandoned
         };
-        // Payload destructors run outside the mutex.
         drop(abandoned);
         self.shared.writable.notify_waiters();
         self.shared.readable.notify_waiters();

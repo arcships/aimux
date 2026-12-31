@@ -21,7 +21,6 @@ fn options(audio: Vec<u8>, mt: &str) -> TranscriptionCallOptions {
 }
 
 async fn mock_all(server: &MockServer, result: &Value, headers: &[(&str, &str)]) {
-    // Upload
     Mock::given(method("POST"))
         .and(path("/v2/upload"))
         .respond_with(
@@ -30,7 +29,6 @@ async fn mock_all(server: &MockServer, result: &Value, headers: &[(&str, &str)])
         )
         .mount(server)
         .await;
-    // Initiate
     Mock::given(method("POST"))
         .and(path("/v2/pre-recorded"))
         .respond_with(
@@ -39,7 +37,6 @@ async fn mock_all(server: &MockServer, result: &Value, headers: &[(&str, &str)])
         )
         .mount(server)
         .await;
-    // Poll result
     let mut t = ResponseTemplate::new(200).set_body_json(result.clone());
     for (k, v) in headers {
         t = t.insert_header(*k, *v);

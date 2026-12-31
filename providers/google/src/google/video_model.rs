@@ -262,8 +262,7 @@ impl VideoModel for GoogleVideoModel {
             return Ok(VideoOperationStatus::Pending);
         }
 
-        // Check the in-band error first: a terminal response may carry both
-        // done:true and an error object (provider-declared failure).
+        // Google can return an error with done=true.
         if let Some(err) = raw_body.get("error").filter(|v| !v.is_null()) {
             let msg = err
                 .get("message")

@@ -379,7 +379,6 @@ mod do_stream {
     async fn errors_when_the_socket_closes_before_the_audio_ended() {
         let (model, mut instances) = create_model("gemini-3.5-transcribe-live", None);
 
-        // a never-ending audio stream: the reader stays pending
         let parts = start_stream(
             &model,
             stream_options(Box::pin(futures::stream::pending()), 16000, empty_options()),
@@ -425,6 +424,7 @@ mod do_stream {
     /// closes the socket before surfacing the cancellation error.
     #[tokio::test]
     async fn aborts_mid_stream_and_closes_the_socket() {
+        const SETUP_PROCESSING_DELAY: Duration = Duration::from_millis(20);
         let (model, mut instances) = create_model("gemini-3.5-transcribe-live", None);
         let abort = aimux_provider::AbortSignal::new();
         let mut options =
@@ -433,8 +433,7 @@ mod do_stream {
         let parts = start_stream(&model, options).await;
         let (_, mut ws) = instances.recv().await.unwrap();
         message(&mut ws, json!({"setupComplete": {}})).await;
-        // Let the session settle into its receive loop before aborting.
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tokio::time::sleep(SETUP_PROCESSING_DELAY).await;
 
         abort.abort();
 
@@ -590,7 +589,6 @@ mod do_stream {
         .unwrap()
         .transcription("gemini-3.5-transcribe-live");
 
-        // Infinite, always-ready audio stream: never yields Pending and never reaches EOF.
         let infinite_audio = Box::pin(futures::stream::repeat(AudioChunk::Binary(vec![
             1, 2, 3, 4,
         ])));
@@ -634,15 +632,6 @@ mod do_stream {
         );
     }
 }
-
-// ── Older ports (previously `tests/google_transcription_test.rs`) ──
-//
-// Rust translation of the Google transcription model tests.
-//
-// Source: `reference/aisdk-pinned/google/src/transcription/google-transcription-model.test.ts`.
-// The live (`doStream`) cases run against a local WebSocket server that plays
-// the Gemini Live API; the upstream `_internal.finishGraceMs` and
-// `_internal.currentDate` hooks have no Rust counterpart.
 
 mod older_transcription {
     use std::sync::Arc;
@@ -694,8 +683,6 @@ mod older_transcription {
         };
         Some([("google".to_string(), map)].into_iter().collect())
     }
-
-    // ── doGenerate ──────────────────────────────────────────────────────────────
 
     async fn interactions_server(body: Value) -> MockServer {
         let server = MockServer::start().await;
@@ -855,8 +842,6 @@ mod older_transcription {
         assert!(body.get("generation_config").is_none());
     }
 
-    // ── doStream ────────────────────────────────────────────────────────────────
-
     #[cfg(feature = "realtime")]
     #[derive(Default)]
     struct Captured {
@@ -902,7 +887,6 @@ mod older_transcription {
                 }
                 None
             };
-            // Setup first; audio is gated on the `setupComplete` acknowledgement.
             read(ws.next().await.unwrap().unwrap());
             ws.send(Message::Text(json!({"setupComplete": {}}).to_string()))
                 .await
@@ -1070,7 +1054,6 @@ mod older_transcription {
         assert!(captured.uri.starts_with(
         "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=test-api-key"
     ));
-        // setup, then (after setupComplete) the audio chunk and audioStreamEnd
         assert_eq!(
             captured.received,
             [
@@ -1195,7 +1178,6 @@ mod older_transcription {
             close: Some((1011, "internal error")),
         })
         .await;
-        // a never-ending audio stream
         let parts = run(
             &base_url,
             "gemini-3.5-transcribe-live",

@@ -19,6 +19,8 @@ pub struct PartialArg {
     pub will_continue: Option<bool>,
 }
 
+const INTEGER_JSON_LIMIT: f64 = 9.0072e15;
+
 impl PartialArg {
     /// Resolve the value carried by this partial arg, plus its JSON
     /// representation. Returns `None` when no value is resolvable.
@@ -27,10 +29,8 @@ impl PartialArg {
             return Some((Value::String(s.clone()), serde_json::to_string(s).unwrap()));
         }
         if let Some(n) = self.number_value {
-            // JavaScript's JSON.stringify omits the fractional part for whole
-            // numbers (50, not 50.0). Mirror that by converting whole-number
-            // f64s to serde_json integers.
-            let v = if n.fract() == 0.0 && n.is_finite() && n.abs() < 9.0072e15 {
+            // JavaScript JSON.stringify emits whole numbers without a decimal suffix.
+            let v = if n.fract() == 0.0 && n.is_finite() && n.abs() < INTEGER_JSON_LIMIT {
                 Value::Number(serde_json::Number::from(n as i64))
             } else {
                 serde_json::Number::from_f64(n)
@@ -112,6 +112,9 @@ impl GoogleJsonAccumulator {
     /// Process a batch of partial args, returning the structured object and
     /// the JSON text delta for this call.
     ///
+    /// Paths with no segments and indexes that skip array elements are ignored.
+    /// A value-less terminator can represent an empty container or end a string.
+    ///
     /// Returns [`AiMuxError::json_parse`] when a partial-arg path conflicts with the
     /// already-accumulated structure (e.g. `$.a` was a string, then `$.a[0]`
     /// arrives). `partialArgs` is provider-controlled input, so such conflicts
@@ -129,9 +132,7 @@ impl GoogleJsonAccumulator {
 
         for arg in args {
             let resolved = arg.resolve();
-            // Vertex terminates an array with a value-less `$.path[]` entry and
-            // an object with a value-less `$.path{}` entry. For an empty
-            // container, that terminator is the only entry sent for the path.
+            // Vertex sends only the [] or {} terminator for an empty container.
             let is_array_terminator = resolved.is_none() && arg.json_path.ends_with("[]");
             let is_object_terminator = resolved.is_none() && arg.json_path.ends_with("{}");
             let json_path = if is_array_terminator || is_object_terminator {
@@ -146,16 +147,10 @@ impl GoogleJsonAccumulator {
 
             let mut segments = parse_path(raw_path);
 
-            // Malformed/empty path (e.g. `$.[]`) parses to no segments; without
-            // this guard `emit_navigation_to` would slice `[..len-1]` on an
-            // empty slice and panic (audit finding H3 residual panic path).
             if segments.is_empty() {
                 continue;
             }
 
-            // Dotted array indexes (`$.items.0`) address an existing array; a
-            // gap would make `finalize` serialize one `null` per hole, so that
-            // argument is skipped rather than failing the whole stream.
             if !normalize_and_check_indexes(&self.accumulated, &mut segments) {
                 continue;
             }
@@ -163,7 +158,6 @@ impl GoogleJsonAccumulator {
             let existing = get_nested_value(&self.accumulated, &segments);
 
             if let (Some(s), Some(Value::String(prev))) = (&arg.string_value, existing.as_ref()) {
-                // String continuation chunk.
                 let escaped = escape_json_string_inner(s);
                 let new_val = Value::String(format!("{prev}{s}"));
                 set_nested_value(&mut self.accumulated, &segments, new_val)?;
@@ -175,11 +169,6 @@ impl GoogleJsonAccumulator {
             }
 
             let Some((value, value_json)) = resolved else {
-                // A value-less entry for a path without a value is an empty
-                // container (an empty container has no leaves to stream).
-                // Value-less entries for existing paths are string, array, or
-                // object terminators: a string terminator closes the open
-                // string, container terminators are ignored.
                 if existing.is_some() {
                     if existing.as_ref().is_some_and(Value::is_string)
                         && arg.will_continue != Some(true)
@@ -289,8 +278,6 @@ impl GoogleJsonAccumulator {
 
         let common_depth = self.find_common_stack_depth(target_segments);
         fragment.push_str(&self.close_down_to(common_depth));
-        // `open_down_to` infers the innermost container type from the leaf
-        // segment type.
         let leaf = if is_array {
             Segment::Index(0)
         } else {
@@ -375,7 +362,6 @@ impl GoogleJsonAccumulator {
         }
 
         if arg.string_value.is_some() && arg.will_continue == Some(true) {
-            // Omit the closing quote; the value_json includes it.
             fragment.push_str(&value_json[..value_json.len() - 1]);
             self.string_open = true;
         } else {
@@ -423,8 +409,6 @@ fn normalize_and_check_indexes(value: &Value, segments: &mut [Segment]) -> bool 
         }
 
         if let Segment::Index(index) = segment {
-            // `None` (a non-array, non-null container) skips the range check,
-            // as the AI SDK does.
             let length = match current {
                 Some(Value::Array(items)) => Some(items.len()),
                 None => Some(0),
@@ -516,6 +500,8 @@ const MAX_PARTIAL_ARG_DEPTH: usize = 64;
 /// path exceeds the resource caps ([`MAX_PARTIAL_ARG_INDEX`],
 /// [`MAX_PARTIAL_ARG_DEPTH`]). The partial stream is provider-controlled
 /// (untrusted), so a conflict must surface as an error, not a process crash.
+///
+/// A depth or index limit error leaves the destination unchanged.
 fn set_nested_value(obj: &mut Value, segments: &[Segment], value: Value) -> Result<(), AiMuxError> {
     if segments.is_empty() {
         return Ok(());
@@ -525,11 +511,6 @@ fn set_nested_value(obj: &mut Value, segments: &[Segment], value: Value) -> Resu
             "partial args path exceeds maximum depth of {MAX_PARTIAL_ARG_DEPTH}"
         )));
     }
-    // Pre-validate every index before mutating any state:
-    // - an oversized *intermediate* index would let the array spreading loop
-    //   allocate unboundedly (audit round 3, A1);
-    // - a late failure would leave partially-built containers behind,
-    //   breaking error atomicity.
     for segment in segments {
         if let Segment::Index(index) = segment
             && *index > MAX_PARTIAL_ARG_INDEX

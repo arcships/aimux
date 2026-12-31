@@ -183,7 +183,6 @@ async fn a_generation_is_replayed_only_when_the_server_cannot_have_seen_it() {
         let error = send(request(&fetch).generation(None)).await.unwrap_err();
         assert_eq!(retryable(&error), expected, "{error:?}");
 
-        // The same failure on an ordinary exchange is retryable.
         let fetch = SlowFetch::new(Duration::ZERO, reply);
         let error = send(request(&fetch)).await.unwrap_err();
         assert!(retryable(&error), "{error:?}");
@@ -237,7 +236,6 @@ fn the_operation_deadline_widens_the_generation_guard() {
         .generation(Some(&with(Some(20 * 60_000), None)));
     assert_eq!(request.response_timeout, Some(Duration::from_secs(20 * 60)));
 
-    // The tighter of total and step bounds one attempt.
     let request = base
         .clone()
         .generation(Some(&with(Some(30 * 60_000), Some(15 * 60_000))));

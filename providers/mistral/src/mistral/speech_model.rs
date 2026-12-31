@@ -67,6 +67,8 @@ impl SpeechModel for MistralSpeechModel {
         &self.model_id
     }
 
+    /// Reference audio is redacted from the reported request body on success
+    /// and in API call errors.
     async fn do_generate(&self, options: &SpeechCallOptions) -> Result<SpeechResult, AiMuxError> {
         let ref_audio =
             super::speech_model_options::speech_ref_audio(options.provider_options.as_ref())?;
@@ -116,8 +118,6 @@ impl SpeechModel for MistralSpeechModel {
             response_format,
             stream: false,
         };
-        // The reference clip is never reported back: not in `request.body`,
-        // not in an API error.
         let body_values = SpeechBody {
             ref_audio: ref_audio.map(|_| "[redacted]"),
             ..body

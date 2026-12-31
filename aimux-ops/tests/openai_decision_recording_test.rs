@@ -102,11 +102,13 @@ async fn unified_recording_replays_via_transport_session_with_replacement_provid
             .unwrap()
             .contains("decision-secret")
     );
-    // Unregistered X-Client header blocks Exact matching but replays cleanly with Sequential.
-    assert!(matches!(
-        ReplaySession::new(records[0].clone(), ExchangeMatcher::Exact, exchange_policy),
-        Err(ReplayError::ReplayNotPossible { .. })
-    ));
+    assert!(
+        matches!(
+            ReplaySession::new(records[0].clone(), ExchangeMatcher::Exact, exchange_policy),
+            Err(ReplayError::ReplayNotPossible { .. })
+        ),
+        "The unregistered X-Client header prevents exact replay"
+    );
     let session = ReplaySession::new(
         records[0].clone(),
         ExchangeMatcher::Sequential,

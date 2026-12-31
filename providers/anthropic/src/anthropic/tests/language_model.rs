@@ -468,9 +468,8 @@ fn error_json(error: &AiMuxError) -> Value {
             if let Some(status) = details.status_code {
                 out.insert("statusCode".into(), json!(status));
             }
-            // `is_retryable` is a bool: an error type upstream infers no
-            // metadata for leaves both `statusCode` and `isRetryable`
-            // undefined, which aimux reports as no status and `false`.
+            // The SDK omits both status and retryability for unknown stream errors
+            // (@ai-sdk/anthropic@4.0.71 src/anthropic-language-model.ts:95-121).
             if details.status_code.is_some() || details.is_retryable {
                 out.insert("isRetryable".into(), json!(details.is_retryable));
             }
@@ -581,13 +580,6 @@ fn join_deltas(parts: &[Value], kind: &str, id: Option<&str>) -> String {
         .collect()
 }
 
-// ── vitest matchers ──────────────────────────────────────────────────────────
-//
-// Expected values may hold the asymmetric matchers as one-key objects:
-// `{"$objectContaining": {..}}`, `{"$arrayContaining": [..]}`,
-// `{"$stringContaining": ".."}`, `{"$stringMatching": "regex"}`,
-// `{"$any": "String"}` and `{"$error": {"name", "message"}}` (a printed error).
-
 fn matcher(expected: &Value) -> Option<(&str, &Value)> {
     let object = expected.as_object()?;
     let (key, value) = object.iter().next()?;
@@ -667,7 +659,6 @@ fn apply_matcher(kind: &str, arg: &Value, actual: &Value) -> bool {
             "Array" => actual.is_array(),
             other => panic!("expect.any({other})"),
         },
-        // A printed error: its name and message.
         "$error" => actual.get("$error").is_some_and(|actual| actual == arg),
         other => panic!("unknown matcher {other}"),
     }
@@ -968,8 +959,11 @@ mod anthropic_language_model {
 
                 let body = anthropic_request_body(&seen);
                 assert_eq!(body["thinking"], json!({ "type": "disabled" }));
-                // disabled thinking must not reserve a thinking budget in max_tokens
-                assert_eq!(body["max_tokens"], json!(100));
+                assert_eq!(
+                    body["max_tokens"],
+                    json!(100),
+                    "disabled thinking must reserve no additional tokens"
+                );
                 assert_eq!(anthropic_to_json(&result.warnings), json!([]));
             }
 
@@ -991,7 +985,6 @@ mod anthropic_language_model {
 
                 let body = anthropic_request_body(&seen);
                 assert_eq!(body["thinking"], json!({ "type": "disabled" }));
-                // unlike enabled thinking, disabled thinking keeps sampling params
                 assert_eq!(body["temperature"], json!(0.5));
                 assert_eq!(body["top_k"], json!(0.1));
                 assert_eq!(anthropic_to_json(&result.warnings), json!([]));
@@ -1357,9 +1350,6 @@ mod anthropic_language_model {
                     ])
                 );
             }
-
-            // `should use native structured output without a JSON tool fallback`:
-            // `older_upstream_e2e` `generate_native_structured_output` below.
         }
 
         mod legacy_claude_model_defaults {
@@ -1835,7 +1825,6 @@ mod anthropic_language_model {
         /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doGenerate › should pass sanitized zod output schema as output_config.format
         #[tokio::test]
         async fn should_pass_sanitized_zod_output_schema_as_output_config_format() {
-            // `asSchema(z.object(...)).jsonSchema`: the draft-07 schema zod 4 emits.
             let schema = json!({
                 "$schema": "http://json-schema.org/draft-07/schema#",
                 "type": "object",
@@ -2417,7 +2406,6 @@ mod anthropic_language_model {
                         },
                     ])
                 );
-                // The fallback hop is preserved in the Anthropic-specific iterations.
                 assert_eq!(
                     anthropic_to_json(&result.provider_metadata)[CANONICAL]["iterations"],
                     json!([
@@ -2430,10 +2418,12 @@ mod anthropic_language_model {
                         },
                     ])
                 );
-                // Top-level usage reflects the served (fallback) answer, not the
-                // blocked primary attempt (which had 0 output tokens).
                 assert_eq!(result.usage.input_tokens.total, Some(412));
-                assert_eq!(result.usage.output_tokens.total, Some(264));
+                assert_eq!(
+                    result.usage.output_tokens.total,
+                    Some(264),
+                    "usage must count the fallback response after a blocked primary request"
+                );
             }
         }
 
@@ -2461,15 +2451,11 @@ mod anthropic_language_model {
             assert_eq!(
                 anthropic_to_json(&result.response.unwrap().headers),
                 json!({
-                    // default headers:
                     "content-length": "237",
                     "content-type": "application/json",
-                    // custom header
                     "test-header": "test-value",
                 })
             );
-            // Upstream checks `ai-sdk-anthropic/0.0.0-test` (mocked version); aimux
-            // pins the released version.
             assert!(seen.headers["user-agent"].contains("ai-sdk-anthropic/4.0.115"));
             assert_anthropic_user_agent(&seen);
         }
@@ -3352,7 +3338,6 @@ mod anthropic_language_model {
                         "id": "toolu_01Test",
                         "name": "get_weather",
                         "input": { "city": "Tokyo" },
-                        // No caller field
                     })),
                     json!({
                         "tools": [function_tool("get_weather", "city")],
@@ -3426,7 +3411,6 @@ mod anthropic_language_model {
                 #[tokio::test]
                 async fn should_extract_caller_metadata_for_programmatic_tool_calls() {
                     let content = before_each().await;
-                    // The rollDie calls should have caller metadata pointing to code_execution
                     let roll_die_calls: Vec<&Value> = content
                         .as_array()
                         .unwrap()
@@ -3511,23 +3495,27 @@ mod anthropic_language_model {
                 use super::*;
 
                 async fn before_each() -> (GenerateResult, Seen) {
-                    // Upstream's file-level provider shares one `mockId` across the
-                    // file's tests; the snapshot was recorded with it at `id-14`.
+                    const FIRST_SNAPSHOT_ID: usize = 14;
                     anthropic_generate_with_first_id(
-                "claude-3-haiku-20240307",
-                anthropic_json_response(&anthropic_json_fixture!("anthropic-web-search-tool.1")),
-                json!({
-                    "prompt": web_search_prompt(),
-                    "tools": [{
-                        "type": "provider",
-                        "id": "anthropic.web_search_20250305",
-                        "name": "web_search",
-                        "args": { "maxUses": 1, "userLocation": { "type": "approximate", "country": "US" } },
-                    }],
-                }),
-                14,
-            )
-            .await
+                        "claude-3-haiku-20240307",
+                        anthropic_json_response(&anthropic_json_fixture!(
+                            "anthropic-web-search-tool.1"
+                        )),
+                        json!({
+                            "prompt": web_search_prompt(),
+                            "tools": [{
+                                "type": "provider",
+                                "id": "anthropic.web_search_20250305",
+                                "name": "web_search",
+                                "args": {
+                                    "maxUses": 1,
+                                    "userLocation": { "type": "approximate", "country": "US" }
+                                },
+                            }],
+                        }),
+                        FIRST_SNAPSHOT_ID,
+                    )
+                    .await
                 }
 
                 /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doGenerate › web search tool › with fixture › should send request body with include and tool
@@ -4358,8 +4346,6 @@ mod anthropic_language_model {
                     )
                     .await;
 
-                    // The tool result should be correctly mapped to 'tool_search' (the user's custom name)
-                    // even though serverToolCalls map is empty (no server_tool_use in this response)
                     let content = anthropic_to_json(&result.content);
                     let tool_result = content
                         .as_array()
@@ -4367,7 +4353,11 @@ mod anthropic_language_model {
                         .iter()
                         .find(|part| part["type"] == "tool-result")
                         .expect("defined");
-                    assert_eq!(tool_result["toolName"], json!("tool_search"));
+                    assert_eq!(
+                        tool_result["toolName"],
+                        json!("tool_search"),
+                        "deferred results need the custom name even without server_tool_use"
+                    );
                 }
             }
 
@@ -4786,7 +4776,6 @@ mod anthropic_language_model {
                     ))
                 );
 
-                // `expect.arrayContaining([expect.objectContaining(...), ...])`
                 let content = anthropic_to_json(&result.content);
                 let parts = content.as_array().unwrap();
                 let contains = |expected: Value, check: &dyn Fn(&Value) -> bool| {
@@ -5053,11 +5042,6 @@ mod anthropic_language_model {
                     })
                 );
             }
-
-            // `should throw when a custom skill provider reference does not include
-            // anthropic`: not ported. Upstream expects a `NoSuchProviderReferenceError`;
-            // aimux has no such error (`AiMuxError` has no `NoSuchProviderReference`
-            // variant).
         }
 
         mod memory_20250818 {
@@ -6031,7 +6015,6 @@ mod anthropic_language_model {
 
                 let content = anthropic_to_json(&result.content);
                 assert_eq!(content.as_array().unwrap().len(), 2, "{content:#}");
-                // `signature: expect.any(String)`
                 assert!(content[0]["providerMetadata"][CANONICAL]["signature"].is_string());
                 let mut first = content[0].clone();
                 first["providerMetadata"][CANONICAL]["signature"] = json!("<any string>");
@@ -6197,9 +6180,6 @@ mod anthropic_language_model {
         )
         .await;
 
-                // `name: 'AI_InvalidArgumentError'` is the variant; aimux's
-                // `InvalidArgument` carries no `argument` field to compare with
-                // upstream's `argument: 'providerOptions'`.
                 let Err(AiMuxError::InvalidArgument { message, .. }) = result else {
                     panic!("expected an InvalidArgumentError, got {result:?}");
                 };
@@ -7380,8 +7360,6 @@ mod anthropic_language_model {
         /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doStream › should use input_tokens from message_delta when different from message_start
         #[tokio::test]
         async fn should_use_input_tokens_from_message_delta_when_different_from_message_start() {
-            // Fixture has message_start.usage.input_tokens=43, message_delta.usage.input_tokens=61
-            // The final usage should use the value from message_delta (61)
             let mock = server(vec![sse_fixture(include_str!(
                 "fixtures/anthropic-message-delta-input-tokens.chunks.txt"
             ))]);
@@ -8147,7 +8125,6 @@ mod anthropic_language_model {
             ])]);
             let result = stream_parts(&test_model(&mock), json!({ "prompt": test_prompt() })).await;
 
-            // No parsing errors should occur (schema must accept null content)
             let errors = filter_parts(&result, "error");
             assert_eq!(errors.len(), 0, "{errors:#?}");
 
@@ -8155,7 +8132,6 @@ mod anthropic_language_model {
                 .iter()
                 .filter(|part| part["type"] == "text-delta" && part["id"] == "0")
                 .collect();
-            // null content delta should be skipped, only the string delta comes through
             assert_eq!(compaction_deltas.len(), 1, "{compaction_deltas:#?}");
             assert_eq!(compaction_deltas[0]["delta"], "Summary of conversation.");
         }
@@ -8183,7 +8159,6 @@ mod anthropic_language_model {
                     "appliedEdits": [],
                 }),
             );
-            // The property matchers, then the snapshot.
             assert_match_object(
                 &finish_part["usage"],
                 &json!({
@@ -8572,12 +8547,10 @@ mod anthropic_language_model {
                 serde_json::to_value(result.response.and_then(|response| response.headers))
                     .unwrap(),
                 json!({
-                    // default headers:
                     "content-type": "text/event-stream",
                     "cache-control": "no-cache",
                     "connection": "keep-alive",
 
-                    // custom header
                     "test-header": "test-value",
                 })
             );
@@ -9381,7 +9354,6 @@ mod anthropic_language_model {
             /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doStream › raw chunks › should process PDF citation responses in streaming
             #[tokio::test]
             async fn should_process_pdf_citation_responses_in_streaming() {
-                // Create a model with predictable ID generation for testing
                 let mock = server(vec![sse_data(&[
                     r#"{"type":"message_start","message":{"id":"msg_01KfpJoAEabmH2iHRRFjQMAG","type":"message","role":"assistant","content":[],"model":"claude-3-haiku-20240307","stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":17,"output_tokens":1}}}"#,
                     r#"{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
@@ -10426,14 +10398,12 @@ mod anthropic_language_model {
                     let parts = parts().await;
                     let tool_calls = filter_parts(&parts, "tool-call");
 
-                    // Filter rollDie calls (not code_execution)
                     let roll_die_calls: Vec<_> = tool_calls
                         .iter()
                         .filter(|call| call["toolName"] == "rollDie")
                         .collect();
                     assert!(!roll_die_calls.is_empty());
 
-                    // Each rollDie call should have caller metadata
                     for call in roll_die_calls {
                         assert_equals(
                             &call["providerMetadata"][CANONICAL]["caller"],
@@ -10453,7 +10423,6 @@ mod anthropic_language_model {
                     let parts = parts().await;
                     let tool_results = filter_parts(&parts, "tool-result");
 
-                    // Should have code_execution result
                     let code_exec_result = tool_results
                         .iter()
                         .find(|result| result["toolName"] == "code_execution")
@@ -10844,10 +10813,10 @@ mod anthropic_language_model {
                 let replayed_transcript = &replay_request["messages"][1]["content"];
 
                 assert_equals(replayed_transcript, &expected_transcript);
-                // Key order included (`JSON.stringify`).
                 assert_eq!(
                     serde_json::to_string(replayed_transcript).unwrap(),
-                    serde_json::to_string(&expected_transcript).unwrap()
+                    serde_json::to_string(&expected_transcript).unwrap(),
+                    "the serialized transcript must preserve the original key order"
                 );
             }
         }
@@ -10995,13 +10964,13 @@ mod anthropic_language_model {
             /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › doStream › web search tool › should stream web search tool results
             #[tokio::test]
             async fn should_stream_web_search_tool_results() {
+                const FIRST_SNAPSHOT_ID: usize = 27;
                 let mock = server(vec![sse_fixture(include_str!(
                     "fixtures/anthropic-web-search-tool.1.chunks.txt"
                 ))]);
-                // Upstream's shared `mockId` counter stands at 27 when this test
-                // runs (the snapshot's first source id); the counter starts there.
                 let parts = stream_parts(
-                    &test_provider_with_ids(&mock, 27).messages("claude-3-haiku-20240307"),
+                    &test_provider_with_ids(&mock, FIRST_SNAPSHOT_ID)
+                        .messages("claude-3-haiku-20240307"),
                     json!({
                         "prompt": test_prompt(),
                         "tools": [
@@ -11616,7 +11585,6 @@ mod anthropic_language_model {
             let (model, calls) = transform_model(&mock, true);
             generate(&model, json!({ "prompt": test_prompt() })).await;
 
-            // Verify transform was called
             let calls = calls.lock().unwrap().clone();
             assert_eq!(calls.len(), 1);
             assert!(
@@ -11633,7 +11601,6 @@ mod anthropic_language_model {
                 calls[0]
             );
 
-            // Verify transformed body was sent
             assert_match_object(
                 &request_body(&mock, 0),
                 &json!({
@@ -11650,7 +11617,6 @@ mod anthropic_language_model {
             let (model, calls) = transform_model(&mock, true);
             stream_parts(&model, json!({ "prompt": test_prompt() })).await;
 
-            // Verify transform was called
             let calls = calls.lock().unwrap().clone();
             assert_eq!(calls.len(), 1);
             assert!(
@@ -11668,7 +11634,6 @@ mod anthropic_language_model {
                 calls[0]
             );
 
-            // Verify transformed body was sent
             assert_match_object(
                 &request_body(&mock, 0),
                 &json!({
@@ -11762,7 +11727,6 @@ mod anthropic_language_model {
         mod do_generate {
             use super::*;
 
-            // Case 1: providerOptions with 'anthropic' key → only 'anthropic' in providerMetadata
             /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › custom provider name support › doGenerate › should only include "anthropic" key in providerMetadata when providerOptions uses "anthropic" key
             #[tokio::test]
             async fn should_only_include_anthropic_key_in_provider_metadata_when_provider_options_uses_anthropic_key()
@@ -11782,13 +11746,11 @@ mod anthropic_language_model {
                 )
                 .await;
 
-                // Only 'anthropic' key should be in providerMetadata
                 let metadata = serde_json::to_value(&result.provider_metadata).unwrap();
                 assert!(metadata.get(CANONICAL).is_some());
                 assert_eq!(metadata_keys(&metadata), [CANONICAL]);
             }
 
-            // Case 2: providerOptions with custom key → both 'anthropic' and custom key in providerMetadata
             /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › custom provider name support › doGenerate › should include both "anthropic" and custom key in providerMetadata when providerOptions uses custom key
             #[tokio::test]
             async fn should_include_both_anthropic_and_custom_key_in_provider_metadata_when_provider_options_uses_custom_key()
@@ -11808,7 +11770,6 @@ mod anthropic_language_model {
                 )
                 .await;
 
-                // Both 'anthropic' and custom key should be in providerMetadata
                 let metadata = serde_json::to_value(&result.provider_metadata).unwrap();
                 assert!(metadata.get(CANONICAL).is_some(), "{metadata:#}");
                 assert!(
@@ -11817,7 +11778,6 @@ mod anthropic_language_model {
                 );
             }
 
-            // Fallback: no providerOptions → only 'anthropic' in providerMetadata
             /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › custom provider name support › doGenerate › should only include "anthropic" key in providerMetadata when no providerOptions used
             #[tokio::test]
             async fn should_only_include_anthropic_key_in_provider_metadata_when_no_provider_options_used()
@@ -11832,13 +11792,11 @@ mod anthropic_language_model {
                 )
                 .await;
 
-                // Only 'anthropic' key should be in providerMetadata (default)
                 let metadata = serde_json::to_value(&result.provider_metadata).unwrap();
                 assert!(metadata.get(CANONICAL).is_some());
                 assert_eq!(metadata_keys(&metadata), [CANONICAL]);
             }
 
-            // providerOptions parsing tests
             /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › custom provider name support › doGenerate › should accept providerOptions with custom provider name key
             #[tokio::test]
             async fn should_accept_provider_options_with_custom_provider_name_key() {
@@ -11928,7 +11886,6 @@ mod anthropic_language_model {
                 finish_chunk["providerMetadata"].clone()
             }
 
-            // Case 1: providerOptions with 'anthropic' key → only 'anthropic' in providerMetadata
             /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › custom provider name support › doStream › should only include "anthropic" key in providerMetadata when providerOptions uses "anthropic" key
             #[tokio::test]
             async fn should_only_include_anthropic_key_in_provider_metadata_when_provider_options_uses_anthropic_key()
@@ -11943,12 +11900,10 @@ mod anthropic_language_model {
                 }))
                 .await;
 
-                // Only 'anthropic' key should be in providerMetadata
                 assert!(metadata.get(CANONICAL).is_some());
                 assert_eq!(metadata_keys(&metadata), [CANONICAL]);
             }
 
-            // Case 2: providerOptions with custom key → both 'anthropic' and custom key in providerMetadata
             /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › custom provider name support › doStream › should include both "anthropic" and custom key in providerMetadata when providerOptions uses custom key
             #[tokio::test]
             async fn should_include_both_anthropic_and_custom_key_in_provider_metadata_when_provider_options_uses_custom_key()
@@ -11963,7 +11918,6 @@ mod anthropic_language_model {
                 }))
                 .await;
 
-                // Both 'anthropic' and custom key should be in providerMetadata
                 assert!(metadata.get(CANONICAL).is_some(), "{metadata:#}");
                 assert!(
                     metadata.get("my-custom-anthropic").is_some(),
@@ -11971,7 +11925,6 @@ mod anthropic_language_model {
                 );
             }
 
-            // Fallback: no providerOptions → only 'anthropic' in providerMetadata
             /// upstream: @ai-sdk/anthropic src/anthropic-language-model.test.ts › AnthropicLanguageModel › custom provider name support › doStream › should only include "anthropic" key in providerMetadata when no providerOptions used
             #[tokio::test]
             async fn should_only_include_anthropic_key_in_provider_metadata_when_no_provider_options_used()
@@ -11981,7 +11934,6 @@ mod anthropic_language_model {
                 }))
                 .await;
 
-                // Only 'anthropic' key should be in providerMetadata (default)
                 assert!(metadata.get(CANONICAL).is_some());
                 assert_eq!(metadata_keys(&metadata), [CANONICAL]);
             }
@@ -14324,13 +14276,8 @@ mod mid_conversation_tool_changes {
     }
 }
 
-// ── Older ports (previously `tests/anthropic_toolset_test.rs`) ──
-//
-// The Anthropic computer toolset end to end, against `@ai-sdk/anthropic`
-// 4.0.71: member calls in a response become one call of the caller's
-// toolset tool with the member name as `action`, and go back to the API as
-// upstream sends them (`convert-to-anthropic-prompt.ts:663-679`, `:978-1004`;
-// `anthropic-language-model.ts:1347-1366`, `:2086-2110`, `:2604-2686`).
+// @ai-sdk/anthropic@4.0.71 src/convert-to-anthropic-prompt.ts:663-679,978-1004
+// and src/anthropic-language-model.ts:1347-1366,2086-2110,2604-2686
 
 mod older_toolset {
 
@@ -14491,7 +14438,6 @@ mod older_toolset {
             messages[2]["content"][0],
             json!({"type": "tool_result", "tool_use_id": "toolu_1", "toolset_name": "computer", "content": "ok"})
         );
-        // Key order on the sent bytes, as upstream builds the blocks.
         let body = String::from_utf8(body).unwrap();
         assert!(body.contains(
         r#"{"type":"tool_use","id":"toolu_1","name":"left_click","toolset_name":"computer","input":{"action":"left_click","coordinate":[10,20]}}"#
@@ -14517,7 +14463,6 @@ mod older_toolset {
                 "toolset_name": "computer", "input": {"coordinate": [1, 2]}
             })
         );
-        // Its result still has the call it answers.
         assert_eq!(messages[2]["content"][0]["tool_use_id"], "toolu_1");
         assert_eq!(warnings.len(), 1, "{warnings:?}");
         assert!(is_missing_action_warning(&warnings[0], "my_computer"));
@@ -14568,8 +14513,6 @@ mod older_toolset {
         );
         assert_eq!(messages[2]["content"][0]["toolset_name"], "computer");
 
-        // Only `anthropic` is read, as `getAnthropicToolsetName` does; another
-        // namespace or a non-string value leaves a plain tool call.
         for options in [
             provider_namespace("vertex", json!({"toolsetName": "computer"})).unwrap(),
             anthropic(json!({"toolsetName": 7})),
@@ -14627,7 +14570,6 @@ mod older_toolset {
             r#"{"anthropic":{"toolsetName":"computer","caller":{"type":"direct"}}}"#
         );
 
-        // The next turn sends the call back with the metadata as its options.
         let next = CallOptions {
             max_output_tokens: Some(100),
             tools,
@@ -14738,7 +14680,6 @@ mod older_toolset {
         assert_eq!(input, r#"{"action":"left_click","coordinate":[10,20]}"#);
         assert_eq!(metadata, r#"{"anthropic":{"toolsetName":"computer"}}"#);
 
-        // Input given whole in the start block, and no input at all.
         let parts = stream_parts(&member_call_events(json!({"coordinate": [1, 2]}), &[])).await;
         assert_eq!(
             member_call(&parts).2,
@@ -14762,10 +14703,6 @@ mod older_toolset {
         }
     }
 }
-
-// ── Older ports (previously `tests/anthropic_upstream_e2e_test.rs`) ──
-//
-// Small factory-level subset of the ported Anthropic upstream cases.
 
 mod older_upstream_e2e {
 
@@ -15144,20 +15081,6 @@ mod older_upstream_e2e {
         }
     }
 }
-
-// ── Older ports (previously `tests/anthropic_remaining_test.rs`) ──
-//
-// Remaining Anthropic provider tests — ported from the TS SDK suite.
-//
-// Sources:
-//
-// - `anthropic-provider.test.ts` — provider configuration (baseURL, auth,
-//   custom provider name, `supportedUrls`).
-// - `anthropic-unknown-model-max-output-tokens.test.ts` — unknown-model
-//   `max_tokens` defaulting + compatibility warning.
-// - `sanitize-json-schema.test.ts` — JSON Schema sanitization.
-// - `anthropic-language-model.test.ts` → `mid-conversation tool changes`
-//   describe block.
 
 mod older_remaining {
     use super::super::remaining_support::*;
@@ -15945,8 +15868,6 @@ mod stream_metadata_and_lifecycle {
     #[tokio::test]
     async fn should_preserve_valid_top_level_usage_when_iteration_fields_are_malformed_across_generate_and_stream()
      {
-        // 1. doGenerate: valid executor input sum (600 + 300 = 900), malformed executor output
-        //    -> inputTokens uses executor sum (900), outputTokens preserves top-level (50).
         let (gen_res_1, _) = anthropic_generate(
             "claude-3-haiku-20240307",
             anthropic_json_response(&json!({
@@ -15975,8 +15896,6 @@ mod stream_metadata_and_lifecycle {
         assert_eq!(gen_res_1.usage.input_tokens.total, Some(915));
         assert_eq!(gen_res_1.usage.output_tokens.total, Some(50));
 
-        // 2. doGenerate vice versa: malformed executor input, valid executor output sum (35 + 45 = 80)
-        //    -> inputTokens preserves top-level (300), outputTokens uses executor sum (80).
         let (gen_res_2, _) = anthropic_generate(
             "claude-3-haiku-20240307",
             anthropic_json_response(&json!({
@@ -16003,7 +15922,6 @@ mod stream_metadata_and_lifecycle {
         assert_eq!(gen_res_2.usage.input_tokens.total, Some(300));
         assert_eq!(gen_res_2.usage.output_tokens.total, Some(80));
 
-        // 3. doStream: valid executor input sum with malformed executor output, and vice versa.
         let stream_mock_1 = server(vec![sse_data(&[
             r#"{"type":"message_start","message":{"id":"msg_s1","type":"message","role":"assistant","content":[],"model":"claude-3-haiku-20240307","stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":300,"output_tokens":1}}}"#,
             TEXT_BLOCK[0],

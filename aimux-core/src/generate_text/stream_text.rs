@@ -69,6 +69,8 @@ use aimux_provider_utils::{DiagnosticScope, ExchangePhase};
 /// (`stream-text.ts:1855`, `:2830-2840`, `:3015-3135`): `Start`, then
 /// `StartStep` on the step's first chunk, the content parts, `FinishStep` and
 /// `Finish`. Aborting ends it with an `Abort` part (`:1860-1882`).
+/// On completion, observation can close as soon as `Finish` is read, even
+/// if the caller keeps the stream alive.
 ///
 /// # Errors
 ///
@@ -87,9 +89,6 @@ pub async fn stream_text(
         .await
 }
 
-// The stream setup runs inside the operation settings' scope, like
-// `generate_in_operation`. The pump task that drives the returned stream
-// calls no model and does not read them.
 async fn stream_in_operation(
     model: &dyn LanguageModel,
     prompt: ModelPrompt,
@@ -426,8 +425,6 @@ async fn stream_in_operation(
                     },
                 }
             }
-            // Drop generator's DiagnosticScope clone before yielding terminal parts so
-            // `ObservedStream::poll_next` releases the final `ScopeCloseGuard` synchronously.
             drop(aux_scope.take());
             if !step.terminal && !step.saw_output {
                 yield Ok(TextStreamPart::Error { error: AiMuxError::no_output_generated(

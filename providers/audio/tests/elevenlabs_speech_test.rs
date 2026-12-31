@@ -38,8 +38,6 @@ fn test_provider(
     .expect("valid settings")
 }
 
-// 鈹€鈹€ helpers 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
-
 fn mock_audio_bytes() -> Vec<u8> {
     vec![0u8; 100]
 }
@@ -60,11 +58,6 @@ async fn mock_audio_response(server: &MockServer, format: &str) {
 fn speech_options(text: &str) -> SpeechCallOptions {
     SpeechCallOptions::new(text.to_string())
 }
-
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
-// doGenerate
-// (elevenlabs-speech-model.test.ts 鈫?describe('doGenerate'))
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
 
 /// TS: "should generate speech with required parameters"
 /// partial: `should generate speech with required parameters`; full port in src/elevenlabs/tests/speech_model.rs.
@@ -87,7 +80,6 @@ async fn should_generate_speech_with_required_parameters() {
     assert_eq!(body["text"], "Hello, world!");
     assert_eq!(body["model_id"], "eleven_multilingual_v2");
 
-    // Check output_format is in query params.
     let url = &requests[0].url;
     assert!(
         url.as_str().contains("output_format=mp3_44100_128"),

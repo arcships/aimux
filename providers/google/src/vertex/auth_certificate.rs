@@ -36,6 +36,7 @@ fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.is_empty())
 }
 
+/// Checks the DER encoding of each client certificate without changing server trust.
 pub(super) fn certificate(
     options: &Value,
     fetch: Option<FetchFunction>,
@@ -98,7 +99,6 @@ pub(super) fn certificate(
         }
         None => chain.insert(0, leaf),
     }
-    // Root-store parsing validates DER without changing the mTLS server trust.
     let mut validation = reqwest::Client::builder();
     for der in &chain {
         validation = validation

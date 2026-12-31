@@ -6,8 +6,6 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-// ── Tools and structured output ─────────────────────────────────────────────
-
 /// Whether a Bedrock model id supports the `strict` tool schema field.
 ///
 /// Mirrors the TS `supportsStrictTools`: Bedrock validates its own Messages
@@ -27,16 +25,12 @@ pub(super) fn supports_native_structured_output(model_id: &str) -> bool {
 
 /// `(strict tools, native structured output)` for a Claude model id.
 fn structured_output_capability(model_id: &str) -> (bool, bool) {
-    // Bedrock does not restrict non-Claude models, opaque inference profiles,
-    // and legacy Claude ids.
+    // Bedrock permits both features for non-Claude IDs, opaque profiles and legacy Claude IDs.
     if !model_id.contains("claude-") || defines_legacy_structured_model(model_id) {
         return (true, true);
     }
 
-    // Normalize regional/provider prefixes, release dates, and Bedrock
-    // revisions. Claude 4 minor-version ids historically accept additional
-    // suffixes; other aliases must end at a version, release date, or Bedrock
-    // revision.
+    // Claude 4 minor-version IDs accept extra suffixes beyond dates and Bedrock revisions.
     let canonical = claude_4_minor(model_id)
         .or_else(|| claude_version(model_id))
         .unwrap_or_default();
@@ -93,8 +87,6 @@ fn claude_version(model_id: &str) -> Option<&str> {
         .map(|m| m.as_str())
 }
 
-// ── Thinking ────────────────────────────────────────────────────────────────
-
 /// The request-relevant capabilities of an Anthropic model on Bedrock. The
 /// reasoning flags mirror the Anthropic provider's `getModelCapabilities`,
 /// which Bedrock resolves with the same Bedrock model id.
@@ -149,6 +141,8 @@ impl ModelCapabilities {
 
 /// The capabilities of `model_id`, mirroring the Anthropic provider's
 /// `getModelCapabilities` for the same Bedrock id.
+/// For unrecognized non-legacy Claude IDs, adaptive thinking is available,
+/// sampling is unsupported and disabled thinking allows at most high effort.
 pub(super) fn model_capabilities(model_id: &str) -> ModelCapabilities {
     let Some((_, model)) = model_id.split_once("claude-") else {
         return ModelCapabilities::none();
@@ -177,8 +171,6 @@ pub(super) fn model_capabilities(model_id: &str) -> ModelCapabilities {
     } else if is_legacy_claude(model) {
         ModelCapabilities::none()
     } else {
-        // An unknown Claude id: current generations assume adaptive thinking,
-        // reject sampling, and reject disabled thinking above high effort.
         let mut caps = ModelCapabilities::new(128000, true, true, true);
         caps.rejects_thinking_disabled_above_high_effort = true;
         caps

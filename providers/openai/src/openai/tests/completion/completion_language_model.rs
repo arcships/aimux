@@ -627,8 +627,6 @@ mod do_stream {
 
         assert_eq!(parts.len(), 3, "{parts:?}");
         assert_eq!(parts[0], stream_start());
-        // `[AI_JSONParseError: JSON parsing failed: Text: {unparsable}.
-        // Error message: ...]`; the JS SyntaxError text is runtime-specific.
         assert_eq!(parts[1]["type"], "error", "{parts:?}");
         assert_eq!(parts[1]["error"]["name"], "AI_JSONParseError", "{parts:?}");
         assert!(
@@ -636,7 +634,7 @@ mod do_stream {
                 .as_str()
                 .is_some_and(|message| message
                     .starts_with("JSON parsing failed: Text: {unparsable}.\nError message: ")),
-            "{parts:?}"
+            "expected the stable parse error prefix before runtime-specific details, got {parts:?}"
         );
         assert_eq!(parts[2], error_finish());
     }

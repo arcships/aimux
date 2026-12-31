@@ -102,6 +102,8 @@ impl Output {
     }
 
     /// The `response_format` the model is called with.
+    /// Array output omits the element's `$schema` and places its `definitions`
+    /// and `$defs` on the enclosing object (`output.ts`, `array()`).
     #[must_use]
     pub fn response_format(&self) -> ResponseFormat {
         match self {
@@ -122,8 +124,6 @@ impl Output {
                 name,
                 description,
             } => {
-                // The element schema loses `$schema`; its `definitions` /
-                // `$defs` move up to the wrapper (output.ts `array()`).
                 let mut item_schema = element.as_object().cloned().unwrap_or_default();
                 item_schema.remove("$schema");
                 let definitions = item_schema.remove("definitions");
@@ -333,9 +333,9 @@ pub(crate) fn validator_error(error: &jsonschema::ValidationError<'_>) -> Source
 
 /// Validate a value against a JSON schema, as tool inputs are validated
 /// (`parse_tool_call`).
+/// An invalid schema produces a `SourceError`. A value that violates a
+/// valid schema produces a type validation error.
 fn validate(value: &Value, schema: &Value) -> Result<(), ErrorCause> {
-    // An invalid schema is the caller's error, not the value's, so its cause
-    // is a plain `SourceError`, as in `parse_tool_call`.
     let validator = crate::schema_validator::validator_for(schema).map_err(|error| {
         ErrorCause::from(SourceError {
             message: type_validation_message(value, &format!("schema is invalid: {error}")),

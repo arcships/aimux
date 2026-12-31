@@ -23,6 +23,7 @@ pub(crate) struct TranscriptionOptions {
     #[serde(default, deserialize_with = "optional_field")]
     pub(crate) diarize: Option<bool>,
     /// `z.array(z.string().min(1)).optional()`.
+    /// Voxtral 3 accepts nonempty phrases with spaces and punctuation.
     #[serde(default, deserialize_with = "context_bias")]
     context_bias: Option<Vec<String>>,
 }
@@ -77,8 +78,6 @@ fn granularities<'de, D: Deserializer<'de>>(
 fn context_bias<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Vec<String>>, D::Error> {
-    // Voxtral 3 accepts phrases and descriptions of the recording, including
-    // spaces and punctuation; only an empty entry is rejected.
     let items = Vec::<NonEmptyString>::deserialize(deserializer)?;
     Ok(Some(items.into_iter().map(|item| item.0).collect()))
 }

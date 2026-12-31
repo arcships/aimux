@@ -67,7 +67,6 @@ impl EmbeddingModel for CohereEmbeddingModel {
             .map_or("float", |kind| kind.as_str());
         body.insert("embedding_types".to_string(), json!([embedding_type]));
         body.insert("texts".to_string(), json!(options.values));
-        // Default input_type is "search_query" when not provided.
         body.insert(
             "input_type".to_string(),
             json!(

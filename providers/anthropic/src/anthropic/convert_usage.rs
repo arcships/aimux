@@ -135,6 +135,11 @@ pub struct AnthropicUsageResult {
 ///
 /// `raw_usage` corresponds to the TS `rawUsage` argument; when `None`, the
 /// `usage` object itself is used as `raw`.
+///
+/// Input and output counts are summed independently over `compaction` and
+/// `message` iterations, excluding advisors. If any executor omits a count
+/// or reports an invalid one, that count uses the top-level value or `None`.
+/// A `fallback_message` selects the top-level counts for both fields.
 #[must_use]
 pub fn convert_anthropic_usage(usage: &Value, raw_usage: Option<&Value>) -> AnthropicUsageResult {
     let u = AnthropicUsageInput::from_value(usage);
@@ -146,14 +151,6 @@ pub fn convert_anthropic_usage(usage: &Value, raw_usage: Option<&Value>) -> Anth
         .as_ref()
         .and_then(|d| d.thinking_tokens);
 
-    // When iterations is present (compaction or advisor), sum across executor
-    // iterations per field when every executor iteration reports a valid count
-    // for that field. Advisor (`advisor_message`) iterations are filtered out.
-    // A turn served by a server-side fallback is the exception: the top-level
-    // totals already reflect the fallback answer. If an executor field sum is
-    // untrustworthy (any executor iteration has a missing/malformed count for
-    // that field), preserve the valid top-level count or represent unknown
-    // (`None`) rather than substituting a false zero.
     let served_by_fallback = u
         .iterations
         .as_ref()

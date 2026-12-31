@@ -18,8 +18,6 @@ use aimux_search::jina_ai::{JinaAiProvider, JinaAiProviderSettings, create_jina_
 const API_KEY: &str = "test-jina-key";
 const MODEL: &str = "jina-reranker-v2-base-multilingual";
 
-// -- helpers -----------------------------------------------------------------
-
 /// A realistic Jina `/v1/rerank` success response.
 ///
 /// Results include `document` (an extra field the model ignores) to verify
@@ -101,8 +99,6 @@ async fn mount_rerank_mock(server: &MockServer) {
         .await;
 }
 
-// -- result mapping ----------------------------------------------------------
-
 #[tokio::test]
 async fn do_rerank_returns_correct_ranking() {
     let server = MockServer::start().await;
@@ -117,7 +113,6 @@ async fn do_rerank_returns_correct_ranking() {
         .unwrap();
 
     assert_eq!(result.ranking.len(), 2);
-    // index / relevance_score preserved from the response, in order.
     assert_eq!(result.ranking[0].index, 1);
     assert!((result.ranking[0].relevance_score - 0.8783142566680908).abs() < 1e-9);
     assert_eq!(result.ranking[1].index, 0);
@@ -146,13 +141,9 @@ async fn do_rerank_exposes_response_body_and_model() {
     assert_eq!(body["usage"]["total_tokens"], 12);
 }
 
-// -- URL + auth header -------------------------------------------------------
-
 #[tokio::test]
 async fn do_rerank_hits_correct_url_with_auth_header() {
     let server = MockServer::start().await;
-    // The mock only matches POST /v1/rerank with the correct bearer header,
-    // so a wrong URL or missing auth would fail to match.
     Mock::given(method("POST"))
         .and(path("/v1/rerank"))
         .and(header("authorization", format!("Bearer {API_KEY}")))
@@ -170,7 +161,6 @@ async fn do_rerank_hits_correct_url_with_auth_header() {
 
     let requests = server.received_requests().await.unwrap();
     assert_eq!(requests.len(), 1);
-    // URL path correctness.
     assert_eq!(
         requests[0].url.path(),
         "/v1/rerank",
@@ -187,8 +177,6 @@ async fn do_rerank_hits_correct_url_with_auth_header() {
         Some("application/json")
     );
 }
-
-// -- request body ------------------------------------------------------------
 
 #[tokio::test]
 async fn do_rerank_sends_correct_request_body() {
@@ -210,7 +198,6 @@ async fn do_rerank_sends_correct_request_body() {
     assert_eq!(body["documents"][0], "sunny day at the beach");
     assert_eq!(body["documents"][1], "rainy day in the city");
     assert_eq!(body["top_n"], 2);
-    // return_documents is only sent when explicitly configured.
     assert!(body.get("return_documents").is_none());
 }
 
@@ -227,7 +214,6 @@ async fn object_documents_are_stringified_with_warning() {
         .await
         .unwrap();
 
-    // Documents sent as stringified JSON.
     let requests = server.received_requests().await.unwrap();
     let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
     assert_eq!(
@@ -235,7 +221,6 @@ async fn object_documents_are_stringified_with_warning() {
         json!("{\"example\":\"sunny day at the beach\"}")
     );
 
-    // A compatibility warning is emitted.
     let warnings = result.warnings.expect("warnings");
     assert_eq!(warnings.len(), 1);
     match &warnings[0] {
@@ -250,12 +235,9 @@ async fn object_documents_are_stringified_with_warning() {
     }
 }
 
-// -- error mapping -----------------------------------------------------------
-
 #[tokio::test]
 async fn status_401_maps_to_auth_error() {
     let server = MockServer::start().await;
-    // Jina vendor-specific error shape: { detail, code }.
     Mock::given(method("POST"))
         .and(path("/v1/rerank"))
         .respond_with(ResponseTemplate::new(401).set_body_json(json!({

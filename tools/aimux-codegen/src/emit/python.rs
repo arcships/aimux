@@ -68,9 +68,6 @@ impl Emitter for Python {
                             quote(&ident(tag))
                         )
                     } else {
-                        // Flattened unions can repeat the outer tag (e.g. source/url
-                        // and source/document). Dispatch that tag, then try its shapes
-                        // in their original order.
                         let branches = groups
                             .iter()
                             .map(|(tag, names)| {
@@ -137,7 +134,6 @@ impl Emitter for Python {
 }
 
 fn quote(value: &str) -> String {
-    // JSON string escapes are also valid Python, including control characters.
     serde_json::to_string(value).unwrap()
 }
 
@@ -231,6 +227,7 @@ fn union(branches: Vec<String>) -> String {
     }
 }
 
+/// Preserves schema order for variants with the same discriminator value.
 fn ordered_union(branches: Vec<String>) -> String {
     if branches.len() == 1 {
         branches[0].clone()

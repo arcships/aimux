@@ -170,9 +170,10 @@ pub enum AssistantContentPart {
 }
 
 /// A part of a tool message: upstream's `ToolResultPart | ToolApprovalResponse`.
-// Prompt content is built once per call and converted, not held in bulk, so
-// the size gap between the two parts is not worth a box.
-#[allow(clippy::large_enum_variant)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "boxing ToolResult would add an allocation per tool result"
+)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "type",
@@ -541,20 +542,13 @@ pub enum ReasoningFilePartData {
     String(String),
 }
 
-// ── Deserialize by JSON kind ────────────────────────────────────────────────
-//
-// The two file data types serialize untagged, but are read by JSON kind: an
-// untagged `Deserialize` reports only "data did not match any variant", which
-// hides the tagged data's own error (RFC-0042 §7.2,
-// `rfc/0042-v4-type-boundaries.md:211`), and it read an object with an
-// unknown `type` as a provider reference whose provider is "type".
-
 /// An object with a `type` key is tagged file data and never a provider
 /// reference, as the AI SDK decides (`ai@7.0.127`
 /// `src/prompt/file-part-data.ts:14-21` `isTaggedFileData`;
 /// `@ai-sdk/provider-utils@5.0.55` `src/is-provider-reference.ts:9-21`, which
 /// requires `!('type' in data)`), so an unknown `type` is a decode error
 /// naming it. A string is the string form; any other object is a reference.
+/// Tagged data retains its own deserialization error (RFC-0042 §7.2).
 impl<'de> Deserialize<'de> for FilePartData {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct KindVisitor;

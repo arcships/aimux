@@ -134,7 +134,6 @@ fn environment(value: &Value) -> bool {
 }
 
 pub(crate) fn validate_tool_args(kind: &str, args: &Value) -> Result<(), AiMuxError> {
-    // These tools have no argument schema in the upstream preparation path.
     if matches!(
         kind,
         "local_shell" | "apply_patch" | "computer" | "computer_use" | "programmatic_tool_calling"
@@ -383,7 +382,6 @@ pub(super) fn validate_tool_call(kind: &str, input: &Value) -> Result<(), AiMuxE
 }
 
 pub(super) fn validate_tool_result(kind: &str, output: &Value) -> Result<(), AiMuxError> {
-    // Custom tools deliberately do not define an output schema upstream.
     if kind == "custom" {
         return Ok(());
     }

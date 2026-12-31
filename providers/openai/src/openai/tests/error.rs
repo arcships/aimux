@@ -13,8 +13,6 @@ mod openai_error_data_schema {
     /// upstream: @ai-sdk/openai src/openai-error.test.ts › openaiErrorDataSchema › should parse OpenRouter resource exhausted error
     #[tokio::test]
     async fn should_parse_open_router_resource_exhausted_error() {
-        // `openaiErrorDataSchema` is parsed by the OpenAI failed-response
-        // handler; the error body reaches it through a failing call.
         let error = "\n{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 429,\\n    \\\"message\\\": \\\"Resource has been exhausted (e.g. check quota).\\\",\\n    \\\"status\\\": \\\"RESOURCE_EXHAUSTED\\\"\\n  }\\n}\\n\",\"code\":429}}\n";
         let fetch = MockFetch::new(vec![Canned {
             status: 429,

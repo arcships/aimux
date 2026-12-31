@@ -34,8 +34,6 @@ use aimux_provider::types::FinishReasonUnified;
 
 use aimux_providers::{PresetSettings, create_provider};
 
-// ── shared helpers ───────────────────────────────────────────────────────────
-
 fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("Hello")]
 }
@@ -116,10 +114,6 @@ async fn usage_for(usage: Value) -> aimux_provider::types::Usage {
         .expect("should succeed")
         .usage
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Provider configuration (moonshotai-provider.test.ts)
-// ════════════════════════════════════════════════════════════════════════════
 
 /// TS: `createMoonshotAI()` produces a provider whose name is "moonshotai".
 #[test]
@@ -287,17 +281,13 @@ async fn from_env_fails_without_env_var() {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Usage conversion (convert-moonshotai-chat-usage.test.ts)
-// ════════════════════════════════════════════════════════════════════════════
-
 /// TS: "should convert basic usage without caching or reasoning".
 #[tokio::test]
 async fn converts_basic_usage() {
     let usage = usage_for(json!({ "prompt_tokens": 100, "completion_tokens": 50 })).await;
     assert_eq!(usage.input_tokens.total, Some(100));
     assert_eq!(usage.input_tokens.no_cache, Some(100));
-    // #478: unreported counts stay unknown (the AI SDK fills 0).
+    // An omitted cache count remains unknown where the AI SDK uses zero (#478).
     assert_eq!(usage.input_tokens.cache_read, None);
     assert_eq!(usage.output_tokens.total, Some(50));
     assert_eq!(usage.output_tokens.text, Some(50));
@@ -384,7 +374,7 @@ async fn handles_null_usage_field_values() {
         "cached_tokens": null
     }))
     .await;
-    // #478: unreported counts stay unknown (the AI SDK fills 0).
+    // Explicit null counts also remain unknown (#478).
     assert_eq!(usage.input_tokens.total, None);
     assert_eq!(usage.input_tokens.no_cache, None);
     assert_eq!(usage.input_tokens.cache_read, None);
@@ -392,10 +382,6 @@ async fn handles_null_usage_field_values() {
     assert_eq!(usage.output_tokens.text, None);
     assert_eq!(usage.output_tokens.reasoning, None);
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// doGenerate / doStream
-// ════════════════════════════════════════════════════════════════════════════
 
 /// TS: do_generate returns text content.
 #[tokio::test]

@@ -13,7 +13,6 @@ use aimux_provider_utils::test_support::mock_fetch::{Canned, MockFetch};
 /// The pinned user agent (upstream mocks `0.0.0-test`).
 const PINNED_USER_AGENT: &str = "ai-sdk-google/4.0.133 ai-sdk-provider-utils/5.0.88";
 
-// 8 bytes of raw PCM ([1..8]) base64-encoded.
 const PCM_BASE64: &str = "AQIDBAUGBwg=";
 const WAV_BASE64: &str = "UklGRiwAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQgAAAABAgMEBQYHCA==";
 const MODERN_MODELS: [&str; 3] = [
@@ -301,13 +300,6 @@ mod modern_models {
     }
 }
 
-// ── Older ports (previously `tests/google_speech_test.rs`) ──
-//
-// Rust translation of the Google speech model tests.
-//
-// Sources: `reference/aisdk-pinned/google/src/google-speech-model.test.ts` and
-// `reference/aisdk-pinned/google/src/google-speech-input.test.ts`.
-
 mod older_speech {
     use std::sync::Arc;
 
@@ -324,7 +316,6 @@ mod older_speech {
     use aimux_provider_utils::provider_support::shared::EndpointConfig;
     use aimux_provider_utils::{AuthScheme, Credential, ProviderHeaders, Resolvable};
 
-    // 8 bytes of raw PCM ([1..8]) base64-encoded.
     const PCM_BASE64: &str = "AQIDBAUGBwg=";
     const PCM_BYTES: [u8; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
     const WAV_BASE64: &str =
@@ -420,8 +411,6 @@ mod older_speech {
         ]})
     }
 
-    // ── doGenerate ──────────────────────────────────────────────────────────────
-
     mod do_generate {
         use super::*;
 
@@ -450,8 +439,7 @@ mod older_speech {
                     .await
                     .unwrap();
                 assert_eq!(result.response.body, Some(body.clone()), "{model_id}");
-                // The provider's usage object, passed through unchanged
-                // (`@ai-sdk/google@4.0.87 src/google-speech-model.ts:356-358`).
+                // @ai-sdk/google@4.0.87 src/google-speech-model.ts:356-358
                 assert_eq!(
                     result.usage.map(Value::Object),
                     Some(body["usageMetadata"].clone()),
@@ -542,6 +530,7 @@ mod older_speech {
         /// upstream: @ai-sdk/google src/google-speech-model.test.ts › doGenerate › should wrap PCM audio in a WAV container by default
         #[tokio::test]
         async fn wraps_pcm_audio_in_a_wav_container_by_default() {
+            const WAV_HEADER_BYTES: usize = 44;
             let server = MockServer::start().await;
             mount(&server, "audio/L16;rate=24000", PCM_BASE64).await;
             let result = model(&server, LEGACY_MODEL)
@@ -549,14 +538,13 @@ mod older_speech {
                 .await
                 .unwrap();
             let audio = audio(&result);
-            // 44-byte WAV header + 8 bytes PCM payload.
-            assert_eq!(audio.len(), 52);
+            assert_eq!(audio.len(), WAV_HEADER_BYTES + PCM_BYTES.len());
             assert_eq!(&audio[..4], b"RIFF");
             assert_eq!(&audio[8..12], b"WAVE");
             assert_eq!(u32::from_le_bytes(audio[24..28].try_into().unwrap()), 24000);
             assert_eq!(u16::from_le_bytes(audio[22..24].try_into().unwrap()), 1);
             assert_eq!(u16::from_le_bytes(audio[34..36].try_into().unwrap()), 16);
-            assert_eq!(&audio[44..], PCM_BYTES);
+            assert_eq!(&audio[WAV_HEADER_BYTES..], PCM_BYTES);
         }
 
         /// upstream: @ai-sdk/google src/google-speech-model.test.ts › doGenerate › should preserve WAV responses even from older models
@@ -643,7 +631,6 @@ mod older_speech {
                 .do_generate(&call)
                 .await
                 .unwrap();
-            // Strict equality proves the single-voice `voiceConfig` is absent.
             assert_eq!(
                 request_body(&server, 0).await,
                 json!({
@@ -709,7 +696,6 @@ mod older_speech {
                 .do_generate(&call)
                 .await
                 .unwrap();
-            // instructions are NOT prepended to the multi-speaker transcript.
             assert_eq!(
                 request_body(&server, 0).await["contents"],
                 json!([{"role": "user", "parts": [{"text": "Joe: Hi. Jane: Hello."}]}])
@@ -887,8 +873,6 @@ mod older_speech {
         assert_eq!(header("custom-request-header"), "request-header-value");
         assert!(header("user-agent").contains("ai-sdk-google/"));
     }
-
-    // ── modern models (describe.each) ───────────────────────────────────────────
 
     mod modern_models {
         use super::*;

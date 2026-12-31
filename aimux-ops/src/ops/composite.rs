@@ -1,4 +1,5 @@
 //! Composite constructors retain language models, never their registry IDs.
+//! Each router child has its own retry budget. Stream retries end when setup succeeds.
 
 use std::sync::Arc;
 
@@ -97,8 +98,6 @@ fn router(ctx: Ctx, _target: Target, params: Params<'_>) -> CallFuture<'_> {
         if let Some(id) = params.model_id {
             config.model_id = id;
         }
-        // Core gives each child its own OperationSettings retry budget, including
-        // stream setup; it never retries a stream after setup succeeds.
         store(
             ctx.owner,
             Arc::new(RouterModel::new(models, strategy, fallback, config)),

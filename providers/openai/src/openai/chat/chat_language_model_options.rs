@@ -192,7 +192,6 @@ pub(crate) fn parse_chat_options(options: &JsonObject) -> Result<JsonObject, AiM
     let mut parsed = JsonObject::new();
     for (key, value) in options {
         let value = match key.as_str() {
-            // The schema check above has already proven every key coerces.
             "logitBias" => Value::Object(
                 value
                     .as_object()
@@ -220,7 +219,6 @@ pub(crate) fn parse_chat_options(options: &JsonObject) -> Result<JsonObject, AiM
             | "strictJsonSchema"
             | "forceReasoning"
             | "forceServiceTier" => value.clone(),
-            // A nested `z.object`: only its declared keys are kept.
             "promptCacheOptions" => Value::Object(
                 value
                     .as_object()

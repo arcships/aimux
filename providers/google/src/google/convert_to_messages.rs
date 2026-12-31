@@ -24,8 +24,6 @@ use aimux_provider::language_model_message::{
 use aimux_provider::shared::{FileBytes, FileData};
 use serde_json::{Map, Value, json};
 
-// ── convertToGoogleMessages ──────────────────────────────────────────────────
-
 /// Convert a provider-facing prompt into Google's `{ systemInstruction, contents }`.
 ///
 /// Mirrors `convertToGoogleMessages` in the TS SDK with the simplifications
@@ -40,6 +38,9 @@ use serde_json::{Map, Value, json};
 ///
 /// Thought signatures from provider options are echoed as a
 /// `thoughtSignature` sibling of the `functionCall` part.
+///
+/// Only leading system messages contribute to `systemInstruction`. System
+/// messages after a user, assistant, or tool message are ignored.
 pub(super) fn convert_to_google_messages_for_namespace(
     prompt: &LanguageModelPrompt,
     namespace: Namespace,
@@ -53,14 +54,6 @@ pub(super) fn convert_to_google_messages_for_namespace(
         match msg {
             LanguageModelMessage::System { content, .. } => {
                 if !system_messages_allowed {
-                    // The TS SDK throws `UnsupportedFunctionalityError` here:
-                    // system messages are only valid at the start of the
-                    // conversation. This function returns `GooglePrompt` (not
-                    // `Result`), so we cannot propagate an error. Dropping the
-                    // late system message is safer than folding it into
-                    // `systemInstruction` (which would make Gemini treat a
-                    // mid-conversation instruction as a global rule).
-                    // TODO: change the signature to `Result` to match TS semantics.
                     continue;
                 }
                 system_parts.push(json!({ "text": content }));
@@ -77,10 +70,6 @@ pub(super) fn convert_to_google_messages_for_namespace(
             }
             LanguageModelMessage::Tool { content, .. } => {
                 system_messages_allowed = false;
-                // Gemini folds tool results into a `user`-role message as
-                // `functionResponse` parts. We emit them as their own user
-                // turn (matching how the TS SDK pushes a new `{role:'user'}`
-                // entry per tool-role message).
                 let mut ordinary = Vec::new();
                 for part in content {
                     let ToolPart::ToolResult(ToolResultPart {
@@ -188,12 +177,10 @@ fn convert_assistant_parts(content: &[AssistantPart], namespace: Namespace) -> V
                     .read_part(provider_options.as_ref())
                     .and_then(|g| g.get("thoughtSignature"))
                     .and_then(|v| v.as_str());
-                // An empty part that carries a signature is replayed, as the
-                // stream keeps it; upstream skips every empty part (#467).
+                // The AI SDK omits empty text even when signed (#467).
                 if !text.is_empty() || signature.is_some() {
                     let mut p = json!({ "text": text });
-                    // Echo thoughtSignature from provider_options if present
-                    // (upstream convert-to-google-messages.ts:355-377).
+                    // @ai-sdk/google@4.0.87 src/convert-to-google-messages.ts:355-377
                     if let Some(sig) = signature {
                         p["thoughtSignature"] = json!(sig);
                     }
@@ -292,10 +279,7 @@ fn convert_assistant_parts(content: &[AssistantPart], namespace: Namespace) -> V
                     parts.push(json!({ "codeExecutionResult": result }));
                     continue;
                 }
-                // Provider-executed tool result in an assistant message —
-                // upstream convert-to-google-messages.ts:518-540.
-                // If it carries serverToolCallId + serverToolType, emit as
-                // a toolResponse; otherwise skip (upstream returns undefined).
+                // @ai-sdk/google@4.0.87 src/convert-to-google-messages.ts:518-540
                 if let Some(opts) = namespace.read_part(provider_options.as_ref()) {
                     let server_id = opts.get("serverToolCallId").and_then(|v| v.as_str());
                     let server_type = opts.get("serverToolType").and_then(|v| v.as_str());

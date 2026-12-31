@@ -233,7 +233,6 @@ fn validate_observation(observed: &Observation, partial: bool) {
     }
 }
 
-// Only error envelopes use subset matching; event DTOs remain exact values.
 fn error_matches(actual: &Value, expected: &Value) {
     if let Some(expected) = expected.as_object() {
         for (key, value) in expected {
@@ -259,7 +258,7 @@ fn compare_frames(actual: &[Value], expected: &[Value]) {
         } else if expected["outcome"] != "cancelled" {
             assert!(actual_error.is_none());
         }
-        assert_eq!(actual, expected);
+        assert_eq!(actual, expected, "Only error objects allow subset matching");
     }
 }
 
@@ -482,7 +481,6 @@ fn comparator_rejects_lost_data_and_wrong_outcomes() {
 
 #[test]
 fn comparator_accepts_complete_envelopes_and_rejects_wrong_codes() {
-    // Synthetic observations check the comparator, never the runtime.
     for (_, raw, scenario) in scenarios() {
         let mut raw = raw["expected"].clone();
         if raw["abortObserved"].is_null() {

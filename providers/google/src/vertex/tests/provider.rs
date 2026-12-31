@@ -148,8 +148,6 @@ mod google_vertex_provider {
     #[serial]
     async fn passes_google_auth_options_to_create_auth_token_generator() {
         let _env = clean_environment();
-        // aimux builds the credential resolver with the provider, so there
-        // is no headers call to trigger it (the key file does not exist).
         let provider = create(VertexProviderSettings {
             google_auth_options: Some(GoogleAuthOptions {
                 scopes: Some(GoogleAuthScopes::Array(vec![
@@ -226,7 +224,6 @@ mod google_vertex_provider {
             provider.resolver.express_key().await.unwrap().as_deref(),
             Some("test-api-key")
         );
-        // No auth-token headers: only the Express-mode key.
         let headers = provider_headers(&provider).await;
         assert!(
             !headers
@@ -242,8 +239,6 @@ mod google_vertex_provider {
     #[serial]
     async fn creates_the_auth_token_generator_once_per_provider_instance() {
         let _env = clean_environment();
-        // One generator per provider: its service-account token is fetched
-        // once and reused by the second headers call.
         let fetch = MockFetch::new(vec![Canned::json(
             &json!({"access_token": "sa-token", "expires_in": 3600}),
         )]);
@@ -269,10 +264,6 @@ mod google_vertex_provider {
         assert_eq!(fetch.seen().len(), 1);
     }
 }
-
-// ── Older ports (previously `tests/vertex_upstream_e2e_test.rs`) ──
-//
-// In-process end-to-end subset of the pinned Vertex upstream ports.
 
 fn provider(fetch: &Arc<MockFetch>) -> VertexProvider {
     create_google_vertex(VertexProviderSettings {
@@ -1142,10 +1133,7 @@ async fn gemini_generate_takes_ids_and_metadata_from_the_google_model() {
         .iter()
         .map(|part| part.get("toolCallId").or_else(|| part.get("id")).unwrap())
         .collect();
-    // A server tool response takes its own id (or a fresh one), never the
-    // id of the call before it.
     assert_eq!(ids, ["id-0", "id-0", "id-1", "id-2", "id-3", "id-4"]);
-    // Code execution carries no server-tool metadata; an empty signature none.
     assert!(content[0].get("providerMetadata").is_none(), "{content}");
     assert!(content[1].get("providerMetadata").is_none(), "{content}");
     assert!(content[4].get("providerMetadata").is_none(), "{content}");
@@ -1207,7 +1195,6 @@ async fn gemini_stream_numbers_only_text_blocks_and_takes_ids_from_generate_id()
     }
     assert_eq!(code_execution, ["id-0"]);
     assert_eq!(blocks, ["text 0", "reasoning 1", "text 2"]);
-    // The source is emitted before the parts of its chunk: after the server tool call.
     assert_eq!(sources, ["id-1"]);
     let usage = usage.unwrap();
     assert_eq!(usage.input_tokens.total, Some(3));

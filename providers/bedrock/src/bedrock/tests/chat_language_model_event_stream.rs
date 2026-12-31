@@ -267,7 +267,6 @@ mod amazon_bedrock_chat_language_model_do_stream {
             let StreamPart::Error { error } = error_part else {
                 panic!("Expected an error part, got {error_part:?}");
             };
-            // `isProviderStreamError`: the provider's typed stream error.
             let AiMuxError::ApiCall(error) = error else {
                 panic!("expected a provider stream error, got {error:?}");
             };
@@ -294,9 +293,6 @@ mod amazon_bedrock_chat_language_model_do_stream {
         }
     }
 
-    // Not an upstream case: an exception frame's error carries the request
-    // body bounded and redacted, and the frame as its response body, like
-    // every other provider's in-stream error.
     #[tokio::test]
     async fn exception_frame_error_redacts_the_request_body() {
         let long_prompt = "a".repeat(5000);
@@ -486,17 +482,6 @@ mod amazon_bedrock_chat_language_model_do_stream {
         );
     }
 }
-
-// ── Older ports (previously `tests/bedrock_remaining_test.rs`) ──
-//
-// Remaining Amazon Bedrock upstream tests, restored from the tool-types branch.
-//
-// Pinned translation sources (`amazon-bedrock/src/`):
-// - `normalize-tool-call-id.test.ts`
-// - `convert-amazon-bedrock-usage.test.ts` (raw echo)
-// - `amazon-bedrock-provider.test.ts` (factory/auth variants)
-// - `convert-to-amazon-bedrock-chat-messages.test.ts` (Mistral IDs)
-// - `amazon-bedrock-chat-language-model.test.ts` (request/response cases)
 
 mod bedrock_remaining {
     use crate::bedrock::tests::remaining_support::*;

@@ -271,7 +271,6 @@ mod tests {
     /// Every VERSIONS.json entry is the `{version, integrity}` object form.
     #[test]
     fn every_versions_entry_is_object_form() {
-        // `all()` panics on any other shape.
         assert!(pinned_versions::all().len() >= 18);
     }
 }

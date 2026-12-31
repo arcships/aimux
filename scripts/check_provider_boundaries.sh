@@ -472,6 +472,12 @@ PY
 )"
 violation 'usage converter module must deny clippy::arithmetic_side_effects and clippy::cast_possible_truncation' "$rule13_hits"
 
+# ── Rule 14: comment links into docs/ and rfc/ resolve cleanly ───────────────
+require_paths scripts/check_comment_links.py
+if ! python3 scripts/check_comment_links.py; then
+    status=1
+fi
+
 if [[ "$status" -eq 0 ]]; then
     echo 'provider boundaries: ok'
 fi

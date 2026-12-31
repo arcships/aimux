@@ -231,7 +231,6 @@ pub struct ReplaySessionHandle {
 pub struct ReplayLiveParams {
     call_id: String,
     target: LiveTarget,
-    // Dispatch resolves this into Ctx before invoking the handler.
     #[serde(rename = "abort")]
     _abort: Option<HandleId>,
 }

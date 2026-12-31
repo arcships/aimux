@@ -33,8 +33,6 @@ fn revai_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMu
     nested_error_response_handler("Rev.ai request failed")
 }
 
-// ── Response schema ─────────────────────────────────────────────────────────
-
 #[derive(Debug, Deserialize)]
 struct RevaiJobResponse {
     id: Option<String>,
@@ -67,8 +65,6 @@ struct RevaiTranscriptResponse {
     monologues: Option<Vec<RevaiMonologue>>,
 }
 
-// ── Model ───────────────────────────────────────────────────────────────────
-
 /// A Rev.ai transcription (STT) model.
 pub struct RevaiTranscriptionModel {
     model_id: String,
@@ -91,6 +87,7 @@ impl TranscriptionModel for RevaiTranscriptionModel {
         &self.model_id
     }
 
+    /// Polling and transcript download retries never resubmit the job.
     async fn do_generate(
         &self,
         options: &TranscriptionCallOptions,
@@ -101,18 +98,14 @@ impl TranscriptionModel for RevaiTranscriptionModel {
         let file_extension = media_type_to_extension(&options.media_type);
         let filename = format!("audio.{file_extension}");
 
-        // Build config JSON.
         let config = json!({ "transcriber": self.model_id }).to_string();
 
-        // Build multipart form.
         let mut form = MultipartForm::new();
         form.file("media", &filename, &options.media_type, &audio_bytes)?;
         form.text("config", &config)?;
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let submit_url = exchange.url("/speechtotext/v1/jobs");
 
-        // Submit job. This creates the job and is sent exactly once; only the
-        // status poll and the transcript fetch below repeat.
         let resp = aimux_provider_utils::post_form_data_to_api(
             exchange.request(submit_url.clone(), options),
             form,
@@ -145,7 +138,6 @@ impl TranscriptionModel for RevaiTranscriptionModel {
             POLL_INTERVAL_MS,
         ));
 
-        // Poll for completion.
         let poll_url = exchange.url(&format!("/speechtotext/v1/jobs/{job_id}"));
         poll_until(
             &format!("revai job {job_id}"),
@@ -174,8 +166,6 @@ impl TranscriptionModel for RevaiTranscriptionModel {
         )
         .await?;
 
-        // Fetch transcript. A transient failure repeats this request, never the
-        // submit.
         let transcript_url = exchange.url(&format!("/speechtotext/v1/jobs/{job_id}/transcript"));
         let resp = retry_download(options.abort_signal.as_ref(), poll_interval, || {
             aimux_provider_utils::get_from_api(
@@ -190,7 +180,6 @@ impl TranscriptionModel for RevaiTranscriptionModel {
         let raw_body = resp.raw_value.unwrap_or(Value::Null);
         let parsed = resp.value;
 
-        // Process monologues to extract segments and text.
         let mut segments: Vec<TranscriptionSegment> = Vec::new();
         let mut full_text_parts: Vec<String> = Vec::new();
         let mut duration_in_seconds = 0.0_f64;

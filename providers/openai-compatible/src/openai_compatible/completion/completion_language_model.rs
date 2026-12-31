@@ -77,6 +77,7 @@ impl OpenAICompatibleCompletionModel {
         Self { model_id, config }
     }
 
+    /// Both provider namespaces contribute request fields. The camelCase key takes precedence.
     fn arguments(&self, options: &CallOptions) -> Result<(Value, Vec<Warning>), AiMuxError> {
         let mut warnings = Vec::new();
         for (present, feature) in [
@@ -112,15 +113,12 @@ impl OpenAICompatibleCompletionModel {
                 message: format!("Use '{camel}' instead."),
             });
         }
-        // `Object.assign` of the parsed namespaces: the provider's own, then
-        // its camelCase form.
         let mut completion = CompletionOptions::default();
         for namespace in [name, camel.as_str()] {
             if let Some(parsed) = CompletionOptions::parse(namespace, all)? {
                 completion = completion.assign(parsed);
             }
         }
-        // Both namespaces are also spread into the body as given.
         let mut provider_options = Map::new();
         for namespace in [name, camel.as_str()] {
             if let Some(values) = all.and_then(|all| all.get(namespace)) {
@@ -349,8 +347,8 @@ impl Transformer for OpenAICompatibleCompletionStream {
         };
         self.ctx.raw(&event, controller);
         if let Some(error) = event.get("error").filter(|error| !error.is_null()) {
-            // Passed on as it is
-            // (openai-compatible-completion-language-model.ts:320-325).
+            // The AI SDK forwards the stream error payload unchanged.
+            // @ai-sdk/openai-compatible@3.0.62 src/completion/openai-compatible-completion-language-model.ts:320-325
             let error = crate::openai_compatible::chat::stream_error(
                 &self.provider_options_name,
                 error,

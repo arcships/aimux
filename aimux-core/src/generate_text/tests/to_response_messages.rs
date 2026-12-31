@@ -3,12 +3,8 @@ use aimux_provider::result::ReasoningOutput;
 use aimux_provider::shared::SharedProviderMetadata;
 use serde_json::json;
 
-// The AI SDK's `ReasoningPart` is `{ type, text, providerOptions? }`
-// (`@ai-sdk/provider-utils@5.0.53` `types/content-part.ts:107`), and
-// `toResponseMessages` replays a reasoning output as
-// `{ type: 'reasoning', text, providerOptions: part.providerMetadata }`
-// (`ai@7.0.127` `generate-text/to-response-messages.ts:62`). A provider's
-// signature stays in its namespace; there is no top-level signature.
+// @ai-sdk/provider-utils@5.0.53 types/content-part.ts:107,
+// ai@7.0.127 generate-text/to-response-messages.ts:62
 #[test]
 fn reasoning_signature_is_replayed_only_in_provider_options() {
     let metadata =
@@ -33,12 +29,6 @@ fn reasoning_signature_is_replayed_only_in_provider_options() {
     );
 }
 
-// A part's provider metadata is replayed whole into the response
-// message's providerOptions (RFC-0042): unknown and empty namespaces and
-// nested nulls survive, in order, on the one-shot text path and on the
-// streamed reasoning path, where the metadata arrives on the end event.
-// Comparing serialized text pins key order, which `Value` equality on an
-// order-preserving map does not.
 #[test]
 fn part_metadata_replays_whole_into_provider_options() {
     let metadata: SharedProviderMetadata = serde_json::from_value(json!({
@@ -56,7 +46,11 @@ fn part_metadata_replays_whole_into_provider_options() {
 
     let expected = serde_json::to_string(&metadata).unwrap();
     let replayed = serde_json::to_string(&messages).unwrap();
-    assert_eq!(replayed.matches(expected.as_str()).count(), 2, "{replayed}");
+    assert_eq!(
+        replayed.matches(expected.as_str()).count(),
+        2,
+        "serialized provider options must retain namespace order and nulls (RFC-0042): {replayed}"
+    );
 }
 
 mod deep_equal_tests {

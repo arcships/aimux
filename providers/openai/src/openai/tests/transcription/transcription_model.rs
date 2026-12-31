@@ -159,8 +159,6 @@ fn assert_matches_object(actual: &Value, expected: &Value) {
     );
 }
 
-// ── realtime WebSocket mock (the upstream `MockWebSocket`) ──────────────────
-
 #[cfg(feature = "realtime")]
 mod ws_mock {
     use std::pin::Pin;
@@ -455,8 +453,6 @@ mod do_generate {
                 "openai-project": "test-project",
             }),
         );
-        // `expect.stringMatching(/^multipart\/form-data; boundary=----formdata-undici-\d+$/)`:
-        // the boundary is the transport's own (aimux: `----formdata-aimux-<n>`).
         let content_type = &seen.headers["content-type"];
         let boundary = content_type
             .strip_prefix("multipart/form-data; boundary=----formdata-")
@@ -464,14 +460,11 @@ mod do_generate {
         let digits = boundary.rsplit('-').next().unwrap();
         assert!(
             !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()),
-            "content-type {content_type}"
+            "Undici and aimux use distinct prefixes with numeric suffixes, got {content_type}"
         );
         let user_agent = seen.headers.get("user-agent").cloned().unwrap_or_default();
         assert!(user_agent.contains(PINNED_USER_AGENT), "{user_agent}");
     }
-
-    // should extract usage: not ported (sub-feature: `TranscriptionResult`
-    // has no `usage`).
 
     /// upstream: @ai-sdk/openai src/transcription/openai-transcription-model.test.ts › doGenerate › should pass response_format when `providerOptions.openai.timestampGranularities` is set
     #[tokio::test]
@@ -672,8 +665,6 @@ mod do_generate {
 
         let result = model.do_generate(&options("audio/wav")).await.unwrap();
 
-        // The model's clock cannot be injected (upstream fixes it at
-        // `new Date(0)`): the timestamp is asserted present, then removed.
         let mut actual = serde_json::to_value(&result).unwrap();
         assert!(
             actual["response"]
@@ -682,8 +673,6 @@ mod do_generate {
                 .remove("timestamp")
                 .is_some()
         );
-        // `request: {}` is aimux's request record without a body (upstream
-        // returns no request field).
         if actual.get("request") == Some(&json!({})) {
             actual.as_object_mut().unwrap().remove("request");
         }
@@ -901,8 +890,10 @@ mod do_stream {
             ws.protocols,
             ["realtime", "openai-insecure-api-key.test-api-key"]
         );
-        // OpenAI rejects handshakes that send both auth channels:
-        assert!(!ws.header_names().contains(&"authorization".to_string()));
+        assert!(
+            !ws.header_names().contains(&"authorization".to_string()),
+            "OpenAI rejects a WebSocket handshake with both authentication methods"
+        );
 
         wait_until(|| ws.sent().len() >= 3).await;
         let sent = ws.sent();
@@ -949,7 +940,6 @@ mod do_stream {
                 json!({ "type": "finish", "text": "Hello", "segments": [], "language": "en" }),
             ]
         );
-        // The clock cannot be injected (upstream: `timestamp: new Date(0)`).
         let response = result.response.unwrap();
         assert!(response.timestamp.is_some());
         assert_eq!(response.model_id.as_deref(), Some("gpt-realtime-whisper"));
@@ -1028,7 +1018,6 @@ mod do_stream {
     #[tokio::test]
     async fn should_use_only_the_realtime_protocol_when_there_is_no_authorization_header() {
         let web_socket = Arc::new(MockWebSocket::default());
-        // No Authorization: the provider's credential header removed.
         let provider = realtime_provider_with(
             &web_socket,
             "test-api-key",
@@ -1058,10 +1047,6 @@ mod do_stream {
         assert!(parts.await.unwrap().is_ok());
     }
 
-    // should strip undefined header values before the WebSocket constructor:
-    // not ported (ts-only: per-call headers are `HashMap<String, String>`, an
-    // `undefined` header value cannot be expressed).
-
     /// upstream: @ai-sdk/openai src/transcription/openai-transcription-model.test.ts › doStream › should cancel the audio stream when the WebSocket constructor throws
     #[tokio::test]
     async fn should_cancel_the_audio_stream_when_the_websocket_constructor_throws() {
@@ -1078,10 +1063,7 @@ mod do_stream {
             .unwrap()
             .await;
 
-        // aimux connects before `do_stream` returns (RFC-0028: a connect
-        // failure is the call's error, not an in-stream error part), where
-        // upstream connects inside the stream; either way the caller gets the
-        // constructor's error and the audio stream is cancelled (dropped).
+        // Connection failures are returned by `do_stream` (RFC-0028).
         let error = match result {
             Ok(result) => collect(result.stream).await.unwrap_err(),
             Err(error) => error,
@@ -1155,7 +1137,6 @@ mod do_stream {
         let result = model
             .do_stream(
                 aimux_provider::transcription_model::TranscriptionStreamOptions {
-                    // lowercase scheme + lowercase header key, both case-insensitive
                     headers: Some(HashMap::from([(
                         "authorization".to_string(),
                         "bearer per-call-key".to_string(),
@@ -1272,7 +1253,6 @@ mod do_stream {
         let ws = web_socket.instance(0);
         wait_until(|| !ws.sent().is_empty()).await;
 
-        // `stream.cancel()`: the stream is dropped.
         drop(result.stream);
         tokio::task::yield_now().await;
 
@@ -1281,25 +1261,7 @@ mod do_stream {
     }
 }
 
-// ── Older ports (previously `tests/openai_transcription_test.rs`) ──
-//
-// Rust translation of the OpenAI transcription (STT) model tests.
-//
-// Source: `reference/ai/packages/openai/src/transcription/openai-transcription-model.test.ts`
-//
-// Each test spins up a `wiremock` mock server, configures a JSON response,
-// creates an `OpenAITranscriptionModel` pointing at the mock, calls
-// `do_generate`, and asserts on the multipart request body / headers / result.
-//
-// The TS tests inject a custom `currentDate` via `_internal` for timestamp
-// assertions. The Rust model always uses `Utc::now()`; the timestamp tests
-// therefore verify that a timestamp is present and that `model_id` matches,
-// rather than asserting an exact timestamp value.
-//
-// The TS `doStream` tests are translated in
-// `openai_transcription_stream_test.rs` (RFC-0028: local WebSocket server)
-// and `openai_realtime_ws_replay_test.rs` (offline, through the provider's
-// `web_socket` connector).
+// @ai-sdk/openai@4.0.83 src/transcription/openai-transcription-model.test.ts
 
 mod older_transcription {
     use std::collections::HashMap;
@@ -1312,8 +1274,6 @@ mod older_transcription {
     use aimux_provider::error::AiMuxError;
     use aimux_provider::provider::Provider;
     use aimux_provider::transcription_model::{AudioInput, TranscriptionCallOptions};
-
-    // ── helpers ─────────────────────────────────────────────────────────────────
 
     /// Mock audio data (same as TS `audioData` — just some bytes).
     fn mock_audio_data() -> Vec<u8> {
@@ -1366,8 +1326,6 @@ mod older_transcription {
         let body_str = String::from_utf8_lossy(body);
         let mut form = HashMap::new();
 
-        // The first line is the boundary with -- prefix.
-        // Find the boundary.
         let boundary = body_str
             .lines()
             .next()
@@ -1377,19 +1335,16 @@ mod older_transcription {
             return form;
         }
 
-        // Split on the boundary.
         for part in body_str.split(boundary) {
             let part = part.trim_matches(|c| c == '\r' || c == '\n' || c == '-');
             if part.is_empty() || part == "--" {
                 continue;
             }
 
-            // Each part has headers and a body separated by \r\n\r\n.
             if let Some(header_end) = part.find("\r\n\r\n") {
                 let headers = &part[..header_end];
                 let value = &part[header_end + 4..];
 
-                // Extract the field name from Content-Disposition.
                 if let Some(name_start) = headers.find("name=\"") {
                     let name_start = name_start + 6;
                     if let Some(name_end) = headers[name_start..].find('"') {
@@ -1420,11 +1375,6 @@ mod older_transcription {
             "usage": {"type": "duration", "seconds": 37}
         })
     }
-
-    // ════════════════════════════════════════════════════════════════════════════
-    // doGenerate
-    // (openai-transcription-model.test.ts → describe('doGenerate'))
-    // ════════════════════════════════════════════════════════════════════════════
 
     mod do_generate {
         use super::*;
@@ -1861,22 +1811,6 @@ mod older_transcription {
     }
 }
 
-// ── Older ports (previously `tests/openai_transcription_stream_test.rs`) ──
-//
-// Realtime transcription streaming tests (RFC-0028 Phase 1).
-//
-// Each test spins up a local WebSocket server (tokio-tungstenite `accept_hdr_async`),
-// plays the OpenAI realtime endpoint's role (consume `session.update` /
-// `input_audio_buffer.append` / `commit`, emit `transcription.delta` /
-// `completed` events), and asserts on the `TranscriptionStreamPart` sequence
-// produced by `do_stream`.
-//
-// These replace the TS mock-WebSocket tests that
-// `openai_transcription_test.rs` omitted ("not practical to translate" —
-// they became practical with RFC-0028's WebSocket infrastructure). The
-// provider is built with `create_openai`, whose base URL also names the
-// realtime endpoint (`ws://` for an `http://` base URL).
-
 #[cfg(feature = "realtime")]
 mod older_transcription_stream {
     use std::time::Duration;
@@ -1895,8 +1829,6 @@ mod older_transcription_stream {
         TranscriptionStreamPart,
     };
 
-    // ── helpers ─────────────────────────────────────────────────────────────────
-
     /// A local WebSocket "OpenAI realtime" server. Handshake + `session.update`
     /// ack, then run the scripted behavior.
     struct RealtimeServer {
@@ -1909,7 +1841,6 @@ mod older_transcription_stream {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let port = listener.local_addr().unwrap().port();
             tokio::spawn(async move {
-                // Accept a single connection (tests make one).
                 let (stream, _) = listener.accept().await.unwrap();
                 let mut ws = accept_realtime(stream).await;
                 serve(&mut ws).await;
@@ -1926,7 +1857,6 @@ mod older_transcription_stream {
     /// ack it, collect audio appends until commit, then emit delta + completed,
     /// and finally assert the client closes with code 1000.
     async fn serve(ws: &mut tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>) {
-        // 1. Read session.update, capture the model + format from it.
         let mut session_model = String::new();
         let mut format_type = String::new();
         if let Some(Ok(Message::Text(text))) = ws.next().await {
@@ -1957,7 +1887,6 @@ mod older_transcription_stream {
         }
         let _ = (&session_model, &format_type);
 
-        // 2. Collect audio appends until commit.
         let mut appended: Vec<String> = Vec::new();
         loop {
             match ws.next().await {
@@ -1979,7 +1908,6 @@ mod older_transcription_stream {
             "client must append at least one audio chunk"
         );
 
-        // 3. Emit transcript deltas + completed (the shape OpenAI sends).
         ws.send(Message::Text(
         r#"{"type":"conversation.item.input_audio_transcription.delta","item_id":"item-1","delta":"Hello"}"#.to_string(),
     ))
@@ -1996,7 +1924,6 @@ mod older_transcription_stream {
     .await
     .unwrap();
 
-        // 4. Expect the client to close with code 1000 (normal).
         match ws.next().await {
             Some(Ok(Message::Close(frame))) => {
                 let code = frame.map(|f| u16::from(f.code));
@@ -2014,7 +1941,10 @@ mod older_transcription_stream {
         stream: tokio::net::TcpStream,
     ) -> tokio_tungstenite::WebSocketStream<tokio::net::TcpStream> {
         use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
-        #[allow(clippy::result_large_err)]
+        #[allow(
+            clippy::result_large_err,
+            reason = "tungstenite requires the handshake error to contain an HTTP response"
+        )]
         let handshake = |request: &Request, mut response: Response| {
             let offered = request
                 .headers()
@@ -2081,8 +2011,6 @@ mod older_transcription_stream {
         out
     }
 
-    // ── tests ───────────────────────────────────────────────────────────────────
-
     /// partial: `should stream gpt-realtime-whisper using OpenAI realtime transcription`; full port in src/openai/tests/transcription/transcription_model.rs.
     /// Happy path: connect → session.update → appends → commit → deltas →
     /// completed → final + finish → client close(1000).
@@ -2105,7 +2033,6 @@ mod older_transcription_stream {
             .expect("do_stream should connect");
         let parts = collect(result).await;
 
-        // StreamStart + 2 deltas + final + finish.
         assert_eq!(parts.len(), 5, "parts: {parts:?}");
 
         assert!(matches!(
@@ -2160,8 +2087,6 @@ mod older_transcription_stream {
             .and_then(|r| r.body.as_ref())
             .expect("request body snapshot");
         let v: serde_json::Value = serde_json::from_str(body).unwrap();
-        // B1 regression guard: model in audio.input.transcription.model (not URL),
-        // turn_detection nested under audio.input, format carries the rate.
         assert_eq!(v["type"], "session.update");
         assert_eq!(
             v["session"]["audio"]["input"]["transcription"]["model"],
@@ -2179,7 +2104,6 @@ mod older_transcription_stream {
     /// Binary audio chunks are base64-encoded in the append messages.
     #[tokio::test]
     async fn stream_audio_chunks_are_base64() {
-        // Server variant that asserts the base64 payload.
         struct AssertBase64Server;
         let _ = AssertBase64Server;
 
@@ -2188,15 +2112,12 @@ mod older_transcription_stream {
         tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
             let mut ws = accept_realtime(stream).await;
-            // session.update
             let _ = ws.next().await;
-            // first append — verify base64 of [1,2,3]
             if let Some(Ok(Message::Text(text))) = ws.next().await {
                 let v: serde_json::Value = serde_json::from_str(&text).unwrap();
                 assert_eq!(v["type"], "input_audio_buffer.append");
                 assert_eq!(v["audio"], "AQID", "binary [1,2,3] must arrive as base64");
             }
-            // second append — Base64 chunk passes through verbatim
             if let Some(Ok(Message::Text(text))) = ws.next().await {
                 let v: serde_json::Value = serde_json::from_str(&text).unwrap();
                 assert_eq!(
@@ -2204,16 +2125,14 @@ mod older_transcription_stream {
                     "base64 chunk must pass through as-is"
                 );
             }
-            // commit
             let _ = ws.next().await;
-            // complete the session so the client closes cleanly
             ws.send(Message::Text(
             r#"{"type":"conversation.item.input_audio_transcription.completed","item_id":"i","transcript":"x"}"#
                 .to_string(),
         ))
         .await
         .unwrap();
-            let _ = ws.next().await; // close
+            let _ = ws.next().await;
         });
 
         let model = realtime_model(&format!("http://127.0.0.1:{port}"));
@@ -2230,7 +2149,6 @@ mod older_transcription_stream {
             .await
             .unwrap();
         let parts = collect(result).await;
-        // StreamStart + final + finish (no deltas in this server script).
         assert_eq!(parts.len(), 3, "parts: {parts:?}");
     }
 
@@ -2245,9 +2163,7 @@ mod older_transcription_stream {
         tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
             let mut ws = accept_realtime(stream).await;
-            let _ = ws.next().await; // session.update
-            // Hold the connection open (drain client messages without acting) so
-            // the abort — not a server-side disconnect — is what ends the session.
+            let _ = ws.next().await;
             while let Some(_msg) = ws.next().await {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
@@ -2261,7 +2177,6 @@ mod older_transcription_stream {
             .expect("the OpenAI transcription model streams")
             .await
             .unwrap();
-        // Abort shortly after the stream starts.
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(100)).await;
             abort.abort();
@@ -2271,7 +2186,7 @@ mod older_transcription_stream {
             parts
                 .iter()
                 .any(|p| matches!(p, Err(AiMuxError::Aborted(_)))),
-            "expected Aborted in parts: {parts:?}"
+            "caller cancellation must abort the open WebSocket, got {parts:?}"
         );
     }
 
@@ -2297,7 +2212,6 @@ mod older_transcription_stream {
     /// clear connect error, not an in-stream error part (#118).
     #[tokio::test]
     async fn stream_connect_failure_errors() {
-        // Port 1 is never listening on loopback: TCP refuses immediately.
         let provider = openai_at("http://127.0.0.1:1".to_string(), "k");
         let model = provider.transcription("gpt-realtime-whisper");
 
@@ -2322,13 +2236,10 @@ mod older_transcription_stream {
     /// timeout and not an IO error (#118).
     #[tokio::test]
     async fn stream_abort_during_connect() {
-        // A black-hole server: accepts TCP but never completes the WS handshake,
-        // so `connect_async` pends and only the abort can end the connect phase.
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
-            // Hold the socket open without writing the 101 response.
             let _hold = stream;
             std::future::pending::<()>().await;
         });
@@ -2349,7 +2260,6 @@ mod older_transcription_stream {
             .expect("the OpenAI transcription model streams")
             .await
             .unwrap_err();
-        // Abort semantics exactly: distinct from timeout and from IO failure.
         assert!(
             matches!(err, AiMuxError::Aborted(_)),
             "connect-phase abort must surface Aborted, got {err:?}"
@@ -2364,7 +2274,6 @@ mod older_transcription_stream {
     /// failure (#118).
     #[tokio::test]
     async fn stream_connect_timeout_fires() {
-        // Accepts TCP but never answers the WS handshake — connect pends.
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
@@ -2422,9 +2331,6 @@ mod older_transcription_stream {
         tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
             let mut ws = accept_realtime(stream).await;
-            // Read session.update, then send NOTHING but KEEP the socket alive
-            // (drain client appends) well past the client's 500ms first-chunk
-            // deadline — the timeout must fire before any disconnect could.
             let _ = ws.next().await;
             while let Ok(Some(_)) = tokio::time::timeout(Duration::from_secs(2), ws.next()).await {}
         });
@@ -2443,8 +2349,6 @@ mod older_transcription_stream {
             headers: None,
             include_raw_chunks: false,
             timeout: Some(aimux_provider::options::TimeoutConfiguration {
-                // first_chunk covers connect + session ack; 500ms is generous on
-                // loopback but far below the server's 2s hold.
                 first_chunk_ms: Some(500),
                 total_ms: None,
                 step_ms: None,
@@ -2462,7 +2366,7 @@ mod older_transcription_stream {
             .any(|p| matches!(p, Err(AiMuxError::Timeout(_))));
         assert!(
             timed_out,
-            "expected a Timeout error against a silent server; got: {parts:?}"
+            "the first chunk must time out before the silent server closes, got {parts:?}"
         );
     }
 
@@ -2477,14 +2381,13 @@ mod older_transcription_stream {
         tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
             let mut ws = accept_realtime(stream).await;
-            let _ = ws.next().await; // session.update
+            let _ = ws.next().await;
             ws.send(Message::Text(
             r#"{"type":"error","error":{"message":"insufficient quota for realtime transcription","type":"insufficient_quota"}}"#
                 .to_string(),
         ))
         .await
         .unwrap();
-            // The client closes(1000) after surfacing the error.
             let _ = ws.next().await;
         });
 
@@ -2496,7 +2399,6 @@ mod older_transcription_stream {
             .unwrap();
         let parts = collect(result).await;
 
-        // StreamStart then the terminal error — nothing after it.
         assert_eq!(parts.len(), 2, "parts: {parts:?}");
         assert!(matches!(
             &parts[0],
@@ -2531,8 +2433,7 @@ mod older_transcription_stream {
         tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
             let mut ws = accept_realtime(stream).await;
-            let _ = ws.next().await; // session.update
-            // Server-initiated abnormal close: code 1011 + a human reason.
+            let _ = ws.next().await;
             let frame = WsCloseFrame {
                 code: CloseCode::Error,
                 reason: std::borrow::Cow::Borrowed("server overloaded"),
@@ -2540,7 +2441,6 @@ mod older_transcription_stream {
             ws.send(Message::Frame(Frame::close(Some(frame))))
                 .await
                 .unwrap();
-            // Drain until the client side tears down.
             let _ = ws.next().await;
         });
 
@@ -2580,14 +2480,10 @@ mod older_transcription_stream {
         tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
             let mut ws = accept_realtime(stream).await;
-            let _ = ws.next().await; // session.update
-            // One event so the stream is established and alive…
+            let _ = ws.next().await;
             ws.send(Message::Text(r#"{"type":"session.created"}"#.to_string()))
                 .await
                 .unwrap();
-            // …then total silence while KEEPING the socket open (drain client
-            // messages for 2s, far past the 400ms idle window) — the idle timer,
-            // not a disconnect, must end the session.
             while let Ok(Some(_)) = tokio::time::timeout(Duration::from_secs(2), ws.next()).await {}
         });
 
@@ -2623,7 +2519,7 @@ mod older_transcription_stream {
             Err(AiMuxError::Timeout(msg)) => {
                 assert_eq!(
                     msg, "websocket chunk idle timeout",
-                    "chunk-idle must fire with its own message"
+                    "the idle timeout must expire while the WebSocket is still open"
                 );
                 assert!(
                     !msg.contains("total"),
@@ -2644,16 +2540,14 @@ mod older_transcription_stream {
         tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
             let mut ws = accept_realtime(stream).await;
-            let _ = ws.next().await; // session.update
-            // Keep the stream visibly alive: a delta every 100ms for 2s — well
-            // inside the 300ms chunk window, well past the 700ms total deadline.
+            let _ = ws.next().await;
             for i in 0..20 {
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 let event = format!(
                     r#"{{"type":"conversation.item.input_audio_transcription.delta","item_id":"i","delta":"{i}"}}"#
                 );
                 if ws.send(Message::Text(event)).await.is_err() {
-                    break; // client tore down after the total timeout
+                    break;
                 }
             }
         });
@@ -2685,14 +2579,13 @@ mod older_transcription_stream {
             .unwrap();
         let parts = collect(result).await;
 
-        // StreamStart + several deltas (alive stream) + the terminal total error.
         let deltas = parts
             .iter()
             .filter(|p| matches!(p, Ok(TranscriptionStreamPart::TranscriptDelta { .. })))
             .count();
         assert!(
             deltas >= 2,
-            "stream must be alive pre-timeout; parts: {parts:?}"
+            "deltas must arrive before the total timeout, got {parts:?}"
         );
         let last = parts.last().expect("must end with an error part");
         match last {
@@ -2711,17 +2604,7 @@ mod older_transcription_stream {
     }
 }
 
-// ── Older ports (previously `tests/openai_realtime_ws_replay_test.rs`) ──
-//
-// Offline replay of the OpenAI realtime transcription WebSocket path
-// (RFC-0028 §3.2), driven through the connector that
-// `OpenAITranscriptionModel::with_web_socket` installs.
-//
-// `OpenAIProviderSettings::web_socket` carries a custom [`WsConnector`] that
-// never touches the network: it pairs the client with an in-process server
-// over an in-memory duplex pipe. The server records every frame the client
-// sends and replays the server events in
-// `fixtures/openai_realtime_transcription.json` once the audio is committed.
+// RFC-0028 §3.2
 
 #[cfg(feature = "realtime")]
 mod older_realtime_ws_replay {
@@ -2857,7 +2740,6 @@ mod older_realtime_ws_replay {
             .collect()
             .await;
 
-        // Transcript events, mapped from the replayed server events.
         let deltas: Vec<&str> = parts
             .iter()
             .filter_map(|part| match part {
@@ -2883,9 +2765,6 @@ mod older_realtime_ws_replay {
             Some(TranscriptionStreamPart::StreamStart { .. })
         ));
 
-        // The injected connector carried the session: exactly one connect, to
-        // the realtime URL derived from the base URL, with the credential.
-        // The client closes the long-lived session after `completed` (B2).
         for _ in 0..100 {
             if seen.lock().unwrap().closed {
                 break;
@@ -2897,9 +2776,8 @@ mod older_realtime_ws_replay {
         assert_eq!(seen.connects.len(), 1, "with_web_socket connector not used");
         let (url, headers, subprotocols) = &seen.connects[0];
         assert_eq!(url, "wss://replay.invalid/v1/realtime?intent=transcription");
-        // The key rides the `openai-insecure-api-key` subprotocol and the
-        // Authorization header is dropped: OpenAI rejects a handshake that sends
-        // both (`transcription/openai-transcription-model.ts:620-652`).
+        // OpenAI rejects simultaneous subprotocol and header authentication
+        // (transcription/openai-transcription-model.ts:620-652).
         assert_eq!(
             subprotocols,
             &["realtime", "openai-insecure-api-key.sk-replay-test"]
@@ -2910,7 +2788,6 @@ mod older_realtime_ws_replay {
                 .any(|(name, _)| name.eq_ignore_ascii_case("authorization"))
         );
 
-        // Frames the server saw: session.update, two appends, commit.
         let types: Vec<&str> = seen
             .frames
             .iter()

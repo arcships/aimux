@@ -140,6 +140,8 @@ pub fn normalize(type_defs: &Value) -> Result<Model> {
     Ok(normalize_with_schemas(type_defs)?.0)
 }
 
+/// A numbered schemars definition shares its base name only for equivalent wire schemas.
+/// Input and output names differ if any reachable schema differs, including recursive ones.
 pub(crate) fn contract_names(type_defs: &Value) -> Result<BTreeMap<String, String>> {
     let input = type_defs["input"]
         .as_object()
@@ -161,8 +163,6 @@ pub(crate) fn contract_names(type_defs: &Value) -> Result<BTreeMap<String, Strin
             );
         }
     }
-    // Schemars numbers distinct Rust identities even when their wire shapes agree.
-    // Merge only numbered siblings, and repeat because their references may merge too.
     loop {
         let mut changed = false;
         for (direction, defs) in [("input", input), ("output", output)] {
@@ -190,7 +190,6 @@ pub(crate) fn contract_names(type_defs: &Value) -> Result<BTreeMap<String, Strin
             break;
         }
     }
-    // A split propagates through references, including recursive definitions.
     loop {
         let mut changed = false;
         for (name, schema) in input {
@@ -326,11 +325,11 @@ pub(crate) fn schema_definitions(
     Ok(schemas)
 }
 
+/// Inlines primitive and collection roots named with a leading underscore.
 pub(crate) fn root_schema(definitions: &BTreeMap<String, Value>, name: &str) -> Result<Value> {
     if !name.starts_with('_') {
         return Ok(json!({"$ref": format!("../types/{name}.json")}));
     }
-    // Primitive and collection operation roots are inline, rather than public aliases.
     let mut schema = definitions[name].clone();
     let relative = definitions
         .keys()
@@ -582,7 +581,6 @@ impl Normalizer {
             if parts.is_empty() {
                 return Err(Self::fail(name, pointer, "empty intersection"));
             }
-            // Distribute an object tag across an internally tagged union.
             if parts.len() == 2
                 && parts[1]["type"] == "object"
                 && let Some(variants) = parts[0]["oneOf"].as_array()
@@ -852,6 +850,7 @@ impl Normalizer {
         Ok(())
     }
 
+    /// A codec with no schema constraints accepts JSON. Unit values use nullable JSON for `null`.
     fn ty(&mut self, schema: &Value, name: &str, pointer: &str) -> Result<Ty> {
         if schema == true {
             return Ok(Ty::Json);
@@ -893,7 +892,6 @@ impl Normalizer {
             };
             let mut inner = object.clone();
             inner.remove("x-aimux-codec");
-            // An extension on an unconstrained Value schema is still explicitly JSON.
             if inner
                 .keys()
                 .all(|key| ["description", "default", "title"].contains(&key.as_str()))
@@ -1026,7 +1024,6 @@ impl Normalizer {
                 )?)))
             }
             Some("object") if pointer != "#" => self.lift(schema, name, pointer),
-            // Unit has only null inhabitants; Nullable<Json> is the IR's null-capable primitive.
             Some("null") => Ok(Ty::Nullable(Box::new(Ty::Json))),
             _ => Err(Self::fail(name, pointer, "unrepresentable schema")),
         }

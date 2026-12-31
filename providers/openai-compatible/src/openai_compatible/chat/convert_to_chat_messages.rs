@@ -95,9 +95,8 @@ fn convert_message(
                 _ => None,
             })
             .map(|(tool_call_id, output, provider_options)| {
-                // convert-to-openai-compatible-chat-messages.ts:284-321: a
-                // `content` output is an array of content parts only when
-                // the provider supports multi-part tool content.
+                // Tool results use arrays only with multipart content support.
+                // @ai-sdk/openai-compatible@3.0.62 src/chat/convert-to-openai-compatible-chat-messages.ts:284-321
                 aimux_provider_utils::warn_tool_result_error_flag(output, warnings);
                 let content = match output {
                     ToolResultOutput::Content { value, .. }
@@ -197,8 +196,8 @@ fn convert_file_part(file: &FilePart, provider_name: &str) -> Result<Value, AiMu
             data: FileBytes::Base64(data),
         } => file_part(file, FileSource::Base64(data))?,
         FileData::Url { url, .. } => file_part(file, FileSource::Url(url))?,
-        // An uploaded file: the provider-specific id of the reference
-        // (convert-to-openai-compatible-chat-messages.ts:49-62).
+        // Uploaded files use the provider-specific file ID.
+        // @ai-sdk/openai-compatible@3.0.62 src/chat/convert-to-openai-compatible-chat-messages.ts:49-62
         FileData::Reference { reference } => json!({
             "type": "file",
             "file": {
@@ -208,8 +207,8 @@ fn convert_file_part(file: &FilePart, provider_name: &str) -> Result<Value, AiMu
                 )?,
             }
         }),
-        // Inline text files become text content; other media are rejected
-        // (convert-to-openai-compatible-chat-messages.ts:65-75).
+        // Inline file text requires a text media type.
+        // @ai-sdk/openai-compatible@3.0.62 src/chat/convert-to-openai-compatible-chat-messages.ts:65-75
         FileData::Text { text } if get_top_level_media_type(file.media_type.as_str()) == "text" => {
             json!({ "type": "text", "text": text })
         }
@@ -293,6 +292,7 @@ fn file_part(part: &FilePart, source: FileSource<'_>) -> Result<Value, AiMuxErro
     }
 }
 
+/// Assistant messages omit media and provider-executed results.
 fn convert_assistant_message(
     content: &[AssistantPart],
     spec: &MessageSpec<'_>,
@@ -344,8 +344,6 @@ fn convert_assistant_message(
                 }
                 tool_calls.push(call);
             }
-            // Provider-executed results and media have no assistant-content
-            // form on this wire.
             _ => {}
         }
     }
@@ -369,7 +367,7 @@ fn convert_assistant_message(
     Value::Object(wire)
 }
 
-// String(value), as used by the compatible package for thought signatures.
+/// Converts a thought signature using JavaScript `String(value)` semantics.
 fn signature_string(value: &Value) -> String {
     match value {
         Value::String(value) => value.clone(),

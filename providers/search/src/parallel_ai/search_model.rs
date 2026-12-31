@@ -59,7 +59,6 @@ fn map_results(entries: Vec<ParallelAiResult>) -> Vec<SearchResultItem> {
         .map(|r| SearchResultItem {
             title: r.title,
             url: r.url,
-            // Join excerpt snippets into a single content string.
             content: if r.excerpts.is_empty() {
                 None
             } else {

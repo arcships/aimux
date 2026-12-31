@@ -367,14 +367,8 @@ async fn evaluates_boolean_alongside_choice_and_score_using_s() {
     }
 }
 
-// ── Older ports (previously `tests/anthropic_evaluation_test.rs`) ──
-//
-// `decision_model` on the Anthropic provider: upstream's `evaluationModel`
-// (`@ai-sdk/anthropic@4.0.71 src/anthropic-provider.ts:212-216`), an
-// `EvaluationLanguageModel` over the Messages model, which the registry's
-// decision lookup falls back to (`ai@7.0.128
-// src/registry/provider-registry.ts:447-461`). Upstream has no test for it;
-// these pin the provider string and one decision through the Messages API.
+// `evaluationModel` uses Messages (@ai-sdk/anthropic@4.0.71 src/anthropic-provider.ts:212-216,
+// ai@7.0.128 src/registry/provider-registry.ts:447-461).
 
 mod older_evaluation {
 

@@ -111,6 +111,7 @@ fn rounding_error(decimals: Option<u32>) -> Result<f64, AiMuxError> {
 /// maximal probability, scores within the rubric and equal to the
 /// distribution's mean, probabilities in `[0, 1]` and summing to 1, each
 /// within the declared rounding.
+/// A refusal is valid for any question type.
 ///
 /// # Errors
 ///
@@ -129,7 +130,6 @@ pub fn validate_decision_answers(
         ));
     }
     for (id, question) in questions {
-        // A refusal is valid for any question type.
         if matches!(answers[id], DecisionAnswer::Refusal) {
             continue;
         }

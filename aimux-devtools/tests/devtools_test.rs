@@ -440,7 +440,6 @@ async fn concurrent_devtools_scopes_are_isolated_and_clean_active_sessions() {
 
 #[tokio::test]
 async fn stream_error_outcomes_and_usage_preservation_via_recorder_observer() {
-    // 1. Provider StreamPart::Error followed by trailing Finish preserves usage.
     {
         let ring = Arc::new(RingRecorder::new());
         let devtools = Devtools::builder().recorder(ring.clone()).build();
@@ -469,7 +468,6 @@ async fn stream_error_outcomes_and_usage_preservation_via_recorder_observer() {
         assert_eq!(recs[0].outcome.usage.as_ref().unwrap()["outputTokens"], 15);
     }
 
-    // 2. Provider StreamPart::Error followed by early consumer drop flushes Error (not Cancelled).
     {
         let ring = Arc::new(RingRecorder::new());
         let devtools = Devtools::builder().recorder(ring.clone()).build();
@@ -510,7 +508,6 @@ async fn stream_error_outcomes_and_usage_preservation_via_recorder_observer() {
         );
     }
 
-    // 3. Recoverable JsonParse stream error followed by Finish preserves usage.
     {
         let ring = Arc::new(RingRecorder::new());
         let devtools = Devtools::builder().recorder(ring.clone()).build();
@@ -528,7 +525,6 @@ async fn stream_error_outcomes_and_usage_preservation_via_recorder_observer() {
         assert_eq!(recs[0].outcome.usage.as_ref().unwrap()["inputTokens"], 21);
     }
 
-    // 4. Unrecoverable transport Err records Error.
     {
         let ring = Arc::new(RingRecorder::new());
         let devtools = Devtools::builder().recorder(ring.clone()).build();
@@ -543,7 +539,6 @@ async fn stream_error_outcomes_and_usage_preservation_via_recorder_observer() {
         assert_eq!(recs[0].outcome.status, OutcomeStatus::Error);
     }
 
-    // 5. Abort signal yields TextStreamPart::Abort -> Cancelled.
     {
         let ring = Arc::new(RingRecorder::new());
         let devtools = Devtools::builder().recorder(ring.clone()).build();
@@ -561,7 +556,6 @@ async fn stream_error_outcomes_and_usage_preservation_via_recorder_observer() {
         };
         let scope = CallScope::new(vec![devtools.observer(), waiter]);
         let mut res = scope.scope(stream_text(&model, "hi", opts)).await.unwrap();
-        // Pull Start first, then abort before provider error finishes.
         let first = res.stream.next().await.unwrap().unwrap();
         assert!(matches!(first, TextStreamPart::Start {}));
         signal.abort();
@@ -573,7 +567,6 @@ async fn stream_error_outcomes_and_usage_preservation_via_recorder_observer() {
         assert_eq!(recs[0].outcome.status, OutcomeStatus::Cancelled);
     }
 
-    // 6. Early consumer drop mid-stream yields Cancelled once pump releases DiagnosticScope.
     {
         let ring = Arc::new(RingRecorder::new());
         let devtools = Devtools::builder().recorder(ring.clone()).build();
@@ -667,7 +660,6 @@ async fn panic_unwind_cleans_active_sessions_and_never_marks_complete() {
         "panic unwind must never fabricate OutcomeStatus::Incomplete / complete=true"
     );
 
-    // Also test consumer panic unwind while holding an active StreamTextResult.
     let model_stream = MockLanguageModel::with_stream(StreamBehavior::ProviderErrorThenHang);
     let closed = Arc::new(tokio::sync::Notify::new());
     let count = Arc::new(AtomicUsize::new(0));
@@ -872,7 +864,6 @@ async fn concurrent_calls_under_single_raw_diagnostic_scope_get_distinct_call_id
     assert!(recs.iter().all(|r| r.complete && r.exchanges.len() == 1));
     assert!(devtools.active_sessions().is_empty());
 
-    // After both concurrent calls close, a subsequent serial call can reclaim the outer call_id.
     let serial_model = MockLanguageModel::simple("mock.serial", "m-serial");
     let serial_res = DiagnosticScope::scope(
         Some(raw_outer),
@@ -884,7 +875,11 @@ async fn concurrent_calls_under_single_raw_diagnostic_scope_get_distinct_call_id
     )
     .await
     .unwrap();
-    assert_eq!(serial_res.final_step().call_id, "shared-raw-id");
+    assert_eq!(
+        serial_res.final_step().call_id,
+        "shared-raw-id",
+        "the outer call ID becomes available once both concurrent calls close"
+    );
     assert!(ring.inconsistent_call_ids().is_empty());
     assert!(devtools.active_sessions().is_empty());
 }

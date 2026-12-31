@@ -18,7 +18,7 @@ pub const MAX_ID3_TAG_BYTES: usize = 128 * 1024;
 const DEFAULT_SNIFF_BYTES: usize = 18;
 const MAX_SIGNATURE_BYTES: usize = 12;
 
-// -1 marks a variable byte. Order is significant for overlapping containers.
+const ANY_BYTE: i16 = -1;
 const SIGNATURES: &[(&str, &[i16])] = &[
     ("image/gif", &[0x47, 0x49, 0x46, 0x38, 0x37, 0x61]),
     ("image/gif", &[0x47, 0x49, 0x46, 0x38, 0x39, 0x61]),
@@ -27,19 +27,28 @@ const SIGNATURES: &[(&str, &[i16])] = &[
     (
         "image/webp",
         &[
-            0x52, 0x49, 0x46, 0x46, -1, -1, -1, -1, 0x57, 0x45, 0x42, 0x50,
+            0x52, 0x49, 0x46, 0x46, ANY_BYTE, ANY_BYTE, ANY_BYTE, ANY_BYTE, 0x57, 0x45, 0x42, 0x50,
         ],
     ),
-    ("image/bmp", &[0x42, 0x4d, -1, -1, -1, -1, 0, 0, 0, 0]),
+    (
+        "image/bmp",
+        &[
+            0x42, 0x4d, ANY_BYTE, ANY_BYTE, ANY_BYTE, ANY_BYTE, 0, 0, 0, 0,
+        ],
+    ),
     ("image/tiff", &[0x49, 0x49, 0x2a, 0]),
     ("image/tiff", &[0x4d, 0x4d, 0, 0x2a]),
     (
         "image/avif",
-        &[0, 0, 0, -1, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66],
+        &[
+            0, 0, 0, ANY_BYTE, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66,
+        ],
     ),
     (
         "image/heic",
-        &[0, 0, 0, -1, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63],
+        &[
+            0, 0, 0, ANY_BYTE, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63,
+        ],
     ),
     ("application/pdf", &[0x25, 0x50, 0x44, 0x46]),
     ("audio/aac", &[0xff, 0xf0]),
@@ -55,21 +64,21 @@ const SIGNATURES: &[(&str, &[i16])] = &[
     (
         "audio/wav",
         &[
-            0x52, 0x49, 0x46, 0x46, -1, -1, -1, -1, 0x57, 0x41, 0x56, 0x45,
+            0x52, 0x49, 0x46, 0x46, ANY_BYTE, ANY_BYTE, ANY_BYTE, ANY_BYTE, 0x57, 0x41, 0x56, 0x45,
         ],
     ),
     ("audio/ogg", &[0x4f, 0x67, 0x67, 0x53]),
     ("audio/flac", &[0x66, 0x4c, 0x61, 0x43]),
     ("audio/aac", &[0x40, 0x15, 0, 0]),
     ("audio/webm", &[0x1a, 0x45, 0xdf, 0xa3]),
-    ("video/mp4", &[0, 0, 0, -1, 0x66, 0x74, 0x79, 0x70]),
+    ("video/mp4", &[0, 0, 0, ANY_BYTE, 0x66, 0x74, 0x79, 0x70]),
     ("video/webm", &[0x1a, 0x45, 0xdf, 0xa3]),
     (
         "video/quicktime",
         &[0, 0, 0, 0x14, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74],
     ),
     ("video/x-msvideo", &[0x52, 0x49, 0x46, 0x46]),
-    ("audio/mp4", &[0, 0, 0, -1, 0x66, 0x74, 0x79, 0x70]),
+    ("audio/mp4", &[0, 0, 0, ANY_BYTE, 0x66, 0x74, 0x79, 0x70]),
 ];
 
 fn decode_prefix(data: MediaTypeData<'_>, max_bytes: usize) -> Result<Cow<'_, [u8]>, AiMuxError> {
@@ -79,7 +88,6 @@ fn decode_prefix(data: MediaTypeData<'_>, max_bytes: usize) -> Result<Cow<'_, [u
         }
         MediaTypeData::Base64(data) => data,
     };
-    // Only the first base64 quanta that cover `max_bytes` are decoded.
     let mut bytes =
         crate::uint8_utils::forgiving_decode(data.encode_utf16().take(max_bytes.div_ceil(3) * 4))
             .map_err(|_| AiMuxError::invalid_argument("invalid base64 data"))?;
@@ -88,6 +96,7 @@ fn decode_prefix(data: MediaTypeData<'_>, max_bytes: usize) -> Result<Cow<'_, [u
 }
 
 /// Detect a known media type, optionally restricted to its top-level segment.
+/// The first matching signature wins when formats share a prefix.
 ///
 /// # Errors
 /// Returns an error if the inspected base64 prefix is malformed.
@@ -121,7 +130,7 @@ pub fn detect_media_type(
             && prefix
                 .iter()
                 .zip(bytes)
-                .all(|(&expected, &actual)| expected == -1 || expected == i16::from(actual)))
+                .all(|(&expected, &actual)| expected == ANY_BYTE || expected == i16::from(actual)))
         .then_some(media_type)
     }))
 }

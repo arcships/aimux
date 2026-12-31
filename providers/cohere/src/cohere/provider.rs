@@ -199,7 +199,6 @@ impl ProviderDiscovery for CohereProvider {
     fn list_models(&self) -> BoxFuture<'_, Result<Vec<RuntimeModel>, AiMuxError>> {
         let config = self.model_config("models");
         Box::pin(async move {
-            // Cohere v2: { models: [{ name, endpoints, ... }] }
             #[derive(serde::Deserialize)]
             struct Resp {
                 #[serde(default)]

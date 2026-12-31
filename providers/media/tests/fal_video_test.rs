@@ -295,7 +295,6 @@ async fn should_require_a_response_url_from_the_queue() {
     };
     assert_eq!(message, "No response URL returned from queue endpoint");
 
-    // An empty `response_url` fails the same way (`if (!responseUrl)`).
     server.reset().await;
     Mock::given(method("POST"))
         .and(path("/fal-ai/luma-dream-machine"))
@@ -466,7 +465,6 @@ async fn should_throw_when_the_video_url_is_missing() {
     };
     assert_eq!(message, "No video URL in response");
 
-    // The top-level `url` is not read, and an empty string is not a URL.
     for body in [
         json!({ "url": "https://cdn.fal.run/video.mp4" }),
         json!({ "video": { "url": "" } }),

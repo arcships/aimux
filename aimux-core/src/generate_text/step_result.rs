@@ -59,7 +59,6 @@ impl OutputChunkTimingStats {
         let mut sorted = gaps_ms.to_vec();
         sorted.sort_by(f64::total_cmp);
         let nearest_rank = |percentile: f64| {
-            // `Math.ceil(percentile * length) - 1`
             let rank = (percentile * sorted.len() as f64).ceil() as usize;
             sorted[rank.saturating_sub(1)]
         };
@@ -276,7 +275,7 @@ impl StepResult {
                     text: reasoning.text,
                     provider_options: reasoning.provider_metadata,
                 },
-                // `data: part.file.base64` (`reasoning-output.ts:71-78`).
+                // reasoning-output.ts:71-78
                 ReasoningPart::File(file) => AssistantContentPart::ReasoningFile {
                     data: aimux_provider::content::ReasoningFilePartData::String(
                         file.file.base64().into_owned(),

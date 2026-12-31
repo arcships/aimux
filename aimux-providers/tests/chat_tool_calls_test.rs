@@ -183,12 +183,11 @@ impl Harness {
         self.collect(&mut controller)
     }
 
+    /// Excludes stream errors such as a missing finish reason from the tool parts.
     fn flush(&mut self) {
         let mut controller = TransformStreamController::new();
         let stream = self.stream.take().expect("flushed twice");
         stream.end(&mut controller);
-        // The OpenAI-compatible stream reports a missing finish reason as an
-        // error part; it is not a tool part.
         let parts: Vec<StreamPart> = controller.drain().filter_map(Result::ok).collect();
         self.parts.extend(
             parts
@@ -353,10 +352,12 @@ mod process_delta {
         assert_eq!(h.parts, vec![input_delta("call_1", "ty\": \"San")]);
         h.clear();
 
-        // Completing the JSON must not finalize before flush: a parsable
-        // buffer can still be the prefix of longer arguments.
         h.delta(cont(Some(0), " Francisco\"}")).unwrap();
-        assert_eq!(h.parts, vec![input_delta("call_1", " Francisco\"}")]);
+        assert_eq!(
+            h.parts,
+            vec![input_delta("call_1", " Francisco\"}")],
+            "Valid JSON can still be a prefix of longer arguments before flush"
+        );
         h.clear();
 
         h.flush();
@@ -689,7 +690,6 @@ mod process_delta {
 
     #[test]
     fn errors_when_function_name_is_missing() {
-        // TS covers `name: undefined` and `name: null`; both are `None`.
         let mut h = Harness::new();
 
         let result = h.delta(delta(Some(0), Some("call_1"), Some("function"), None, None));
@@ -717,11 +717,7 @@ mod process_delta {
 
     #[test]
     fn retains_continuation_arguments_for_a_blank_name() {
-        // (blank name, continuation id, continuation index)
-        let cases = [
-            ("", Some("call_1"), None), // blank name with a matching id
-            ("   ", None, Some(0)),     // whitespace name, matching index
-        ];
+        let cases = [("", Some("call_1"), None), ("   ", None, Some(0))];
         for (name, id, index) in cases {
             let mut h = Harness::new();
 
@@ -1159,7 +1155,6 @@ mod process_delta {
     fn errors_when_function_name_is_missing_from_a_new_call() {
         let mut h = Harness::new();
 
-        // `function: {}` — a function object with neither name nor arguments.
         let result = h.delta(delta(Some(0), Some("call_1"), Some("function"), None, None));
 
         assert_eq!(result, Err(MISSING_NAME.to_string()));
@@ -1196,7 +1191,6 @@ mod type_validation {
 
         assert_eq!(h.delta(custom_type()), Err(INVALID_TYPE.to_string()));
 
-        // A missing type is accepted.
         assert_eq!(h.delta(no_type()), Ok(()));
     }
 
@@ -1235,10 +1229,6 @@ mod flush {
 
 mod metadata {
     use super::*;
-
-    // The upstream `extractMetadata` / `buildToolCallProviderMetadata` hooks
-    // are the OpenAI-compatible stream's thought signatures here: the
-    // signature of the delta that starts a call is the call's metadata.
 
     #[test]
     fn includes_the_starting_delta_metadata_in_the_tool_call() {
@@ -1392,7 +1382,6 @@ mod t3_unattributable_delta_parity {
 
     fn run_case(case: &Value) {
         let name = case["name"].as_str().unwrap();
-        // Ids are generated `gen-0`, `gen-1`, ... like the recording script.
         let next_id = AtomicUsize::new(0);
         let mut h = harness(case, move || {
             format!("gen-{}", next_id.fetch_add(1, Ordering::SeqCst))

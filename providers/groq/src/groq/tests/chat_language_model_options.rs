@@ -60,7 +60,6 @@ mod groq_language_model_chat_options {
         /// upstream: @ai-sdk/groq src/groq-chat-language-model-options.test.ts › groqLanguageModelChatOptions › reasoningEffort › allows reasoningEffort to be omitted explicitly
         #[test]
         fn allows_reasoning_effort_to_be_omitted_explicitly() {
-            // `{ reasoningEffort: undefined }` is `{}` on the wire.
             let options = safe_parse(json!({})).expect("an omitted reasoningEffort is valid");
 
             assert_eq!(

@@ -131,6 +131,11 @@ pub(super) fn convert_prompt_for(
     )
 }
 
+/// Tool call IDs must be unique across the prompt for MCP result matching.
+/// For results in tool messages, part cache settings take precedence over
+/// output settings. The last part can also use message settings. A system
+/// message with tool changes and no text caches through its last change when
+/// cache control is set.
 pub(super) fn convert_prompt_with_validator(
     prompt: &LanguageModelPrompt,
     send_reasoning: bool,
@@ -139,10 +144,6 @@ pub(super) fn convert_prompt_with_validator(
     options_name: &str,
     validator: &mut CacheControlValidator,
 ) -> Result<AnthropicPromptConversion, AiMuxError> {
-    // Ids of tool calls that were executed over MCP. Their results must be sent
-    // back as `mcp_tool_result`, not as a provider-tool result block. Upstream
-    // scopes this set to one merged assistant block; scanning the whole prompt
-    // is a superset of that and is safe because tool call ids are unique.
     let mcp_tool_use_ids = collect_mcp_tool_use_ids(prompt, options_name);
 
     let mut system: Vec<Value> = Vec::new();
@@ -199,7 +200,6 @@ pub(super) fn convert_prompt_with_validator(
     }
 
     let mut has_system = false;
-    // Index of the last Anthropic message holding a non-empty user message.
     let mut last_user_message_index: Option<usize> = None;
     for (index, msg) in prompt.iter().enumerate() {
         let eff = match msg {
@@ -266,9 +266,6 @@ pub(super) fn convert_prompt_with_validator(
                             "type": "tool_reference", "name": tool_names.to_provider_tool_name(name)
                         }}));
                     }
-                    // Without a text block, the message's cache control marks
-                    // its last tool change, so the cached prefix ends where
-                    // this message ends.
                     if !emits_text
                         && !blocks.is_empty()
                         && let Some(cc) = validator.get_cache_control(
@@ -303,7 +300,7 @@ pub(super) fn convert_prompt_with_validator(
                     betas.insert(BETA_MID_CONVERSATION_SYSTEM.to_string());
                     for (blocks, clear_at, effort, changes) in converted {
                         let mut message = json!({ "role": "system", "content": blocks });
-                        // Beta order of convert-to-anthropic-prompt.ts:273-282.
+                        // Beta header order follows convert-to-anthropic-prompt.ts:273-282.
                         if changes > 0 {
                             betas.insert("mid-conversation-tool-changes-2026-07-01".into());
                         }
@@ -425,10 +422,7 @@ pub(super) fn convert_prompt_with_validator(
     }
     flush(&mut messages, &mut last, &mut acc);
 
-    // Anthropic does not allow trailing whitespace in pre-filled assistant
-    // responses. When the final message is an assistant message, trim the last
-    // text block (matching the TS SDK's `isLastBlock && isLastMessage &&
-    // isLastContentPart` trim).
+    // Anthropic rejects trailing whitespace in assistant prefills.
     if let Some(last_msg) = messages.last_mut()
         && last_msg.get("role").and_then(|r| r.as_str()) == Some("assistant")
         && let Some(content) = last_msg.get_mut("content").and_then(|c| c.as_array_mut())
@@ -441,7 +435,6 @@ pub(super) fn convert_prompt_with_validator(
 
     normalize_orphaned_callers(&mut messages, last_user_message_index, &mut warnings);
 
-    // Merge any cache_control validation warnings.
     warnings.extend(validator.take_warnings());
 
     let system_opt = has_system.then_some(system);
@@ -546,7 +539,10 @@ fn apply_cc(mut block: Value, cc: Option<Value>) -> Value {
     block
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "file parts use both part and message cache settings and warning locations"
+)]
 fn convert_file_part(
     file: &FilePart,
     betas: &mut IndexSet<String>,
@@ -683,7 +679,10 @@ fn convert_file_part(
     Ok(apply_cc(block, cc))
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "tool results use message cache settings and contribute beta headers and warnings"
+)]
 fn convert_tool_result(
     part: &ToolResultPart,
     validator: &mut CacheControlValidator,
@@ -703,8 +702,7 @@ fn convert_tool_result(
     } = part;
 
     let (content, is_error) = resolve_tool_result_output(output, betas, warnings, options_name)?;
-    // Key order as upstream: `toolset_name` sits between `tool_use_id` and
-    // `content` (convert-to-anthropic-prompt.ts:669-679).
+    // `toolset_name` precedes `content` (convert-to-anthropic-prompt.ts:669-679).
     let mut block = json!({
         "type": "tool_result",
         "tool_use_id": tool_call_id,
@@ -716,7 +714,6 @@ fn convert_tool_result(
     if is_error {
         block["is_error"] = json!(true);
     }
-    // cache_control: part ?? output ?? (is_last_part ? message).
     let cc = validator
         .get_cache_control(provider_options.as_ref(), "tool result part", true)
         .or_else(|| {
@@ -740,7 +737,10 @@ fn convert_tool_result(
     Ok(apply_cc(block, cc))
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "assistant parts share tool mappings and accumulate beta headers and cache warnings"
+)]
 fn convert_assistant_part(
     part: &AssistantPart,
     send_reasoning: bool,
@@ -902,9 +902,7 @@ fn convert_assistant_part(
                 return Ok(Some(apply_cc(block, cc)));
             }
 
-            // Anthropic requires `input` to be a JSON object. The SDK wraps any
-            // non-object (e.g. malformed JSON the model produced) in
-            // `{ "rawInvalidInput": <input> }`.
+            // Anthropic requires a JSON object for tool input.
             let input_val = if input.is_object() {
                 input.clone()
             } else {
@@ -914,10 +912,7 @@ fn convert_assistant_part(
             if let Some(toolset_name) =
                 toolset_name(toolset_names, tool_name, provider_options.as_ref())
             {
-                // A toolset member call: the `action` is the member tool
-                // name. The input goes back as it is, `action` included, and
-                // a call without one is still sent, named after the toolset
-                // (convert-to-anthropic-prompt.ts:984-1004).
+                // Toolset inputs retain `action` (convert-to-anthropic-prompt.ts:984-1004).
                 let name = match input_val.get("action").and_then(Value::as_str) {
                     Some(action) => action.to_string(),
                     None => {
@@ -953,9 +948,8 @@ fn convert_assistant_part(
             apply_cc(block, cc)
         }
 
-        // A server-side fallback boundary from a previous response; only the
-        // canonical `anthropic` key is read, where the response side writes
-        // it (convert-to-anthropic-prompt.ts:829-853).
+        // Only the `anthropic` namespace supplies fallback metadata
+        // (convert-to-anthropic-prompt.ts:829-853).
         AssistantPart::Custom(CustomPart {
             kind,
             provider_options,
@@ -992,8 +986,6 @@ fn convert_assistant_part(
         AssistantPart::ToolResult(_) => unreachable!(),
     }))
 }
-
-// ── assistant-role tool results (provider-executed) ─────────────────────────
 
 /// Collect the tool call ids that were executed over MCP.
 ///
@@ -1102,7 +1094,10 @@ fn result_error_code(value: &Value, fallback: &str) -> String {
 ///
 /// Returns no block when the part is skipped, and two for an MCP result under
 /// a provider tool name.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "result conversion needs MCP call IDs, tool names and message cache settings"
+)]
 fn convert_assistant_tool_result(
     part: &ToolResultPart,
     tool_names: &ToolNameMapping,
@@ -1228,11 +1223,8 @@ fn convert_assistant_tool_result(
             "is_error": is_error,
             "content": value,
         }));
-        // Upstream's MCP branch does not `break`, so the result also goes
-        // through the per-tool checks (convert-to-anthropic-prompt.ts:1219-1440):
-        // a provider tool name adds its typed block too, including a failed
-        // tool search, and any other name ends at the unsupported-result
-        // warning.
+        // The SDK applies provider tool checks to MCP results too
+        // (convert-to-anthropic-prompt.ts:1219-1440).
         match provider_tool_name {
             "web_fetch"
             | "web_search"
@@ -1388,8 +1380,6 @@ fn assistant_code_execution_content(
                 "error_code": result_error_code(value, "unknown"),
             }),
         ),
-        // The response side passes text-editor results through unmapped, so
-        // they are already in wire shape.
         Some(t) if t.starts_with("text_editor_code_execution") => {
             ("text_editor_code_execution_tool_result", value.clone())
         }
@@ -1423,7 +1413,6 @@ fn assistant_web_fetch_content(value: &Value, is_error: bool) -> Value {
             },
         },
     });
-    // An absent `citations` stays absent, as `JSON.stringify` drops it.
     if let Some(citations) = inner.get("citations").filter(|value| !value.is_null()) {
         content["content"]["citations"] = citations.clone();
     }
@@ -1671,8 +1660,6 @@ fn convert_reasoning_part(
         return None;
     }
 
-    // `redactedData` is read from `providerOptions.anthropic.redactedData`
-    // (mirroring the TS `anthropicReasoningMetadataSchema`).
     let reasoning_options = anthropic_options(provider_options, options_name);
     let redacted_data = reasoning_options
         .as_ref()
@@ -1685,9 +1672,6 @@ fn convert_reasoning_part(
         .and_then(Value::as_str);
 
     if let Some(sig) = effective_signature {
-        // Thinking blocks cannot carry cache_control directly — they are cached
-        // implicitly when in previous assistant turns. Validate to emit a
-        // helpful warning if a value was set.
         validator.get_cache_control(provider_options, "thinking block", false);
         Some(json!({
             "type": "thinking",
@@ -1695,7 +1679,6 @@ fn convert_reasoning_part(
             "signature": sig,
         }))
     } else if let Some(data) = redacted_data {
-        // Redacted thinking blocks likewise cannot carry cache_control.
         validator.get_cache_control(provider_options, "redacted thinking block", false);
         Some(json!({
             "type": "redacted_thinking",

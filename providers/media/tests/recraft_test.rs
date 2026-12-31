@@ -51,10 +51,6 @@ fn make_model(server: &MockServer) -> impl ImageModel {
     create_recraft(config).unwrap().image(MODEL)
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// doGenerate
-// ════════════════════════════════════════════════════════════════════════════
-
 #[tokio::test]
 async fn should_extract_generated_image() {
     let server = MockServer::start().await;
@@ -126,9 +122,7 @@ async fn should_pass_model_prompt_n_and_default_response_format() {
     assert_eq!(body["model"], MODEL);
     assert_eq!(body["prompt"], PROMPT);
     assert_eq!(body["n"], 1);
-    // size is WxH format
     assert_eq!(body["size"], "1024x1024");
-    // defaults to b64_json
     assert_eq!(body["response_format"], "b64_json");
 }
 
@@ -166,10 +160,6 @@ async fn should_warn_on_unsupported_aspect_ratio() {
         result.warnings
     );
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Error mapping
-// ════════════════════════════════════════════════════════════════════════════
 
 #[tokio::test]
 async fn status_401_maps_to_auth_error() {
@@ -209,10 +199,6 @@ async fn status_500_maps_to_provider_error() {
     );
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Auth header matcher (verifies the header is sent on the wire)
-// ════════════════════════════════════════════════════════════════════════════
-
 #[tokio::test]
 async fn should_match_request_with_bearer_header() {
     let server = MockServer::start().await;
@@ -227,6 +213,5 @@ async fn should_match_request_with_bearer_header() {
         .await;
 
     let model = make_model(&server);
-    // Will panic if the request did not carry the expected Authorization header.
     model.do_generate(&options(PROMPT)).await.unwrap();
 }

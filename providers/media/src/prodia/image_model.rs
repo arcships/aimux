@@ -41,14 +41,12 @@ fn parse_multipart(body: &[u8], boundary: &str) -> Vec<(String, String, Vec<u8>)
         if abs_start >= body.len() {
             break;
         }
-        // Skip CRLF after boundary
         let content_start = if body[abs_start..].starts_with(b"\r\n") {
             abs_start + 2
         } else {
             abs_start
         };
 
-        // Find next boundary
         let next_delimiter = format!("\r\n{delimiter}");
         let end = body[content_start..]
             .windows(next_delimiter.len())
@@ -58,7 +56,6 @@ fn parse_multipart(body: &[u8], boundary: &str) -> Vec<(String, String, Vec<u8>)
 
         let part = &body[content_start..end];
 
-        // Parse headers
         let header_end = part
             .windows(4)
             .position(|w| w == b"\r\n\r\n")
@@ -108,13 +105,11 @@ impl ImageModel for ProdiaImageModel {
 
         let prodia_opts = namespaced_options(Some(&options.provider_options), NAMESPACE);
 
-        // Build job config
         let mut job_config = Map::new();
         if let Some(ref p) = options.prompt {
             job_config.insert("prompt".into(), json!(p));
         }
 
-        // width/height
         if let Some(w) = prodia_opts.and_then(|o| o.get("width")) {
             job_config.insert("width".into(), w.clone());
         } else if let Some(s) = options.size {
@@ -159,7 +154,6 @@ impl ImageModel for ProdiaImageModel {
         let rh = resp.response_headers;
         let content_type = rh.get("content-type").cloned().unwrap_or_default();
 
-        // Extract boundary
         let boundary = content_type
             .split(';')
             .find_map(|p| {
@@ -174,7 +168,6 @@ impl ImageModel for ProdiaImageModel {
 
         let body_bytes = resp.value.to_vec();
 
-        // Parse multipart
         let parts = parse_multipart(&body_bytes, &boundary);
 
         let mut job_result: Option<Value> = None;
@@ -197,7 +190,6 @@ impl ImageModel for ProdiaImageModel {
         })?;
         let job_result = job_result.unwrap_or(Value::Null);
 
-        // Build provider metadata
         let mut metadata = aimux_provider::shared::NamespaceMap::new();
         let mut prodia_meta = Map::new();
         prodia_meta.insert("images".into(), json!([job_result]));

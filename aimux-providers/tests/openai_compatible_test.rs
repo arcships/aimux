@@ -50,8 +50,6 @@ fn registry_model(
     .language_model(model_id)
 }
 
-// ── shared helpers ───────────────────────────────────────────────────────────
-
 /// The TS `TEST_PROMPT`: a single user text message "Hello".
 fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("Hello")]
@@ -117,16 +115,6 @@ fn text_deltas(parts: &[StreamPart]) -> Vec<String> {
         .collect()
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Test generator — 4 tests per provider, identical structure.
-//
-// Usage:
-//   openai_compatible_tests!(groq, "groq", "llama-3.3-70b-versatile");
-//
-// The `$factory` closure builds a provider pointed at the mock server URI,
-// so each wrapper's `with_base_url` override path is exercised end-to-end.
-// ════════════════════════════════════════════════════════════════════════════
-
 macro_rules! openai_compatible_tests {
     (
         $mod_name:ident,
@@ -145,8 +133,6 @@ macro_rules! openai_compatible_tests {
             /// Build a provider pointed at the mock server.
             /// Uses the wrapper's public `with_base_url` so the override path
             /// (and therefore the default-URL wiring) is exercised.
-
-            // ── 1. do_generate returns text ─────────────────────────────────
 
             #[tokio::test]
             async fn do_generate_returns_text() {
@@ -173,8 +159,6 @@ macro_rules! openai_compatible_tests {
                 }
                 assert_eq!(result.finish_reason.unified, FinishReasonUnified::Stop);
             }
-
-            // ── 2. do_stream returns text deltas ────────────────────────────
 
             #[tokio::test]
             async fn do_stream_returns_text() {
@@ -207,7 +191,6 @@ macro_rules! openai_compatible_tests {
                     vec!["Hello".to_string(), ", World!".to_string()]
                 );
 
-                // Final part is a Finish with the stop reason.
                 let finish = parts.iter().find(|p| matches!(p, StreamPart::Finish { .. }));
                 match finish {
                     Some(StreamPart::Finish { finish_reason, .. }) => {
@@ -216,8 +199,6 @@ macro_rules! openai_compatible_tests {
                     other => panic!("expected Finish, got {:?}", other),
                 }
             }
-
-            // ── 3. 401 maps to `ApiCall` (401) ───────────────────────────────────
 
             #[tokio::test]
             async fn status_401_maps_to_auth_error() {
@@ -247,8 +228,6 @@ macro_rules! openai_compatible_tests {
                 );
             }
 
-            // ── 4. request hits the right path with the Bearer header ──────
-
             #[tokio::test]
             async fn request_uses_correct_url_and_auth_header() {
                 let server = MockServer::start().await;
@@ -272,12 +251,8 @@ macro_rules! openai_compatible_tests {
                     .expect("requests should be recorded");
                 assert_eq!(requests.len(), 1, "exactly one request expected");
 
-                // The path is relative to the mock server root, so it must be
-                // `/chat/completions` — proving the wrapper appended the
-                // `/chat/completions` suffix to the configured base URL.
                 assert_eq!(requests[0].url.path(), "/chat/completions");
 
-                // Authorization header carries the configured API key.
                 assert_eq!(
                     requests[0]
                         .headers
@@ -287,7 +262,6 @@ macro_rules! openai_compatible_tests {
                     "Authorization: Bearer header missing or wrong"
                 );
 
-                // The request body carries the chosen model id.
                 let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
                 assert_eq!(body["model"], $model_id);
                 assert_eq!(body["messages"][0]["role"], "user");
@@ -315,8 +289,6 @@ macro_rules! openai_compatible_tests {
             /// Uses the wrapper's public `with_base_url` so the override path
             /// (and therefore the default-URL wiring) is exercised.
 
-            // ── 1. do_generate returns text ─────────────────────────────────
-
             #[tokio::test]
             async fn do_generate_returns_text() {
                 let server = MockServer::start().await;
@@ -342,8 +314,6 @@ macro_rules! openai_compatible_tests {
                 }
                 assert_eq!(result.finish_reason.unified, FinishReasonUnified::Stop);
             }
-
-            // ── 2. do_stream returns text deltas ────────────────────────────
 
             #[tokio::test]
             async fn do_stream_returns_text() {
@@ -376,7 +346,6 @@ macro_rules! openai_compatible_tests {
                     vec!["Hello".to_string(), ", World!".to_string()]
                 );
 
-                // Final part is a Finish with the stop reason.
                 let finish = parts.iter().find(|p| matches!(p, StreamPart::Finish { .. }));
                 match finish {
                     Some(StreamPart::Finish { finish_reason, .. }) => {
@@ -385,8 +354,6 @@ macro_rules! openai_compatible_tests {
                     other => panic!("expected Finish, got {:?}", other),
                 }
             }
-
-            // ── 3. 401 maps to `ApiCall` (401) ───────────────────────────────────
 
             #[tokio::test]
             async fn status_401_maps_to_auth_error() {
@@ -416,8 +383,6 @@ macro_rules! openai_compatible_tests {
                 );
             }
 
-            // ── 4. request hits the right path with the Bearer header ──────
-
             #[tokio::test]
             async fn request_uses_correct_url_and_auth_header() {
                 let server = MockServer::start().await;
@@ -441,12 +406,8 @@ macro_rules! openai_compatible_tests {
                     .expect("requests should be recorded");
                 assert_eq!(requests.len(), 1, "exactly one request expected");
 
-                // The path is relative to the mock server root, so it must be
-                // `/chat/completions` — proving the wrapper appended the
-                // `/chat/completions` suffix to the configured base URL.
                 assert_eq!(requests[0].url.path(), "/chat/completions");
 
-                // Authorization header carries the configured API key.
                 assert_eq!(
                     requests[0]
                         .headers
@@ -456,7 +417,6 @@ macro_rules! openai_compatible_tests {
                     "Authorization: Bearer header missing or wrong"
                 );
 
-                // The request body carries the chosen model id.
                 let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
                 assert_eq!(body["model"], $model_id);
                 assert_eq!(body["messages"][0]["role"], "user");
@@ -479,7 +439,6 @@ openai_compatible_tests!(perplexity, "perplexity", "sonar");
 openai_compatible_tests!(cerebras, "cerebras", "llama-3.3-70b");
 openai_compatible_tests!(moonshotai, "moonshotai", "moonshot-v1-8k");
 
-// Second batch of OpenAI-compatible thin wrappers.
 openai_compatible_tests!(
     deepinfra,
     "deepinfra",
@@ -492,19 +451,12 @@ openai_compatible_tests!(vercel, "vercel", "v0-1.5-md");
 openai_compatible_tests!(kunavo, "kunavo", "claude-haiku-4-5");
 openai_compatible_tests!(rapid_mlx, "rapid_mlx", "mlx-community/Qwen3.5-4B-MLX-4bit");
 
-// P0 thin-wrapper providers (provider-research batch).
 openai_compatible_tests!(abacus, "abacus", "route-llm");
 openai_compatible_tests!(abliteration_ai, "abliteration_ai", "abliterated-model");
 openai_compatible_tests!(aiand, "aiand", "openai/gpt-oss-120b");
 openai_compatible_tests!(ambient, "ambient", "ambient/large");
 openai_compatible_tests!(umans_ai, "umans_ai", "umans-coder");
 openai_compatible_tests!(venice, "venice", "zai-org-glm-5");
-
-// ════════════════════════════════════════════════════════════════════════════
-// Tool-call scenarios — a second macro generating 2 tests per provider:
-//   1. do_generate extracts a tool call from the response.
-//   2. do_stream emits a ToolCall stream part.
-// ════════════════════════════════════════════════════════════════════════════
 
 /// A chat-completion response carrying a single tool call.
 fn tool_call_completion_body() -> Value {
@@ -732,19 +684,6 @@ openai_compatible_tool_tests!(alibaba_tools, "alibaba", "qwen-max");
 openai_compatible_tool_tests!(bytedance_tools, "bytedance", "doubao-pro-32k");
 openai_compatible_tool_tests!(vercel_tools, "vercel", "v0-1.5-md");
 
-// ════════════════════════════════════════════════════════════════════════════
-// Default base URL wiring — verifies each wrapper's hard-coded default (without
-// calling `with_base_url`) produces a request whose Host matches the provider's
-// real endpoint. We can't intercept the real network call, but we CAN assert
-// that the *configured* base URL is exactly the documented default by reading
-// it back through the public surface used in `from_env`-style construction.
-//
-// We exercise this indirectly: build a config with `new` (no override) and
-// point it at a mock via `with_base_url` only in the per-provider tests above.
-// Here we add a focused check that the default base URL string is what the
-// task spec mandates, guarding against accidental edits to the constants.
-// ════════════════════════════════════════════════════════════════════════════
-
 mod default_base_urls {
     use super::*;
 
@@ -754,9 +693,6 @@ mod default_base_urls {
     /// a smoke test that the wrapper wires `with_base_url` through correctly.
     #[test]
     fn base_url_override_is_applied() {
-        // the base URL setting must override the registry default. Spot-check
-        // groq here; the per-provider request tests above cover the remaining
-        // providers end-to-end against a mock server.
         let model = registry_model(
             "groq",
             "k".to_string(),
@@ -780,10 +716,6 @@ mod default_base_urls {
             .mount(&server)
             .await;
 
-        // Construct with the real default, then override to the mock — the
-        // important assertion is that WITHOUT the override the wrapper would
-        // target api.groq.com (we can't mock that here), so this test merely
-        // confirms the override mechanism the other tests depend on.
         let model = registry_model(
             "groq",
             "test-api-key".to_string(),
@@ -797,11 +729,6 @@ mod default_base_urls {
             .expect("generate should succeed against the mock");
     }
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Provider-specific scenarios — DeepSeek reasoning_effort, Groq usage/headers,
-// rate-limit mapping.
-// ════════════════════════════════════════════════════════════════════════════
 
 /// TS (groq): usage tokens are extracted from the response.
 #[tokio::test]
@@ -903,7 +830,6 @@ async fn groq_exposes_response_headers() {
     assert_eq!(headers.get("test-header"), Some(&"test-value".to_string()));
 }
 
-// P1 thin-wrapper providers (provider-research batch).
 openai_compatible_tests!(chutes, "chutes", "default");
 openai_compatible_tests!(meta, "meta", "meta/muse-spark-1.1");
 openai_compatible_tests!(poe, "poe", "anthropic/claude-haiku-3");
@@ -1013,7 +939,6 @@ openai_compatible_tests!(oci, "oci", "oci/cohere.command-a-03-2025");
 openai_compatible_tests!(regolo_ai, "regolo_ai", "llama-3.3-70b-instruct");
 openai_compatible_tests!(zenmux, "zenmux", "anthropic/claude-opus-4");
 
-// P2 thin-wrapper providers (provider-research batch).
 openai_compatible_tests!(apertis, "apertis", "apertis/<model>");
 openai_compatible_tests!(darkbloom, "darkbloom", "darkbloom/gemma-4-26b");
 openai_compatible_tests!(libertai, "libertai", "libertai/bge-m3");
@@ -1100,8 +1025,6 @@ openai_compatible_tests!(zeldoc, "zeldoc", "z-code");
 openai_compatible_tests!(privatemode_ai, "privatemode_ai", "gpt-oss-120b");
 openai_compatible_tests!(snowflake, "snowflake", "claude-sonnet-4-5");
 
-// Vertex AI MaaS partner-model providers (registry presets with template parameters;
-// the tests override the whole base URL).
 openai_compatible_tests!(
     vertex_ai_ai21_models,
     "vertex_ai_ai21_models",

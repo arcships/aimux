@@ -115,14 +115,13 @@ pub(crate) struct InlineImage {
     pub decoded_len: usize,
 }
 
+/// Validates the decoded image size and preserves the original base64 text on the wire.
 pub(crate) fn inline_image(image: &DecisionImage) -> Result<InlineImage, AiMuxError> {
     if !image.media_type.starts_with("image/") || image.media_type.contains([';', ',']) {
         return Err(AiMuxError::invalid_argument(
             "decision image requires an image MIME type",
         ));
     }
-    // The image's bytes are a base64 string, read as the AI SDK reads
-    // base64 (`convertBase64ToUint8Array`) and sent on verbatim.
     let decoded_len = aimux_provider::wire::decode_base64(&image.data)
         .map_err(|e| AiMuxError::InvalidArgument {
             message: format!("decision image base64: {e}"),

@@ -29,8 +29,6 @@ fn runwayml_failed_response_handler() -> aimux_provider_utils::ResponseHandler<A
     })
 }
 
-// ── Response schema (private wire types) ────────────────────────────────────
-
 #[derive(Debug, Deserialize)]
 struct RunwaymlTaskCreationResponse {
     id: String,
@@ -43,8 +41,6 @@ struct RunwaymlTaskDetailsResponse {
     #[serde(default)]
     output: Option<Vec<String>>,
 }
-
-// ── Model ───────────────────────────────────────────────────────────────────
 
 /// A RunwayML video generation model — implements [`VideoModel`].
 pub struct RunwaymlVideoModel {
@@ -76,7 +72,6 @@ impl VideoModel for RunwaymlVideoModel {
         &self,
         options: &VideoCallOptions,
     ) -> Result<VideoOperationStart, AiMuxError> {
-        // Image-to-video when an input image (or a first frame) is provided.
         let image_input: Option<String> = options
             .image
             .as_ref()
@@ -91,7 +86,6 @@ impl VideoModel for RunwaymlVideoModel {
             });
         let is_image_to_video = image_input.is_some();
 
-        // Build the request body.
         let mut body = Map::new();
         body.insert("model".to_string(), json!(self.model_id));
         if let Some(ref prompt) = options.prompt {
@@ -119,7 +113,6 @@ impl VideoModel for RunwaymlVideoModel {
         };
         let submit_url = exchange.url(submit_path);
 
-        // Submit the task.
         let resp = aimux_provider_utils::post_json_to_api(
             exchange.request(submit_url, options),
             Value::Object(body),
@@ -143,6 +136,7 @@ impl VideoModel for RunwaymlVideoModel {
         })
     }
 
+    /// Failed and cancelled tasks return non-retryable errors.
     async fn do_status(
         &self,
         operation: &Value,
@@ -203,15 +197,12 @@ impl VideoModel for RunwaymlVideoModel {
                     ),
                 }))
             }
-            // A terminally failed task must be a non-retryable error, not
-            // Pending, so the Core poll loop stops immediately.
             "FAILED" | "CANCELLED" => Err(task_failed(
                 format!("{PROVIDER_NAME} task {task_id} failed with status {status_str}"),
                 poll_url,
                 status_str.clone(),
                 response_body,
             )),
-            // PENDING / THROTTLED / RUNNING / unknown — keep polling.
             _ => Ok(VideoOperationStatus::Pending),
         }
     }

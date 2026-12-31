@@ -77,8 +77,6 @@ fn retries_and_composite_children_keep_isolated_seq_attempt_and_exchange_counter
     assert_eq!(child_b.step_label(), Some("moa.ref[1]:anthropic/claude"));
     assert_eq!(child_a.observers().len(), 1);
 
-    // Concurrent retry loops on child_a and child_b own independent attempt and
-    // exchange counters.
     let a_attempt1 = child_a.next_attempt();
     let b_attempt1 = child_b.next_attempt();
     assert_eq!(a_attempt1.next_exchange_meta().exchange_id(), "1.1.1");
@@ -89,7 +87,6 @@ fn retries_and_composite_children_keep_isolated_seq_attempt_and_exchange_counter
     assert_eq!(b_attempt1.next_exchange_meta().exchange_id(), "2.1.2");
     assert_eq!(root_a1.next_exchange_meta().exchange_id(), "0.1.2");
 
-    // Nested child under child_a draws from the same root seq allocator.
     let grandchild = a_attempt2.child("router[0]:mock/g", DiagnosticModel::new("mock", "g"));
     assert_eq!(grandchild.seq(), 3);
     assert_eq!(

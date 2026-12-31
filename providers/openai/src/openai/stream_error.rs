@@ -33,8 +33,8 @@ pub(crate) fn openai_stream_error(
         Value::Number(value) => Some(value.to_string()),
         _ => None,
     });
-    // Upstream types a `response.failed` frame as `response.failed`, not by
-    // its inner error (`parseStreamError`, openai-stream-error.ts:207-217).
+    // `response.failed` determines the error type regardless of the nested error
+    // (openai-stream-error.ts:207-217).
     let error_type = if response_failed {
         "response.failed"
     } else {

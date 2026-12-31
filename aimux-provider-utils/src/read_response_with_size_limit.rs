@@ -189,6 +189,7 @@ pub async fn read_response_with_size_limit_lazy(
 /// the connection dies mid-read. The provider's error text is diagnosis
 /// evidence — replacing it with a size-limit error would destroy the actual
 /// failure reason.
+/// Reading stops on the first chunk that exceeds the limit.
 ///
 /// # Errors
 ///
@@ -214,7 +215,6 @@ pub(crate) async fn read_error_body_truncated(
         let Some(chunk) = next else {
             break;
         };
-        // A dead connection mid-error-body: surface what we have.
         let Ok(chunk) = chunk else {
             break;
         };
@@ -222,7 +222,6 @@ pub(crate) async fn read_error_body_truncated(
         if chunk.len() > remaining {
             bytes.extend_from_slice(&chunk[..remaining]);
             truncated = true;
-            // Stop reading: draining an unbounded error body is a DoS vector.
             break;
         }
         bytes.extend_from_slice(&chunk);

@@ -151,7 +151,6 @@ impl RerankingModel for JinaAiRerankingModel {
         )
         .await?;
 
-        // Capture response headers.
         let response_headers = resp.response_headers;
 
         let raw_body = resp.raw_value.unwrap_or(Value::Null);

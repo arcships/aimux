@@ -1,4 +1,3 @@
-// Raw JSON entrypoint. The adapter is asynchronous and never calls the C ABI.
 import { Runtime as NativeRuntime, Abort as NativeAbort } from '../index.js'
 import { ABI_VERSION, OPS_VERSION, MANIFEST_DIGEST, TYPE_SCHEMA_HASHES } from './generated/ops.ts'
 import { rethrow, protocolError } from './error.ts'
@@ -64,6 +63,7 @@ export function verifyManifest(manifest: Pick<Manifest, 'abiVersion' | 'opsVersi
   throw protocolError(302, 'UnsupportedOpsVersion', `Incompatible manifest digest: expected ${MANIFEST_DIGEST}, received ${String(manifest.digest)}${detail}`)
 }
 
+/** Asynchronous JSON calls through the native Node binding. */
 export class Runtime {
   readonly #inner: NativeRuntime
   readonly manifest!: Manifest
@@ -111,6 +111,7 @@ export class Runtime {
     try { return await this.#inner.call(handle, op, paramsJson, abort) } catch (error) { rethrow(error) }
   }
 
+  /** `return()` cancels the stream even while `next()` is pending. */
   async stream(handle: string, op: string, paramsJson: string, abort?: NativeAbort): Promise<AsyncIterableIterator<string>> {
     let native: Awaited<ReturnType<NativeRuntime['stream']>>
     try { native = await this.#inner.stream(handle, op, paramsJson, abort) } catch (error) { rethrow(error) }
@@ -120,7 +121,6 @@ export class Runtime {
     let reading = false
     let closed = false
     const close = () => { closed = true; batch = [] }
-    // This is deliberately an explicit iterator: return() must cancel while next() is pending.
     const iterator: AsyncIterableIterator<string> = {
       async next() {
         if (closed) return { done: true, value: undefined }

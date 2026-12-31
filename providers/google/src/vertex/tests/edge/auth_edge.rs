@@ -109,6 +109,7 @@ mod google_vertex_edge_auth {
     /// upstream: @ai-sdk/google-vertex src/edge/google-vertex-auth-edge.test.ts › Google Vertex Edge Auth › should generate a valid JWT token
     #[tokio::test]
     async fn should_generate_a_valid_jwt_token() {
+        const JWT_LIFETIME_SECONDS: i64 = 3600;
         let credentials = mock_credentials();
         let fetch = MockFetch::new(vec![token_response(
             "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6InRlc3Qta2V5LWlkIn0.eyJpc3MiOiJ0ZXN0QHRlc3QuaWFtLmdzZXJ2aWNlYWNjb3VudC5jb20iLCJzY29wZSI6Imh0dHBzOi8vd3d3Lmdvb2dsZWFwaXMuY29tL2F1dGgvY2xvdWQtcGxhdGZvcm0iLCJhdWQiOiJodHRwczovL29hdXRoMi5nb29nbGVhcGlzLmNvbS90b2tlbiIsImlhdCI6MTYxNjE2MTYxNiwiZXhwIjoxNjE2MTY1MjE2fQ.signature",
@@ -118,18 +119,15 @@ mod google_vertex_edge_auth {
             .await
             .unwrap();
 
-        // JWT structure validation
         let parts: Vec<&str> = token.split('.').collect();
         assert_eq!(parts.len(), 3);
 
-        // Header validation
         let header: Value = serde_json::from_str(&atob(&credentials, parts[0])).unwrap();
         assert_eq!(header["alg"], "RS256");
         assert_eq!(header["typ"], "JWT");
         assert_eq!(header["kid"], "test-key-id");
         assert_eq!(header["iss"], credentials.client_email);
 
-        // Payload validation
         let payload: Value = serde_json::from_str(&atob(&credentials, parts[1])).unwrap();
         assert_eq!(payload["iss"], credentials.client_email);
         assert_eq!(
@@ -140,10 +138,9 @@ mod google_vertex_edge_auth {
         assert!(payload.get("iat").is_some());
         assert!(payload.get("exp").is_some());
 
-        // Verify exp is ~1 hour after iat
         assert_eq!(
             payload["exp"].as_i64().unwrap() - payload["iat"].as_i64().unwrap(),
-            3600
+            JWT_LIFETIME_SECONDS
         );
     }
 
@@ -174,11 +171,9 @@ mod google_vertex_edge_auth {
             .unwrap();
         assert!(!token.is_empty());
 
-        // Verify the JWT structure
         let parts: Vec<&str> = token.split('.').collect();
         assert_eq!(parts.len(), 3);
 
-        // Verify header doesn't include kid when privateKeyId is not provided
         let header: Value =
             serde_json::from_str(&atob(&credentials_without_key_id, parts[0])).unwrap();
         assert!(header.get("kid").is_none());

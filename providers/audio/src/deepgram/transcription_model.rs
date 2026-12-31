@@ -17,8 +17,6 @@ use aimux_provider_utils::HttpBody;
 use super::error::deepgram_failed_response_handler;
 use super::options::{NAMESPACE, is_js_whitespace, parse_deepgram_options, query_params};
 
-// ── Response schema ─────────────────────────────────────────────────────────
-
 #[derive(Debug, Deserialize)]
 struct DeepgramWord {
     word: String,
@@ -59,8 +57,6 @@ struct DeepgramResponse {
     #[serde(default)]
     results: Option<DeepgramResults>,
 }
-
-// ── Provider metadata ───────────────────────────────────────────────────────
 
 fn required_string(object: &Map<String, Value>, key: &str) -> Option<String> {
     match object.get(key) {
@@ -748,8 +744,6 @@ fn extract_deepgram_response_warnings(raw_response: &Value) -> Vec<Warning> {
         .collect()
 }
 
-// ── Model ───────────────────────────────────────────────────────────────────
-
 pub struct DeepgramTranscriptionModel {
     model_id: String,
     config: EndpointConfig,
@@ -779,7 +773,6 @@ impl TranscriptionModel for DeepgramTranscriptionModel {
         let mut warnings: Vec<Warning> = Vec::new();
 
         let params = query_params(&self.model_id, &dg_options);
-        // `new URLSearchParams(...).toString()`: form-encoded.
         let query_string = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(params.iter().map(|(key, value)| (*key, value.as_str())))
             .finish();

@@ -45,9 +45,9 @@ fn make_model(server: &MockServer) -> impl ImageModel {
 
 #[tokio::test]
 async fn rejects_response_body_url_pointing_at_loopback_metadata() {
+    const CLOUD_METADATA_URL: &str = "http://169.254.169.254/latest/meta-data";
     let server = MockServer::start().await;
-    // 169.254.169.254 is the classic cloud-metadata SSRF target.
-    mock_generations_with_url(&server, "http://169.254.169.254/latest/meta-data").await;
+    mock_generations_with_url(&server, CLOUD_METADATA_URL).await;
 
     let model = make_model(&server);
     let err = model
@@ -64,8 +64,6 @@ async fn rejects_response_body_url_pointing_at_loopback_metadata() {
 
 #[tokio::test]
 async fn allows_same_origin_download_against_configured_base_url() {
-    // A self-hosted deployment legitimately returns URLs on its own host.
-    // trustedOrigin (the configured base_url) must keep this working.
     let server = MockServer::start().await;
     mock_generations_with_url(&server, &format!("{}/generated/x.png", server.uri())).await;
     Mock::given(method("GET"))

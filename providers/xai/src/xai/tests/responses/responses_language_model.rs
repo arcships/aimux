@@ -45,8 +45,6 @@ use aimux_provider_utils::test_support::mock_fetch::{Canned, MockFetch};
 /// The TS `createModel()` default model id.
 const DEFAULT_MODEL_ID: &str = "grok-4-fast-non-reasoning";
 
-// ── helpers ─────────────────────────────────────────────────────────────────
-
 /// The TS `TEST_PROMPT`: one user text message "hello".
 fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("hello")]
@@ -357,10 +355,6 @@ fn empty_response(usage: Value) -> Value {
         "usage": usage
     })
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-
-// ── The harness of the older Responses subset ─────────────────────────────────
 
 fn model(fetch: &std::sync::Arc<MockFetch>) -> XaiResponsesModel {
     create_xai(XAIProviderSettings {
@@ -1822,7 +1816,7 @@ mod xai_responses_language_model {
             /// upstream: @ai-sdk/xai src/responses/xai-responses-language-model.test.ts › XaiResponsesLanguageModel › doGenerate › web_search tool › should send web_search tool with args in request
             #[tokio::test]
             async fn should_send_web_search_tool_with_args_in_request() {
-                // The `beforeEach` request is the first call; this test's is the second.
+                const REQUEST_AFTER_SETUP: usize = 1;
                 let fetch = MockFetch::new(vec![
                     Canned::json(&json_fixture(include_str!(
                         "fixtures/xai-web-search-tool.1.json"
@@ -1852,7 +1846,7 @@ mod xai_responses_language_model {
                     .expect("should succeed");
 
                 assert_js_eq(
-                    &request_body(&fetch, 1),
+                    &request_body(&fetch, REQUEST_AFTER_SETUP),
                     json!({
                         "input": [
                             {
@@ -3100,8 +3094,6 @@ mod xai_responses_language_model {
             /// upstream: @ai-sdk/xai src/responses/xai-responses-language-model.test.ts › XaiResponsesLanguageModel › doStream › text streaming › should emit reasoning-start before reasoning-end when reasoning_summary_part.added is not sent
             #[tokio::test]
             async fn should_emit_reasoning_start_before_end_without_summary_part_added() {
-                // Encrypted reasoning without any reasoning summary text: no
-                // `reasoning_summary_part.added` event.
                 let fetch = stream_fetch(vec![
                     json!({
                         "type": "response.created",
@@ -3306,7 +3298,6 @@ mod xai_responses_language_model {
                     }),
                 );
 
-                // reasoning-start < reasoning-deltas < reasoning-end < text
                 let start = index_of(&parts, "reasoning-start");
                 let first_delta = index_of(&parts, "reasoning-delta");
                 let end = index_of(&parts, "reasoning-end");
@@ -3508,7 +3499,6 @@ mod xai_responses_language_model {
                 let parts =
                     run_stream(&fetch, DEFAULT_MODEL_ID, &CallOptions::new(test_prompt())).await;
 
-                // Only the three streamed deltas, not the full text again.
                 let deltas = parts_of_type(&parts, "text-delta");
                 assert_eq!(deltas.len(), 3);
                 let texts: Vec<&Value> = deltas.iter().map(|delta| &delta["delta"]).collect();
@@ -4888,7 +4878,6 @@ mod xai_responses_language_model {
                         "content_index": 0,
                         "delta": "Hello"
                     }),
-                    // The response has no `usage` field.
                     json!({
                         "type": "response.completed",
                         "response": {
@@ -5372,7 +5361,6 @@ mod xai_responses_language_model {
 /// src/xai/tests/responses/responses_language_model.rs.
 #[tokio::test]
 async fn generate_converts_usage() {
-    // The port used an unrelated search fixture for this case; restore the TS response.
     let usage = json!({
         "input_tokens": 345, "output_tokens": 538, "total_tokens": 883,
         "output_tokens_details": {"reasoning_tokens": 123}

@@ -7,8 +7,6 @@
 
 use serde::{Deserialize, Serialize};
 
-// ── Non-streaming response ──
-
 /// Top-level Responses API response (`xaiResponsesResponseSchema`).
 #[derive(Debug, Deserialize)]
 pub struct XaiResponsesResponse {
@@ -67,9 +65,6 @@ pub struct XaiResponsesOutputTokensDetails {
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
-
-// ── Streaming ──
-// Streaming events are parsed as `serde_json::Value` and dispatched by `type`.
 
 /// A streaming SSE event from the Responses API. The `event_type` field
 /// corresponds to the `type` field in the JSON payload.

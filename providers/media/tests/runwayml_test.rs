@@ -131,7 +131,6 @@ async fn should_post_to_text_to_video_endpoint() {
     start_and_poll_until_completed(&model, &VideoCallOptions::new("A cat playing")).await;
 
     let requests = server.received_requests().await.unwrap();
-    // The first request is the task submission.
     assert_eq!(requests[0].method.as_str(), "POST");
     assert_eq!(requests[0].url.path(), "/v1/text_to_video");
     let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
@@ -150,7 +149,6 @@ async fn should_send_auth_and_version_headers() {
     start_and_poll_until_completed(&model, &VideoCallOptions::new("test")).await;
 
     let requests = server.received_requests().await.unwrap();
-    // Submit request carries the bearer token and the required version header.
     let submit_headers = &requests[0].headers;
     assert_eq!(
         submit_headers.get("authorization").unwrap(),
@@ -161,7 +159,6 @@ async fn should_send_auth_and_version_headers() {
         "2024-11-06"
     );
 
-    // The poll request must carry the version header as well.
     let poll_headers = &requests[1].headers;
     assert_eq!(requests[1].method.as_str(), "GET");
     assert_eq!(

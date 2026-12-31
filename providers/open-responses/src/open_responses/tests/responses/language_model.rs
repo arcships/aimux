@@ -1273,8 +1273,6 @@ mod open_responses_language_model {
                 assert_eq!(body["reasoning"], json!({"effort": "low"}));
             }
 
-            // Not an upstream case: `mapReasoningToProviderEffort` warns when
-            // it maps `minimal` to `low`.
             #[tokio::test]
             async fn reasoning_minimal_coerced_to_low_warns() {
                 let server = MockServer::start().await;
@@ -2107,8 +2105,6 @@ mod do_generate_tests {
         );
     }
 
-    // -- ProviderOptions reasoning tests --
-
     fn lmstudio_opts(value: Value) -> Option<aimux_provider::shared::SharedProviderOptions> {
         Some(aimux_provider::shared::provider_namespace("lmstudio", value).unwrap())
     }
@@ -2188,8 +2184,6 @@ mod do_generate_tests {
         let body: Value = serde_json::from_slice(&request.body).unwrap();
         assert!(body.get("reasoning").is_none());
     }
-
-    // -- Tool call parsing tests --
 
     /// partial: `should parse tool call from response`; full port in src/open_responses/tests/responses/language_model.rs.
     #[tokio::test]
@@ -2288,8 +2282,6 @@ mod do_generate_tests {
         assert_eq!(result.usage.output_tokens.text, Some(11));
     }
 
-    // -- Tool choice tests --
-
     fn test_tool() -> Tool {
         Tool::from(
             FunctionTool::new(
@@ -2386,8 +2378,6 @@ mod do_generate_tests {
         );
     }
 
-    // -- System messages tests --
-
     /// partial: `should send instructions from system message`; full port in src/open_responses/tests/responses/language_model.rs.
     #[tokio::test]
     async fn system_message_instructions() {
@@ -2436,8 +2426,6 @@ mod do_generate_tests {
             json!("You are a helpful assistant.\nAlways be concise.")
         );
     }
-
-    // -- PDF input file --
 
     /// partial: `should produce correct content`; full port in src/open_responses/tests/responses/language_model.rs.
     #[tokio::test]
@@ -2565,43 +2553,36 @@ mod do_stream_tests {
             .unwrap();
         let parts = collect_stream(result).await;
 
-        // StreamStart
         assert!(matches!(
             &parts[0],
             StreamPart::StreamStart { warnings } if warnings.is_empty()
         ));
 
-        // ResponseMetadata
         assert!(matches!(
             &parts[1],
             StreamPart::ResponseMetadata(metadata) if metadata.id.as_deref() == Some("resp_1")
         ));
 
-        // TextStart
         assert!(matches!(
             &parts[2],
             StreamPart::TextStart { id, .. } if id == "msg_1"
         ));
 
-        // TextDelta "Hello"
         assert!(matches!(
             &parts[3],
             StreamPart::TextDelta { id, delta, .. } if id == "msg_1" && delta == "Hello"
         ));
 
-        // TextDelta " world"
         assert!(matches!(
             &parts[4],
             StreamPart::TextDelta { id, delta, .. } if id == "msg_1" && delta == " world"
         ));
 
-        // TextEnd
         assert!(matches!(
             &parts[5],
             StreamPart::TextEnd { id, .. } if id == "msg_1"
         ));
 
-        // Finish
         assert!(
             matches!(&parts[6], StreamPart::Finish { finish_reason, usage, .. } if
                 finish_reason.unified == FinishReasonUnified::Stop &&
@@ -2617,22 +2598,18 @@ mod do_stream_tests {
             sse_event(
                 r#"{"type":"response.created","response":{"id":"resp_1","status":"in_progress","incomplete_details":null,"usage":null},"sequence_number":0}"#,
             ),
-            // Reasoning item added
             sse_event(
                 r#"{"type":"response.output_item.added","output_index":0,"item":{"id":"rs_1","type":"reasoning","status":"in_progress","summary":[],"content":[]},"sequence_number":1}"#,
             ),
-            // Reasoning text deltas
             sse_event(
                 r#"{"type":"response.reasoning_text.delta","item_id":"rs_1","output_index":0,"content_index":0,"delta":"Thinking","sequence_number":2}"#,
             ),
             sse_event(
                 r#"{"type":"response.reasoning_text.delta","item_id":"rs_1","output_index":0,"content_index":0,"delta":" about weather","sequence_number":3}"#,
             ),
-            // Reasoning item done
             sse_event(
                 r#"{"type":"response.output_item.done","output_index":0,"item":{"id":"rs_1","type":"reasoning","status":"completed","summary":[],"content":[{"type":"reasoning_text","text":"Thinking about weather"}]},"sequence_number":4}"#,
             ),
-            // Message item added
             sse_event(
                 r#"{"type":"response.output_item.added","output_index":1,"item":{"id":"msg_1","type":"message","status":"in_progress","content":[],"role":"assistant"},"sequence_number":5}"#,
             ),
@@ -2642,7 +2619,6 @@ mod do_stream_tests {
             sse_event(
                 r#"{"type":"response.output_item.done","output_index":1,"item":{"id":"msg_1","type":"message","status":"completed","content":[{"type":"output_text","text":"I'll check."}],"role":"assistant"},"sequence_number":7}"#,
             ),
-            // Function call
             sse_event(
                 r#"{"type":"response.output_item.added","output_index":2,"item":{"id":"fc_1","type":"function_call","status":"in_progress","arguments":"","call_id":"call_1","name":"weather"},"sequence_number":8}"#,
             ),
@@ -2652,7 +2628,6 @@ mod do_stream_tests {
             sse_event(
                 r#"{"type":"response.output_item.done","output_index":2,"item":{"id":"fc_1","type":"function_call","status":"completed","arguments":"{\"location\":\"SF\"}","call_id":"call_1","name":"weather"},"sequence_number":10}"#,
             ),
-            // Response completed
             sse_event(
                 r#"{"type":"response.completed","response":{"id":"resp_1","status":"completed","incomplete_details":null,"usage":{"input_tokens":100,"output_tokens":50,"total_tokens":150,"input_tokens_details":{"cached_tokens":20},"output_tokens_details":{"reasoning_tokens":10}}},"sequence_number":11}"#,
             ),
@@ -2679,7 +2654,6 @@ mod do_stream_tests {
             .unwrap();
         let parts = collect_stream(result).await;
 
-        // Find the key parts.
         let has_reasoning_start = parts
             .iter()
             .any(|p| matches!(p, StreamPart::ReasoningStart { id, .. } if id == "rs_1"));
@@ -2699,7 +2673,6 @@ mod do_stream_tests {
             .any(|p| matches!(p, StreamPart::ReasoningEnd { id, .. } if id == "rs_1"));
         assert!(has_reasoning_end, "should have ReasoningEnd");
 
-        // ToolCall
         let tool_call = parts.iter().find_map(|p| match p {
             StreamPart::ToolCall(RawToolCall {
                 tool_call_id,
@@ -2715,7 +2688,6 @@ mod do_stream_tests {
         assert_eq!(tc_name, "weather");
         assert_eq!(tc_input, &Value::String(r#"{"location":"SF"}"#.into()));
 
-        // Finish with tool-calls reason
         let finish = parts.iter().find_map(|p| match p {
             StreamPart::Finish {
                 finish_reason,
@@ -2795,7 +2767,6 @@ provider_options: None
         let result = model.do_stream(&default_options(prompt)).await.unwrap();
         let parts = collect_stream(result).await;
 
-        // Collect all text deltas
         let text: String = parts
             .iter()
             .filter_map(|p| match p {
@@ -2805,7 +2776,6 @@ provider_options: None
             .collect();
         assert_eq!(text, "Dummy PDF file");
 
-        // Verify finish
         let finish = parts.iter().find_map(|p| match p {
             StreamPart::Finish {
                 finish_reason,
@@ -2824,7 +2794,6 @@ provider_options: None
     /// partial: `should not pollute Object.prototype from tool call item ids`; full port in src/open_responses/tests/responses/language_model.rs.
     #[tokio::test]
     async fn stream_tool_call_with_proto_item_id() {
-        // Test that "__proto__" as item_id doesn't cause issues (Rust HashMap is safe).
         let server = MockServer::start().await;
         let body = sse_body(&[
             &sse_event(
@@ -2842,7 +2811,6 @@ provider_options: None
             .await
             .unwrap();
 
-        // Should not panic or error.
         let _parts = collect_stream(result).await;
     }
 }
@@ -3453,8 +3421,6 @@ async fn missing_output_is_an_api_call_error() {
     );
     assert_eq!(api_error.status_code, Some(500));
     assert!(!api_error.is_retryable);
-    // Upstream passes `url`, `requestBodyValues: body`, the raw response as
-    // `responseBody` and the response headers.
     assert_eq!(api_error.url, format!("{}/responses", server.uri()));
     let requests = server.received_requests().await.unwrap();
     let sent: Value = serde_json::from_slice(&requests[0].body).unwrap();

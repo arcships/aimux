@@ -56,10 +56,6 @@ use aimux_providers::{
     create_cohere, create_google, create_mistral,
 };
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Cassette loading
-// ═══════════════════════════════════════════════════════════════════════════
-
 /// A cassette's recorded exchange, reduced to what a mock needs.
 struct Cassette {
     /// `request.path`, percent-decoded (Bedrock records `%3A` for `:`).
@@ -102,11 +98,10 @@ fn cassette(rel: &str) -> Cassette {
 }
 
 /// Mount a cassette's response on `server` at its recorded path.
+/// Recorded model paths may contain either a literal colon or `%3A`.
 async fn mount(server: &MockServer, c: &Cassette) {
     Mock::given(method("POST"))
         .and({
-            // Model ids reach the wire percent-encoded; recordings differ in
-            // whether they kept the encoding.
             let recorded = c.request_path.replace("%3A", ":");
             move |req: &wiremock::Request| req.url.path().replace("%3A", ":") == recorded
         })
@@ -125,10 +120,6 @@ fn cassette_json(rel: &str) -> Value {
     serde_json::from_str(&cassette(rel).body)
         .unwrap_or_else(|e| panic!("{rel}: response.body is not JSON: {e}"))
 }
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Shared helpers
-// ═══════════════════════════════════════════════════════════════════════════
 
 fn user_prompt(text: &str) -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text(text)]
@@ -217,6 +208,7 @@ type ToolCallView<'a> = (
     Option<&'a ProviderMetadata>,
 );
 
+/// Parses the wire input for comparison and preserves non-JSON input as a string.
 fn tool_calls(content: &[GenerateContent]) -> Vec<ToolCallView<'_>> {
     content
         .iter()
@@ -229,9 +221,6 @@ fn tool_calls(content: &[GenerateContent]) -> Vec<ToolCallView<'_>> {
                 dynamic,
                 provider_metadata,
             }) => {
-                // Provider results intentionally carry the exact wire string;
-                // parse only in this assertion helper so nested data-loss
-                // checks remain readable without weakening that boundary.
                 let parsed_input =
                     serde_json::from_str(input).unwrap_or_else(|_| Value::String(input.clone()));
                 Some((
@@ -325,13 +314,6 @@ fn sources(content: &[GenerateContent]) -> Vec<SourceView<'_>> {
         .collect()
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Finding 1 — Gemini `inlineData` never read (generate + stream)
-//
-// Cassettes: gemini/nano_banana_image_generation_smoke.json,
-//            gemini/test_google_image_and_text_output.json
-// ═══════════════════════════════════════════════════════════════════════════
-
 /// PNG magic bytes, base64-encoded: every image in the two Gemini image
 /// cassettes starts with this. Asserting the prefix (rather than "non-empty")
 /// proves the *actual* bytes survived rather than some placeholder.
@@ -394,8 +376,6 @@ async fn finding_1_gemini_image_and_text_output_both_survive() {
         .await
         .expect("do_generate should succeed");
 
-    // Text part first, then the inlineData part — order matters, upstream
-    // walks `parts` in order.
     assert_eq!(result.content.len(), 2, "one text + one file");
     assert!(
         matches!(result.content[0], GenerateContent::Text { .. }),
@@ -481,15 +461,6 @@ async fn finding_1_gemini_inline_data_streams_as_file_part() {
     assert_eq!(file_parts[0].0.len(), NANO_BANANA_BASE64_LEN);
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Finding 3 — Gemini `part.thought` never read (thinking merged into the answer)
-// Finding 5 — Gemini `thoughtSignature` dropped
-//
-// Cassette: gemini/test_google_model_thinking_part.json
-//   parts[0] = { text: "**A Safe Street-Crossing Guide…", thought: true }
-//   parts[1] = { text: "Crossing the street safely…", thoughtSignature: "Eqoe…" }
-// ═══════════════════════════════════════════════════════════════════════════
-
 /// First 16 chars of the real `thoughtSignature` on parts[1].
 const GEMINI_THOUGHT_SIG_PREFIX: &str = "EqoeCqceAdHtim+c";
 const GEMINI_THOUGHT_SIG_LEN: usize = 5180;
@@ -526,8 +497,6 @@ async fn finding_3_gemini_thought_part_becomes_reasoning_not_text() {
         t[0].starts_with("Crossing the street safely is a fundamental skill"),
         "answer text must be the non-thought part"
     );
-    // The regression this guards: the thought text used to be concatenated
-    // into the answer.
     assert!(
         !t[0].contains("My Thought Process"),
         "the thinking must NOT leak into the answer text"
@@ -547,7 +516,6 @@ async fn finding_5_gemini_thought_signature_reaches_provider_metadata() {
         .await
         .expect("do_generate should succeed");
 
-    // The signature rides on the *text* part in this cassette.
     let sig = result
         .content
         .iter()
@@ -595,14 +563,6 @@ async fn finding_5_gemini_function_call_thought_signature_round_trips() {
     );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Finding 12 — Gemini `codeExecutionResult` dropped; tool_call_id was empty
-//
-// Cassette: gemini/test_code_execution.json
-//   codeExecutionResult = { id: "h0mwtrhs", outcome: "OUTCOME_OK",
-//                           output: "Current day in Utrecht: Tuesday, May 05, 2026\n" }
-// ═══════════════════════════════════════════════════════════════════════════
-
 #[tokio::test]
 async fn finding_12_gemini_code_execution_result_surfaced_with_matching_call_id() {
     let c = cassette("gemini/test_code_execution.json");
@@ -623,7 +583,6 @@ async fn finding_12_gemini_code_execution_result_surfaced_with_matching_call_id(
     assert_eq!(calls.len(), 2, "two executableCode parts");
     assert_eq!(results.len(), 2, "two codeExecutionResult parts");
 
-    // Exact values from the cassette's first result.
     assert_eq!(results[0].1, "code_execution");
     assert_eq!(
         results[0].2,
@@ -638,8 +597,6 @@ async fn finding_12_gemini_code_execution_result_surfaced_with_matching_call_id(
         &json!({ "outcome": "OUTCOME_OK", "output": "2026-05-05 20:40:33.367937\n" })
     );
 
-    // The regression: `tool_call_id` used to be the empty string, so a client
-    // could not pair the result with its call.
     assert!(
         !results[0].0.is_empty(),
         "ToolResult.tool_call_id must not be empty"
@@ -654,7 +611,6 @@ async fn finding_12_gemini_code_execution_result_surfaced_with_matching_call_id(
         "the two code-execution calls need distinct ids"
     );
 
-    // The executableCode payload itself is preserved on the call.
     assert_eq!(calls[0].2["language"], json!("PYTHON"));
     assert_eq!(calls[0].2["id"], json!("h0mwtrhs"));
     assert!(
@@ -665,13 +621,6 @@ async fn finding_12_gemini_code_execution_result_surfaced_with_matching_call_id(
         "the executed source must survive verbatim"
     );
 }
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Finding 14 — grounding sources never extracted
-//
-// Cassette: gemini/test_google_model_web_search_tool.json
-//   groundingMetadata.groundingChunks[].web.{title,uri}
-// ═══════════════════════════════════════════════════════════════════════════
 
 #[tokio::test]
 async fn finding_14_gemini_grounding_chunks_become_sources() {
@@ -691,7 +640,6 @@ async fn finding_14_gemini_grounding_chunks_become_sources() {
     let s = sources(&result.content);
     assert_eq!(s.len(), 3, "three groundingChunks → three sources");
 
-    // Exact url + title of the first chunk.
     assert_eq!(s[0].1, "url");
     assert_eq!(
         s[0].2,
@@ -712,18 +660,9 @@ async fn finding_14_gemini_grounding_chunks_become_sources() {
     );
     assert_eq!(s[2].3, Some("wunderground.com"));
 
-    // Source ids must be distinct, otherwise callers cannot key on them.
-    assert_ne!(s[0].0, s[1].0);
-    assert_ne!(s[1].0, s[2].0);
+    assert_ne!(s[0].0, s[1].0, "Callers use source IDs as unique keys");
+    assert_ne!(s[1].0, s[2].0, "Callers use source IDs as unique keys");
 }
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Finding 2 — Anthropic `_ => {}` swallowed every server-tool result block
-//
-// Cassettes under tests/cassettes/anthropic/. `parse_anthropic_content` now
-// maps each block to a `GenerateContent::ToolResult` whose payload is
-// camel-cased to match the upstream contract.
-// ═══════════════════════════════════════════════════════════════════════════
 
 fn anthropic_at(uri: &str) -> AnthropicMessagesModel {
     create_anthropic(AnthropicProviderSettings {
@@ -758,7 +697,6 @@ async fn finding_2_anthropic_web_search_result_mapped_and_sources_emitted() {
     let arr = first.2.as_array().expect("success payload is an array");
     assert_eq!(arr.len(), 10, "all ten recorded results, not just the head");
 
-    // Exact fields of the first recorded search hit, in the camelCase shape.
     assert_eq!(
         arr[0]["url"],
         json!("https://www.iqair.com/us/usa/california/san-francisco")
@@ -781,8 +719,6 @@ async fn finding_2_anthropic_web_search_result_mapped_and_sources_emitted() {
         "`encrypted_content` is re-keyed to `encryptedContent` and kept verbatim"
     );
 
-    // The headline of the fix: each result also becomes a Source, which is the
-    // only way its URL reaches `result.sources`.
     let s = sources(&result.content);
     assert!(
         s.iter().any(|(_, st, url, title, _)| {
@@ -799,17 +735,9 @@ async fn finding_2_anthropic_web_search_result_mapped_and_sources_emitted() {
         "every web_search_result becomes a Source, got {}",
         s.len()
     );
-    // Each Source carries `page_age` re-keyed to `pageAge`, and nothing else,
-    // under the anthropic key. The expected values are spelled out rather than
-    // read back out of `meta`: deriving them from the same object would make the
-    // assertion agree with whatever the code produced, including a renamed key.
-    // (`get("pageAge").is_some()` is no good either — a missing key and a
-    // recorded `null` both read back as `Some(Value::Null)`.)
     let by_url: BTreeMap<&str, &ProviderMetadata> = s
         .iter()
         .filter_map(|(_, _, url, _, m)| Some(((*url)?, (*m)?)))
-        // Citations of the same pages are sources too; they carry the cited
-        // text instead of a page age.
         .filter(|(_, m)| m["anthropic"].contains_key("pageAge"))
         .collect();
     for (url, expected_page_age) in [
@@ -835,7 +763,6 @@ async fn finding_2_anthropic_web_search_result_mapped_and_sources_emitted() {
         );
     }
 
-    // The server_tool_use call itself is surfaced so it round-trips.
     let calls = tool_calls(&result.content);
     assert!(
         calls.iter().any(|(id, name, input, ..)| {
@@ -914,13 +841,11 @@ async fn finding_2_anthropic_web_fetch_result_mapped() {
         "the fetched page body must survive verbatim"
     );
 
-    // The server_tool_use call that produced it.
     let calls = tool_calls(&result.content);
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].0, "srvtoolu_01So85wNUocinTvFfgKCfQeb");
     assert_eq!(calls[0].2, json!({ "url": "https://ai.pydantic.dev" }));
 
-    // The thinking block on the same response keeps its signature.
     let r = reasonings(&result.content);
     assert_eq!(r.len(), 1);
     assert!(
@@ -951,7 +876,7 @@ async fn finding_2_anthropic_bash_code_execution_result_passed_through() {
     let (id, name, payload, ..) = results[0];
     assert_eq!(id, "srvtoolu_01P9KoHAS2PSorMZSSjLfQ5N");
     assert_eq!(name, "code_execution");
-    // `bash_code_execution_tool_result` is passed through unmapped upstream.
+    // Anthropic returns bash_code_execution_tool_result payloads with snake_case fields.
     assert_eq!(payload["type"], json!("bash_code_execution_result"));
     assert_eq!(
         payload["stdout"],
@@ -962,12 +887,9 @@ async fn finding_2_anthropic_bash_code_execution_result_passed_through() {
     assert_eq!(payload["return_code"], json!(0));
     assert_eq!(payload["content"], json!([]));
 
-    // The result must be paired with its call id.
     let calls = tool_calls(&result.content);
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].0, id, "call and result share the tool_use_id");
-    // The bash variant collapses into the caller's single code_execution
-    // tool; the wire name survives in the normalized input's `type`.
     assert_eq!(calls[0].1, "code_execution");
     assert_eq!(calls[0].2["type"], json!("bash_code_execution"));
 }
@@ -978,8 +900,6 @@ async fn finding_2_anthropic_tool_search_result_lists_tool_references() {
     let server = MockServer::start().await;
     mount(&server, &c).await;
 
-    // Rename the bm25 tool so the mapping (and `tool_search_provider_name`)
-    // resolves to the bm25 variant rather than the regex default.
     let result = anthropic_at(&server.uri())
         .do_generate(&opts_with_tools(vec![provider_tool(
             "anthropic.tool_search_bm25_20251119",
@@ -998,7 +918,6 @@ async fn finding_2_anthropic_tool_search_result_lists_tool_references() {
     );
     assert_eq!(is_error, None);
 
-    // Success collapses to the tool-reference array, camel-cased.
     assert_eq!(
         payload,
         &json!([
@@ -1008,7 +927,6 @@ async fn finding_2_anthropic_tool_search_result_lists_tool_references() {
         "both discovered tools must survive, with `tool_name` → `toolName`"
     );
 
-    // The client-executed tool_use that follows is untouched.
     let calls = tool_calls(&result.content);
     assert!(
         calls.iter().any(|(id, name, input, ..)| {
@@ -1068,7 +986,6 @@ async fn finding_2_anthropic_mcp_tool_use_and_result_are_dynamic_and_named() {
         .await
         .expect("do_generate should succeed");
 
-    // mcp_tool_use → provider-executed + dynamic + serverName metadata.
     let calls = tool_calls(&result.content);
     assert_eq!(calls.len(), 1);
     let (id, name, ref input, provider_executed, dynamic, meta) = calls[0];
@@ -1082,7 +999,6 @@ async fn finding_2_anthropic_mcp_tool_use_and_result_are_dynamic_and_named() {
         json!({ "type": "mcp-tool-use", "serverName": "deepwiki" })
     );
 
-    // mcp_tool_result inherits the name and server of the call it answers.
     let results = tool_results(&result.content);
     assert_eq!(results.len(), 1);
     let (rid, rname, payload, is_error, rdynamic, rmeta) = results[0];
@@ -1129,17 +1045,10 @@ async fn finding_2_anthropic_redacted_thinking_surfaced_as_reasoning() {
     );
     assert_eq!(data.len(), 1020);
 
-    // The visible answer is unaffected.
     let t = texts(&result.content);
     assert_eq!(t.len(), 1);
     assert!(t[0].starts_with("I notice that your message appears to contain a command"));
 }
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Finding 25 — Cohere per-citation metadata
-//
-// Cassette: cohere/test_tool_choice_matrix[auto-cohere]_1.json
-// ═══════════════════════════════════════════════════════════════════════════
 
 #[tokio::test]
 async fn finding_25_cohere_citation_metadata_preserved_field_by_field() {
@@ -1168,7 +1077,6 @@ async fn finding_25_cohere_citation_metadata_preserved_field_by_field() {
         "tool_output": { "content": "Sunny, 22C in Paris" },
     }]);
 
-    // Citation 0 — every field, not just "metadata is Some".
     assert_eq!(s[0].1, "document");
     let m0 = &s[0].4.expect("citation 0 metadata")["cohere"];
     assert_eq!(m0["start"], json!(34));
@@ -1180,7 +1088,6 @@ async fn finding_25_cohere_citation_metadata_preserved_field_by_field() {
         "the citation's source array (including tool_output) must survive intact"
     );
 
-    // Citation 1.
     let m1 = &s[1].4.expect("citation 1 metadata")["cohere"];
     assert_eq!(m1["start"], json!(44));
     assert_eq!(m1["end"], json!(48));
@@ -1188,18 +1095,11 @@ async fn finding_25_cohere_citation_metadata_preserved_field_by_field() {
     assert_eq!(m1["citationType"], json!("TEXT_CONTENT"));
     assert_eq!(m1["sources"], expected_tool_source);
 
-    // The answer text the citations point into.
     assert_eq!(
         texts(&result.content),
         vec!["The weather in Paris is currently sunny and 22C."]
     );
 }
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Finding 13 — Mistral thinking parts dropped on the non-streaming path
-//
-// Cassette: mistral/test_reasoning_wire_contract[mistral-small-thinking-high].json
-// ═══════════════════════════════════════════════════════════════════════════
 
 #[tokio::test]
 async fn finding_13_mistral_thinking_parts_become_reasoning_in_generate() {
@@ -1219,7 +1119,6 @@ async fn finding_13_mistral_thinking_parts_become_reasoning_in_generate() {
         .await
         .expect("do_generate should succeed");
 
-    // Reasoning was previously reachable only via the streaming path.
     let r = reasonings(&result.content);
     assert_eq!(r.len(), 1, "the `thinking` content part must surface");
     assert_eq!(
@@ -1229,18 +1128,11 @@ async fn finding_13_mistral_thinking_parts_become_reasoning_in_generate() {
         "the thinking text must survive verbatim"
     );
 
-    // The visible answer is the plain `text` part only.
     assert_eq!(texts(&result.content), vec!["4"]);
 
-    // Ordering: reasoning precedes text (upstream contract).
     assert!(matches!(result.content[0], GenerateContent::Reasoning(_)));
     assert!(matches!(result.content[1], GenerateContent::Text { .. }));
 }
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Finding 4 / 19 — OpenAI Responses: reasoning `encrypted_content` + `itemId`
-// Finding 30    — url_citation annotations
-// ═══════════════════════════════════════════════════════════════════════════
 
 fn openai_responses_at(uri: &str, model: &str) -> impl LanguageModel {
     create_openai(OpenAIProviderSettings {
@@ -1289,7 +1181,6 @@ async fn finding_4_openai_responses_reasoning_carries_item_id_and_encrypted_cont
         "truncating the blob would break reasoning continuity across turns"
     );
 
-    // Both reasoning items are distinct; neither is a placeholder.
     let m1 = r[1].1.expect("reasoning 1 metadata");
     assert_ne!(m1["openai"]["itemId"], m0["openai"]["itemId"]);
     assert!(m1["openai"]["reasoningEncryptedContent"].is_string());
@@ -1319,11 +1210,9 @@ async fn finding_30_openai_responses_url_citation_annotation_becomes_source() {
         Some("Mount Columbia | mountain, Alberta, Canada | Britannica")
     );
 
-    // The cited text itself is still present.
     let t = texts(&result.content);
     assert_eq!(t.len(), 1);
     assert!(t[0].starts_with("The tallest mountain in Alberta is **Mount Columbia**"));
-    // The message item id rides on the text part (finding 19).
     let item_id = result
         .content
         .iter()
@@ -1340,14 +1229,6 @@ async fn finding_30_openai_responses_url_citation_annotation_becomes_source() {
         "msg_057daac88567bde400696c45fc489c81909c927a966ee61535"
     );
 }
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Finding 10 / 27 — Bedrock reasoning signature + metadata passthrough
-//
-// The recorded Bedrock cassettes are non-streaming JSON; the streaming frames
-// below carry the *same recorded payloads* (signature, performanceConfig,
-// serviceTier, guardrail trace) through the AWS event-stream codec.
-// ═══════════════════════════════════════════════════════════════════════════
 
 const BEDROCK_MODEL: &str = "us.anthropic.claude-sonnet-4-20250514-v1:0";
 
@@ -1402,7 +1283,6 @@ async fn finding_10_bedrock_generate_reasoning_signature_in_provider_metadata() 
     );
     assert_eq!(sig.len(), 496, "the signature must not be truncated");
 
-    // The visible answer is separate from the reasoning.
     let t = texts(&result.content);
     assert_eq!(t.len(), 1);
     assert!(t[0].starts_with("Here are the basic steps for crossing the street safely:"));
@@ -1420,6 +1300,7 @@ fn encode_events(events: &[(&str, &str, Value)]) -> Vec<u8> {
     buf
 }
 
+/// Encodes recorded Bedrock JSON values as AWS event stream payloads.
 async fn bedrock_stream_parts(model: &str, events: &[(&str, &str, Value)]) -> Vec<StreamPart> {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -1473,7 +1354,6 @@ async fn finding_10_bedrock_stream_reasoning_signature_emitted_as_metadata_delta
     )
     .await;
 
-    // The text delta.
     let text_deltas: Vec<&str> = parts
         .iter()
         .filter_map(|p| match p {
@@ -1484,9 +1364,7 @@ async fn finding_10_bedrock_stream_reasoning_signature_emitted_as_metadata_delta
     assert_eq!(text_deltas.len(), 1);
     assert!(text_deltas[0].starts_with("This is a straightforward question"));
 
-    // The signature arrives on a trailing text-less delta and is attached to
-    // the concluding ReasoningEnd (dual-key, same shape as the non-streaming
-    // path) — it used to be dropped entirely.
+    // Bedrock can send the reasoning signature in a separate delta without text.
     let end_meta = parts
         .iter()
         .find_map(|p| match p {
@@ -1502,7 +1380,6 @@ async fn finding_10_bedrock_stream_reasoning_signature_emitted_as_metadata_delta
 
 #[tokio::test]
 async fn finding_27_bedrock_stream_performance_config_and_service_tier_reach_finish() {
-    // Real recorded values.
     let perf =
         cassette_json("bedrock/test_bedrock_model_performance_config.json")["performanceConfig"]
             .clone();
@@ -1555,8 +1432,11 @@ async fn finding_27_bedrock_stream_performance_config_and_service_tier_reach_fin
 #[tokio::test]
 async fn finding_27_bedrock_stream_guardrail_trace_reaches_finish() {
     let trace = cassette_json("bedrock/test_bedrock_model_guardrail_config.json")["trace"].clone();
-    // Guard against the cassette silently losing its guardrail block.
-    assert_eq!(trace["guardrail"]["actionReason"], json!("No action."));
+    assert_eq!(
+        trace["guardrail"]["actionReason"],
+        json!("No action."),
+        "The recorded guardrail trace must include its action reason"
+    );
 
     let parts = bedrock_stream_parts(
         "us.amazon.nova-micro-v1:0",

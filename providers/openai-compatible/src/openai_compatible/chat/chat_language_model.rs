@@ -223,6 +223,8 @@ fn resolve_metadata_key(name: &str, options: &CallOptions) -> String {
 }
 
 /// Build the request body (`getArgs`).
+/// Options apply in order from `openai-compatible`, `openaiCompatible`, the provider name
+/// and its camelCase form. Only the provider-specific keys pass unknown fields through.
 ///
 /// # Errors
 ///
@@ -239,9 +241,6 @@ pub(crate) fn build_request_body(
     let chat = spec.chat;
     let mut warnings = Vec::new();
 
-    // Resolved provider options (`Object.assign` of the parsed namespaces):
-    // the deprecated generic namespace, the generic one, the provider's own,
-    // then its camelCase form; a field a later namespace sets wins.
     let provider_options = options.provider_options.as_ref();
     let deprecated = ChatOptions::parse("openai-compatible", provider_options)?;
     if deprecated.is_some() {
@@ -264,11 +263,8 @@ pub(crate) fn build_request_body(
     }
 
     let user = compatible.user;
-    // `Some(None)` is an explicit `reasoningEffort: null`, which must be sent
-    // as `"reasoning_effort": null` and wins over the top-level reasoning
-    // (openai-compatible-chat-language-model.ts:293-300). `None` falls back to
-    // the standardized option, then stays unset so a raw `reasoning_effort`
-    // passthrough is not overwritten.
+    // Explicit `reasoningEffort: null` overrides top-level reasoning.
+    // @ai-sdk/openai-compatible@3.0.62 src/chat/openai-compatible-chat-language-model.ts:293-300
     let reasoning_effort = match compatible.reasoning_effort {
         Some(effort) => Some(effort),
         None => options
@@ -362,9 +358,6 @@ pub(crate) fn build_request_body(
         body.insert("seed".into(), json!(seed));
     }
 
-    // Fields of the provider's own namespace that the schema does not know go
-    // to the body as given (the generic `openaiCompatible` namespace is
-    // schema-only: unknown fields there are dropped).
     for key in [name, camel.as_str()] {
         if let Some(object) = namespace(options, key) {
             for (field, value) in object {
@@ -534,8 +527,8 @@ impl LanguageModel for OpenAICompatibleChatModel {
         })?;
 
         let mut content = Vec::new();
-        // Reasoning comes before text (openai-compatible-chat-language-model.ts
-        // :447-456).
+        // Reasoning precedes text.
+        // @ai-sdk/openai-compatible@3.0.62 src/chat/openai-compatible-chat-language-model.ts:447-456
         let reasoning = choice
             .message
             .reasoning_content
@@ -620,8 +613,8 @@ impl LanguageModel for OpenAICompatibleChatModel {
             response: Some(ResponseInfo {
                 headers: Some(response_headers),
                 body: Some(raw),
-                // `created || undefined`: some providers use 0 as a
-                // placeholder (openai-compatible chat/get-response-metadata.ts).
+                // A zero `created` timestamp denotes missing metadata.
+                // @ai-sdk/openai-compatible@3.0.62 src/chat/get-response-metadata.ts
                 ..aimux_provider_utils::create_language_model_response_metadata(
                     data.id,
                     data.model,
@@ -835,8 +828,7 @@ impl Transformer for OpenAICompatibleChatStream {
             self.final_usage_parsed = serde_json::from_value(raw_usage.clone()).ok();
         }
 
-        // The AI SDK reads the first choice; strict stream mode reads only
-        // candidate 0, an omitted index being 0 (#473).
+        // Strict streams accept only choice index zero, including an omitted index (#473).
         let strict = self.ctx.strict;
         for choice in chunk
             .choices
@@ -926,8 +918,7 @@ impl Transformer for OpenAICompatibleChatStream {
                     let arguments = function.and_then(|f| f.arguments.as_deref());
                     let buffered;
                     let delta = match dtc.index {
-                        // Strict stream mode wants the id and name on the
-                        // first delta of a call.
+                        // Strict streams require both ID and name in the first tool delta (#473).
                         Some(index) if !strict && !self.forwarded.contains(&index) => {
                             let entry = self.pending.entry(index).or_default();
                             if entry.id.is_none() {
@@ -1016,8 +1007,7 @@ impl Transformer for OpenAICompatibleChatStream {
         if flush_mode == StrictChatFlush::Failed {
             return;
         }
-        // Strict stream mode: the finish_reason agrees with the tool calls
-        // (#473).
+        // Strict streams require a finish reason consistent with the tool calls (#473).
         if self.ctx.strict
             && let Some(reason) = &self.final_finish_reason
         {

@@ -332,7 +332,7 @@ impl ProviderDiscovery for OpenAIProvider {
     }
 }
 
-// ── Model listing (RFC-0027) ─────────────────────────────────────────────────
+// RFC-0027
 
 /// One `GET {base_url}/models` exchange (OpenAI-compatible): no retry, no
 /// recording. Discovery is not a Core operation and the AI SDK has no

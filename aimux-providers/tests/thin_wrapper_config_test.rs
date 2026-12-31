@@ -32,8 +32,6 @@ use aimux_providers::{
     create_provider,
 };
 
-// ── shared helpers ───────────────────────────────────────────────────────────
-
 fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("Hello")]
 }
@@ -92,10 +90,6 @@ fn text_completion_body() -> Value {
         "usage": { "prompt_tokens": 4, "total_tokens": 34, "completion_tokens": 30 }
     })
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// HuggingFace provider configuration
-// ════════════════════════════════════════════════════════════════════════════
 
 mod huggingface_config {
     use super::*;
@@ -221,10 +215,6 @@ mod huggingface_config {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// TogetherAI provider configuration
-// ════════════════════════════════════════════════════════════════════════════
-
 mod togetherai_config {
     use super::*;
 
@@ -232,8 +222,6 @@ mod togetherai_config {
     /// configuration.
     #[test]
     fn provider_name_is_togetherai() {
-        // Phase 4: the shell TogetherAIConfig/TogetherAIProvider pair is
-        // retired — registry-backed create_provider() replaces it.
         let model = preset_model(
             "togetherai",
             Some("test-key"),
@@ -335,10 +323,6 @@ mod togetherai_config {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Vercel provider configuration
-// ════════════════════════════════════════════════════════════════════════════
-
 mod vercel_config {
     use super::*;
 
@@ -346,8 +330,6 @@ mod vercel_config {
     /// configuration.
     #[test]
     fn provider_name_is_vercel() {
-        // Phase 4: the shell VercelConfig/VercelProvider pair is retired —
-        // registry-backed create_provider() replaces it.
         let model = preset_model(
             "vercel",
             Some("test-key"),

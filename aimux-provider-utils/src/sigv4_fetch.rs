@@ -138,7 +138,10 @@ fn sign_request_at(
 /// [`sign_request_at`] under `signing`: [`SigV4Signing::Aws4Fetch`] neither
 /// sends nor signs `x-amz-content-sha256` unless the caller sent one, as
 /// aws4fetch does for every service but s3.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "signing takes separate request fields, credentials, time and header policy"
+)]
 #[must_use]
 fn sign_request_with(
     credentials: &AwsCredentials,
@@ -152,12 +155,6 @@ fn sign_request_with(
 ) -> SignedRequest {
     let parsed =
         url::Url::parse(url).unwrap_or_else(|_| url::Url::parse("http://localhost").unwrap());
-    // The signed host must match the wire host: keep the port whenever the
-    // URL carries a non-default one (Url::port() is Some only for non-default
-    // ports). Signing a bare host diverges from the Host header reqwest would
-    // otherwise so gateways and proxies on non-standard ports reject the
-    // signature (observed as 502 when an env proxy forwarded a signed
-    // loopback request whose host lacked the port).
     let host = match parsed.port() {
         Some(port) => format!("{}:{}", parsed.host_str().unwrap_or(""), port),
         None => parsed.host_str().unwrap_or("").to_string(),
@@ -165,7 +162,6 @@ fn sign_request_with(
     let path = canonical_uri(parsed.path());
     let query = canonical_query(parsed.query().unwrap_or(""));
 
-    // Timestamp:yyyyMMddTHHmmssZ and date:yyyyMMdd
     let utc = Offset::UTC.to_datetime(now);
     let date_stamp = format!("{:04}{:02}{:02}", utc.year(), utc.month(), utc.day());
     let amz_date = format!(
@@ -182,16 +178,12 @@ fn sign_request_with(
             .map(|(_, v)| canonical_header_value(v))
     };
 
-    // Body hash: a caller's x-amz-content-sha256 is the payload hash and is
-    // signed, as in aws4fetch's `hexBodyHash` and botocore (#464).
+    // aws4fetch uses `x-amz-content-sha256` as the payload hash (`hexBodyHash`, #464).
     let caller_body_hash = caller_header("x-amz-content-sha256");
     let body_hash = caller_body_hash
         .clone()
         .unwrap_or_else(|| hex::encode(Sha256::digest(body)));
 
-    // Build canonical headers (sorted, lowercased, trimmed).
-    // Always include host and x-amz-date; x-amz-content-sha256 only under
-    // `AllHeaders` (aws4fetch adds it for s3 alone) or when the caller sent it.
     let mut canonical_headers: Vec<(String, String)> = vec![
         ("host".to_string(), host.to_string()),
         ("x-amz-date".to_string(), amz_date.clone()),
@@ -200,8 +192,6 @@ fn sign_request_with(
         canonical_headers.push(("x-amz-content-sha256".to_string(), body_hash.clone()));
     }
 
-    // The signer's own session token replaces a caller's, which is otherwise
-    // kept and signed.
     if let Some(token) = credentials
         .session_token
         .clone()
@@ -212,7 +202,6 @@ fn sign_request_with(
 
     for (k, v) in extra_headers {
         let lower = k.to_lowercase();
-        // Already added above.
         if lower != "host"
             && lower != "x-amz-date"
             && lower != "x-amz-content-sha256"
@@ -234,7 +223,6 @@ fn sign_request_with(
         .collect::<Vec<_>>()
         .join(";");
 
-    // Canonical request
     let canonical_request = format!(
         "{}\n{}\n{}\n{}\n{}\n{}",
         method.to_uppercase(),
@@ -247,18 +235,14 @@ fn sign_request_with(
 
     let canonical_request_hash = hex::encode(Sha256::digest(canonical_request.as_bytes()));
 
-    // Credential scope
     let credential_scope = format!(
         "{}/{}/{}/aws4_request",
         date_stamp, credentials.region, service
     );
 
-    // String to sign
     let string_to_sign =
         format!("AWS4-HMAC-SHA256\n{amz_date}\n{credential_scope}\n{canonical_request_hash}");
 
-    // Signing key: derived through chained HMAC, each step keyed by the
-    // previous one and starting from "AWS4" + secret.
     let k_date = hmac_sha256(
         format!("AWS4{}", credentials.secret_access_key).as_bytes(),
         date_stamp.as_bytes(),
@@ -274,7 +258,6 @@ fn sign_request_with(
         credentials.access_key_id, credential_scope, signed_headers, signature
     );
 
-    // Build the final header list.
     let mut headers: Vec<(String, String)> = canonical_headers
         .iter()
         .map(|(k, v)| (k.clone(), v.clone()))
@@ -384,6 +367,9 @@ type Clock = fn() -> Timestamp;
 /// signed values, and `Authorization` is replaced. A caller's
 /// `x-amz-content-sha256` (used as the payload hash) and
 /// `x-amz-security-token` are kept and signed instead.
+/// The signed `Host` includes non-default ports. If the credentials supply a
+/// session token, it takes precedence over the caller's `x-amz-security-token`.
+/// For redirects with credentials omitted, the signer adds no signature or token.
 pub struct SigV4Fetch {
     inner: FetchFunction,
     credentials: Resolvable<AwsCredentials>,
@@ -449,8 +435,6 @@ impl fmt::Debug for SigV4Fetch {
 #[async_trait]
 impl Fetch for SigV4Fetch {
     async fn fetch(&self, mut request: FetchRequest) -> Result<FetchResponse, FetchError> {
-        // A redirect hop off the credentialed origin: neither the signature
-        // nor `x-amz-security-token` may reach that host.
         if request.credentials == RequestCredentials::Omit {
             return self.inner.fetch(request).await;
         }
@@ -1211,8 +1195,6 @@ mod tests {
             "{authorization}"
         );
         assert_eq!(sent.headers["x-amz-date"], "20240102T030405Z");
-        // The user-agent part is added before signing, and aws4fetch does not
-        // sign `user-agent`.
         assert_eq!(
             sent.headers[http::header::USER_AGENT],
             "ai-sdk-provider-utils/5.0.88 ai-sdk-amazon-bedrock/5.0.155"

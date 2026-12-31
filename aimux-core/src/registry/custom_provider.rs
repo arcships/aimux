@@ -6,6 +6,8 @@
 //! provider; with neither, it is [`AiMuxError::NoSuchModel`]. There are no
 //! string aliases that resolve through a global default provider: Rust has
 //! none.
+//! An unknown transcription, speech, reranking, video, search or decision
+//! model returns `Some(Err(NoSuchModel))`.
 //!
 //! The aimux discovery extension ([`Provider::discovery`]) is forwarded the
 //! way upstream forwards files and skills
@@ -140,9 +142,6 @@ impl Provider for CustomProvider {
             o.fallback_provider.as_ref().map(|p| p.image_model(id))
         })
     }
-
-    // The optional modalities are always defined here, as upstream: an id
-    // neither table nor fallback serves is `NoSuchModel`, never `None`.
 
     fn transcription_model(
         &self,

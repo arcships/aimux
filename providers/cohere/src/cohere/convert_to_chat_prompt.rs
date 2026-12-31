@@ -11,8 +11,6 @@ use aimux_provider::types::Warning;
 use aimux_provider_utils::{get_top_level_media_type, resolve_full_media_type};
 use serde_json::{Value, json};
 
-// ── Prompt conversion ───────────────────────────────────────────────────────
-
 /// The result of converting a prompt to Cohere format.
 pub struct ConvertedPrompt {
     pub messages: Vec<Value>,

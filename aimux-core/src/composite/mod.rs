@@ -115,13 +115,8 @@ pub(crate) fn build_aggregator_prompt(
     instructions: Option<&str>,
     references: &[(String, String)],
 ) -> LanguageModelPrompt {
-    // Original messages, cloned verbatim.
     let mut out: LanguageModelPrompt = prompt.to_vec();
 
-    // With no references, append nothing — the aggregator just runs the
-    // original prompt (degenerate MoA = single model). Injecting an empty
-    // "Reference model responses" heading would confuse the aggregator and
-    // waste tokens.
     if references.is_empty() {
         return out;
     }

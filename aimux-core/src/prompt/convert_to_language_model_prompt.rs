@@ -133,7 +133,7 @@ fn assistant_part(
                 }
                 ReasoningFilePartData::String(text) => FilePartData::String(text.clone()),
             };
-            // `convert-to-language-model-prompt.ts:313-327`.
+            // convert-to-language-model-prompt.ts:313-327
             let (data, data_url_media_type) = convert_file_part_data(&data)?;
             let data = match data {
                 FileData::Data { data } => GeneratedFileData::Data { data },
@@ -209,7 +209,6 @@ fn convert_message(
                     .iter()
                     .map(|part| user_part(part, context.assets, &mut context.warnings))
                     .filter(|part| {
-                        // remove empty text parts (`:242-243`)
                         !matches!(part, Ok(UserPart::Text(TextPart { text, .. })) if text.is_empty())
                     })
                     .collect::<Result<_, _>>()?,
@@ -224,12 +223,10 @@ fn convert_message(
                 AssistantContent::Text(text) => vec![AssistantPart::Text(text_part(text, None))],
                 AssistantContent::Parts(parts) => parts
                     .iter()
-                    // remove empty text parts without provider options (`:263-269`)
                     .filter(|part| {
                         !matches!(part, AssistantContentPart::Text { text, provider_options: None }
                             if text.is_empty())
                     })
-                    // approval requests are not sent to the provider (`:270-281`)
                     .filter(|part| !matches!(part, AssistantContentPart::ToolApprovalRequest { .. }))
                     .map(|part| assistant_part(part, context))
                     .collect::<Result<_, _>>()?,
@@ -246,8 +243,6 @@ fn convert_message(
                     ToolContentPart::ToolResult(result) => {
                         Some(tool_result_part(result, context).map(ToolPart::ToolResult))
                     }
-                    // only a provider-executed tool's approval reaches the
-                    // provider (`:374-378`, `:395-402`)
                     ToolContentPart::ToolApprovalResponse {
                         approval_id,
                         approved,
@@ -323,6 +318,8 @@ pub(crate) fn convert_with_downloaded_assets(
 
 /// [`convert_to_language_model_prompt`], also returning the deprecation
 /// warnings it logged.
+/// Warnings are logged after each message is converted
+/// (`convert-to-language-model-prompt.ts:246-248`, `:364-366`, `:407-409`).
 pub(super) fn convert_with_warnings(
     messages: &[ModelMessage],
     instructions: Option<&str>,
@@ -364,8 +361,6 @@ pub(super) fn convert_with_warnings(
             }
         }
         let converted = convert_message(message, &mut context)?;
-        // upstream logs each message's warnings once it is converted
-        // (`:246-248`, `:364-366`, `:407-409`)
         for warning in context.warnings.drain(..) {
             log_warning(&warning);
             warnings.push(warning);
@@ -375,8 +370,6 @@ pub(super) fn convert_with_warnings(
 
     check_tool_results(&result, &approved_tool_call_ids(messages))?;
 
-    // Filter out empty tool messages, e.g. one that held only tool approval
-    // responses that were removed (`:177-183`).
     result.retain(|message| {
         !matches!(message, LanguageModelMessage::Tool { content, .. } if content.is_empty())
     });

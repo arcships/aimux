@@ -1,4 +1,9 @@
 //! Single-exchange POST helpers aligned with AI SDK.
+//!
+//! For non-streaming requests the exchange timeout covers connection through
+//! body handling. A timeout or a body read failure after a successful response
+//! cannot trigger a generation retry. An unreadable error body retains the
+//! HTTP status's retry classification.
 
 use std::time::Duration;
 
@@ -121,16 +126,6 @@ pub(crate) async fn call_to_api_source<T>(
     successful_response_handler: ResponseHandler<T>,
     failed_response_handler: ResponseHandler<AiMuxError>,
 ) -> Result<ResponseHandlerOutput<T>, AiMuxError> {
-    // Whole-exchange response timeout for non-streaming exchanges (connect
-    // through fully read body), matching the pre-0.4 shared-client behavior;
-    // streaming exchanges are exempt, their body outlives the call. The
-    // default comes from the exchange kind (`ExchangeKind`); a provider whose
-    // endpoint legitimately holds the connection longer (e.g. Replicate
-    // `prefer: wait`) declares its own bound on the request. Tripping it is a
-    // retryable error for a standard exchange — a hung exchange is a
-    // transport fault, and the Core operation deadline (`AiMuxError::Timeout`)
-    // remains the non-retryable outer bound — and a non-retryable one for a
-    // generation, which the server may already be running and billing.
     let response_timeout = request
         .response_timeout
         .unwrap_or_else(|| request.kind.default_response_timeout());
@@ -144,7 +139,10 @@ pub(crate) async fn call_to_api_source<T>(
     .await
 }
 
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "only the exchange timeout tests supply an explicit deadline and JSON context"
+)]
 pub(crate) async fn call_to_api_with_deadline<T>(
     request: PreparedRequest,
     request_body_values: serde_json::Value,
@@ -191,6 +189,8 @@ struct PreparedSuccessExchange {
     input: ResponseHandlerInput,
 }
 
+/// Releases the prepared request before response handling. Streaming handlers
+/// receive redacted request context without retaining the original body.
 async fn send_and_prepare_success(
     request: PreparedRequest,
     request_body_source: RequestBodySource,
@@ -203,14 +203,9 @@ async fn send_and_prepare_success(
         .await
         .map_err(|error| handle_fetch_error(error, &url, &request_body_source.materialize()))?;
     let status = response.status().as_u16();
-    // Only the two fallback branches below read these (a handler error that
-    // carries no response of its own), so they stay a raw `HeaderMap` (its
-    // clone shares the header bytes) until one of them is taken.
     let fallback_headers = response.headers().clone();
     let abort_signal = request.abort_signal.clone();
     let max_json_response_bytes = request.max_json_response_bytes;
-    // Drop `request` immediately after the wire send so `request.body` (`Arc<HttpBody>`)
-    // and `request.wire_body` are released before response body handling / streaming.
     drop(request);
 
     if !(200..300).contains(&status) {
@@ -244,9 +239,6 @@ async fn send_and_prepare_success(
                             &fallback_headers,
                         ),
                     ),
-                    // A handler that cannot parse a 429/503 body must not erase
-                    // the status's retryability — retry classification comes from
-                    // the HTTP status, not from the parse outcome.
                     is_retryable: aimux_provider::error::is_retryable_status(status),
                     origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
                     ..ApiCallError::new(
@@ -260,9 +252,6 @@ async fn send_and_prepare_success(
         );
     }
 
-    // For streaming handlers, materialize/redact once up front while `request_body_source`
-    // is the sole remaining owner of `Arc<HttpBody>` (so `HttpBody::Json` is redacted
-    // in place and large Base64/image strings are freed before stream consumption).
     let request_body_source = if is_streaming {
         request_body_source.into_stream_source()
     } else {
@@ -334,7 +323,6 @@ pub(crate) async fn call_to_api_with_deadline_source<T>(
         )
         .await;
     }
-    // Only the timeout error below names the URL; it is sanitized there.
     let timeout_url = request.url.clone();
     let kind = request.kind;
     let exchange = execute_exchange(
@@ -379,8 +367,6 @@ async fn execute_exchange<T>(
         .handle_with_source(input, Some(request_body_source.clone()))
         .await
         .map_err(|error| {
-            // A 2xx answer means the server did the work: a body that broke
-            // while being read must not submit a generation again.
             kind.after_send(wrap_success_handler_error(
                 error,
                 status,

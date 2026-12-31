@@ -57,8 +57,6 @@ fn preserves_provider_owned_metadata_and_raw_data() {
     assert_eq!(error.data, Some(data));
 }
 
-// Not an upstream case: AI SDK Core derives retryability from the status
-// when the provider leaves `isRetryable` unset; aimux does it here.
 #[test]
 fn derives_retryability_from_the_status_when_unset() {
     let event = json!({ "error": { "message": "busy" } });
@@ -96,8 +94,6 @@ fn derives_retryability_from_the_status_when_unset() {
     assert!(!quota.is_retryable);
 }
 
-// Not an upstream case: the event is the response body, and a retry hint in
-// it reaches `retry_after_hint()` through the response headers.
 #[test]
 fn keeps_the_event_as_response_body_and_surfaces_its_retry_hint() {
     let event =

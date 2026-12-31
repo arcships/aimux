@@ -107,7 +107,11 @@ pub struct OutputTokenUsage {
 /// Saturate a non-negative finite `f64` token count into `u64`, returning
 /// `None` for negative or non-finite values.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "negative counts are rejected and fractional tokens are discarded"
+)]
 pub fn clamp_token_count_f64(count: f64) -> Option<u64> {
     if !count.is_finite() || count < 0.0 {
         return None;

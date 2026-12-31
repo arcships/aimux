@@ -281,8 +281,6 @@ mod google_vertex_video_model {
         /// upstream: @ai-sdk/google-vertex src/google-vertex-video-model.test.ts › GoogleVertexVideoModel › doStart › should include warnings and response metadata
         #[tokio::test]
         async fn should_include_warnings_and_response_metadata() {
-            // aimux cannot inject `currentDate`: the timestamp is asserted to
-            // be set, not to equal a fixed date.
             let before = aimux_provider::Timestamp::now();
             let (model, _) = create_mock_model(MockModel::default());
             let result = model.do_start(&default_options()).await.unwrap();
@@ -307,7 +305,6 @@ mod google_vertex_video_model {
                     data: VideoFileData::Base64("base64-image-data".into()),
                 });
                 let body = start_with(options).await;
-                // `toMatchObject`
                 assert_eq!(
                     body["instances"],
                     json!([{
@@ -528,11 +525,6 @@ mod google_vertex_video_model {
         }
     }
 }
-
-// ── Older ports (previously `tests/vertex_video_test.rs`) ──
-//
-// Rust translation of the Google Vertex video model tests.
-// Source: `reference/ai/packages/google-vertex/src/google-vertex-video-model.test.ts`
 
 async fn start_and_poll(model: &dyn VideoModel, opts: &VideoCallOptions) -> VideoResult {
     let started = model.do_start(opts).await.unwrap();

@@ -172,6 +172,7 @@ impl KeyStore {
     }
 
     /// Rewrite the disk file with the current remembered subset.
+    /// Concurrent saves in this process replace the whole file atomically.
     fn persist(&self) -> std::io::Result<()> {
         let Some(path) = &self.path else {
             return Ok(());
@@ -188,9 +189,6 @@ impl KeyStore {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        // Atomic write via temp + rename: two concurrent PUT(remember) calls
-        // snapshot-then-write outside the lock, so an in-place truncate could
-        // interleave into torn JSON (silently wiping all keys on next load).
         static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let tmp = path.with_extension(format!("json.{seq}.tmp"));
@@ -213,12 +211,12 @@ impl KeyStore {
 /// Masked hint for a stored key: `…abcd` (last 4 chars) when longer than
 /// 8 chars; shorter keys reveal only their length — never the full key.
 fn mask_key(key: &str) -> String {
+    const MAX_SHORT_KEY_CHARS: usize = 8;
+    const VISIBLE_SUFFIX_CHARS: usize = 4;
+
     let chars: Vec<char> = key.chars().collect();
-    // Only reveal a tail when it cannot reconstruct a meaningful fraction of
-    // the key — short keys (≤8 chars) get length only, so a 4-char key never
-    // leaks in full via "…abcd".
-    if chars.len() > 8 {
-        let tail: String = chars[chars.len() - 4..].iter().collect();
+    if chars.len() > MAX_SHORT_KEY_CHARS {
+        let tail: String = chars[chars.len() - VISIBLE_SUFFIX_CHARS..].iter().collect();
         format!("…{tail}")
     } else {
         format!("({} chars)", chars.len())
@@ -299,8 +297,6 @@ mod tests {
     #[test]
     fn mask_key_last_four_or_length() {
         assert_eq!(mask_key("sk-abcd1234"), "…1234");
-        // Short keys reveal length only — a 4-char key must not leak in full
-        // via its own tail (threshold: > 8 chars).
         assert_eq!(mask_key("abcdefgh"), "(8 chars)");
         assert_eq!(mask_key("abcd"), "(4 chars)");
         assert_eq!(mask_key("abc"), "(3 chars)");
@@ -338,7 +334,6 @@ mod tests {
             assert_eq!(mode & 0o777, 0o600, "keys.json must be 0600");
         }
 
-        // A fresh store on the same path picks the key up at "startup".
         let reloaded = KeyStore::from_path(Some(path));
         assert_eq!(reloaded.get("openai").as_deref(), Some("sk-plain-1234"));
         assert_eq!(
@@ -358,13 +353,11 @@ mod tests {
         store.set("openai", "sk-first", true).unwrap();
         assert!(path.exists());
 
-        // Re-save without remember: memory updated, disk entry dropped.
         store.set("openai", "sk-second", false).unwrap();
         assert_eq!(store.get("openai").as_deref(), Some("sk-second"));
         let reloaded = KeyStore::from_path(Some(path));
         assert_eq!(reloaded.get("openai"), None, "old key must not resurrect");
 
-        // A never-remembered provider never creates the file.
         let (fresh, dir2) = temp_store();
         fresh.set("deepseek", "sk-mem", false).unwrap();
         assert!(!dir2.path().join("keys.json").exists());
@@ -388,7 +381,6 @@ mod tests {
             "disk copy must be gone"
         );
 
-        // Memory-only removal + removing an absent provider.
         assert!(store.remove("anthropic").unwrap());
         assert!(!store.remove("anthropic").unwrap());
         assert!(store.is_empty());
@@ -407,7 +399,6 @@ mod tests {
         let store = KeyStore::from_path(Some(path));
         assert_eq!(store.get("openai").as_deref(), Some("sk-old-9999"));
         assert_eq!(store.get("zhipu").as_deref(), Some("z-new"));
-        // Sorted by provider; hints never contain the plaintext.
         let hints = store.hints();
         assert_eq!(hints.len(), 2);
         assert_eq!(hints[0].provider, "openai");

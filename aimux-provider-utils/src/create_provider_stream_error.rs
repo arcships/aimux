@@ -31,6 +31,7 @@ pub struct ProviderStreamError {
 /// `event` is the frame as received: it becomes the response body, and a
 /// `retry_after_ms` / `retry_after` field in it is surfaced through the
 /// response-headers channel so `AiMuxError::retry_after_hint()` observes it.
+/// Either response header (`retry-after-ms` or `retry-after`) takes precedence over the event.
 ///
 /// Callers reach this from inside a live stream holding the *raw* request
 /// body and URL they built — unlike the exchange path, where `post_*_to_api`
@@ -45,8 +46,6 @@ pub fn create_provider_stream_error(
     request_body_values: Value,
     mut response_headers: HashMap<String, String>,
 ) -> AiMuxError {
-    // Real headers win; the payload hint fills in only when absent (an
-    // in-stream rate-limit error rides on a 200 whose headers carry none).
     if !response_headers.contains_key("retry-after-ms")
         && !response_headers.contains_key("retry-after")
     {

@@ -22,7 +22,6 @@ fn options(audio: Vec<u8>, mt: &str) -> TranscriptionCallOptions {
 }
 
 async fn mock_all(server: &MockServer, transcript: &Value, headers: &[(&str, &str)]) {
-    // Upload
     Mock::given(method("POST"))
         .and(path("/v2/upload"))
         .respond_with(
@@ -31,7 +30,6 @@ async fn mock_all(server: &MockServer, transcript: &Value, headers: &[(&str, &st
         )
         .mount(server)
         .await;
-    // Submit
     Mock::given(method("POST"))
         .and(path("/v2/transcript"))
         .respond_with(
@@ -39,7 +37,6 @@ async fn mock_all(server: &MockServer, transcript: &Value, headers: &[(&str, &st
         )
         .mount(server)
         .await;
-    // Poll result (completed on first poll)
     let mut t = ResponseTemplate::new(200).set_body_json(transcript.clone());
     for (k, v) in headers {
         t = t.insert_header(*k, *v);
@@ -87,9 +84,11 @@ async fn should_extract_text() {
     assert_eq!(result.language, Some("en".to_string()));
     assert_eq!(result.duration_in_seconds, Some(5.0));
     assert_eq!(result.segments.len(), 2);
-    // Words are in milliseconds, segments in seconds
     assert_eq!(result.segments[0].start_second, 0.0);
-    assert_eq!(result.segments[0].end_second, 0.5);
+    assert_eq!(
+        result.segments[0].end_second, 0.5,
+        "AssemblyAI word timestamps are in milliseconds"
+    );
 }
 
 #[tokio::test]
@@ -111,7 +110,6 @@ async fn should_pass_model_as_speech_models() {
         .unwrap();
 
     let requests = server.received_requests().await.unwrap();
-    // Submit request is the second one (index 1)
     let body: Value = serde_json::from_slice(&requests[1].body).unwrap();
     assert_eq!(body["speech_models"], json!(["universal-2"]));
 }
@@ -305,9 +303,11 @@ async fn a_failed_submit_is_not_retried_and_the_upload_is_not_replayed() {
         .await
         .unwrap_err();
 
-    // Creating the transcript is the stage that bills: it is sent once and the
-    // failure is reported as it happened; the upload before it is not replayed.
     assert!(matches!(error, AiMuxError::ApiCall(ref d) if d.status_code == Some(503)));
     assert_eq!(upload_attempts.load(std::sync::atomic::Ordering::SeqCst), 1);
-    assert_eq!(submit_attempts.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(
+        submit_attempts.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "retrying transcript creation could bill the same audio twice"
+    );
 }

@@ -57,7 +57,6 @@ impl VideoModel for ProdiaVideoModel {
 
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
 
-        // Submit job.
         let resp = aimux_provider_utils::post_json_to_api(
             exchange.request(exchange.url("/job"), options),
             body,
@@ -90,6 +89,7 @@ impl VideoModel for ProdiaVideoModel {
         })
     }
 
+    /// A `failed` job returns a non-retryable error.
     async fn do_status(
         &self,
         operation: &Value,
@@ -123,8 +123,6 @@ impl VideoModel for ProdiaVideoModel {
             .unwrap_or("");
         match status_str {
             "done" => {}
-            // A terminally failed job must be a non-retryable error, not
-            // Pending, so the Core poll loop stops immediately.
             "failed" => {
                 return Err(task_failed(
                     "Prodia video generation failed",
@@ -133,11 +131,9 @@ impl VideoModel for ProdiaVideoModel {
                     response_body,
                 ));
             }
-            // queued / running / unknown — keep polling.
             _ => return Ok(VideoOperationStatus::Pending),
         }
 
-        // Extract video URL.
         let video_url = raw_body
             .get("videoUrl")
             .or_else(|| raw_body.get("video_url"))

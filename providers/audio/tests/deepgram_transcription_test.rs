@@ -87,7 +87,6 @@ async fn should_pass_model_in_query() {
 
     let requests = server.received_requests().await.unwrap();
     assert_eq!(requests.len(), 1);
-    // Model is passed as a query parameter.
     assert!(requests[0].url.as_str().contains("model=nova-3"));
 }
 

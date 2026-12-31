@@ -233,6 +233,8 @@ impl VideoModel for ByteDanceVideoModel {
         })
     }
 
+    /// Expired tasks return an error with provider code `expired`. Resubmission
+    /// requires a new call.
     async fn do_status(
         &self,
         operation: &Value,
@@ -296,17 +298,12 @@ impl VideoModel for ByteDanceVideoModel {
                     ),
                 }))
             }
-            Some(status @ ("failed" | "cancelled" | "expired")) => {
-                // Every terminal status ends the poll loop: `expired` reaches
-                // the host as `providerCode: expired`, so a resubmit is the
-                // host's decision, not a silent replay.
-                Err(task_failed(
-                    value["error"]["message"].as_str().unwrap_or(status),
-                    url,
-                    status,
-                    Some(value.to_string()),
-                ))
-            }
+            Some(status @ ("failed" | "cancelled" | "expired")) => Err(task_failed(
+                value["error"]["message"].as_str().unwrap_or(status),
+                url,
+                status,
+                Some(value.to_string()),
+            )),
             _ => Err(AiMuxError::invalid_response_data(
                 "unknown Seedance task status",
             )),

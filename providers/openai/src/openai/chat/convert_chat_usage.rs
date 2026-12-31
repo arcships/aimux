@@ -20,15 +20,12 @@ use crate::openai::chat::chat_api::UsageResponse;
 /// of `UsageResponse` (e.g. prompt-cache hit counters) survive only
 /// through this raw value.
 pub(crate) fn convert_usage(usage: &UsageResponse, usage_raw: Option<&Value>) -> Usage {
-    // #478: a count the provider did not report stays unknown (the AI SDK
-    // fills 0); a reported zero stays zero.
+    // An unreported token count differs from an explicit zero (#478).
     let prompt_tokens = usage.prompt_tokens;
     let completion_tokens = usage.completion_tokens;
 
-    // Cache-read tokens: only the nested `prompt_tokens_details.cached_tokens`
-    // (upstream convert-openai-chat-usage.ts:28). A top-level `cached_tokens`
-    // (Moonshot's wire format) stays in `usage.raw`; Moonshot is an
-    // OpenAI-compatible preset with its own usage converter.
+    // OpenAI reports cache reads in `prompt_tokens_details` (convert-openai-chat-usage.ts:28).
+    // Moonshot's top-level `cached_tokens` belongs only in `usage.raw` here.
     let cached = usage
         .prompt_tokens_details
         .as_ref()
@@ -39,7 +36,6 @@ pub(crate) fn convert_usage(usage: &UsageResponse, usage_raw: Option<&Value>) ->
         .as_ref()
         .and_then(|d| d.cache_write_tokens);
 
-    // Reasoning tokens from completion_tokens_details.
     let reasoning_tokens = usage
         .completion_tokens_details
         .as_ref()
@@ -48,9 +44,6 @@ pub(crate) fn convert_usage(usage: &UsageResponse, usage_raw: Option<&Value>) ->
     Usage {
         input_tokens: InputTokenUsage::from_inclusive_total(prompt_tokens, cached, cache_write),
         output_tokens: OutputTokenUsage::from_inclusive_total(completion_tokens, reasoning_tokens),
-        // M10 (RFC-0016): keep the provider's original usage JSON verbatim —
-        // vendor-specific fields (e.g. a top-level `cached_tokens`, prompt-cache
-        // `prompt_cache_hit_tokens`) are otherwise lost for audit/billing.
         raw: usage_raw.and_then(|value| value.as_object().cloned()),
     }
 }

@@ -64,9 +64,7 @@ fn mocked_env(overrides: &[(&'static str, Option<&str>)]) -> Vec<EnvVar> {
         .iter()
         .map(|&name| {
             let base = match name {
-                // `loadSetting` returns `settingValue || 'us-east-1'`.
                 "AWS_REGION" | "AWS_ACCESS_KEY_ID" | "AWS_SECRET_ACCESS_KEY" => Some("us-east-1"),
-                // `loadOptionalSetting` returns only `settingValue`.
                 _ => None,
             };
             let value = overrides
@@ -509,9 +507,6 @@ mod amazon_bedrock_provider {
             assert_user_agent_contains(&seen.headers, USER_AGENT_PART);
         }
 
-        // Not ported (ts-only): "should throw error when called with new
-        // keyword". A Rust provider is not a JS function and has no `new`.
-
         mod api_key_authentication {
             use super::*;
 
@@ -884,23 +879,8 @@ mod amazon_bedrock_provider {
             assert_eq!(model.model_id(), model_id);
             assert_eq!(model.provider(), "amazon-bedrock");
         }
-
-        // Not ported (sub-feature): "should expose anthropicTools".
-        // `AmazonBedrockProvider` has no `tools` (the Anthropic provider tools)
-        // member.
     }
 }
-
-// ── Older ports (previously `tests/bedrock_remaining_test.rs`) ──
-//
-// Remaining Amazon Bedrock upstream tests, restored from the tool-types branch.
-//
-// Pinned translation sources (`amazon-bedrock/src/`):
-// - `normalize-tool-call-id.test.ts`
-// - `convert-amazon-bedrock-usage.test.ts` (raw echo)
-// - `amazon-bedrock-provider.test.ts` (factory/auth variants)
-// - `convert-to-amazon-bedrock-chat-messages.test.ts` (Mistral IDs)
-// - `amazon-bedrock-chat-language-model.test.ts` (request/response cases)
 
 mod bedrock_remaining {
     use crate::bedrock::tests::remaining_support::*;
@@ -913,10 +893,6 @@ mod bedrock_remaining {
     use aimux_provider_utils::test_support::mock_fetch::{Canned, MockFetch};
 
     use crate::bedrock::{AmazonBedrockProviderSettings, create_amazon_bedrock};
-
-    // ════════════════════════════════════════════════════════════════════════════
-    // amazon-bedrock-provider.test.ts — provider configuration / auth
-    // ════════════════════════════════════════════════════════════════════════════
 
     /// partial: `should create a provider instance with default options`; full port in src/bedrock/tests/provider.rs.
     /// The mocked upstream region loader returns `us-east-1`; pass it explicitly here.
@@ -1127,7 +1103,6 @@ mod bedrock_remaining {
         unsafe {
             std::env::set_var("AWS_BEARER_TOKEN_BEDROCK", "env-bearer");
         }
-        // Explicit construction with a different token should win over env.
         let fetch = MockFetch::new(vec![Canned::json(&ok_converse_body())]);
         let provider = create_amazon_bedrock(AmazonBedrockProviderSettings {
             region: Some("us-east-1".into()),

@@ -65,8 +65,6 @@ mod convert_base64_to_uint8_array {
         assert_eq!(convert_base64_to_uint8_array("").unwrap(), Vec::<u8>::new());
     }
 
-    // Extra coverage: `atob`'s forgiving decode, which the TS function runs
-    // after replacing the base64url characters.
     #[test]
     fn accepts_whitespace_missing_padding_and_trailing_bits() {
         assert_eq!(

@@ -18,6 +18,7 @@ use super::hash;
 
 /// Default block size (4 KiB, matching the prototype).
 pub const DEFAULT_BLOCK_SIZE: usize = 4096;
+pub(super) const ESTIMATED_BYTES_PER_TOKEN: u64 = 4;
 
 /// JSON keys treated as noise and stripped before fingerprinting
 /// (request_id / timestamp / nonce families, RFC-0015 §3).
@@ -149,13 +150,10 @@ fn denoise_at(value: &Value, depth: usize) -> Value {
             let mut out = serde_json::Map::with_capacity(map.len());
             for (k, v) in map {
                 if depth == 0 {
-                    // Top level: wire transport metadata is stripped.
                     if NOISE_KEYS.contains(&k.as_str()) {
                         continue;
                     }
                 } else if k == "request_id" || k == "requestId" {
-                    // Nested: only universal request ids; timestamp/nonce
-                    // may be legitimate business payload (tool arguments).
                     continue;
                 }
                 out.insert(k.clone(), denoise_at(v, depth + 1));
@@ -196,7 +194,7 @@ impl From<&Chain> for Fingerprint {
                 .iter()
                 .map(|h| hash::hex128(*h))
                 .collect(),
-            token_estimate: chain.len_bytes / 4,
+            token_estimate: chain.len_bytes / ESTIMATED_BYTES_PER_TOKEN,
         }
     }
 }
@@ -210,7 +208,7 @@ mod tests {
         let fp = BlockChainFingerprint::new(512, 7);
         let a = b"hello world".repeat(64);
         let b = b"hello world".repeat(64);
-        let c = b"hello worle".repeat(64); // one byte differs
+        let c = b"hello worle".repeat(64);
         assert_eq!(fp.compute(&a).body_hash, fp.compute(&b).body_hash);
         assert_ne!(fp.compute(&a).body_hash, fp.compute(&c).body_hash);
     }
@@ -240,9 +238,7 @@ mod tests {
         assert!(d.get("timestamp").is_none());
         assert!(d.get("nonce").is_none());
         assert_eq!(d["nested"]["keep"], 1);
-        // Nested timestamp/nonce are BUSINESS payload — preserved.
         assert_eq!(d["nested"]["nonce"], "abc");
-        // Nested universal request ids are still stripped.
         assert!(d["array"][0].get("requestId").is_none());
         assert_eq!(d["array"][1]["keep"], 2);
         assert_eq!(d["model"], "gpt-4o");
@@ -251,8 +247,6 @@ mod tests {
 
     #[test]
     fn denoise_preserves_tool_arguments_with_timestamp_and_nonce() {
-        // Business fields that merely share noise-key names must survive —
-        // deleting them would change the token prefix the provider sees.
         let v = serde_json::json!({
             "messages": [{
                 "role": "user",
@@ -267,8 +261,6 @@ mod tests {
 
     #[test]
     fn denoise_preserves_body_fingerprint_stability() {
-        // Two calls whose only difference is a noise key must produce the
-        // same chain (prefix continuation is not broken by random ids).
         let fp = BlockChainFingerprint::new(512, 42);
         let v1 = serde_json::json!({"messages":[{"role":"user","content":"abc"}],"request_id":"r1","timestamp":1});
         let v2 = serde_json::json!({"messages":[{"role":"user","content":"abc"}],"request_id":"r2","timestamp":2});
@@ -280,11 +272,12 @@ mod tests {
 
     #[test]
     fn fingerprint_serializes_as_hex_strings() {
+        const HEX_DIGITS_128: usize = 32;
         let fp = BlockChainFingerprint::new(512, 3);
         let chain = fp.compute(b"data");
         let f = Fingerprint::from(&chain);
-        assert_eq!(f.body_hash.len(), 32); // 128-bit hex
-        assert!(f.block_hashes.iter().all(|h| h.len() == 32));
+        assert_eq!(f.body_hash.len(), HEX_DIGITS_128);
+        assert!(f.block_hashes.iter().all(|h| h.len() == HEX_DIGITS_128));
         let json = serde_json::to_string(&f).unwrap();
         assert!(json.contains("\"bodyHash\":\""));
     }

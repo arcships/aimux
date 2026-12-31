@@ -20,10 +20,6 @@ use aimux_provider::options::CallOptions;
 use aimux_provider::result::{GenerateResult, StreamResult};
 use aimux_provider_utils::DiagnosticScope;
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Router trait
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Routing strategy: a pure decision over the prompt + child list. It does NOT
 /// execute the call — [`RouterModel`] owns execution and fallback.
 ///
@@ -89,9 +85,6 @@ impl Router for WeightedRouter {
         if models.is_empty() {
             return Err(AiMuxError::other("router: no models configured"));
         }
-        // Pick the child with the highest weight. On ties, prefer the earliest
-        // index (matches `RuleRouter`'s "child 0 first" expectation when all
-        // weights are equal). NaN weights lose to any finite weight.
         let mut best_idx = 0;
         let mut best_weight = *self.weights.first().unwrap_or(&0.0);
         for i in 1..models.len() {
@@ -104,10 +97,6 @@ impl Router for WeightedRouter {
         Ok(best_idx)
     }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// RouterModel
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// When a routed call fails, should we try the next child?
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -245,8 +234,6 @@ impl LanguageModel for RouterModel {
         let retries = retry::prepare_retries(child_max_retries(), options.abort_signal.clone());
         let scope = step_scope(self.step_label(idx), model.as_ref());
         let winning_scope = Mutex::new(scope.clone());
-        // Only setup can be retried. The returned stream is passed through, so
-        // failures after setup never invoke another child or duplicate output.
         let mut result = DiagnosticScope::scope(
             scope,
             retries.retry(|| {

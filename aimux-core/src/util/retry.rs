@@ -96,6 +96,8 @@ where
 
 /// Generic exponential retry primitive. The caller supplies retry
 /// classification and delay selection.
+/// An inner `Retry` error is final. Retrying the enclosing operation could
+/// repeat a non-idempotent request.
 ///
 /// # Errors
 ///
@@ -143,9 +145,6 @@ where
             Err(error @ (AiMuxError::Aborted(_) | AiMuxError::Timeout(_))) => {
                 return Err(error);
             }
-            // A safe inner exchange may exhaust its own retries inside a
-            // larger non-idempotent operation. Pass that exhaustion through
-            // so the enclosing operation is not submitted again.
             Err(error @ AiMuxError::Retry(_)) => return Err(error),
             Err(error) if max_retries == 0 => return Err(error),
             Err(error) => {

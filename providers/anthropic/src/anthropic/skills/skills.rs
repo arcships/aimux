@@ -25,8 +25,7 @@ impl AnthropicSkills {
     }
 }
 
-// Dot segments need double encoding because URL parsing normalizes even
-// percent-encoded dots. Otherwise this is encodeURIComponent's byte encoding.
+// URL parsing normalizes even percent-encoded `.` and `..` path segments.
 fn encode_path_segment(value: &str) -> String {
     if value == "." {
         return "%252E".to_string();
@@ -62,7 +61,7 @@ impl Skills for AnthropicSkills {
             body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"display_title\"\r\n\r\n{title}\r\n").as_bytes());
         }
         for file in &options.files {
-            // FormData encodes these characters in multipart filenames.
+            // FormData escapes CR, LF and double quotes in multipart filenames.
             let path = file
                 .path
                 .replace('\r', "%0D")

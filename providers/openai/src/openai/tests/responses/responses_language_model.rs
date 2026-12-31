@@ -1,7 +1,3 @@
-// Shared helpers of the non-streaming (`doGenerate`, mixed citation types,
-// programmatic tool calling) cases. Streaming helpers are prefixed
-// `stream_` / `sse_` and live with the `do_stream` mod.
-
 use std::sync::Arc;
 
 use futures::StreamExt;
@@ -3662,7 +3658,6 @@ mod openai_responses_language_model {
                     r.json["structuredOutputText"],
                     json!("{\"items\":[\"final\"]}")
                 );
-                // Every message and its metadata is preserved.
                 assert_eq!(r.content().as_array().unwrap().len(), 2);
             }
 
@@ -9224,7 +9219,6 @@ mod openai_responses_language_model {
         /// `MAX_RESPONSES_EVENT_SIZE`).
         #[tokio::test]
         async fn should_accept_an_sse_event_larger_than_64_mib() {
-            // 65 MiB of filler, above the shared 64 MiB event limit.
             let filler = "x".repeat(65 * 1024 * 1024);
             let huge = format!("data:{{\"type\":\"test.huge\",\"filler\":\"{filler}\"}}\n\n");
             let mock = sse_mock(vec![
@@ -10904,8 +10898,6 @@ mod openai_responses_language_model {
             #[tokio::test]
             async fn should_make_the_stream_available_after_response_in_progress_without_waiting_for()
              {
-                // Upstream's `TestResponseController`: a body the test writes to while
-                // the call reads it.
                 let (controller, fetch) = SseControlledFetch::start();
                 let model = OpenAIResponsesModel::from_config(
                     "gpt-4o-mini".into(),
@@ -10923,7 +10915,6 @@ mod openai_responses_language_model {
                 );
                 controller.write("data:{\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"resp_in_progress_early\",\"created_at\":1741269019,\"model\":\"gpt-4o-2024-07-18\",\"service_tier\":null}}\n\n");
                 controller.write("data:{\"type\":\"response.in_progress\",\"sequence_number\":1,\"response\":{\"id\":\"resp_in_progress_early\",\"created_at\":1741269019,\"model\":\"gpt-4o-2024-07-18\",\"service_tier\":null}}\n\n");
-                // `await streamPromise` before any output event is written.
                 let stream = tokio::time::timeout(
                     std::time::Duration::from_secs(5),
                     stream_do_with(
@@ -10990,11 +10981,6 @@ mod openai_responses_language_model {
                 .await
                 .unwrap();
                 let mut events = stream_collect(stream).await;
-                // Upstream's error part holds a `ProviderStreamError`
-                // (`createOpenAIProviderStreamError`); aimux carries the same
-                // frame as an `ApiCallError`, whose `providerCode` is
-                // upstream's `code` and which has no `type` field. Its fields
-                // are checked here, then the part is compared as upstream's.
                 let expected_error = json!({
                     "code": "server_error",
                     "data": {
@@ -11733,7 +11719,7 @@ mod openai_responses_language_model {
                     "fixtures/openai-reasoning-encrypted-content.1.chunks.txt"
                 ));
                 let stream = stream_do(&mock, "gpt-5.1-codex-max", json!({"prompt": stream_test_prompt(), "tools": [{"type": "function", "name": "calculator", "inputSchema": {"type": "object", "properties": {"a": {"type": "number"}, "b": {"type": "number"}, "op": {"type": "string"}}, "required": ["a", "b"], "additionalProperties": false}}], "providerOptions": {"openai": {"reasoningEffort": "high", "maxCompletionTokens": 32000, "store": false, "include": ["reasoning.encrypted_content"], "reasoningSummary": "auto", "forceReasoning": true}}})).await.unwrap();
-                // #468: tool-input-start carries the item id in this snapshot.
+                // `tool-input-start` includes the item ID (#468).
                 stream_assert_parts(
                     &stream_collect(stream).await,
                     &stream_snapshot(include_str!(
@@ -12133,8 +12119,6 @@ mod openai_responses_language_model {
                 ));
                 let stream = stream_do(&mock, "gpt-5.1-2025-11-13", json!({"prompt": stream_test_prompt(), "tools": [{"type": "provider", "id": "openai.apply_patch", "name": "apply_patch", "args": {}}]})).await.unwrap();
                 let result = stream_collect(stream).await;
-                // `expect.objectContaining({ type: 'finish', finishReason: { unified:
-                // 'tool-calls', raw: undefined } })`.
                 assert!(result.iter().any(|part| {
                     part["type"] == "finish"
                         && part["finishReason"]["unified"] == "tool-calls"
@@ -12961,10 +12945,6 @@ mod openai_responses_language_model {
     }
 }
 
-// ── Older ports (previously `tests/openai_upstream_e2e_test.rs`) ──
-//
-// Small end-to-end subset of the pinned upstream tests, using an in-process transport.
-
 mod older_upstream_e2e {
     use crate::openai::tools::{FileSearchArgs, file_search};
     use crate::openai::{OpenAIProvider, OpenAIProviderSettings, create_openai};
@@ -13395,7 +13375,7 @@ mod older_upstream_e2e {
         assert_eq!(nested.raw.unwrap()["cached_tokens"], json!(7));
 
         let top_level_only = model.do_generate(&options()).await.unwrap().usage;
-        // #478: no nested count was reported, so the cache read count stays unknown.
+        // The cache read count is unknown (#478).
         assert_eq!(top_level_only.input_tokens.cache_read, None);
         assert_eq!(top_level_only.input_tokens.no_cache, Some(100));
         assert_eq!(top_level_only.raw.unwrap()["cached_tokens"], json!(7));
@@ -13918,8 +13898,8 @@ mod older_upstream_e2e {
             (&factory.id, &factory.name, &factory.args)
         );
         assert_eq!(openai.tools.apply_patch().id, "openai.apply_patch");
-        // Of the OpenAI tools only programmatic tool calling supports deferred
-        // results (src/tool/programmatic-tool-calling.ts:55).
+        // Only programmatic tool calls support deferred results
+        // (src/tool/programmatic-tool-calling.ts:55).
         assert_eq!(
             openai
                 .tools
@@ -14958,7 +14938,6 @@ mod provider_options_schema {
             json!({ "user": 1 }),
             json!({ "forceReasoning": null }),
             json!({ "compactionTrigger": "yes" }),
-            // `.optional()` (not `.nullish()`): an explicit `null` fails.
             json!({ "logprobs": null }),
             json!({ "allowedTools": null }),
             json!({ "allowedTools": { "toolNames": ["weather"], "mode": null } }),

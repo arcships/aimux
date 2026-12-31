@@ -383,8 +383,6 @@ mod do_generate {
                 ("x-ratelimit-remaining", "123"),
             ],
         )]);
-        // Upstream's custom model sends no provider headers; the response is
-        // what is asserted.
         let provider = provider_with(
             &mock,
             OpenAIProviderSettings {
@@ -399,8 +397,10 @@ mod do_generate {
             .await
             .unwrap();
 
-        // The clock cannot be injected (upstream: `2024-03-15T12:00:00Z`).
-        assert!(result.response.timestamp.is_some());
+        assert!(
+            result.response.timestamp.is_some(),
+            "the model uses the system clock, so the response must include a timestamp"
+        );
         assert_matches_object(
             &serde_json::to_value(&result.response).unwrap(),
             &json!({
@@ -527,12 +527,6 @@ mod do_generate {
 
 mod do_generate_image_editing {
     use super::*;
-
-    // should use the configured fetch and abort signal when downloading a URL %s: not ported
-    // (ts-only: upstream stubs the global `fetch` used for downloads; aimux
-    // downloads image URLs with `download_blob` on the process transport
-    // behind the SSRF guard, which rejects loopback, so neither the mock
-    // transport nor a local server can serve the download).
 
     mod s_quality {
         use super::*;
@@ -688,20 +682,7 @@ mod do_generate_image_editing {
     }
 }
 
-// ── Older ports (previously `tests/openai_image_test.rs`) ──
-//
-// Rust translation of the OpenAI image model tests.
-//
-// Source: `reference/ai/packages/openai/src/image/openai-image-model.test.ts`
-//
-// Each test spins up a `wiremock` mock server, configures a JSON response,
-// creates an `OpenAIImageModel` pointing at the mock, calls `do_generate`,
-// and asserts on the request body / headers / result.
-//
-// The TS tests inject a custom `currentDate` via `_internal` for timestamp
-// assertions. The Rust model always uses `Utc::now()`; timestamp tests
-// verify that a timestamp is present and that `model_id` matches, rather
-// than asserting an exact timestamp value.
+// @ai-sdk/openai@4.0.83 src/image/openai-image-model.test.ts
 
 mod older_image {
     use serde_json::{Value, json};
@@ -712,8 +693,6 @@ mod older_image {
     use aimux_provider::image_model::{ImageCallOptions, ImageFile, ImageFileData, ImageOutputs};
     use aimux_provider::provider::Provider;
     use aimux_provider::shared::{AspectRatio, Size};
-
-    // ── helpers ─────────────────────────────────────────────────────────────────
 
     const PROMPT: &str = "A cute baby sea otter";
 
@@ -814,10 +793,6 @@ mod older_image {
         }
     }
 
-    // ════════════════════════════════════════════════════════════════════════════
-    // doGenerate — generation
-    // ════════════════════════════════════════════════════════════════════════════
-
     mod do_generate {
         use super::*;
 
@@ -876,7 +851,6 @@ mod older_image {
             let result = model.do_generate(&opts).await.unwrap();
 
             assert_eq!(result.warnings.len(), 2);
-            // aspectRatio warning
             match &result.warnings[0] {
                 aimux_provider::types::Warning::Unsupported { feature, details } => {
                     assert_eq!(feature, "aspectRatio");
@@ -887,7 +861,6 @@ mod older_image {
                 }
                 _ => panic!("expected Unsupported warning for aspectRatio"),
             }
-            // seed warning
             match &result.warnings[1] {
                 aimux_provider::types::Warning::Unsupported { feature, .. } => {
                     assert_eq!(feature, "seed");
@@ -937,7 +910,6 @@ mod older_image {
             let result = model.do_generate(&opts).await.unwrap();
             let after = jiff::Timestamp::now().as_millisecond();
 
-            // A `Date`: millisecond precision.
             let ts = result.response.timestamp.unwrap().unix_millis();
             assert!(ts >= before);
             assert!(ts <= after);
@@ -1461,18 +1433,12 @@ mod older_image {
         let images = openai.get("images").unwrap().as_array().unwrap();
         assert_eq!(images.len(), 1);
         assert_eq!(images[0].get("created"), Some(&json!(1733837122)));
-        // revisedPrompt should be absent (revised_prompt was null)
         assert!(images[0].get("revisedPrompt").is_none());
-        // size, quality, background, outputFormat should be absent (not in response)
         assert!(images[0].get("size").is_none());
         assert!(images[0].get("quality").is_none());
         assert!(images[0].get("background").is_none());
         assert!(images[0].get("outputFormat").is_none());
     }
-
-    // ════════════════════════════════════════════════════════════════════════════
-    // doGenerate — image editing
-    // ════════════════════════════════════════════════════════════════════════════
 
     /// partial: `should send image as form data with Uint8Array input`; full port in src/openai/tests/image/image_model.rs.
     #[tokio::test]

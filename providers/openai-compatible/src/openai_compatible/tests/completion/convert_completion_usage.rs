@@ -12,9 +12,7 @@ mod convert_open_ai_compatible_completion_usage {
 
     #[test]
     fn keeps_unreported_counts_unknown() {
-        // #478 (beyond the AI SDK): a count the provider did not report, absent
-        // or null, stays unknown; a reported zero stays zero. The response
-        // schema rejects such an object, so only a direct call reaches this.
+        // Direct conversion preserves unknown counts outside the response schema (#478).
         for (usage, mut expected) in [
             (json!({}), json!({ "inputTokens": {}, "outputTokens": {} })),
             (

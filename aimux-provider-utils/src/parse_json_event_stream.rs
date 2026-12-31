@@ -232,9 +232,7 @@ pin_project! {
         inner: S,
         max_event_size: usize,
         buffered: usize,
-        // The previous byte ended a line.
         at_line_start: bool,
-        // The previous byte was `\r`, whose `\n` belongs to the same break.
         after_cr: bool,
         finished: bool,
         tracker: PendingDataTracker,
@@ -387,8 +385,6 @@ where
                     return Poll::Ready(Some(Err(map_input_error::<E>(error))));
                 }
                 Some(Ok(block)) => {
-                    // Dispatch only blocks that carried at least one `data`
-                    // line (`dataLines > 0` upstream).
                     let Some(data) = block.data else { continue };
                     return Poll::Ready(Some(Ok(SseEvent {
                         event: block.event.filter(|event| !event.is_empty()),

@@ -15,10 +15,6 @@ use aimux_provider::content::{AssistantContentPart, ToolContentPart};
 use aimux_provider::error::{AiMuxError, ErrorCause};
 use aimux_provider::tool::{RawToolCall, Tool};
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Host-side tool-call repair (RFC-0035)
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// A host's answer to one tool-call repair request.
 ///
 /// The bindings cannot carry a [`ToolCallRepair`] closure, so a host instead
@@ -118,8 +114,6 @@ pub(super) fn raw_from_invalid(
         RawToolCall {
             tool_call_id: tool_call.tool_call_id.clone(),
             tool_name: tool_call.tool_name.clone(),
-            // An invalid call keeps unparsable argument text as a JSON string
-            // (see `invalid_tool_call`); that text is the raw input.
             input: original_tool_call_text(&tool_call.input, &error).unwrap_or_else(|| {
                 match &tool_call.input {
                     Value::String(text) => text.clone(),
@@ -268,9 +262,6 @@ pub fn apply_tool_call_repair_to_result(
             cause: Some(ErrorCause::source(&error)),
         })?;
 
-    // Calls and the transcript are keyed by id here, so a duplicated id
-    // cannot be patched unambiguously; refuse rather than rewrite the first
-    // entry twice.
     let calls = result.tool_calls();
     let mut matching = calls
         .iter()
@@ -297,14 +288,9 @@ pub fn apply_tool_call_repair_to_result(
         )));
     }
 
-    // The replayed transcript must agree with the content, or the next turn
-    // sends the model the unrepaired arguments.
     let replay_input =
         crate::response_messages::response_tool_call_input(&repaired.input, repaired.invalid);
-    // Text generation answers a call that could not be parsed with a tool
-    // error (`generate-text.ts:1303-1323`). After the repair the error
-    // follows the repaired call: it is rewritten when the call is still
-    // invalid and dropped when it is valid.
+    // generate-text.ts:1303-1323
     let tool_error = crate::generate::invalid_tool_call_error(&repaired)
         .filter(|_| repaired.dynamic == Some(true));
     for step in result.steps_mut() {

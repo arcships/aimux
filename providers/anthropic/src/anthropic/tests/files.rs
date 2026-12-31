@@ -131,12 +131,7 @@ mod anthropic_files {
     }
 }
 
-// ── Older ports (previously `tests/anthropic_files_test.rs`) ──
-//
-// Rust translations of the Anthropic Files provider tests.
-//
-// Source: `reference/ai/packages/anthropic/src/anthropic-files.test.ts`
-// (12 test cases).
+// @ai-sdk/anthropic@4.0.71 src/anthropic-files.test.ts
 
 mod older_files {
 
@@ -147,8 +142,6 @@ mod older_files {
     use serde_json::{Value, json};
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
-
-    // ── helpers ─────────────────────────────────────────────────────────────────
 
     /// The standard successful file response body used by most tests.
     fn file_response_body() -> Value {
@@ -185,8 +178,6 @@ mod older_files {
             abort_signal: None,
         }
     }
-
-    // ── tests ───────────────────────────────────────────────────────────────────
 
     mod anthropic_files {
         use super::*;

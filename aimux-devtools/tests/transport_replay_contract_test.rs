@@ -228,7 +228,6 @@ async fn exact_json_compares_exact_decimals_without_f64_rounding_and_ignores_key
         )],
     );
 
-    // Equivalent JSON: reordered keys, 100e-2 == 1.0, 0 == -0.0, exact big int, exact 0.1.
     let session = ReplaySession::new(rec.clone(), ExchangeMatcher::Exact, test_policy).unwrap();
     let fetch = session.fetch();
     let equivalent =
@@ -271,8 +270,6 @@ async fn exact_json_compares_exact_decimals_without_f64_rounding_and_ignores_key
         format!("exact-{EXACT_NORMALIZER_VERSION};openai.chat@1")
     );
 
-    // Precision/structure differences MUST miss: 9007199254740992 != 9007199254740993,
-    // 0.10000000000000000555 != 0.1, [2,1] != [1,2], absent "opt" != "opt":null.
     for (label, diff_body) in [
         (
             "big-int-diff",
@@ -463,7 +460,6 @@ async fn exact_strips_auth_query_checks_semantic_headers_and_never_leaks_values(
         .expect("auth query param `key` and `x-goog-api-key` must be ignored");
     session.verify_consumed().unwrap();
 
-    // Extra unregistered header must miss without leaking header value.
     let s2 = ReplaySession::new(rec, ExchangeMatcher::Exact, test_policy).unwrap();
     let _ = s2
         .fetch()
@@ -610,7 +606,6 @@ async fn causal_ordering_handles_retries_parallel_seqs_and_non_blocking_auxiliar
     let session = ReplaySession::new(rec, ExchangeMatcher::Exact, test_policy).unwrap();
     let fetch = session.fetch();
 
-    // seq=1 may arrive before seq=0 (parallel MoA/router), and unconsumed Auxiliary never blocks model exchanges.
     let resp_seq1 = fetch
         .fetch(req(
             Method::POST,
@@ -620,9 +615,12 @@ async fn causal_ordering_handles_retries_parallel_seqs_and_non_blocking_auxiliar
         ))
         .await
         .unwrap();
-    assert_eq!(resp_seq1.status, StatusCode::OK);
+    assert_eq!(
+        resp_seq1.status,
+        StatusCode::OK,
+        "parallel model sequences can replay in either order"
+    );
 
-    // seq=0 attempt=1 (503) MUST be served before seq=0 attempt=2 (200) even though requests are identical.
     let resp_a1 = fetch
         .fetch(req(
             Method::POST,
@@ -632,7 +630,11 @@ async fn causal_ordering_handles_retries_parallel_seqs_and_non_blocking_auxiliar
         ))
         .await
         .unwrap();
-    assert_eq!(resp_a1.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        resp_a1.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "identical retries in the same sequence must replay in attempt order"
+    );
 
     let resp_a2 = fetch
         .fetch(req(
@@ -645,10 +647,12 @@ async fn causal_ordering_handles_retries_parallel_seqs_and_non_blocking_auxiliar
         .unwrap();
     assert_eq!(resp_a2.status, StatusCode::OK);
 
-    // Auxiliary exchange was never fetched and MUST NOT fail verify_consumed().
     let summary = session.verify_consumed().unwrap();
     assert_eq!(summary.consumed, 3);
-    assert_eq!(summary.total, 3);
+    assert_eq!(
+        summary.total, 3,
+        "unconsumed auxiliary exchanges do not count toward required replay"
+    );
 }
 
 #[tokio::test]
@@ -720,7 +724,6 @@ async fn ambiguous_matches_error_unless_responses_are_identical() {
         )
     };
 
-    // Differing responses => ReplayAmbiguous.
     let amb =
         ReplaySession::new(make_rec(br#"{"v":2}"#), ExchangeMatcher::Exact, test_policy).unwrap();
     assert!(
@@ -741,7 +744,6 @@ async fn ambiguous_matches_error_unless_responses_are_identical() {
         })
     );
 
-    // Identical responses => earliest candidate wins.
     let same =
         ReplaySession::new(make_rec(br#"{"v":1}"#), ExchangeMatcher::Exact, test_policy).unwrap();
     let f = same.fetch();
@@ -792,7 +794,6 @@ async fn sequential_allows_exact_blocked_recordings_and_enforces_method_and_path
         )],
     );
 
-    // Exact must fail up front because of exact:* reasons.
     let err = ReplaySession::new(
         rec.clone(),
         ExchangeMatcher::Exact,
@@ -801,7 +802,6 @@ async fn sequential_allows_exact_blocked_recordings_and_enforces_method_and_path
     .unwrap_err();
     assert!(matches!(err, ReplayError::ReplayNotPossible { .. }));
 
-    // Sequential succeeds on matching method+path despite different body/headers.
     let seq_ok = ReplaySession::new(
         rec.clone(),
         ExchangeMatcher::Sequential,
@@ -821,7 +821,6 @@ async fn sequential_allows_exact_blocked_recordings_and_enforces_method_and_path
     assert_eq!(reply.status, StatusCode::OK);
     seq_ok.verify_consumed().unwrap();
 
-    // Wrong path in Sequential produces ReplayOutOfOrder.
     let seq_bad =
         ReplaySession::new(rec, ExchangeMatcher::Sequential, baseline_exchange_policy).unwrap();
     assert!(
@@ -846,7 +845,6 @@ async fn sequential_allows_exact_blocked_recordings_and_enforces_method_and_path
 
 #[tokio::test]
 async fn terminals_preserve_retryability_abandoned_beyond_end_and_cancellation() {
-    // 1. All 3 Completed variants end stream cleanly.
     for by in [
         CompletionReason::Eof,
         CompletionReason::ProtocolMarker,
@@ -885,7 +883,6 @@ async fn terminals_preserve_retryability_abandoned_beyond_end_and_cancellation()
         session.verify_consumed().unwrap();
     }
 
-    // 2. Pre-response Error returns exact FetchError with retryability preserved.
     for (kind, retryable) in [
         (TransportErrorKind::Connect, true),
         (TransportErrorKind::Timeout, true),
@@ -928,7 +925,6 @@ async fn terminals_preserve_retryability_abandoned_beyond_end_and_cancellation()
         session.verify_consumed().unwrap();
     }
 
-    // 3. Abandoned yields recorded chunks cleanly if caller stops, and errors only if polled past end.
     let (resp, chunks) = ok_json_response(b"chunk-1");
     let abandoned_rec = recording_with(
         "openai.chat",
@@ -1000,7 +996,6 @@ async fn terminals_preserve_retryability_abandoned_beyond_end_and_cancellation()
         })
     );
 
-    // 4. cancel() and AbortSignal stop fetch and body streaming.
     let (resp, _) = ok_json_response(b"a");
     let multi_chunk = recording_with(
         "openai.chat",
@@ -1331,7 +1326,6 @@ async fn decision_offline_replay_blocks_url_downloads_and_allows_inline_files() 
         "got {blocked:?}"
     );
 
-    // Inline file parts do not trigger downloads and replay cleanly with block_downloads=true.
     let inline_input = InputRecord {
         prompt: Vec::new(),
         options: json!({

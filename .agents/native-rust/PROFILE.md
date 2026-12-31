@@ -50,12 +50,20 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo test --workspace
 cargo run -p aimux-codegen -- --check   # 生成物漂移；改了公开类型先不带 --check 重新生成
 python3 scripts/gen_providers_doc.py --check
+python3 scripts/check_comment_links.py
 bash scripts/check_provider_boundaries.sh
 ```
 
 碰到 napi、FFI 时加跑 `scripts/local-ci.sh` 对应的节。每个 worktree 用自己的 `CARGO_TARGET_DIR`。
 
-lint 统一写在根 `Cargo.toml` 的 `[workspace.lints]`，成员 crate 用 `[lints] workspace = true`，CI 用 `-D warnings`。新开一个 lint 的 PR 同时清掉它报的全部位置，不用全局 `allow` 绕过；逐处抑制用带 `reason` 的 `#[expect]`。哪些 lint 分哪批开、各报多少处，记在风格整改的 issue 里。
+lint 统一写在根 `Cargo.toml` 的 `[workspace.lints]`（含 `allow_attributes_without_reason = "warn"`），成员 crate 用 `[lints] workspace = true`，CI 用 `-D warnings`。新开一个 lint 的 PR 同时清掉它报的全部位置，不用全局 `allow` 绕过；逐处抑制用带 `reason` 的 `#[expect]` 或 `#[allow(..., reason = "...")]`。哪些 lint 分哪批开、各报多少处，记在风格整改的 issue 里。
+
+## 注释规范（对齐 AGENTS.md）
+
+- 优先写出不需要注释的代码。注释只写代码表达不了的信息：稳定的外部引用（`#588`、`RFC-0036 §14`、`@ai-sdk/<pkg>@<ver> src/...:line`）、工具或编译器指令（`/// upstream: ...`、`/// partial: ...`）、`// SAFETY:` 前置条件、生成文件标记（`@generated`）、许可证头。
+- 用名字、类型、测试和断言消息固定行为；设计理由写进 commit message 和 `rfc/`，外部上下文写进 issue 和规范。
+- 不复述代码或测试步骤，不写分节横线（`// ─── ... ───`），不重复断言内容，不留无 issue 编号的 TODO。代码事实变化时同步更新或删除对应注释。
+- `///` 和 `//!` 只记录调用方可见契约（行为、前置条件、错误、panic 与示例），不写内部实现细节；指向 `docs/` 或 `rfc/` 的相对链接与 `#anchor` 由 `python3 scripts/check_comment_links.py` 校验。
 
 ## 项目决定
 

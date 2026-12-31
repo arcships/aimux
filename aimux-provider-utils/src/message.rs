@@ -6,6 +6,10 @@
 //! carry message-level `provider_options`. It is converted to
 //! `LanguageModelPrompt` (provider-facing) before calling
 //! `LanguageModel::do_generate` / `do_stream`.
+//!
+//! `UserContent`, `AssistantContent` and `ModelPrompt` decode a JSON string as
+//! text. Invalid array elements retain their specific decoding errors, including
+//! unknown part types (RFC-0042 §7.2).
 
 use std::fmt;
 
@@ -186,16 +190,6 @@ impl From<Vec<ModelMessage>> for ModelPrompt {
         ModelPrompt::Messages(msgs)
     }
 }
-
-// ── Deserialize by JSON kind ────────────────────────────────────────────────
-//
-// The three types above serialize untagged, but an untagged `Deserialize`
-// tries each variant in turn and, when none fits, reports only "data did not
-// match any variant of untagged enum ...": a prompt part with an unknown
-// `type` would lose the "unknown variant `x`, expected one of ..." error its
-// own union gives (RFC-0042 §7.2, `rfc/0042-v4-type-boundaries.md:211`). They
-// are read by JSON kind instead: a string is the text, an array is read as
-// the parts or messages, with each element's own error.
 
 /// Read a string or an array of `T` by JSON kind: `text` builds the value
 /// from a string, `array` from the array's elements, each decoded with its

@@ -5,6 +5,8 @@ use aimux_provider::{AiMuxError, ApiCallError, ErrorCause};
 use crate::fetch::FetchError;
 
 /// Attach request context to transport failures without changing other errors.
+/// An unknown API call origin becomes `Transport`. An existing origin, including
+/// `HttpResponse` for a rejected redirect, is preserved.
 #[must_use]
 pub fn handle_fetch_error(
     error: AiMuxError,
@@ -15,8 +17,6 @@ pub fn handle_fetch_error(
         AiMuxError::ApiCall(mut detail) => {
             detail.url = url.to_string();
             detail.request_body_values = request_body_values.clone();
-            // Sending failed before a response could be handled; a redirect
-            // the exchange refused to follow already says `HttpResponse`.
             if detail.origin.is_unknown() {
                 detail.origin = aimux_provider::ApiCallErrorOrigin::Transport;
             }

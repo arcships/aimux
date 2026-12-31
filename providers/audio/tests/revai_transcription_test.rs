@@ -21,7 +21,6 @@ fn options(audio: Vec<u8>, mt: &str) -> TranscriptionCallOptions {
 }
 
 async fn mock_all_endpoints(server: &MockServer, transcript: &Value, headers: &[(&str, &str)]) {
-    // Submit job
     let mut t = ResponseTemplate::new(200)
         .set_body_json(json!({"id": "test-id", "status": "transcribed", "language": "en"}));
     for (k, v) in headers {
@@ -33,7 +32,6 @@ async fn mock_all_endpoints(server: &MockServer, transcript: &Value, headers: &[
         .mount(server)
         .await;
 
-    // Job status (already transcribed on first poll)
     let t2 = ResponseTemplate::new(200)
         .set_body_json(json!({"id": "test-id", "status": "transcribed", "language": "en"}));
     Mock::given(method("GET"))
@@ -42,7 +40,6 @@ async fn mock_all_endpoints(server: &MockServer, transcript: &Value, headers: &[
         .mount(server)
         .await;
 
-    // Transcript result
     let mut t3 = ResponseTemplate::new(200).set_body_json(transcript.clone());
     for (k, v) in headers {
         t3 = t3.insert_header(*k, *v);
@@ -112,7 +109,7 @@ async fn should_pass_model_in_config() {
         .unwrap();
 
     let requests = server.received_requests().await.unwrap();
-    assert_eq!(requests.len(), 3); // submit + poll + transcript
+    assert_eq!(requests.len(), 3);
     let form = parse_multipart(&requests[0].body);
     assert!(form.contains_key("media"));
     let config_json: Value = serde_json::from_str(form.get("config").unwrap()).unwrap();

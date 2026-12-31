@@ -134,9 +134,6 @@ mod x_ai_provider {
         #[tokio::test]
         #[serial_test::serial]
         async fn should_create_an_xai_provider_instance_with_default_options() {
-            // The upstream `loadApiKey` is called with no key, `XAI_API_KEY`
-            // and "xAI API key": the key is unset here and comes from the
-            // environment.
             let _key = EnvVar::set(API_KEY_ENV_VAR, None);
             let fetch = MockFetch::new(Vec::new());
             let provider = create_xai(XAIProviderSettings {
@@ -206,9 +203,6 @@ mod x_ai_provider {
             assert_eq!(model.model_id(), "foo-model-id");
         }
     }
-
-    // describe('imageModel'): not ported. aimux has no xAI image model;
-    // `Provider::image_model` answers `NoSuchModel`.
 
     mod video_model {
         use super::*;

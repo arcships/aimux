@@ -61,8 +61,6 @@ fn native_openai(base_url: String) -> OpenAIProvider {
     .unwrap()
 }
 
-// 閳光偓閳光偓 helpers 閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓
-
 fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("Hello")]
 }
@@ -101,7 +99,10 @@ fn has_reasoning(content: &[GenerateContent]) -> bool {
         .any(|c| matches!(c, GenerateContent::Reasoning(_)))
 }
 
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "Shared stream checks accept tool-only recordings without text deltas"
+)]
 fn has_text_delta(parts: &[StreamPart]) -> bool {
     parts
         .iter()
@@ -112,7 +113,10 @@ fn has_finish(parts: &[StreamPart]) -> bool {
     parts.iter().any(|p| matches!(p, StreamPart::Finish { .. }))
 }
 
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "Shared stream checks accept text-only recordings without tool calls"
+)]
 fn has_tool_call_part(parts: &[StreamPart]) -> bool {
     parts.iter().any(|p| matches!(p, StreamPart::ToolCall(_)))
 }
@@ -125,15 +129,11 @@ fn has_tool_call_part(parts: &[StreamPart]) -> bool {
 fn is_infrastructure_error(e: &aimux_provider::error::AiMuxError) -> bool {
     use aimux_provider::error::AiMuxError;
     match e {
-        // wiremock returns 404 when no Mock matches the request path/method.
+        // Wiremock returns HTTP 404 when no route matches.
         AiMuxError::ApiCall(d) => d.status_code == Some(404),
         _ => false,
     }
 }
-
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
-// Anthropic 閳?/v1/messages
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
 
 mod anthropic_conformance {
     use super::*;
@@ -158,7 +158,6 @@ mod anthropic_conformance {
 
         let result = model.do_generate(&default_options(test_prompt())).await;
 
-        // The cassette has a real response 閳?our parser should produce text.
         match result {
             Ok(r) => {
                 assert!(
@@ -168,7 +167,6 @@ mod anthropic_conformance {
                 );
             }
             Err(e) => {
-                // Some cassettes may use features we don't support yet 閳?                // the error should be a structured AiMuxError, not a panic.
                 if is_infrastructure_error(&e) {
                     panic!("request did not match any cassette (404): {e:?}");
                 }
@@ -195,8 +193,6 @@ mod anthropic_conformance {
         match result {
             Ok(stream_result) => {
                 let parts = collect_stream(stream_result).await;
-                // Streaming should produce at least a finish part.
-                // (Text deltas depend on the cassette 閳?some may be tool-only.)
                 assert!(
                     has_finish(&parts) || !parts.is_empty(),
                     "stream should produce some parts, got empty"
@@ -216,16 +212,10 @@ mod anthropic_conformance {
     }
 }
 
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
-// OpenAI 閳?/v1/chat/completions and /v1/responses
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
-
 mod openai_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer) -> OpenAIProvider {
-        // Cassettes are recorded against /v1/responses; the responses model
-        // appends `/responses` to the base URL, so base must include `/v1`.
         native_openai(format!("{}/v1", server.uri()))
     }
 
@@ -292,10 +282,6 @@ mod openai_conformance {
     }
 }
 
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
-// DeepSeek 閳?/chat/completions
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
-
 mod deepseek_conformance {
     use super::*;
 
@@ -337,16 +323,10 @@ mod deepseek_conformance {
     }
 }
 
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
-// xAI 閳?/chat/completions
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
-
 mod xai_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer) -> XAIProvider {
-        // Cassettes are recorded against /v1/responses; the responses model
-        // appends `/responses` to the base URL, so base must include `/v1`.
         create_xai(XAIProviderSettings {
             api_key: Some("test-key".to_string()),
             base_url: Some(format!("{}/v1", server.uri())),
@@ -384,16 +364,11 @@ mod xai_conformance {
     }
 }
 
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
-// Groq 閳?/openai/v1/chat/completions
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
-
 mod groq_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer) -> Arc<dyn LanguageModel> {
-        // Cassettes record paths under /openai/v1/chat/completions, matching
-        // Groq's default base URL https://api.groq.com/openai/v1.
+        // Groq uses https://api.groq.com/openai/v1 as the Chat Completions base URL.
         registry_model(
             "groq",
             "test-key".to_string(),
@@ -431,16 +406,11 @@ mod groq_conformance {
     }
 }
 
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
-// Mistral 閳?/v1/chat/completions
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
-
 mod mistral_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer) -> MistralProvider {
-        // Cassettes record paths under /v1/chat/completions, matching Mistral's
-        // default base URL https://api.mistral.ai/v1.
+        // Mistral uses https://api.mistral.ai/v1 as the Chat Completions base URL.
         create_mistral(MistralProviderSettings {
             api_key: Some("test-key".to_string()),
             base_url: Some(format!("{}/v1", server.uri())),
@@ -478,10 +448,6 @@ mod mistral_conformance {
     }
 }
 
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
-// Perplexity 閳?/chat/completions
-// 閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜閳烘劏鏅查埡鎰ㄦ櫜
-
 mod perplexity_conformance {
     use super::*;
 
@@ -517,10 +483,6 @@ mod perplexity_conformance {
         }
     }
 }
-
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
-// Google Gemini 鈥?/v1beta/models/{model}:generateContent
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
 
 mod gemini_conformance {
     use super::*;
@@ -590,16 +552,12 @@ mod gemini_conformance {
         }
     }
 }
-// ════════════════════════════════════════════════════════════════════════════
-// OpenRouter — /chat/completions
-// ════════════════════════════════════════════════════════════════════════════
 
 mod openrouter_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer, model_id: &str) -> Arc<dyn LanguageModel> {
-        // Cassettes record paths under /api/v1/chat/completions, matching
-        // OpenRouter's default base URL https://openrouter.ai/api/v1.
+        // OpenRouter uses https://openrouter.ai/api/v1 as its base URL.
         registry_model(
             "openrouter",
             "test-key".to_string(),
@@ -637,17 +595,11 @@ mod openrouter_conformance {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// GitHub Copilot — /chat/completions
-// ════════════════════════════════════════════════════════════════════════════
-
 mod copilot_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer) -> Arc<dyn LanguageModel> {
-        // Copilot's base URL has no `/v1` prefix; the compatible chat model appends
-        // `/chat/completions` directly, matching the cassette path
-        // `/chat/completions`.
+        // GitHub Copilot serves /chat/completions without a /v1 prefix.
         registry_model("copilot", "test-key".to_string(), "gpt-4o", server.uri())
             .expect("copilot should construct from registry")
     }
@@ -680,17 +632,10 @@ mod copilot_conformance {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Doubleword — /v1/chat/completions
-// ════════════════════════════════════════════════════════════════════════════
-
 mod doubleword_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer) -> Arc<dyn LanguageModel> {
-        // Doubleword's base URL includes `/v1`; the compatible chat model appends
-        // `/chat/completions`, so we point at `<server>/v1` to match the
-        // cassette path `/v1/chat/completions`.
         registry_model(
             "doubleword",
             "test-key".to_string(),
@@ -728,17 +673,10 @@ mod doubleword_conformance {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// llamafile — /v1/chat/completions
-// ════════════════════════════════════════════════════════════════════════════
-
 mod llamafile_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer, model_id: &str) -> Arc<dyn LanguageModel> {
-        // llamafile's base URL includes `/v1`; the compatible chat model appends
-        // `/chat/completions`, so we point at `<server>/v1` to match the
-        // cassette path `/v1/chat/completions`.
         registry_model(
             "llamafile",
             "test-key".to_string(),
@@ -776,17 +714,10 @@ mod llamafile_conformance {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// mistral.rs — /v1/chat/completions
-// ════════════════════════════════════════════════════════════════════════════
-
 mod mistralrs_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer, model_id: &str) -> Arc<dyn LanguageModel> {
-        // mistral.rs's base URL includes `/v1`; the compatible chat model appends
-        // `/chat/completions`, so we point at `<server>/v1` to match the
-        // cassette path `/v1/chat/completions`.
         registry_model(
             "mistralrs",
             "test-key".to_string(),
@@ -824,16 +755,11 @@ mod mistralrs_conformance {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Amazon Bedrock — /model/{model-id}/converse and /converse-stream
-// ════════════════════════════════════════════════════════════════════════════
-
 mod bedrock_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer) -> AmazonBedrockProvider {
-        // Bearer-token auth bypasses SigV4 signing so the mock server sees
-        // plain requests — matching how the rig cassettes were recorded.
+        // The Bedrock recordings use bearer authentication without SigV4.
         create_amazon_bedrock(AmazonBedrockProviderSettings {
             api_key: Some("test-token".to_string().into()),
             region: Some("us-east-1".to_string()),
@@ -900,16 +826,11 @@ mod bedrock_conformance {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Cerebras — /v1/chat/completions (OpenAI-compatible wrapper)
-// ════════════════════════════════════════════════════════════════════════════
-
 mod cerebras_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer) -> Arc<dyn LanguageModel> {
-        // Cassettes record paths under /v1/chat/completions, matching Cerebras's
-        // default base URL https://api.cerebras.ai/v1.
+        // Cerebras uses https://api.cerebras.ai/v1 as its base URL.
         registry_model(
             "cerebras",
             "test-key".to_string(),
@@ -947,16 +868,11 @@ mod cerebras_conformance {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Cohere — /v2/chat (native Cohere API)
-// ════════════════════════════════════════════════════════════════════════════
-
 mod cohere_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer) -> CohereProvider {
-        // Cassettes record paths under /v2/chat, matching Cohere's default base
-        // URL https://api.cohere.com/v2; the model appends `/chat`.
+        // Cohere uses https://api.cohere.com/v2 for the chat endpoint.
         create_cohere(CohereProviderSettings {
             api_key: Some("test-key".to_string()),
             base_url: Some(format!("{}/v2", server.uri())),
@@ -994,19 +910,11 @@ mod cohere_conformance {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Hugging Face — /together/v1/chat/completions (OpenAI-compatible router)
-// ════════════════════════════════════════════════════════════════════════════
-
 mod huggingface_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer) -> OpenAICompatibleProvider {
-        // Cassettes record paths under /together/v1/chat/completions (HF routes
-        // together-hosted models through this prefix). The Hugging Face package
-        // serves the Responses API only, so the router's Chat Completions
-        // endpoint is reached through the OpenAI-compatible package, which
-        // appends `/chat/completions` to the base URL.
+        // Hugging Face routes Together Chat Completions through /together/v1.
         create_openai_compatible(OpenAICompatibleProviderSettings {
             name: "huggingface".to_string(),
             base_url: format!("{}/together/v1", server.uri()),
@@ -1045,16 +953,11 @@ mod huggingface_conformance {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Zai — /api/paas/v4/chat/completions (OpenAI-compatible, reasoning_content)
-// ════════════════════════════════════════════════════════════════════════════
-
 mod zai_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer) -> Arc<dyn LanguageModel> {
-        // Cassettes record paths under /api/paas/v4/chat/completions, matching
-        // Zai's base URL https://api.z.ai/api/paas/v4.
+        // Zai uses https://api.z.ai/api/paas/v4 as its base URL.
         registry_model(
             "zai",
             "test-key".to_string(),
@@ -1119,18 +1022,11 @@ mod zai_conformance {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Ollama — /v1/chat/completions (pydantic-ai OpenAI-compatible endpoint)
-// ════════════════════════════════════════════════════════════════════════════
-
 mod ollama_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer, model_id: &str) -> Arc<dyn LanguageModel> {
-        // pydantic-ai cassettes record paths under /v1/chat/completions,
-        // matching Ollama's OpenAI-compatible endpoint.
-        // (rig cassettes use the native /api/chat NDJSON endpoint and won't
-        //  be hit by this OpenAI-compatible provider — that's expected.)
+        // Ollama recordings use /v1/chat/completions for pydantic-ai and /api/chat for rig.
         registry_model(
             "ollama",
             "test-key".to_string(),
@@ -1168,16 +1064,11 @@ mod ollama_conformance {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// ChatGPT — /backend-api/codex/responses (Responses API variant)
-// ════════════════════════════════════════════════════════════════════════════
-
 mod chatgpt_conformance {
     use super::*;
 
     fn make_provider(server: &MockServer) -> OpenAIProvider {
-        // Cassettes record paths under /backend-api/codex/responses; the
-        // responses model appends `/responses` to the base URL.
+        // ChatGPT Codex uses /backend-api/codex/responses.
         native_openai(format!("{}/backend-api/codex", server.uri()))
     }
 
@@ -1244,15 +1135,7 @@ mod chatgpt_conformance {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Thin-wrapper conformance (OpenAI-compatible providers without real cassettes)
-//
-// alibaba / baseten / bytedance / deepinfra / fireworks / moonshotai /
-// togetherai / vercel are all registry presets of the OpenAI-compatible package. Their
-// responses are byte-for-byte OpenAI Chat Completions, so cassettes are
-// derived from real OpenAI recordings (path + model rewritten). See
-// scripts/generate_thin_wrapper_cassettes.py.
-// ════════════════════════════════════════════════════════════════════════════
+// scripts/generate_thin_wrapper_cassettes.py rewrites paths and model IDs in OpenAI recordings.
 
 /// Generates a conformance module for an OpenAI-compatible thin-wrapper provider.
 /// Each gets a generate + stream test.

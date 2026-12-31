@@ -183,7 +183,7 @@ fn resolve_library_from(
         return Ok(adjacent);
     }
 
-    // Cargo 1.100+ places test executables under `<profile>/build/<pkg>/<test_unit>/out/<exe>`.
+    // Cargo 1.100+ also uses <profile>/build/<pkg>/<test_unit>/out/<exe> for tests.
     if let Some((test_unit_dir, pkg_build_dir, profile_dir)) = build_dir_context(exe_dir) {
         return resolve_build_dir_cdylib(test_unit_dir, pkg_build_dir, profile_dir, name);
     }

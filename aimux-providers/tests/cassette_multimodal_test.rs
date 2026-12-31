@@ -70,8 +70,6 @@ async fn mount_single(cass: &Value) -> (MockServer, String) {
     (server, base_url)
 }
 
-// ── Embedding cassettes ─────────────────────────────────────────────────────
-
 #[tokio::test]
 async fn cassette_openai_embedding_error() {
     let cass =
@@ -86,8 +84,6 @@ async fn cassette_openai_embedding_error() {
 
     assert!(result.is_err(), "should fail for nonexistent model");
 }
-
-// ── Cohere embedding cassettes ──────────────────────────────────────────────
 
 #[tokio::test]
 async fn cassette_cohere_embedding_query() {
@@ -118,7 +114,6 @@ async fn cassette_cohere_embedding_query() {
         .mount(&server)
         .await;
 
-    // Cohere base_url: the cassette path is /v2/embed, so base_url = server/v2
     let base_url = format!("{}/v2", server.uri());
 
     use aimux_providers::cohere::{CohereProviderSettings, create_cohere};
@@ -139,11 +134,8 @@ async fn cassette_cohere_embedding_query() {
     }
 }
 
-// ── Files cassettes (OpenAI) ────────────────────────────────────────────────
-
 #[tokio::test]
 async fn cassette_openai_files_upload() {
-    // Find a files upload cassette
     let dir = format!("{CASSETTE_DIR}/openai");
     let mut found = None;
     for entry in fs::read_dir(&dir).unwrap() {
@@ -201,8 +193,6 @@ async fn cassette_openai_files_upload() {
     }
 }
 
-// ── Image cassette (xAI) ────────────────────────────────────────────────────
-
 #[tokio::test]
 async fn cassette_xai_image_generation() {
     let cass = load_cassette("xai", "image_generation_smoke.json").expect("cassette should load");
@@ -220,7 +210,6 @@ async fn cassette_xai_image_generation() {
         .mount(&server)
         .await;
 
-    // xAI is OpenAI-compatible — use the compatible package with xAI's name
     let base_url = format!("{}/v1", server.uri());
     let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
         name: "xai".to_string(),
@@ -264,8 +253,6 @@ async fn cassette_xai_image_generation() {
     }
 }
 
-// ── Transcription cassette (OpenRouter) ─────────────────────────────────────
-
 #[tokio::test]
 async fn cassette_transcription() {
     let cass =
@@ -284,7 +271,7 @@ async fn cassette_transcription() {
         .mount(&server)
         .await;
 
-    // The transcription endpoint is OpenAI's wire format; OpenRouter serves it as is.
+    // OpenRouter accepts the OpenAI transcription request format.
     let base_url = format!("{}/api/v1", server.uri());
     let provider = native_provider(base_url);
     let model = provider.transcription("whisper-1");

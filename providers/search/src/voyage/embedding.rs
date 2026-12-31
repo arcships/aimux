@@ -76,8 +76,6 @@ impl EmbeddingModel for VoyageEmbeddingModel {
 
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
 
-        // `send()` returns Ok only for 2xx; non-2xx responses are mapped to an
-        // error internally using the shared error structure.
         let resp = aimux_provider_utils::post_json_to_api(
             exchange.request(exchange.url("/embeddings"), options),
             exchange.transform_body(Value::Object(body)),
@@ -90,7 +88,6 @@ impl EmbeddingModel for VoyageEmbeddingModel {
 
         let raw_value: Value = resp.value;
 
-        // Extract embeddings: sort data by index, then map to embedding arrays.
         let embeddings: Vec<Vec<f32>> = raw_value
             .get("data")
             .and_then(|d| d.as_array())
@@ -119,7 +116,6 @@ impl EmbeddingModel for VoyageEmbeddingModel {
             })
             .unwrap_or_default();
 
-        // Extract usage: response.usage.total_tokens (defaults to 0)
         let tokens = raw_value
             .get("usage")
             .and_then(|u| u.get("total_tokens"))
@@ -138,8 +134,6 @@ impl EmbeddingModel for VoyageEmbeddingModel {
         })
     }
 }
-
-// ── Provider options parsing ─────────────────────────────────────────────────
 
 struct VoyageEmbeddingProviderOptions {
     input_type: Option<String>,

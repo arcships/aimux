@@ -33,10 +33,6 @@ pub trait TraceSink: Send + Sync + 'static {
     fn as_any(&self) -> &dyn std::any::Any;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Internal ring (prototype `TraceStore` port)
-// ─────────────────────────────────────────────────────────────────────────────
-
 #[derive(Debug, Clone)]
 pub(crate) struct StoredRecord {
     scope: u64,
@@ -63,7 +59,10 @@ struct BlockRef {
 pub(crate) struct MatchInfo {
     pub t_send_ms: u64,
     pub session: Option<String>,
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "the derived Debug output includes the matched record length"
+    )]
     pub len_bytes: u64,
 }
 
@@ -137,9 +136,6 @@ impl TraceStore {
         }
         let slot = self.next % self.cap;
         self.next += 1;
-        // The slot may hold an older record (global ring wrap): remove its
-        // reverse-index ref and drop its scope count so `records_in_scope`
-        // and `index` stay bounded to live records.
         self.remove_slot_from_index(slot);
         let generation = self.ring[slot].generation.wrapping_add(1);
         let scope = rec.scope;
@@ -213,12 +209,13 @@ impl TraceStore {
     /// computed; the longest live (TTL-valid) prefix wins. Any block failing
     /// 128-bit verification, or an expired candidate (now − t_send > ttl_ms),
     /// is excluded (monotonicity).
+    /// An empty chain has no match. Ties favor the latest `t_send_ms`.
+    /// `candidate_expired` is set only if no live match exists and a matching
+    /// first block was found in an expired record.
     pub fn lookup(&mut self, scope: u64, chain: &Chain, now_ms: u64, ttl_ms: u64) -> LcpResult {
-        let mut best: Option<(u64, MatchInfo)> = None; // (shared_blocks, info)
+        let mut best: Option<(u64, MatchInfo)> = None;
         let mut candidate_expired = false;
 
-        // The LCP is a prefix: only a record whose block 0 matches can
-        // contribute. An empty request chain matches nothing.
         let Some(first) = chain.block_hashes.first() else {
             self.maybe_rebuild_index();
             return LcpResult {
@@ -231,14 +228,12 @@ impl TraceStore {
         let key = (scope, hash::low64(*first));
         if let Some(refs) = self.index.get(&key) {
             for r in refs {
-                // Position must be block 0 (LCP is positional) + full 128-bit
-                // verification rejects 64-bit index collisions.
                 if r.block != 0 {
                     continue;
                 }
                 let slot = &self.ring[r.slot as usize];
                 if slot.generation != r.generation {
-                    self.tombstone_hits += 1; // lazy-invalidation tombstone
+                    self.tombstone_hits += 1;
                     continue;
                 }
                 let Some(rec) = &slot.record else { continue };
@@ -248,23 +243,16 @@ impl TraceStore {
                 if rec.block_hashes.first() != Some(first) {
                     continue;
                 }
-                // TTL window (monotonicity): expired candidates do not extend
-                // the prefix. A block-0 candidate that is expired marks the
-                // timing-violation flag (versus no candidate at all).
                 if now_ms.saturating_sub(rec.t_send_ms) > ttl_ms {
                     candidate_expired = true;
                     continue;
                 }
-                // Whole-prefix match against THIS record only (C4-1): no
-                // stitching across records.
                 let shared = common_prefix_blocks(&rec.block_hashes, &chain.block_hashes) as u64;
                 let info = MatchInfo {
                     t_send_ms: rec.t_send_ms,
                     session: rec.session.clone(),
                     len_bytes: rec.len_bytes,
                 };
-                // Longest real prefix wins; tie-break by latest t_send_ms
-                // (mirrors the prior per-block "best" preference).
                 let better = best.as_ref().is_none_or(|(b, m)| {
                     shared > *b || (shared == *b && rec.t_send_ms > m.t_send_ms)
                 });
@@ -291,9 +279,9 @@ impl TraceStore {
     }
 
     fn maybe_rebuild_index(&mut self) {
-        // Tombstone ratio > 25% of total refs → full index rebuild.
+        const REFS_PER_STALE_HIT: u64 = 4;
         let live: usize = self.index.values().map(Vec::len).sum();
-        if live > 0 && self.tombstone_hits * 4 > live as u64 {
+        if live > 0 && self.tombstone_hits * REFS_PER_STALE_HIT > live as u64 {
             let mut new_index: HashMap<(u64, u64), Vec<BlockRef>> = HashMap::new();
             for (slot, s) in self.ring.iter().enumerate() {
                 if let Some(rec) = &s.record
@@ -314,10 +302,6 @@ impl TraceStore {
         }
     }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// RingTraceStore — public bounded sink with query API
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// Query filter (RFC-0015 §5.3).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -425,10 +409,9 @@ pub struct RingTraceStore {
 struct Inner {
     store: TraceStore,
     records: VecDeque<Arc2<TraceRecord>>,
-    by_session: HashMap<String, Vec<String>>, // session_id → call_ids (ordered)
+    by_session: HashMap<String, Vec<String>>,
 }
 
-// Arc2: std::sync::Arc (name avoids confusion with the variant).
 use std::sync::Arc as Arc2;
 
 impl RingTraceStore {
@@ -494,6 +477,8 @@ impl RingTraceStore {
     }
 
     /// Aggregate statistics, grouped by (provider, model), filtered.
+    /// The client hit-rate estimate sums per-record prefix bounds. Records
+    /// without a match contribute zero tokens (RFC-0015 §5.2).
     pub fn aggregate(&self, f: &TraceFilter) -> Vec<TraceStats> {
         let inner = self.inner.lock().unwrap();
         let mut groups: BTreeMap<(String, String), TraceStats> = BTreeMap::new();
@@ -528,14 +513,10 @@ impl RingTraceStore {
                 ttfts.entry(key).or_default().push(t);
             }
         }
-        // Hit rates + TTFT percentiles per group.
         for (key, g) in groups.iter_mut() {
             let total = g.input_tokens_total;
             if total > 0 {
                 g.reported_hit_rate = Some(g.claimed_cache_read_total as f64 / total as f64);
-                // Client upper bound: per-record LCP token upper bound only —
-                // records without LCP evidence (first request / no match)
-                // contribute 0 (RFC-0015 §5.2; never the full request length).
                 let est: u64 = inner
                     .records
                     .iter()
@@ -572,8 +553,6 @@ impl RingTraceStore {
         let mut breaks = Vec::new();
         for w in records.windows(2) {
             let (a, b) = (w[0], w[1]);
-            // Byte LCP between consecutive bodies — from stored fingerprints
-            // (hex chains) via prefix-block comparison.
             let (lcp, shared) = chain_lcp(a, b);
             prev_len_sum += a.fingerprint.len_bytes;
             lcp_sum += lcp;
@@ -643,7 +622,6 @@ impl RingTraceStore {
     /// Insert a record: ring append + reverse index + per-session index.
     fn append(&self, rec: TraceRecord) {
         let mut inner = self.inner.lock().unwrap();
-        // Feed the internal LCP index.
         inner.store.insert(StoredRecord {
             scope: rec.scope_key,
             session: rec.session_id.clone(),
@@ -656,7 +634,6 @@ impl RingTraceStore {
                 .map(|h| u128::from_str_radix(h, 16).unwrap_or(0))
                 .collect(),
         });
-        // Bounded FIFO ring.
         if inner.records.len() >= inner.store.cap
             && let Some(evicted) = inner.records.pop_front()
             && let Some(sid) = &evicted.session_id
@@ -852,8 +829,6 @@ mod tests {
         assert!(rc.matched.is_some(), "c live");
     }
 
-    // ── C4-1: same-record prefix constraint ────────────────────────────────
-
     /// Helper that inserts a record with crafted block hashes (bypasses the
     /// chained `compute` so a cross-record stitch can be constructed).
     fn insert_hashes(st: &mut TraceStore, scope: u64, t: u64, session: &str, hashes: &[u128]) {
@@ -882,7 +857,6 @@ mod tests {
     #[test]
     fn lookup_does_not_stitch_blocks_across_records() {
         let mut st = TraceStore::new(16, 512);
-        // Distinct low-64 bits so no reverse-index bucket collides.
         let a: u128 = 0x0000_0000_0000_0000_0000_0000_0000_0001;
         let b: u128 = 0x0000_0000_0000_0000_0000_0000_0000_0002;
         let x: u128 = 0x0000_0000_0000_0000_0000_0000_0000_0003;
@@ -898,7 +872,6 @@ mod tests {
             r.matched_blocks
         );
         assert!(r.matched.is_some(), "block-0 match still reported");
-        // The winning record is record 1 ([A,X]) — its session.
         assert_eq!(r.matched.as_ref().unwrap().session.as_deref(), Some("s1"));
     }
 
@@ -911,13 +884,11 @@ mod tests {
         let b: u128 = 2;
         let c: u128 = 3;
         let x: u128 = 4;
-        // R1 = [A,B,C] (t=0, older, longer real prefix), R2 = [A,X] (t=9, newer).
         insert_hashes(&mut st, 1, 0, "long", &[a, b, c]);
         insert_hashes(&mut st, 1, 9, "short", &[a, x]);
 
         let req = chain_with(&[a, b, c]);
         let r = st.lookup(1, &req, 100, u64::MAX);
-        // R1 shares all 3 blocks; R2 shares only 1. Longest real prefix = 3.
         assert_eq!(r.matched_blocks, 3, "longest single-record prefix wins");
         assert_eq!(
             r.matched.as_ref().unwrap().session.as_deref(),
@@ -949,7 +920,7 @@ mod tests {
         );
     }
 
-    // ── RFC-0024 P4: session_cache_trajectory ──────────────────────────────
+    // RFC-0024 §4.3
 
     fn trajectory_record(
         call_id: &str,
@@ -991,7 +962,6 @@ mod tests {
     #[test]
     fn session_trajectory_returns_per_step_hit_rates_in_order() {
         let store = RingTraceStore::with_capacity(16, 256);
-        // 命中率:0.8 → 0 → 0.5(同一 session);另一 session 不受影响。
         store.record(trajectory_record("c1", "s1", 10, 8, None));
         store.record(trajectory_record("c2", "s1", 5, 0, None));
         store.record(trajectory_record("c3", "s1", 4, 2, Some("boom".into())));
@@ -1009,7 +979,6 @@ mod tests {
         assert_eq!(traj[2].hit_rate, Some(0.5));
         assert_eq!(traj[2].error.as_deref(), Some("boom"));
 
-        // 未知 session 与其它 session 互不干扰。
         assert!(store.session_cache_trajectory("nope").is_empty());
         assert_eq!(store.session_cache_trajectory("s2").len(), 1);
         assert_eq!(store.session_cache_trajectory("s2")[0].call_id, "c-x");
@@ -1017,11 +986,8 @@ mod tests {
 
     #[test]
     fn ring_wrap_and_scope_eviction_clean_up_index_and_scope_count() {
-        // cap = 4, per_scope_cap = 2
         let mut st = TraceStore::new(4, 2);
 
-        // Insert 3 records in scope 10 with distinct first-block hashes ->
-        // 3rd insert triggers `evict_oldest_in_scope(10)` on slot 0.
         insert_hashes(&mut st, 10, 1, "s1", &[101, 201]);
         insert_hashes(&mut st, 10, 2, "s1", &[102, 202]);
         assert_eq!(st.records_in_scope(10), 2);
@@ -1035,8 +1001,6 @@ mod tests {
         );
         assert_eq!(st.index.len(), 2);
 
-        // Now insert 4 records across scopes 20 and 30 to wrap the 4-slot ring
-        // and completely overwrite all scope-10 slots.
         insert_hashes(&mut st, 20, 4, "s2", &[301]);
         insert_hashes(&mut st, 20, 5, "s2", &[302]);
         insert_hashes(&mut st, 30, 6, "s3", &[401]);

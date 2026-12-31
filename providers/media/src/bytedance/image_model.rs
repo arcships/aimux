@@ -108,8 +108,6 @@ impl ByteDanceImageModel {
         if let Some(seed) = call.seed {
             body.insert("seed".into(), json!(seed));
         }
-        // `response_format` is left to Ark's `url` default: a sequential 4K
-        // group's base64 can exceed the JSON response budget.
         body.entry("stream").or_insert(json!(false));
         body.insert("model".into(), json!(self.model_id));
         body.insert("prompt".into(), json!(prompt));
@@ -169,6 +167,9 @@ impl ImageModel for ByteDanceImageModel {
         Some(false)
     }
 
+    /// Ark defaults to URL output. Base64 batches of 4K images can exceed the
+    /// JSON size limit. Exhausted download retries return a non-retryable error
+    /// to avoid billing another generation.
     async fn do_generate(&self, call: &ImageCallOptions) -> Result<ImageResult, AiMuxError> {
         let body = self.body(call)?;
         let streaming = body["stream"] == true;
@@ -255,9 +256,6 @@ impl ImageModel for ByteDanceImageModel {
                 http_url(url).map_err(|_| {
                     AiMuxError::invalid_response_data("Seedream returned a non-HTTP image URL")
                 })?;
-                // The generation is already billed, so a transient download
-                // failure is retried here; only an exhausted download becomes
-                // a non-retryable error that never replays the generation.
                 retry_download(
                     call.abort_signal.as_ref(),
                     Duration::from_millis(DOWNLOAD_RETRY_INTERVAL_MS),

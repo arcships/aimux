@@ -100,7 +100,10 @@ impl aimux_provider::wire::TypeTag for TypedToolResult {
 ///
 /// Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
 #[derive(JsonSchema)]
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "these fields describe tagged JSON for schema generation only"
+)]
 #[schemars(schema_with = "aimux_provider::wire::tagged_schema::<TypedToolResult>")]
 pub struct TaggedToolResult {
     #[schemars(rename = "type", with = "String", extend("const" = "tool-result"))]
@@ -192,7 +195,10 @@ pub struct ToolApprovalRequestOutput {
 ///
 /// Schema view of the tag written by [`aimux_provider::wire::typed_vec`].
 #[derive(JsonSchema)]
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "these fields describe tagged JSON for schema generation only"
+)]
 #[schemars(schema_with = "aimux_provider::wire::tagged_schema::<Source>")]
 pub struct TypedSource {
     #[schemars(rename = "type", with = "String", extend("const" = "source"))]

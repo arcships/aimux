@@ -12,8 +12,7 @@ pub(crate) fn usage(raw: Option<Map<String, Value>>) -> Usage {
     };
     let input = raw.get("prompt_tokens").and_then(Value::as_u64);
     let output = raw.get("completion_tokens").and_then(Value::as_u64);
-    // #478: a count the provider did not report stays unknown (the AI SDK
-    // fills 0); a reported zero stays zero.
+    // Missing counts remain unknown and reported zeroes stay zero (#478).
     Usage {
         input_tokens: InputTokenUsage::from_inclusive_total(input, None, None),
         output_tokens: OutputTokenUsage::from_inclusive_total(output, None),

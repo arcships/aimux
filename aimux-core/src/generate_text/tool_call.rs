@@ -48,7 +48,10 @@ impl aimux_provider::wire::TypeTag for ToolCall {
 ///
 /// Schema view of the tag written by [`aimux_provider::wire::typed`].
 #[derive(JsonSchema)]
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "these fields describe tagged JSON for schema generation only"
+)]
 #[schemars(schema_with = "aimux_provider::wire::tagged_schema::<ToolCall>")]
 pub struct TypedToolCall {
     #[schemars(rename = "type", with = "String", extend("const" = "tool-call"))]

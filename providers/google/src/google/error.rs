@@ -5,8 +5,6 @@ use serde_json::Value;
 
 use aimux_provider::error::AiMuxError;
 
-// ── Provider error response ──────────────────────────────────────────────────
-
 /// Google error envelope: `{ "error": { "code": 400, "message": "...", "status": "INVALID_ARGUMENT" } }`.
 #[derive(Debug, Deserialize)]
 pub struct GoogleErrorEnvelope {

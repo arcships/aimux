@@ -109,7 +109,7 @@ pub(super) fn convert_usage(usage: &UsageResponse) -> Usage {
             Some(completion_tokens),
             reasoning_tokens,
         ),
-        // RFC-0015 P0-3: keep the raw provider usage payload.
+        // RFC-0015 P0-3
         raw: raw.as_object().cloned(),
     }
 }

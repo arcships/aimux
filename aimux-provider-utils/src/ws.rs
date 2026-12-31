@@ -193,6 +193,8 @@ fn ws_error(
     }))
 }
 
+const MISSING_PROXY_STATUS: u16 = 0;
+
 enum ConnectError {
     Timeout,
     Tungstenite(tokio_tungstenite::tungstenite::Error),
@@ -205,10 +207,10 @@ enum ConnectError {
     },
 }
 
-// Rust 1.98 clippy: tungstenite::Error makes the Err variant ~136 bytes.
-// Private single-use helper on a cold path (one connect per stream); boxing
-// would only move bytes nobody pays for in a loop.
-#[allow(clippy::result_large_err)]
+#[allow(
+    clippy::result_large_err,
+    reason = "one handshake per stream returns tungstenite errors without boxing"
+)]
 async fn connect_with_timeout(
     request: tokio_tungstenite::tungstenite::http::Request<()>,
     proxy: Option<ProxyTunnel>,
@@ -243,6 +245,7 @@ async fn connect_with_timeout(
 #[doc(hidden)]
 #[derive(Debug)]
 pub struct ProxyTunnel {
+    /// The socket host, with IPv6 brackets removed.
     pub host: String,
     pub port: u16,
     /// `Proxy-Authorization` value (`Basic …`) when the proxy URL carried
@@ -258,7 +261,10 @@ pub struct ProxyTunnel {
 /// Test-only exposure of [`resolve_proxy`] (integration tests check proxy
 /// selection for arbitrary configs without connecting).
 #[doc(hidden)]
-#[allow(non_snake_case)]
+#[allow(
+    non_snake_case,
+    reason = "keep the public ws__ prefix used by proxy integration tests"
+)]
 pub fn ws__proxy_decision_for(
     target: &url::Url,
     config: &crate::fetch::ProxyConfig,
@@ -268,7 +274,10 @@ pub fn ws__proxy_decision_for(
 
 /// Test-only exposure of [`no_proxy_matches`].
 #[doc(hidden)]
-#[allow(non_snake_case)]
+#[allow(
+    non_snake_case,
+    reason = "keep the public ws__ prefix used by proxy integration tests"
+)]
 #[must_use]
 pub fn ws__no_proxy_matches(no_proxy: &str, host: &str, port: u16) -> bool {
     no_proxy_matches(no_proxy, host, port)
@@ -306,9 +315,6 @@ fn resolve_proxy(
     })?;
     let scheme = proxy.scheme().to_ascii_lowercase();
     if scheme != "http" {
-        // SOCKS is untunnelable via CONNECT; `https` proxies need TLS to the
-        // proxy itself (TLS-in-TLS) which has no demonstrated need. Both fail
-        // loudly — never silently bypass a configured proxy (RFC-0034 D2).
         return Err(AiMuxError::UnsupportedFunctionality(format!(
             "WebSocket proxy tunneling supports http proxies only, got {scheme:?} ({}); \
              refusing to bypass the configured proxy with a direct connection",
@@ -323,8 +329,6 @@ fn resolve_proxy(
                 sanitized_proxy_url(&raw)
             ))
         })?
-        // `host_str` returns IPv6 literals WITH brackets; the socket resolver
-        // wants the bare address.
         .trim_start_matches('[')
         .trim_end_matches(']')
         .to_string();
@@ -392,8 +396,10 @@ fn no_proxy_matches(no_proxy: &str, host: &str, port: u16) -> bool {
 /// run the WebSocket handshake (with TLS for `wss://` targets) over the
 /// tunnel stream. Every step is bounded by the caller's timeout; abort is
 /// enforced by `ws_connect`'s select dropping this future.
-// Same cold-path rationale as `connect_with_timeout` above.
-#[allow(clippy::result_large_err)]
+#[allow(
+    clippy::result_large_err,
+    reason = "one handshake per stream returns tungstenite errors without boxing"
+)]
 async fn connect_through_proxy(
     request: tokio_tungstenite::tungstenite::http::Request<()>,
     proxy: &ProxyTunnel,
@@ -405,6 +411,7 @@ async fn connect_through_proxy(
     ConnectError,
 > {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    const MAX_CONNECT_HEADER_BYTES: usize = 8 * 1024;
 
     let mut stream = tokio::net::TcpStream::connect((proxy.host.as_str(), proxy.port))
         .await
@@ -423,8 +430,6 @@ async fn connect_through_proxy(
         .await
         .map_err(|e| ConnectError::Tungstenite(tokio_tungstenite::tungstenite::Error::Io(e)))?;
 
-    // Read until end of headers, bounded (a hostile proxy must not be able to
-    // feed us an unbounded "response").
     let mut response = Vec::with_capacity(256);
     let mut chunk = [0u8; 512];
     while !response.windows(4).any(|w| w == b"\r\n\r\n") {
@@ -434,26 +439,25 @@ async fn connect_through_proxy(
             .map_err(|e| ConnectError::Tungstenite(tokio_tungstenite::tungstenite::Error::Io(e)))?;
         if n == 0 {
             return Err(ConnectError::ProxyRejected {
-                status: 0,
+                status: MISSING_PROXY_STATUS,
                 reason: "proxy closed the connection before responding to CONNECT".into(),
             });
         }
         response.extend_from_slice(&chunk[..n]);
-        if response.len() > 8 * 1024 {
+        if response.len() > MAX_CONNECT_HEADER_BYTES {
             return Err(ConnectError::ProxyRejected {
-                status: 0,
+                status: MISSING_PROXY_STATUS,
                 reason: "proxy CONNECT response headers exceed 8 KiB".into(),
             });
         }
     }
     let response_text = String::from_utf8_lossy(&response);
     let status_line = response_text.lines().next().unwrap_or_default();
-    // "HTTP/1.1 200 Connection established" → parse the middle token.
     let status = status_line
         .split_whitespace()
         .nth(1)
         .and_then(|code| code.parse::<u16>().ok())
-        .unwrap_or(0);
+        .unwrap_or(MISSING_PROXY_STATUS);
     if !(200..300).contains(&status) {
         return Err(ConnectError::ProxyRejected {
             status,
@@ -461,10 +465,6 @@ async fn connect_through_proxy(
         });
     }
 
-    // TLS upgrade for wss targets: same roots as the reqwest client
-    // (webpki-roots), explicit ring provider so a build where multiple
-    // rustls CryptoProvider features unify cannot panic on the implicit
-    // default.
     let connector = if proxy.target_tls {
         #[allow(
             deprecated,
@@ -500,12 +500,16 @@ async fn connect_through_proxy(
 /// Open a WebSocket connection through the request's [`WsConnector`], or the
 /// built-in one when none is set. The built-in connect phase races abort and
 /// the `first_chunk_ms` timeout (which doubles as the connect timeout).
+/// The built-in connector uses a single `first_chunk_ms` deadline for
+/// connection establishment and receipt of the first event.
 ///
 /// # Errors
 ///
 /// Returns `InvalidArgument` for a bad URL or header value, `Aborted` when
 /// cancellation wins the connect race, and `Timeout` when `first_chunk_ms`
 /// expires while connecting.
+/// The built-in connector preserves proxy and handshake rejection statuses
+/// and their HTTP retry classification. A missing proxy status is retryable.
 pub async fn ws_connect(req: &WebSocketRequest) -> Result<WsConnection, AiMuxError> {
     match &req.connector {
         Some(connector) => connector.connect(req).await,
@@ -519,6 +523,9 @@ pub async fn ws_connect(req: &WebSocketRequest) -> Result<WsConnection, AiMuxErr
 /// The built-in connector: tungstenite, tunneled through its own proxy
 /// settings (the WebSocket counterpart of a
 /// [`ReqwestFetch`](crate::fetch::ReqwestFetch)).
+/// A missing proxy or a `no_proxy` match allows a direct connection.
+/// Otherwise only HTTP proxies are supported. An unsupported scheme fails
+/// the request (RFC-0034 §2, D2).
 #[derive(Debug, Clone, Default)]
 pub struct TungsteniteConnector {
     proxy: crate::fetch::ProxyConfig,
@@ -577,9 +584,6 @@ async fn connect_tungstenite(
         );
     }
 
-    // `first_chunk_ms` is ONE combined budget for connect + first event
-    // (RFC §3.1): anchor the deadline here, spend the remainder on the
-    // post-connect first-event wait.
     let first_chunk_deadline = req
         .timeout
         .as_ref()
@@ -587,8 +591,6 @@ async fn connect_tungstenite(
         .map(|ms| tokio::time::Instant::now() + tokio::time::Duration::from_millis(ms));
     let connect_deadline = first_chunk_deadline;
 
-    // Proxy resolution (RFC-0034 §2): the connector's ProxyConfig.
-    // no_proxy hits and a proxy-less config keep the direct path unchanged.
     let target = url::Url::parse(&req.url).map_err(|e| AiMuxError::InvalidArgument {
         message: format!("invalid WebSocket URL: {e}"),
         cause: Some(ErrorCause::source(&e)),
@@ -618,14 +620,9 @@ async fn connect_tungstenite(
                 return Err(AiMuxError::Timeout("websocket connect timed out".into()));
             }
             Err(ConnectError::ProxyRejected { status, reason }) => {
-                // Classify by the shared rule like the handshake rejection
-                // below: 407/403 are auth/policy verdicts (never retried),
-                // but a proxy 502/503/504 is transient — same as HTTP.
-                // `status == 0` (EOF before responding / oversized headers)
-                // behaves like a dropped connection: transient.
                 return Err(AiMuxError::ApiCall(Box::new(ApiCallError {
-                    status_code: (status != 0).then_some(status),
-                    is_retryable: if status == 0 {
+                    status_code: (status != MISSING_PROXY_STATUS).then_some(status),
+                    is_retryable: if status == MISSING_PROXY_STATUS {
                         true
                     } else {
                         aimux_provider::error::is_retryable_status(status)
@@ -638,9 +635,6 @@ async fn connect_tungstenite(
                     )
                 })));
             }
-            // An HTTP handshake rejection carries a real status: keep it and
-            // classify retryability by the shared rule instead of the blanket
-            // transport `is_retryable = true` (401/403 must not be retried).
             Err(ConnectError::Tungstenite(tokio_tungstenite::tungstenite::Error::Http(
                 response,
             ))) => {
@@ -671,8 +665,6 @@ async fn connect_tungstenite(
         },
     };
 
-    // The REMAINING first-chunk budget (anchored before connect) — not a
-    // fresh full window, so connect+ack can never exceed first_chunk_ms.
     Ok(WsConnection::with_deadline(
         Box::new(stream),
         req,
@@ -779,9 +771,9 @@ impl WsConnection {
     /// (ping/pong) are handled by tungstenite internally and skipped — only
     /// data frames surface (they do NOT reset the chunk-idle deadline: a
     /// half-alive peer pinging forever must still trip the idle timer).
+    /// A peer close frame is a `StreamEvent` error with the peer's code and
+    /// reason when present.
     pub async fn next(&mut self) -> Option<Result<WsMessage, AiMuxError>> {
-        // Compute the idle deadline ONCE per call: control-frame `continue`s
-        // must not re-extend the window.
         let chunk_idle = self.current_chunk_deadline();
         loop {
             tokio::select! {
@@ -807,18 +799,12 @@ impl WsConnection {
                         return Some(Ok(WsMessage::Binary(b.to_vec())));
                     }
                     Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => {
-                        // Handled inside tungstenite; wait for the next frame.
                         continue;
                     }
                     Some(Ok(Message::Close(frame))) => {
-                        // Surface the peer's close code/reason (auth/quota
-                        // failures often arrive this way) instead of a bare
-                        // EOF.
                         let detail = frame
                             .map(|f| format!(" (code {}: {})", u16::from(f.code), f.reason))
                             .unwrap_or_default();
-                        // The peer's close frame is an event on the accepted
-                        // socket, not a transport failure.
                         return Some(Err(ws_error(
                             &self.url,
                             format!("{PEER_CLOSE}{detail}"),
@@ -843,8 +829,6 @@ impl WsConnection {
     /// a close handshake against a dead peer must not hang the caller (the
     /// send pends while the socket buffer can't drain).
     pub async fn close(&mut self) {
-        // What `WebSocketStream::close(Some(frame))` does, expressed through
-        // the transport trait so injected connectors close the same way.
         let close_fut = self.stream.send(Message::Close(Some(
             tokio_tungstenite::tungstenite::protocol::frame::CloseFrame {
                 code: tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode::Normal,

@@ -19,7 +19,6 @@ fn tools_from(value: Value) -> Vec<Tool> {
     serde_json::from_value(value).expect("the tools literal is valid")
 }
 
-// The describe level `prepareTools` keeps its name; the file is `prepare_tools.rs`.
 mod tool_conversion {
     use super::*;
 
@@ -34,8 +33,6 @@ mod tool_conversion {
             "strict": true,
         }]));
 
-        // Upstream passes no endpoint flag. `true` gives the same result here:
-        // an all-strict request raises neither beta-only rejection.
         let result =
             prepare_tools(Some(&tools), None, true).expect("all-strict tools are accepted");
 
@@ -52,7 +49,10 @@ mod tool_conversion {
             })])
         );
         assert_eq!(result.tool_choice, None);
-        assert!(result.tool_warnings.is_empty());
+        assert!(
+            result.tool_warnings.is_empty(),
+            "the beta endpoint accepts a request with only strict tools without warnings"
+        );
     }
 
     /// upstream: @ai-sdk/deepseek src/chat/deepseek-prepare-tools.test.ts › prepareTools › should reject strict tools when the endpoint does not support them
@@ -195,7 +195,6 @@ mod tool_conversion {
                 }
             }])
         );
-        // Verify strict is absent.
         assert!(
             body["tools"][0]["function"].get("strict").is_none(),
             "strict should be absent"

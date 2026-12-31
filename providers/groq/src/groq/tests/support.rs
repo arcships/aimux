@@ -27,8 +27,6 @@ pub(super) use aimux_provider::types::{FinishReasonUnified, ReasoningEffort};
 
 pub(super) use crate::groq::{GroqChatLanguageModel, GroqProviderSettings, create_groq, groq};
 
-// ── helpers ─────────────────────────────────────────────────────────────────
-
 /// The TS `TEST_PROMPT`: a single user text message "Hello".
 pub(super) fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("Hello")]
@@ -185,7 +183,3 @@ pub(super) fn options_with(provider_options: Value) -> CallOptions {
     options.provider_options = Some(serde_json::from_value(provider_options).unwrap());
     options
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// convert-to-groq-chat-messages.test.ts
-// ════════════════════════════════════════════════════════════════════════════

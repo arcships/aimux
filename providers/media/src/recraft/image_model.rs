@@ -92,13 +92,11 @@ fn build_generation_body(
     if let Some(ref v) = recraft.negative_prompt {
         body.insert("negative_prompt".to_string(), v.clone());
     }
-    // random_seed: explicit option takes precedence over options.seed.
     if let Some(ref v) = recraft.random_seed {
         body.insert("random_seed".to_string(), v.clone());
     } else if let Some(seed) = options.seed {
         body.insert("random_seed".to_string(), json!(seed));
     }
-    // response_format: default to b64_json, allow override via provider options.
     let response_format = recraft
         .response_format
         .as_ref()
@@ -148,8 +146,6 @@ async fn extract_images(
 
     let mut binaries = Vec::with_capacity(urls.len());
     for url in &urls {
-        // data[].url is a generated-image URL from the response body, so it
-        // goes through the SSRF download guard.
         let resp = retry_download(abort_signal.as_ref(), retry_interval, || {
             aimux_provider_utils::get_from_api(
                 HttpRequest {

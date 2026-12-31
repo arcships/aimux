@@ -160,7 +160,6 @@ async fn should_pass_model_and_values() {
         body["input"],
         json!(["sunny day at the beach", "rainy day in the city"])
     );
-    // input_type, truncation, output_dimension, output_dtype absent when not set
     assert!(body.get("input_type").is_none());
 }
 

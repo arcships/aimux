@@ -36,8 +36,6 @@ use aimux_core::openai_output::{
 use aimux_providers::deepseek::{DeepSeekProviderSettings, create_deepseek};
 use aimux_providers::openai::{OpenAIModel, OpenAIProviderSettings, create_openai};
 
-// ── helpers ───────────────────────────────────────────────────────────────────
-
 fn anthropic_cassettes_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../aimux-providers/tests/cassettes/anthropic")
 }
@@ -79,10 +77,6 @@ async fn mock_openai_stream(server: &MockServer, sse_body: &str) {
         .await;
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 1. Round-trip: OpenAI → aimux → OpenAI (non-streaming)
-// ═════════════════════════════════════════════════════════════════════════════
-
 #[tokio::test]
 async fn round_trip_text_only() {
     let original = json!({
@@ -116,7 +110,6 @@ async fn round_trip_text_only() {
 
     let completion = generate_text_result_to_chat_completion(&result, "gpt-4o");
 
-    // ── Exact field round-trip ──
     assert_eq!(completion.id, "chatcmpl-test-001");
     assert_eq!(completion.object, "chat.completion");
     assert_eq!(completion.model, "gpt-4o");
@@ -239,7 +232,6 @@ async fn round_trip_with_tool_calls() {
 
     let completion = generate_text_result_to_chat_completion(&result, "gpt-4o");
 
-    // content should be null (tool_calls only).
     assert_eq!(completion.choices[0].message.content, None);
 
     let tool_calls = completion.choices[0]
@@ -251,7 +243,6 @@ async fn round_trip_with_tool_calls() {
     assert_eq!(tool_calls[0].id, "call_abc123");
     assert_eq!(tool_calls[0].tool_type, "function");
     assert_eq!(tool_calls[0].function.name, "get_weather");
-    // arguments should round-trip as a JSON string.
     assert_eq!(tool_calls[0].function.arguments, r#"{"city":"Tokyo"}"#);
 
     assert_eq!(
@@ -310,7 +301,6 @@ async fn round_trip_with_reasoning() {
         Some("Let me think about this...")
     );
 
-    // reasoning_tokens should round-trip.
     let details = completion
         .usage
         .completion_tokens_details
@@ -355,8 +345,6 @@ async fn round_trip_with_cached_tokens() {
 
     let completion = generate_text_result_to_chat_completion(&result, "gpt-4o");
 
-    // KV cache token should round-trip — this is the critical assertion for
-    // cache-hit preservation across the conversion.
     let details = completion
         .usage
         .prompt_tokens_details
@@ -424,10 +412,6 @@ async fn round_trip_multiple_tool_calls() {
     );
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 2. Cross-protocol: Anthropic → aimux → OpenAI
-// ═════════════════════════════════════════════════════════════════════════════
-
 #[tokio::test]
 async fn cross_protocol_anthropic_to_openai_non_streaming() {
     use aimux_providers::anthropic::{AnthropicProviderSettings, create_anthropic};
@@ -449,7 +433,6 @@ async fn cross_protocol_anthropic_to_openai_non_streaming() {
 
     let completion = generate_text_result_to_chat_completion(&result, "claude-sonnet-4-6");
 
-    // ── Validate OpenAI structure ──
     assert_eq!(completion.object, "chat.completion");
     assert_eq!(completion.choices.len(), 1);
     assert_eq!(completion.choices[0].message.role, "assistant");
@@ -521,7 +504,6 @@ async fn cross_protocol_anthropic_to_openai_streaming() {
 
     assert!(!chunks.is_empty(), "should produce at least one chunk");
 
-    // First chunk should have role:assistant.
     assert!(
         chunks[0]
             .choices
@@ -531,7 +513,6 @@ async fn cross_protocol_anthropic_to_openai_streaming() {
         "first chunk should have role=assistant"
     );
 
-    // At least one chunk should have content.
     let has_content = chunks.iter().any(|c| {
         c.choices
             .first()
@@ -540,7 +521,6 @@ async fn cross_protocol_anthropic_to_openai_streaming() {
     });
     assert!(has_content, "at least one chunk should have content");
 
-    // Last chunk should have finish_reason.
     let last = chunks.last().unwrap();
     let fr = last
         .choices
@@ -556,10 +536,6 @@ async fn cross_protocol_anthropic_to_openai_streaming() {
         assert_eq!(chunk.object, "chat.completion.chunk");
     }
 }
-
-// ═════════════════════════════════════════════════════════════════════════════
-// 3. Streaming round-trip: OpenAI → aimux → OpenAI
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// A simple OpenAI SSE stream: role frame + 2 content deltas + finish.
 const TEXT_SSE: &str = "\
@@ -590,7 +566,6 @@ async fn round_trip_streaming_text() {
 
     assert!(!chunks.is_empty(), "should produce chunks");
 
-    // First chunk: role frame.
     assert_eq!(chunks[0].object, "chat.completion.chunk");
     assert!(
         chunks[0]
@@ -601,14 +576,12 @@ async fn round_trip_streaming_text() {
         "first chunk should set role=assistant"
     );
 
-    // Collect content deltas — should reconstruct "Hello world".
     let full_content: String = chunks
         .iter()
         .filter_map(|c| c.choices.first().and_then(|ch| ch.delta.content.as_deref()))
         .collect();
     assert_eq!(full_content, "Hello world");
 
-    // Last chunk: finish_reason + usage.
     let last = chunks.last().unwrap();
     assert_eq!(
         last.choices
@@ -688,7 +661,6 @@ async fn round_trip_streaming_tool_calls() {
         chunks.push(chunk.expect("chunk should be ok"));
     }
 
-    // Find the tool_call opening chunk (with id + name).
     let open_chunk = chunks
         .iter()
         .find(|c| {
@@ -713,7 +685,6 @@ async fn round_trip_streaming_tool_calls() {
     assert_eq!(tc.tool_type.as_deref(), Some("function"));
     assert_eq!(tc.function.name.as_deref(), Some("get_weather"));
 
-    // Find argument delta.
     let arg_chunk = chunks
         .iter()
         .find(|c| {
@@ -736,7 +707,6 @@ async fn round_trip_streaming_tool_calls() {
         Some(r#"{"city":"Tokyo"}"#)
     );
 
-    // Last chunk: finish_reason=tool_calls.
     let last = chunks.last().unwrap();
     assert_eq!(
         last.choices
@@ -745,10 +715,6 @@ async fn round_trip_streaming_tool_calls() {
         Some("tool_calls")
     );
 }
-
-// ═════════════════════════════════════════════════════════════════════════════
-// 4. End-to-end: generate_text_as_openai / stream_text_as_openai
-// ═════════════════════════════════════════════════════════════════════════════
 
 #[tokio::test]
 async fn e2e_generate_text_as_openai() {
@@ -833,10 +799,6 @@ async fn e2e_stream_text_as_openai() {
     assert!(has_finish, "should have a finish frame");
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 5. SSE encoding
-// ═════════════════════════════════════════════════════════════════════════════
-
 #[tokio::test]
 async fn sse_encoding_produces_valid_frames() {
     let server = MockServer::start().await;
@@ -873,13 +835,8 @@ async fn sse_encoding_produces_valid_frames() {
     assert!(sse_count > 0, "should produce SSE frames");
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 6. DeepSeek (OpenAI-compatible with reasoning_content)
-// ═════════════════════════════════════════════════════════════════════════════
-
 #[tokio::test]
 async fn cross_protocol_deepseek_with_reasoning() {
-    // DeepSeek returns reasoning_content in non-streaming responses.
     let original = json!({
         "id": "chatcmpl-ds-001",
         "object": "chat.completion",
@@ -904,7 +861,7 @@ async fn cross_protocol_deepseek_with_reasoning() {
     });
 
     let server = MockServer::start().await;
-    // DeepSeek's endpoint is /chat/completions (no /v1 prefix).
+    // DeepSeek serves /chat/completions without a /v1 prefix.
     Mock::given(method("POST"))
         .and(path("/chat/completions"))
         .respond_with(
@@ -951,10 +908,6 @@ async fn cross_protocol_deepseek_with_reasoning() {
     assert_eq!(details.reasoning_tokens, Some(8));
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 7. KV cache token preservation (critical for multi-turn cache hits)
-// ═════════════════════════════════════════════════════════════════════════════
-
 #[tokio::test]
 async fn kv_cache_tokens_preserved_with_cache_write() {
     let original = json!({
@@ -995,17 +948,13 @@ async fn kv_cache_tokens_preserved_with_cache_write() {
         .as_ref()
         .expect("prompt_tokens_details should be present");
 
-    // Both cache_read (cached_tokens) and cache_write must survive the round-trip.
     assert_eq!(details.cached_tokens, 60);
     assert_eq!(details.cache_write_tokens, Some(30));
     assert_eq!(completion.usage.prompt_tokens, 100);
 }
 
-// Source: @ai-sdk/openai 4.0.83 src/responses/openai-responses-language-model.ts:324
-// and :1062-1080 write Azure's responses logprobs under `azure`, the
-// provider's own key, one token list per text part. The OpenAI wire output
-// reads them from there and gives the Chat Completions logprobs object: one
-// `content` list, and `bytes: null` where the token carries none.
+// @ai-sdk/openai@4.0.83 src/responses/openai-responses-language-model.ts:324,1062-1080
+// Azure stores one logprobs list per text part under the azure key.
 #[tokio::test]
 async fn responses_logprobs_reach_the_openai_output_under_the_azure_key() {
     use aimux_provider::language_model::LanguageModel;

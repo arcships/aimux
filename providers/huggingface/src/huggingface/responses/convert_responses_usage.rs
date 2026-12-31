@@ -45,7 +45,7 @@ pub(super) fn convert_usage(usage: Option<&Value>) -> Usage {
             Some(output_tokens),
             Some(reasoning_tokens),
         ),
-        // RFC-0015 P0-3: keep the raw provider usage payload.
+        // RFC-0015 [P0-3](../../../../../docs/internal/cache-tracing/rounds/round-4-p0-integration-binding.md#p0-3-usageraw-填充13-处构造点)
         raw: u.as_object().cloned(),
     }
 }

@@ -3,9 +3,7 @@ use serde_json::{Value, json};
 
 use super::super::merge_objects::merge_objects;
 
-// `mergeObjects` (`ai@7.0.127` `util/merge-objects.ts:14-81`): nested
-// objects merge, other values and arrays are replaced, base keys keep
-// their place and new keys follow in override order.
+// ai@7.0.127 util/merge-objects.ts:14-81
 #[test]
 fn merge_objects_deep_merges_like_upstream() {
     let options =

@@ -65,7 +65,6 @@ async fn interleaved_search_citations_and_fresh_instance_replay() {
         json!({"type":"response.output_item.added", "output_index":0, "item":reasoning}),
         json!({"type":"response.output_item.added", "output_index":1, "item":{"type":"web_search_call","id":"a"}}),
         json!({"type":"response.output_item.added", "output_index":3, "item":{"type":"web_search_call","id":"b"}}),
-        // Deliberately complete the later search first.
         json!({"type":"response.output_item.done", "output_index":3, "item":search_b}),
         json!({"type":"response.output_item.done", "output_index":0, "item":reasoning}),
         json!({"type":"response.output_item.added", "output_index":2, "item":{"type":"message", "id":"m"}}),
@@ -154,7 +153,6 @@ async fn interleaved_search_citations_and_fresh_instance_replay() {
         })
         .unwrap();
     assert_eq!(metadata["deepseek"]["responseOutput"]["items"], ordered);
-    // Persist via JSON and replay in a fresh provider, without enabling search.
     let saved = serde_json::to_string(&metadata).unwrap();
     let mut next = options(None);
     next.prompt.push(LanguageModelMessage::Assistant {
@@ -305,8 +303,6 @@ fn tool_results(parts: &[StreamPart]) -> Vec<&ToolResult> {
         .collect()
 }
 
-// A search item that only appears in the terminal `response.output` must still
-// reach the caller, and its recovered id must reach the replay record.
 #[tokio::test]
 async fn terminal_output_publishes_search_items_without_done_events() {
     let message = json!({"id":"m", "type":"message", "role":"assistant", "content":[{"type":"output_text", "text":"答", "annotations":[]}]});
@@ -336,10 +332,6 @@ async fn terminal_output_publishes_search_items_without_done_events() {
     );
 }
 
-// A completed item is normally reported twice: once by the per-item done
-// event and again inside the terminal `response.output`. Both paths feed one
-// collector, so an `output_index` publishes one call and one result no matter
-// which path reports it first.
 #[tokio::test]
 async fn item_reported_by_done_and_terminal_output_is_published_once() {
     let search = json!({"id":"s", "type":"web_search_call", "status":"completed", "action":{"type":"search", "query":"火星", "sources":[{"url":"https://example.com/a"}]}});
@@ -368,7 +360,11 @@ async fn item_reported_by_done_and_terminal_output_is_published_once() {
         );
         let parts = stream_parts(&model, &options(Some(true))).await;
         let calls = tool_calls(&parts);
-        assert_eq!(calls.len(), 1);
+        assert_eq!(
+            calls.len(),
+            1,
+            "A done event and terminal output for one index must produce only one call"
+        );
         assert_eq!(calls[0].tool_call_id, "s");
         let results = tool_results(&parts);
         assert_eq!(results.len(), 1);
@@ -380,9 +376,6 @@ async fn item_reported_by_done_and_terminal_output_is_published_once() {
     }
 }
 
-// The terminal array is the authoritative replay record: a snapshot it carries
-// replaces the item an earlier done event reported, while publication still
-// happens once for that output index.
 #[tokio::test]
 async fn terminal_snapshot_replaces_the_done_item_in_the_replay_record() {
     let draft_search = json!({"id":"s", "type":"web_search_call", "status":"in_progress", "action":{"type":"search", "query":"火星"}});
@@ -407,17 +400,16 @@ async fn terminal_snapshot_replaces_the_done_item_in_the_replay_record() {
     assert_eq!(calls[0].tool_call_id, "s");
     let results = tool_results(&parts);
     assert_eq!(results.len(), 1);
-    assert_eq!(results[0].result, draft_search);
+    assert_eq!(
+        results[0].result, draft_search,
+        "The first published result stays unchanged when the terminal output differs"
+    );
     assert_eq!(
         finish_metadata(&parts)["deepseek"]["responseOutput"]["items"],
         json!([final_search, final_message])
     );
 }
 
-// A filtered terminal array drops items, so its positions are no longer the
-// earlier output indexes. Replay keeps the provider order without the dropped
-// item, and an item that lost its id recovers the id of the added item it
-// aligns with rather than the one at its new position.
 #[tokio::test]
 async fn terminal_output_dropped_item_leaves_the_replay_record() {
     let reasoning = json!({"id":"r", "type":"reasoning", "content":[{"type":"reasoning_text", "text":"想"}], "summary":[], "signature":"sig", "kind":"opaque"});
@@ -431,8 +423,6 @@ async fn terminal_output_dropped_item_leaves_the_replay_record() {
         json!({"type":"response.output_item.done", "output_index":0, "item":reasoning}),
         json!({"type":"response.output_item.done", "output_index":1, "item":search}),
         json!({"type":"response.output_item.done", "output_index":2, "item":message}),
-        // The reasoning item is not in the terminal array, so the search moves
-        // from output index 1 to position 0 and no longer carries its id.
         json!({"type":"response.completed", "response":response(json!([reported_search, message]))}),
     ];
     let (model, _) = model(
@@ -448,12 +438,11 @@ async fn terminal_output_dropped_item_leaves_the_replay_record() {
     persisted["id"] = json!("a");
     assert_eq!(
         finish_metadata(&parts)["deepseek"]["responseOutput"]["items"],
-        json!([persisted, message])
+        json!([persisted, message]),
+        "Filtering out reasoning must preserve the search ID when its position changes"
     );
 }
 
-// An empty terminal array is authoritative too: the replay record carries no
-// items even when the done events reported some.
 #[tokio::test]
 async fn empty_terminal_output_clears_the_replay_record() {
     let reasoning = json!({"id":"r", "type":"reasoning", "content":[{"type":"reasoning_text", "text":"想"}], "summary":[], "signature":"sig", "kind":"opaque"});
@@ -478,9 +467,6 @@ async fn empty_terminal_output_clears_the_replay_record() {
     );
 }
 
-// A terminal event without an `output` array leaves the earlier done events in
-// charge of the replay record: they keep output-index order and the id
-// recovered from the added item, and every index still publishes once.
 #[tokio::test]
 async fn terminal_event_without_output_array_replays_the_reported_items() {
     let search = json!({"type":"web_search_call", "status":"completed", "action":{"type":"search", "query":"火星", "sources":[{"url":"https://example.com/a"}]}});
@@ -488,11 +474,7 @@ async fn terminal_event_without_output_array_replays_the_reported_items() {
     let events = vec![
         json!({"type":"response.output_item.added", "output_index":0, "item":{"type":"web_search_call", "id":"s"}}),
         json!({"type":"response.output_item.added", "output_index":1, "item":{"type":"message", "id":"m"}}),
-        // The later item completes first; the fallback record still keeps
-        // output-index order, not completion order.
         json!({"type":"response.output_item.done", "output_index":1, "item":message}),
-        // The done item lost its id, so the fallback record recovers the id
-        // from the added item, the same one the call was published with.
         json!({"type":"response.output_item.done", "output_index":0, "item":search}),
         json!({"type":"response.completed", "response":{"id":"r1", "model":"deepseek-flash", "status":"completed"}}),
     ];
@@ -512,12 +494,11 @@ async fn terminal_event_without_output_array_replays_the_reported_items() {
     persisted["id"] = json!("s");
     assert_eq!(
         finish_metadata(&parts)["deepseek"]["responseOutput"]["items"],
-        json!([persisted, message])
+        json!([persisted, message]),
+        "Without terminal output, replay uses output indexes and IDs from added events"
     );
 }
 
-// A stream that ends without a terminal event falls back to the reported items
-// in output-index order, and every index still publishes once.
 #[tokio::test]
 async fn stream_without_terminal_event_replays_the_reported_items() {
     let reasoning = json!({"id":"r", "type":"reasoning", "content":[{"type":"reasoning_text", "text":"想"}], "summary":[], "signature":"sig", "kind":"opaque"});
@@ -527,8 +508,6 @@ async fn stream_without_terminal_event_replays_the_reported_items() {
         json!({"type":"response.output_item.added", "output_index":0, "item":reasoning}),
         json!({"type":"response.output_item.added", "output_index":1, "item":{"type":"web_search_call", "id":"s"}}),
         json!({"type":"response.output_item.added", "output_index":2, "item":{"type":"message", "id":"m"}}),
-        // Completion order is the reverse of output order, and no terminal
-        // event follows.
         json!({"type":"response.output_item.done", "output_index":2, "item":message}),
         json!({"type":"response.output_item.done", "output_index":1, "item":search}),
         json!({"type":"response.output_item.done", "output_index":0, "item":reasoning}),
@@ -551,8 +530,6 @@ async fn stream_without_terminal_event_replays_the_reported_items() {
     );
 }
 
-// `"id": null` is missing identity too: the `added` id must be used both on
-// the call and in the stored item, instead of the synthetic fallback id.
 #[tokio::test]
 async fn null_item_id_is_recovered_into_the_replay_record() {
     let reported = json!({"id":null, "type":"web_search_call", "status":"completed", "action":{"type":"search", "query":"q"}});
@@ -573,7 +550,8 @@ async fn null_item_id_is_recovered_into_the_replay_record() {
     persisted["id"] = json!("real");
     assert_eq!(
         finish_metadata(&parts)["deepseek"]["responseOutput"]["items"],
-        json!([persisted])
+        json!([persisted]),
+        "A null ID must resolve to the ID used for the published call"
     );
 }
 
@@ -592,9 +570,6 @@ async fn non_boolean_option_is_rejected_before_fetch() {
     assert!(transport.seen().is_empty());
 }
 
-// The replay record is attached for the official route even without the search
-// opt-in, because a later turn still replays signed reasoning output; other
-// routes keep their previous `providerMetadata` of `null`.
 #[tokio::test]
 async fn replay_record_is_attached_without_the_search_opt_in() {
     let items = json!([{"id":"r", "type":"reasoning", "content":[{"type":"reasoning_text", "text":"想"}], "summary":[], "signature":"sig", "kind":"opaque"}]);
@@ -606,7 +581,8 @@ async fn replay_record_is_attached_without_the_search_opt_in() {
     let result = official.do_generate(&options(None)).await.unwrap();
     assert_eq!(
         result.provider_metadata.unwrap()["deepseek"]["responseOutput"]["items"],
-        items
+        items,
+        "Signed reasoning must be replayable on later turns with search disabled"
     );
     let (relay, _) = model(
         "https://relay.example/v1",
@@ -623,8 +599,6 @@ async fn replay_record_is_attached_without_the_search_opt_in() {
     );
 }
 
-// The stream `Finish` carries the same replay record, including when the
-// search opt-in is absent or `false`; other endpoints keep it `null`.
 #[tokio::test]
 async fn stream_finish_keeps_the_replay_record_without_the_search_opt_in() {
     let reasoning = json!({"id":"r", "type":"reasoning", "content":[{"type":"reasoning_text", "text":"想"}], "summary":[], "signature":"sig", "kind":"opaque"});

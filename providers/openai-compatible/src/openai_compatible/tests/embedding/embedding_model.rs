@@ -116,13 +116,13 @@ mod do_embed {
     /// The `json-value` response of the test server: the body as
     /// `JSON.stringify` writes it, with its `content-type` and
     /// `content-length` headers.
+    /// An embedding value of `1.0` contributes one byte (`1`) to `content-length`.
     fn prepare_json_response(response: JsonResponse) -> Arc<MockFetch> {
         let data: Vec<String> = response
             .embeddings
             .iter()
             .enumerate()
             .map(|(index, embedding)| {
-                // `Display` writes `1.0` as `1`, as `JSON.stringify` does.
                 let numbers: Vec<String> = embedding.iter().map(ToString::to_string).collect();
                 format!(
                     "{{\"object\":\"embedding\",\"index\":{index},\"embedding\":[{}]}}",
@@ -175,10 +175,8 @@ mod do_embed {
         assert_eq!(
             result.response.unwrap().headers.unwrap(),
             header_map(&[
-                // default headers:
                 ("content-length", "236"),
                 ("content-type", "application/json"),
-                // custom header
                 ("test-header", "test-value"),
             ])
         );
@@ -361,10 +359,6 @@ mod do_embed {
         );
     }
 }
-
-// ── Older ports (previously `tests/openai_compatible_upstream_e2e_test.rs`) ──
-//
-// End-to-end subset of the pinned openai-compatible upstream tests.
 
 mod upstream_e2e {
     use aimux_provider::embedding_model::{EmbeddingCallOptions, EmbeddingModel};

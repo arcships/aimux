@@ -16,8 +16,6 @@ use aimux_audio::lmnt::{LMNTProviderSettings, create_lmnt};
 use aimux_provider::speech_model::{AudioData, SpeechCallOptions, SpeechModel};
 use aimux_provider_utils::Resolvable;
 
-// ── helpers ─────────────────────────────────────────────────────────────────
-
 fn mock_audio_bytes() -> Vec<u8> {
     vec![0u8; 100]
 }
@@ -55,11 +53,6 @@ async fn mock_audio_response_with_headers(
 fn speech_options(text: &str) -> SpeechCallOptions {
     SpeechCallOptions::new(text.to_string())
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// doGenerate
-// (lmnt-speech-model.test.ts → describe('doGenerate'))
-// ════════════════════════════════════════════════════════════════════════════
 
 /// TS: "should pass the model and text"
 #[tokio::test]

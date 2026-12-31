@@ -5,6 +5,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::fingerprint::ESTIMATED_BYTES_PER_TOKEN;
+
 /// Verdict kinds (RFC-0015 §4.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub enum VerdictKind {
@@ -303,6 +305,10 @@ pub struct LcpInput {
     pub matched_exists: bool,
 }
 
+pub(super) const LOW_HIT_PREFIX_TOKENS: u64 = 1024;
+const LOW_HIT_MIN_ROUNDS: u32 = 3;
+const TOKEN_SUM_TOLERANCE: i128 = 1;
+
 /// Session-level stats for the low-hit warning (R-2.2).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SessionStats {
@@ -323,6 +329,8 @@ pub struct JudgmentInput {
     pub prompt_bytes: u64,
     pub claimed: u64,
     /// Input-side breakdown (unified usage) for provider-equality rules.
+    /// Anthropic and Bedrock totals include uncached input, cache reads and
+    /// cache writes. The sum is checked only when all three counts are present.
     pub input_no_cache: Option<u64>,
     pub input_cache_read: Option<u64>,
     pub input_cache_write: Option<u64>,
@@ -352,6 +360,8 @@ pub struct JudgmentInput {
     pub route_affinity_known: bool,
     pub lcp: Option<LcpInput>,
     /// System/tools segment tokens (cross-session expectation, R-2.1).
+    /// Within a session the whole matching prefix counts. Across sessions only
+    /// the system and tool tokens count.
     pub system_tokens: u64,
     pub session_stats: Option<SessionStats>,
 }
@@ -395,6 +405,12 @@ fn is_byte_proxy_rule(rule: &str) -> bool {
 /// The built-in rule auditor (RFC-0015 §4.2: 8 hard invariants + diagnosis).
 ///
 /// Pure function over evidence; no state, no IO.
+///
+/// In shared mode, local history can be incomplete (RFC-0015 §4.3).
+/// Four bytes per token can underestimate the token count. If this estimate
+/// is the only evidence of an overclaim, the verdict is `Unknown`. Independent
+/// violations still count. A stable prefix with zero hits can indicate an
+/// underclaim only when cache affinity is known (R-2.2).
 #[must_use]
 pub fn judge(inp: &JudgmentInput) -> Verdict {
     let mut v = Verdict {
@@ -407,7 +423,6 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         notes: Vec::new(),
     };
 
-    // R-5.1: usage missing → Unknown.
     if !inp.usage_present {
         v.kind = VerdictKind::Unknown;
         v.confidence = VerdictConfidence::Medium;
@@ -417,7 +432,6 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         return v;
     }
 
-    // R-4.1: response-side cache hit (gateway) — reported zeros are legal.
     if inp.response_cache_header_hit {
         v.kind = VerdictKind::Unknown;
         v.confidence = VerdictConfidence::Medium;
@@ -430,23 +444,17 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
     let prompt = inp.prompt_tokens;
     let claimed = inp.claimed;
 
-    // Absolute ceiling — impossible under any view.
     if claimed > prompt {
         v.violated.push("R-1.1abs".into());
     }
 
-    // R-1.3: DeepSeek equality prompt == hit + miss (±1 token).
     if inp.spec.family == ProviderFamily::DeepSeek
         && let (Some(h), Some(m)) = (inp.hit, inp.miss)
-        && (i128::from(h) + i128::from(m) - i128::from(prompt)).abs() > 1
+        && (i128::from(h) + i128::from(m) - i128::from(prompt)).abs() > TOKEN_SUM_TOLERANCE
     {
         v.violated.push("R-1.3".into());
     }
 
-    // R-1.4: Anthropic three-field sum — input == read + creation +
-    // input_tokens(no_cache). The provider reports input_tokens excluding
-    // cache; our unified total = no_cache + read + write. History-write and
-    // TTL-tier checks degrade to skip when the data is unavailable.
     if inp.spec.family == ProviderFamily::Anthropic {
         let (nc, rd, wr) = (
             inp.input_no_cache,
@@ -455,18 +463,17 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         );
         if let (Some(nc), Some(rd), Some(wr)) = (nc, rd, wr) {
             let total = inp.prompt_tokens;
-            if (i128::from(nc) + i128::from(rd) + i128::from(wr) - i128::from(total)).abs() > 1 {
+            if (i128::from(nc) + i128::from(rd) + i128::from(wr) - i128::from(total)).abs()
+                > TOKEN_SUM_TOLERANCE
+            {
                 v.violated.push("R-1.4".into());
             }
         }
-        // First request in the scope window must report zero reads.
         if inp.first && rd.unwrap_or(0) > 0 {
             v.violated.push("R-1.4".into());
         }
     }
 
-    // R-1.5: Bedrock equality — total == input + read + write. Quota
-    // burndown needs raw usage fields; degrade to skip when absent.
     if inp.spec.family == ProviderFamily::Bedrock {
         let (nc, rd, wr) = (
             inp.input_no_cache,
@@ -475,18 +482,18 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         );
         if let (Some(nc), Some(rd), Some(wr)) = (nc, rd, wr) {
             let total = inp.prompt_tokens;
-            if (i128::from(nc) + i128::from(rd) + i128::from(wr) - i128::from(total)).abs() > 1 {
+            if (i128::from(nc) + i128::from(rd) + i128::from(wr) - i128::from(total)).abs()
+                > TOKEN_SUM_TOLERANCE
+            {
                 v.violated.push("R-1.5".into());
             }
         }
     }
 
-    // R-3.3: below threshold, claimed must be 0.
     if prompt < inp.spec.threshold && claimed > 0 {
         v.violated.push("R-3.3".into());
     }
 
-    // R-1.6b: quantization invariant (OpenAI<5.6: %128; DeepSeek/Mistral: %64).
     if let Some(g) = inp.spec.gran
         && claimed > 0
         && !claimed.is_multiple_of(g)
@@ -495,7 +502,6 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         v.violated.push("R-1.6b".into());
     }
 
-    // R-1.7: OpenAI 5.6+ write/read equality.
     if inp.spec.model56plus {
         match (inp.write, inp.no_cache) {
             (Some(w), Some(nc)) => {
@@ -504,8 +510,6 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
                 }
             }
             (None, _) => {
-                // Write side missing → B(medium) per RFC (Azure reports no
-                // write side; responses-API naming differs — B, not W).
                 v.violated.push("R-1.7b".into());
                 v.notes
                     .push("5.6+ write side missing; downgraded to medium (R-1.7)".into());
@@ -514,36 +518,28 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         }
     }
 
-    // R-1.2: first request in the scope window must have zero hits.
     if inp.first && claimed > 0 {
         v.violated.push("R-1.2".into());
     }
 
-    // View-dependent: U and the prefix-containment invariant (R-1.1).
     let mut lcp_present = false;
     let mut u: u64 = 0;
-    // Granularity floor flag (no block-level candidate; set below, used in
-    // classification).
     let mut granularity_unknown = false;
     if let Some(l) = &inp.lcp {
         lcp_present = true;
         v.lcp_bytes = l.lcp_bytes;
-        // R-2.1: cross-session only the system/tools segment counts;
-        // same-session append-only chains may claim the whole prefix.
-        let sys_bytes = inp.system_tokens.saturating_mul(4);
+        let sys_bytes = inp.system_tokens.saturating_mul(ESTIMATED_BYTES_PER_TOKEN);
         let cap_bytes = if l.same_session {
             l.lcp_upper_bytes
         } else {
             l.lcp_upper_bytes.min(sys_bytes)
         };
-        if !l.same_session && claimed.saturating_mul(4) > sys_bytes {
+        if !l.same_session && claimed.saturating_mul(ESTIMATED_BYTES_PER_TOKEN) > sys_bytes {
             v.notes
                 .push("claimed exceeds shared system segment (R-2.1)".into());
         }
-        // Byte proxy: token_upper = bytes/4 (no tokenizer attached). The
-        // block UPPER bound ((j+1)·B, RFC F3) is the audit ceiling.
         let upper_bytes = l.lcp_upper_bytes.min(cap_bytes).min(inp.prompt_bytes);
-        let token_upper = upper_bytes / 4;
+        let token_upper = upper_bytes / ESTIMATED_BYTES_PER_TOKEN;
         u = quantize_down(token_upper, inp.spec.gran).min(prompt);
     }
     if lcp_present {
@@ -556,13 +552,8 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         }
     } else if claimed > 0 && !inp.first {
         if inp.candidate_expired {
-            // A candidate existed but its TTL window expired → timing violation.
             v.violated.push("R-1.8".into());
         } else {
-            // No block-granularity candidate at all: short bodies / sub-block
-            // growth cannot be matched at block level. Conservative UNKNOWN —
-            // never a false accusation. Hard invariants (R-1.3 / R-3.3 /
-            // R-1.1abs) still take precedence in classification.
             v.notes.push(
                 "no block-granularity match; cannot confirm or refute (short body / sub-block growth)"
                     .into(),
@@ -571,25 +562,19 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         }
     }
 
-    // R-2.3: 5.6+ implicit breakpoint — large LCP with claimed=0 is legal.
     let mut suppressed_m = false;
-    if inp.spec.model56plus && claimed == 0 && v.lcp_bytes / 4 > 1024 {
+    if inp.spec.model56plus
+        && claimed == 0
+        && v.lcp_bytes / ESTIMATED_BYTES_PER_TOKEN > LOW_HIT_PREFIX_TOKENS
+    {
         v.notes
             .push("5.6+ implicit breakpoint: claimed=0 legal despite large LCP (R-2.3)".into());
         suppressed_m = true;
     }
 
-    // R-2.2: low-hit warning M (same session ≥3 rounds + stable prefix +
-    // LCP>1024 + claimed=0). This is a DIAGNOSTIC (SuspectUnderclaim, Low) —
-    // never an overclaim accusation. Cluster deployments (load-balanced
-    // multi-node, no sticky routing) legitimately produce exactly this
-    // signature: the prefix is stable but the request landed on a node
-    // without the KV cache. Without route-affinity evidence the warning is
-    // suppressed to a note; only deployments KNOWN to be cache-affine
-    // (single node / sticky / global cache) get the diagnostic.
     if !suppressed_m
         && let Some(ss) = &inp.session_stats
-        && ss.same_session_rounds >= 3
+        && ss.same_session_rounds >= LOW_HIT_MIN_ROUNDS
         && ss.prefix_stable
         && ss.lcp_gt_1024
         && claimed == 0
@@ -605,8 +590,6 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         }
     }
 
-    // Granularity floor: UNKNOWN unless a hard invariant fired.
-    // Classification with strict/shared downgrade (RFC-0015 §4.3).
     const DOWNGRADE_IDS: [&str; 3] = ["R-1.1", "R-1.2", "R-1.8"];
     let mut has_w = v.violated.iter().any(|r| is_w_level(r));
     let mut has_b = v.violated.iter().any(|r| is_b_level(r));
@@ -618,7 +601,7 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         if only_downgrade_w {
             has_w = false;
             if lcp_present {
-                has_b = true; // local source, over limit → B (medium)
+                has_b = true;
             } else {
                 v.kind = VerdictKind::Unknown;
                 v.confidence = VerdictConfidence::Medium;
@@ -629,14 +612,6 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         }
     }
 
-    // C4-2: without a tokenizer (byte_proxy), `token_upper = upper_bytes/4` is
-    // NOT a safe upper bound — ASCII-heavy corpora have ~1 byte/token, so
-    // bytes/4 underestimates tokens → `u` is too small → real cache hits get
-    // falsely accused as overclaim (R-1.1 / R-1.1b). When the overclaim rests
-    // SOLELY on this conversion (no independent invariant — R-1.1abs / R-1.2 /
-    // equality / threshold / TTL / quantization — fires), downgrade to UNKNOWN
-    // rather than risk a false accusation. Tokenizer evidence
-    // (byte_proxy = false) keeps the original logic.
     if inp.byte_proxy {
         let has_independent = v
             .violated
@@ -654,10 +629,6 @@ pub fn judge(inp: &JudgmentInput) -> Verdict {
         }
     }
 
-    // Byte-proxy cap (RFC F2): without a tokenizer, R-1.1 evidence can
-    // never rise above Medium — byte length overestimates token sharing for
-    // non-4-bytes/token corpora. Only reaches here when independent evidence
-    // also fired (C4-2 above already handled the byte-proxy-only case).
     if inp.byte_proxy && has_w && !v.violated.iter().any(|r| r == "R-1.1abs") {
         let byte_proxy_only = v
             .violated

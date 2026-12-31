@@ -170,14 +170,12 @@ pub fn get_model_capabilities(model_id: &str) -> ModelCapabilities {
         supports_non_reasoning_parameters,
         supported_reasoning_efforts,
         supports_configuration_update: is_gpt_6_or_later,
-        // GPT-6 and later replaced the legacy `prompt_cache_retention` with
-        // `prompt_cache_options`.
+        // GPT-6 and later use `prompt_cache_options` in place of `prompt_cache_retention`.
         supports_prompt_cache_retention: !is_gpt_6_or_later,
         supports_prompt_cache_breakpoints: !is_listed_model_without_prompt_cache_breakpoints(
             model_id,
         ),
-        // GPT-5.4 and later reject function tools combined with reasoning in
-        // the Chat Completions API; earlier models accept it.
+        // Chat Completions rejects reasoning with function tools on GPT-5.4 and later.
         supports_chat_function_tools_with_reasoning: !gpt_version
             .as_ref()
             .is_some_and(|v| v.major > 5 || (v.major == 5 && v.minor.unwrap_or(0) >= 4)),

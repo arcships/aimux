@@ -114,7 +114,6 @@ async fn only_candidate_zero_is_read() {
             "finish Stop"
         ]
     );
-    // Off: the first choice, as in the AI SDK.
     assert!(
         run(&chunks, false)
             .await
@@ -242,7 +241,6 @@ async fn strict_stream_recovers_clean_done_missing_finish_reason_for_text_and_re
             "finish Interrupted"
         ]
     );
-    // Non-strict keeps upstream @ai-sdk/openai-compatible Error + Finish(Error).
     assert_eq!(
         run_raw(text_done.as_bytes(), false).await,
         [
@@ -273,7 +271,6 @@ async fn strict_stream_recovers_clean_done_missing_finish_reason_for_text_and_re
 async fn strict_stream_fails_on_eof_truncation_empty_or_tool_calls_without_finish_reason() {
     let text_chunk = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hello\"},\"finish_reason\":null}]}\n\n";
 
-    // Bare EOF (including trailing comment or whitespace) fails with missing [DONE].
     for body in [
         text_chunk.to_string(),
         format!("{text_chunk}: keep-alive\n"),
@@ -286,7 +283,6 @@ async fn strict_stream_fails_on_eof_truncation_empty_or_tool_calls_without_finis
         );
     }
 
-    // Truncated trailing SSE frame fails specifically as mid-SSE-frame.
     for body in [
         format!("{text_chunk}data: {{\"choices\":[{{\"delta\":{{\"content\":\"cut"),
         format!("{text_chunk}data: {{\"choices\":[{{\"delta\":{{\"content\":\"cut\"}}]}}\n"),
@@ -299,7 +295,6 @@ async fn strict_stream_fails_on_eof_truncation_empty_or_tool_calls_without_finis
         );
     }
 
-    // Empty stream or empty content delta with [DONE] fails as no output.
     for body in [
         "data: [DONE]\n\n",
         "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: [DONE]\n\n",
@@ -311,7 +306,6 @@ async fn strict_stream_fails_on_eof_truncation_empty_or_tool_calls_without_finis
         );
     }
 
-    // Tool call with complete arguments + [DONE] without finish_reason fails and drops the call.
     let complete_tool_trace = run(&[tool_delta(0, Some("call-1"), Some("lookup"))], true).await;
     assert_eq!(
         last(&complete_tool_trace),
@@ -324,7 +318,6 @@ async fn strict_stream_fails_on_eof_truncation_empty_or_tool_calls_without_finis
         "{complete_tool_trace:?}"
     );
 
-    // Tool call with incomplete JSON arguments + [DONE] without finish_reason fails and drops the call.
     let incomplete_tool_chunk = json!({
         "choices": [{
             "index": 0,

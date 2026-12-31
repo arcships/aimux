@@ -81,8 +81,6 @@ impl StreamingToolCallArgumentState {
             return;
         };
 
-        // Every structural character is ASCII and UTF-8 continuation bytes
-        // never collide with ASCII, so scanning bytes is exact.
         for &byte in rest.as_bytes() {
             if *in_string {
                 if *escaped {
@@ -129,7 +127,6 @@ mod tests {
 
     #[test]
     fn starts_with_structured_value_false() {
-        // TS covers `undefined` and `null` separately; Rust has one `None`.
         assert!(!starts_with_structured_value(None));
         for value in ["", "   ", "1", "\"value\""] {
             assert!(!starts_with_structured_value(Some(value)), "{value:?}");

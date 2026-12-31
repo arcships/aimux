@@ -7,8 +7,6 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
-// ── Usage ───────────────────────────────────────────────────────────────────
-
 /// The `usage` object (groq@4.0.52 `groq-chat-language-model.ts:564-580`).
 /// `raw` is the object as zod parsed it, which `convertGroqUsage` returns as
 /// `usage.raw`: a `null` field stays `null` and unknown keys are dropped.
@@ -50,7 +48,6 @@ impl<'de> Deserialize<'de> for GroqUsage {
             prompt_tokens: Option<u64>,
             #[serde(default)]
             completion_tokens: Option<u64>,
-            // Checked to be a number, not read.
             #[serde(default, rename = "total_tokens")]
             _total_tokens: Option<u64>,
             #[serde(default)]
@@ -80,8 +77,6 @@ impl<'de> Deserialize<'de> for GroqUsage {
         })
     }
 }
-
-// ── Non-streaming response ──────────────────────────────────────────────────
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct GroqChatResponse {
@@ -125,8 +120,6 @@ pub(crate) struct GroqToolCallFunction {
     pub name: String,
     pub arguments: String,
 }
-
-// ── Streaming response ──────────────────────────────────────────────────────
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct GroqChatChunk {

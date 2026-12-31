@@ -429,7 +429,6 @@ mod open_ai_compatible_image_model {
                 None,
             );
 
-            // `errorSchema` + `errorToMessage`: `Error ${errorCode}: ${errorMessage}`.
             let error_structure: ErrorStructure = Arc::new(|data: &Value| ProviderErrorParts {
                 message: format!(
                     "Error {}: {}",
@@ -610,8 +609,6 @@ mod open_ai_compatible_image_model {
             /// upstream: @ai-sdk/openai-compatible src/image/openai-compatible-image-model.test.ts › OpenAICompatibleImageModel › doGenerate › response metadata › should include timestamp, headers and modelId in response
             #[tokio::test]
             async fn should_include_timestamp_headers_and_model_id_in_response() {
-                // Upstream injects `currentDate: () => testDate`; aimux has no
-                // date seam, so the timestamp is checked to be the call's time.
                 let model = create_basic_model(&server(), None, None);
 
                 let before = Timestamp::now();
@@ -622,7 +619,10 @@ mod open_ai_compatible_image_model {
                 let after = Timestamp::now();
 
                 let timestamp = result.response.timestamp.expect("timestamp");
-                assert!(before <= timestamp && timestamp <= after);
+                assert!(
+                    before <= timestamp && timestamp <= after,
+                    "The response timestamp uses the local clock during the image request"
+                );
                 assert_eq!(result.response.model_id.as_deref(), Some("dall-e-3"));
                 assert!(result.response.headers.is_some());
             }
@@ -712,18 +712,17 @@ mod open_ai_compatible_image_model {
     mod image_editing {
         use super::*;
 
+        const PNG_SIGNATURE_PREFIX: &[u8] = &[137, 80, 78, 71];
+
         /// upstream: @ai-sdk/openai-compatible src/image/openai-compatible-image-model.test.ts › OpenAICompatibleImageModel › Image Editing › should send edit request with files
         #[tokio::test]
         async fn should_send_edit_request_with_files() {
             let edit_server = server();
             let model = create_basic_model(&edit_server, None, None);
 
-            // PNG magic bytes
-            let image_data = [137, 80, 78, 71];
-
             let mut options = create_default_generate_params();
             options.prompt = Some("Turn the cat into a dog".to_string());
-            options.files = Some(vec![png_file(&image_data)]);
+            options.files = Some(vec![png_file(PNG_SIGNATURE_PREFIX)]);
             let result = model.do_generate(&options).await.unwrap();
 
             assert_eq!(base64_images(&result.images), ["edited-image-base64"]);
@@ -736,13 +735,10 @@ mod open_ai_compatible_image_model {
             let edit_server = server();
             let model = create_basic_model(&edit_server, None, None);
 
-            let image_data = [137, 80, 78, 71];
-            let mask_data = [137, 80, 78, 71];
-
             let mut options = create_default_generate_params();
             options.prompt = Some("Add a flamingo to the pool".to_string());
-            options.files = Some(vec![png_file(&image_data)]);
-            options.mask = Some(png_file(&mask_data));
+            options.files = Some(vec![png_file(PNG_SIGNATURE_PREFIX)]);
+            options.mask = Some(png_file(PNG_SIGNATURE_PREFIX));
             let result = model.do_generate(&options).await.unwrap();
 
             assert_eq!(base64_images(&result.images), ["edited-image-base64"]);
@@ -769,12 +765,12 @@ mod open_ai_compatible_image_model {
         async fn should_send_edit_request_with_multiple_images() {
             let model = create_basic_model(&server(), None, None);
 
-            let image1 = [137, 80, 78, 71];
-            let image2 = [137, 80, 78, 71];
-
             let mut options = create_default_generate_params();
             options.prompt = Some("Combine these images".to_string());
-            options.files = Some(vec![png_file(&image1), png_file(&image2)]);
+            options.files = Some(vec![
+                png_file(PNG_SIGNATURE_PREFIX),
+                png_file(PNG_SIGNATURE_PREFIX),
+            ]);
             let result = model.do_generate(&options).await.unwrap();
 
             assert_eq!(base64_images(&result.images), ["edited-image-base64"]);
@@ -783,21 +779,20 @@ mod open_ai_compatible_image_model {
         /// upstream: @ai-sdk/openai-compatible src/image/openai-compatible-image-model.test.ts › OpenAICompatibleImageModel › Image Editing › should include response metadata for edit requests
         #[tokio::test]
         async fn should_include_response_metadata_for_edit_requests() {
-            // Upstream injects `currentDate: () => testDate`; aimux has no
-            // date seam, so the timestamp is checked to be the call's time.
             let model = create_basic_model(&server(), None, None);
-
-            let image_data = [137, 80, 78, 71];
 
             let mut options = create_default_generate_params();
             options.prompt = Some("Edit this image".to_string());
-            options.files = Some(vec![png_file(&image_data)]);
+            options.files = Some(vec![png_file(PNG_SIGNATURE_PREFIX)]);
             let before = Timestamp::now();
             let result = model.do_generate(&options).await.unwrap();
             let after = Timestamp::now();
 
             let timestamp = result.response.timestamp.expect("timestamp");
-            assert!(before <= timestamp && timestamp <= after);
+            assert!(
+                before <= timestamp && timestamp <= after,
+                "The response timestamp uses the local clock during the image request"
+            );
             assert_eq!(result.response.model_id.as_deref(), Some("dall-e-3"));
             assert!(result.response.headers.is_some());
         }
@@ -818,11 +813,10 @@ mod open_ai_compatible_image_model {
             );
 
             let model = create_basic_model(&edit_server, None, None);
-            let image_data = [137, 80, 78, 71];
 
             let mut options = create_default_generate_params();
             options.prompt = Some("Edit this image".to_string());
-            options.files = Some(vec![png_file(&image_data)]);
+            options.files = Some(vec![png_file(PNG_SIGNATURE_PREFIX)]);
             let result = model.do_generate(&options).await.unwrap();
 
             assert_eq!(
@@ -835,21 +829,16 @@ mod open_ai_compatible_image_model {
         #[tokio::test]
         async fn should_return_undefined_usage_for_edit_requests_when_omitted() {
             let model = create_basic_model(&server(), None, None);
-            let image_data = [137, 80, 78, 71];
 
             let mut options = create_default_generate_params();
             options.prompt = Some("Edit this image".to_string());
-            options.files = Some(vec![png_file(&image_data)]);
+            options.files = Some(vec![png_file(PNG_SIGNATURE_PREFIX)]);
             let result = model.do_generate(&options).await.unwrap();
 
             assert!(result.usage.is_none());
         }
     }
 }
-
-// ── Older ports (previously `tests/openai_compatible_upstream_e2e_test.rs`) ──
-//
-// End-to-end subset of the pinned openai-compatible upstream tests.
 
 mod upstream_e2e {
     use aimux_provider::AiMuxError;

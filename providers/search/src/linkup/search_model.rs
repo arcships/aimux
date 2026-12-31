@@ -132,6 +132,8 @@ impl SearchModel for LinkupSearchModel {
         MODEL_ID
     }
 
+    /// When `results` is present, the response omits the answer. Otherwise the
+    /// search returns `sources` and the optional `answer`.
     async fn do_search(&self, options: &SearchCallOptions) -> Result<SearchResult, AiMuxError> {
         let linkup_options = parse_linkup_options(options.provider_options.as_ref());
         let body = build_request_body(options, &linkup_options);
@@ -151,8 +153,6 @@ impl SearchModel for LinkupSearchModel {
             body,
             linkup_failed_response_handler(),
             |data: LinkupResponse| {
-                // Prefer `results` (searchResults); fall back to `sources`
-                // (sourcedAnswer), which also carries an `answer`.
                 if let Some(results) = data.results {
                     (map_results(results), None)
                 } else {

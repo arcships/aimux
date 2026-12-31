@@ -60,8 +60,6 @@ fn should_add_warnings_for_provider_defined_tools() {
 
     let result = prepare_tools(Some(&[provider_tool]), None);
 
-    // Inline snapshot: `toolChoice: undefined`, `tools: []`, and one
-    // unsupported warning with no `details`.
     assert_eq!(result.tools, Some(Vec::new()));
     assert_eq!(result.tool_choice, None);
     assert_eq!(

@@ -405,9 +405,6 @@ fn insert(owner: Owner, entry: Entry) -> Result<String, OpsError> {
     serialize_result(HandleResult { handle: id, kind })
 }
 
-// Core registries and model traits have no source fields. These weak sidecars
-// contain only reference metadata, never settings, credentials, or providers.
-// Dead objects are pruned on access, including when an allocator reuses an address.
 macro_rules! weak_entries {
     ($($variant:ident($ty:ty)),+ $(,)?) => {
         enum WeakEntry { $($variant(Weak<$ty>)),+ }
@@ -754,9 +751,8 @@ pub(crate) fn resolve_recorded_model(
     resolve_model(registry, &reference)
 }
 
+/// Both the registry key and the model ID may contain the registry separator.
 fn resolve_model(registry: &ProviderRegistry, reference: &ModelRef) -> Result<Entry, OpsError> {
-    // Look up the exact key instead of constructing a combined id: both keys
-    // and model ids may themselves contain the registry separator.
     let provider = registry.provider(&reference.key).map_err(OpsError::AiMux)?;
     let id = reference.model_id.as_str();
     let result = match reference.method {
@@ -907,11 +903,11 @@ fn model_info(owner: Owner, entry: &Entry) -> Result<String, OpsError> {
     })
 }
 
+/// Invalid middleware handles fail before any middleware runs.
 fn wrap(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let entry = target_entry(target, MODELS)?;
         let params: ModelWrapParams = decode(params)?;
-        // Resolve the complete chain before any middleware hook can run.
         let mut middleware = Vec::with_capacity(params.middleware.len());
         for id in &params.middleware {
             let resolved =
@@ -982,7 +978,6 @@ mod tests {
 
     struct Embedding;
 
-    // Spell out the async-trait ABI so this module needs no extra dependency.
     impl EmbeddingModel for Embedding {
         fn provider(&self) -> &str {
             "test"
@@ -1350,7 +1345,6 @@ mod tests {
         assert_eq!(listed["separator"], "/");
         assert_eq!(listed["keys"], json!(["gw"]));
 
-        // Direct sub-method resolution (`method: "chat"`) on config-built provider.
         let model_ref = json!({
             "modelRef": {
                 "namespace": "cfg",
@@ -1380,7 +1374,6 @@ mod tests {
             json!([model_ref["modelRef"]])
         );
 
-        // In-place update (`set` + `remove`).
         let (extra_id, _) = fixture(owner);
         let in_place = parse_result(
             update(
@@ -1406,7 +1399,6 @@ mod tests {
             json!(["extra"])
         );
 
-        // Derived update (`derive: true`) leaves original intact and preserves namespace.
         let (other_id, _) = fixture(owner);
         let derived = parse_result(
             update(
@@ -1446,7 +1438,6 @@ mod tests {
             json!(["extra"])
         );
 
-        // Rejects empty separator and env var blocked by allowlist.
         assert!(matches!(
             create(
                 ctx(owner),
@@ -1673,7 +1664,6 @@ mod tests {
             panic!()
         };
 
-        // Any failure in `set` or `remove` leaves prior state 100% untouched.
         for bad_params in [
             json!({
                 "set": [
@@ -1715,7 +1705,11 @@ mod tests {
                     .await
                     .is_err()
             );
-            assert_eq!(reg_arc.provider_ids(), vec!["a", "b"]);
+            assert_eq!(
+                reg_arc.provider_ids(),
+                vec!["a", "b"],
+                "A rejected update must leave the registry unchanged"
+            );
             let Entry::Provider(p1_arc) = HandleRegistry::global()
                 .get(owner, p1, &[HandleKind::Provider])
                 .unwrap()
@@ -1725,7 +1719,6 @@ mod tests {
             assert!(Arc::ptr_eq(&reg_arc.provider("a").unwrap(), &p1_arc));
         }
 
-        // Concurrent readers never observe a torn intermediate state during remove + set.
         let writer_reg = reg_arc.clone();
         let p2_arc = match HandleRegistry::global()
             .get(owner, p2, &[HandleKind::Provider])

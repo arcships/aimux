@@ -1,5 +1,6 @@
 //! Async napi adapter for aimux-ops. No C ABI or blocking runtime is used.
 //! Futures run on napi-rs's Tokio runtime; JS values never cross into those futures.
+//! Stream validation errors reject the promise before an iterator is returned.
 mod bridge;
 mod error;
 
@@ -25,7 +26,6 @@ use error::{WireResult, envelope};
 struct Resources {
     closed: bool,
     active: HashMap<u64, Weak<AbortSignal>>,
-    // Operations must keep the context cancellation signal until handle.drop.
     operations: HashMap<u64, Arc<AbortSignal>>,
 }
 
@@ -76,13 +76,12 @@ impl Realm {
         })
     }
 
+    /// Only bare operation IDs retain their cancellation signal until `handle.drop`.
+    /// Results arriving after cleanup trigger another release of all handles for the owner.
     fn remember(&self, result: &str, signal: &Arc<AbortSignal>) {
         let registry = HandleRegistry::global();
         let mut resources = self.lock();
         if resources.closed {
-            // A call that finished after cleanup may have created handles.
-            // Offload release_owner so dropping a final JsonlRecorder Arc never
-            // blocks a Tokio worker thread.
             drop(resources);
             signal.abort();
             let owner = self.owner;
@@ -91,8 +90,6 @@ impl Realm {
             });
             return;
         }
-        // An operation keeps its start call's cancellation signal until handle.drop.
-        // Only a bare handle-id result can name one; model JSON is never scanned.
         let operation = result
             .strip_prefix('"')
             .and_then(|id| id.strip_suffix('"'))
@@ -107,6 +104,7 @@ impl Realm {
         }
     }
 
+    /// Releases all handles for this environment, including handles from raw dispatch.
     fn cleanup(&self) {
         let (active, operations) = {
             let mut resources = self.lock();
@@ -122,7 +120,6 @@ impl Realm {
         for signal in operations.into_values() {
             signal.abort();
         }
-        // Release also covers handles returned by raw dispatch calls.
         HandleRegistry::global().release_owner(self.owner);
     }
 }
@@ -174,9 +171,8 @@ impl Runtime {
             next_request: AtomicU64::new(1),
             resources: Mutex::default(),
         });
-        // napi registers its runtime cleanup during module initialization. Node
-        // runs Env hooks in reverse registration order, so release_owner runs
-        // here before napi shuts its runtime down (and before JS finalizers).
+        // Node-API runs environment cleanup hooks in reverse order, before JS finalizers.
+        // The napi-rs runtime was registered first.
         env.add_env_cleanup_hook(realm.clone(), |realm| realm.cleanup())?;
         env.set_instance_data(realm.clone(), (), |_| {})?;
         Ok(Self { realm })
@@ -321,7 +317,6 @@ impl Runtime {
                 let params = WireParams::new(params_json.as_bytes(), "params");
                 let signal = self.signal(abort)?;
                 let request = self.realm.request(signal.clone())?;
-                // Validation occurs before an iterator is returned, never as a fabricated first event.
                 let stream = dispatch::stream_wire(self.realm.context(&signal), id, &op, params)
                     .map_err(envelope)?;
                 Ok(bridge::start(stream.into_wire(), request))

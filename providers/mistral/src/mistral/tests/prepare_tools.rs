@@ -16,7 +16,6 @@ fn prepared_json(prepared: &PreparedTools) -> Value {
     out
 }
 
-// The file and its describe block are both named prepareTools upstream.
 mod tool_conversion {
     use super::*;
 

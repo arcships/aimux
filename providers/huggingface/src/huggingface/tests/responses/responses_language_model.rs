@@ -30,8 +30,6 @@ use super::support::*;
 
 const MODEL: &str = "deepseek-ai/DeepSeek-V3-0324";
 
-// ── helpers ─────────────────────────────────────────────────────────────────
-
 /// The TS `TEST_PROMPT`: one user text message "Hello".
 fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("Hello")]
@@ -149,8 +147,6 @@ fn message_conversion_response() -> Value {
         "output_text": "Test response"
     })
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 mod hugging_face_responses_language_model {
     use super::*;
@@ -279,7 +275,6 @@ mod hugging_face_responses_language_model {
                     .await
                     .expect("should succeed");
 
-                // Every usage field is undefined, so none is serialized.
                 assert_eq!(
                     serde_json::to_value(&result.usage).unwrap(),
                     json!({ "inputTokens": {}, "outputTokens": {} })
@@ -633,7 +628,6 @@ mod hugging_face_responses_language_model {
                 .find(|part| part["type"] == "finish")
                 .expect("finish part");
 
-            // Every usage field is undefined, so none is serialized.
             assert_eq!(
                 finish["usage"],
                 json!({ "inputTokens": {}, "outputTokens": {} })
@@ -723,8 +717,6 @@ mod hugging_face_responses_language_model {
 
             let parts = collect_stream(result).await;
 
-            // Should only have stream-start and finish events (no text events for
-            // non-message items).
             let types: Vec<&str> = parts
                 .iter()
                 .map(|p| match p {
@@ -898,8 +890,6 @@ mod hugging_face_responses_language_model {
                 .await
                 .expect("ok");
 
-            // TS expects no warnings (tool calls/results/reasoning are silently
-            // skipped, reasoning is included as output_text).
             assert!(
                 result.warnings.is_empty(),
                 "expected no warnings, got: {:?}",
@@ -1494,7 +1484,6 @@ mod hugging_face_responses_language_model {
             let provider = make_provider(&server);
             let model = provider.responses("deepseek-ai/DeepSeek-V3-0324");
 
-            // Test auto
             let mut options = default_options(test_prompt());
             options.tools = Some(
                 vec![Tool::from(FunctionTool::new(
@@ -1512,7 +1501,6 @@ mod hugging_face_responses_language_model {
                 .expect("body");
             assert_eq!(body["tool_choice"], json!("auto"));
 
-            // Test required
             let mut options = default_options(test_prompt());
             options.tools = Some(
                 vec![Tool::from(FunctionTool::new(
@@ -1693,7 +1681,6 @@ async fn should_extract_usage() {
         .await
         .expect("should succeed");
 
-    // usage: input_tokens=12, output_tokens=25, no cache/reasoning details
     assert_eq!(result.usage.input_tokens.total, Some(12));
     assert_eq!(result.usage.input_tokens.no_cache, Some(12));
     assert_eq!(result.usage.input_tokens.cache_read, Some(0));
@@ -1796,7 +1783,6 @@ async fn should_handle_missing_usage_gracefully() {
         .await
         .expect("should succeed");
 
-    // All usage fields should be None.
     assert_eq!(result.usage.input_tokens.total, None);
     assert_eq!(result.usage.input_tokens.no_cache, None);
     assert_eq!(result.usage.input_tokens.cache_read, None);
@@ -1942,7 +1928,6 @@ async fn should_generate_text_and_sources_from_annotations() {
         .await
         .expect("should succeed");
 
-    // content: text + 2 sources
     assert_eq!(result.content.len(), 3);
     match &result.content[0] {
         GenerateContent::Text { text, .. } => {
@@ -2030,10 +2015,11 @@ async fn should_handle_mcp_tools_with_annotations() {
         .await
         .expect("should succeed");
 
-    // content: tool-call, tool-result, text, source, source — the `mcp_call`
-    // carries an `output`, which is surfaced as the paired ToolResult (the TS
-    // emits it as a separate content item too).
-    assert_eq!(result.content.len(), 5);
+    assert_eq!(
+        result.content.len(),
+        5,
+        "An MCP call with output produces separate call and result parts"
+    );
     match &result.content[0] {
         GenerateContent::ToolCall(RawToolCall {
             tool_call_id,
@@ -2119,8 +2105,6 @@ async fn should_stream_text_deltas() {
 
     let parts = collect_stream(result).await;
 
-    // Expected: stream-start, response-metadata, text-start, text-delta×2,
-    // text-end, finish
     assert_eq!(parts.len(), 7);
 
     assert!(matches!(&parts[0], StreamPart::StreamStart { warnings } if warnings.is_empty()));
@@ -2427,7 +2411,6 @@ async fn should_handle_function_call_tool_responses() {
         .await
         .expect("should succeed");
 
-    // content: tool-call, tool-result (the item has an output), text.
     assert_eq!(result.content.len(), 3);
     match &result.content[0] {
         GenerateContent::ToolCall(RawToolCall {
@@ -2503,8 +2486,6 @@ async fn should_stream_tool_calls() {
 
     let parts = collect_stream(result).await;
 
-    // Expected: stream-start, response-metadata, tool-input-start,
-    // tool-input-end, tool-call, tool-result, finish
     assert_eq!(parts.len(), 7);
 
     assert!(matches!(&parts[0], StreamPart::StreamStart { .. }));
@@ -2647,7 +2628,6 @@ async fn should_send_text_format_for_structured_output() {
             }
         })
     );
-    // description should NOT be present (it was None).
     assert!(
         body["text"]["format"].get("description").is_none(),
         "description should be absent when None"
@@ -2786,9 +2766,6 @@ async fn should_stream_reasoning_content() {
 
     let parts = collect_stream(result).await;
 
-    // Expected: stream-start, response-metadata, reasoning-start,
-    // reasoning-delta×2, reasoning-end, text-start, text-delta×2, text-end,
-    // finish
     assert_eq!(parts.len(), 11);
 
     assert!(matches!(&parts[0], StreamPart::StreamStart { .. }));

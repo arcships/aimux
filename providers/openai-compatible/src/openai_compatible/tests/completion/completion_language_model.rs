@@ -401,10 +401,8 @@ mod do_generate {
         assert_eq!(
             result.response.unwrap().headers.unwrap(),
             header_map(&[
-                // default headers:
                 ("content-length", "250"),
                 ("content-type", "application/json"),
-                // custom header
                 ("test-header", "test-value"),
             ])
         );
@@ -740,15 +738,12 @@ mod do_stream {
         let result = model(&mock).do_stream(&stream_options()).await.unwrap();
 
         let mut parts = stream_parts(result).await;
-        // Upstream's error is `AI_JSONParseError: JSON parsing failed: Text:
-        // {unparsable}.\nError message: SyntaxError: ...`; the text after
-        // `Error message:` is the JavaScript parser's own wording.
         let error = parts[1]["error"].take();
         assert_eq!(error["name"], json!("AI_JSONParseError"), "{error}");
         assert!(
             error["message"].as_str().is_some_and(|message| message
                 .starts_with("JSON parsing failed: Text: {unparsable}.\nError message: ")),
-            "{error}"
+            "The JSON parse error prefix must be stable across runtimes, got {error}"
         );
         assert_eq!(
             parts,
@@ -794,11 +789,9 @@ mod do_stream {
         assert_eq!(
             result.response.unwrap().headers.unwrap(),
             header_map(&[
-                // default headers:
                 ("content-type", "text/event-stream"),
                 ("cache-control", "no-cache"),
                 ("connection", "keep-alive"),
-                // custom header
                 ("test-header", "test-value"),
             ])
         );
@@ -951,10 +944,6 @@ mod do_stream {
         }
     }
 }
-
-// ── Older ports (previously `tests/openai_compatible_upstream_e2e_test.rs`) ──
-//
-// End-to-end subset of the pinned openai-compatible upstream tests.
 
 mod upstream_e2e {
     use aimux_provider::AiMuxError;

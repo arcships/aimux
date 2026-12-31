@@ -38,6 +38,7 @@ impl OpenAICompatibleVideoModel {
         Self { model_id, config }
     }
 
+    /// `input_reference` and `input_references` are reserved for file parts.
     async fn form(&self, options: &VideoCallOptions) -> Result<MultipartForm, AiMuxError> {
         if options.n != 1 {
             return Err(AiMuxError::invalid_argument(
@@ -57,8 +58,6 @@ impl OpenAICompatibleVideoModel {
                 fields.extend(values.iter().map(|(k, v)| (k.clone(), v.clone())));
             }
         }
-        // A reference is always a file part; a textual provider option with
-        // one of these names would produce an ambiguous multipart request.
         if fields.contains_key("input_reference") || fields.contains_key("input_references") {
             return Err(AiMuxError::invalid_argument(
                 "use image, frameImages or inputReferences for reference file parts",
@@ -116,11 +115,8 @@ impl OpenAICompatibleVideoModel {
             );
         }
         files.extend(options.input_references.iter().flatten());
-        // vLLM-Omni's `_parse_video_form` reads a singular `input_reference`
-        // and an ordered `input_references` list; repeated scalar parts
-        // collapse to the last file, which loses the first frame of a
-        // first/last-frame pair. One file therefore goes in the singular
-        // field, two or more in the repeated plural one.
+        // vLLM-Omni `_parse_video_form` keeps only the last `input_reference`.
+        // Multiple files require ordered `input_references` parts.
         let field = if files.len() == 1 {
             "input_reference"
         } else {
@@ -133,6 +129,7 @@ impl OpenAICompatibleVideoModel {
         Ok(form)
     }
 
+    /// Retries transient downloads without resubmitting the billed creation request.
     async fn completed_video(
         &self,
         value: &Value,
@@ -171,9 +168,6 @@ impl OpenAICompatibleVideoModel {
             }
         };
         let request = self.content_request(target, base, headers, options, attach_credentials);
-        // The task is already billed, so a transient download failure is
-        // retried here; only an exhausted download becomes a non-retryable
-        // error that never resubmits the creation.
         let response = retry_download(
             options.abort_signal.as_ref(),
             DOWNLOAD_RETRY_INTERVAL,
@@ -228,9 +222,6 @@ impl OpenAICompatibleVideoModel {
             headers.fetch_user_agent,
         );
         if !attach_credentials {
-            // A complete target carries its own authorisation in the URL the
-            // gateway supplied; the provider's credential must not be added as
-            // a second scheme.
             request.credentialed_origin = None;
         }
         request.validate_url = true;
@@ -346,6 +337,8 @@ impl VideoModel for OpenAICompatibleVideoModel {
     }
 }
 
+/// Unknown statuses remain pending until the poll timeout. Terminal failures are
+/// non-retryable and include the status as the provider code.
 fn check_status(status: &str, value: &Value, url: &str) -> Result<bool, AiMuxError> {
     match status {
         "queued" | "pending" | "processing" | "in_progress" | "running" => Ok(false),
@@ -356,9 +349,6 @@ fn check_status(status: &str, value: &Value, url: &str) -> Result<bool, AiMuxErr
                 Some(error) if !error.is_null() => error.to_string(),
                 _ => status.to_string(),
             };
-            // The terminal status reaches Core as the provider code, so a
-            // caller can tell an ended task from an accepted one; the task is
-            // terminal, so the error is never retried.
             Err(task_failed(
                 format!("video generation failed: {message}"),
                 url,
@@ -366,12 +356,7 @@ fn check_status(status: &str, value: &Value, url: &str) -> Result<bool, AiMuxErr
                 Some(value.to_string()),
             ))
         }
-        _ => {
-            // A name this list does not know may be a gateway alias for an
-            // in-progress task; keep polling, bounded by the poll timeout, as
-            // the other asynchronous video models do.
-            Ok(false)
-        }
+        _ => Ok(false),
     }
 }
 
@@ -473,12 +458,6 @@ fn resolve_asset_url(
         return Ok(AssetUrl::Public(url.to_string()));
     }
     if has_self_authenticating_query(&url) {
-        // A query that authenticates the target is its whole authorisation:
-        // appending a configured parameter or re-encoding the pairs would
-        // change a canonical query a signature covers, and a provider
-        // credential next to the target's own is a second scheme. A relative
-        // reference is resolved; an absolute one is already complete and is
-        // kept with the bytes the gateway sent.
         return Ok(AssetUrl::Complete(if relative {
             url.to_string()
         } else {

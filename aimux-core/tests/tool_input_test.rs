@@ -110,10 +110,11 @@ async fn unknown_tool_is_an_invalid_dynamic_call_with_available_tools() {
     )
     .await;
 
-    // The arguments still parse: `response_messages` drops a non-structured
-    // input from the next turn's transcript, so an unknown tool called with
-    // perfectly good arguments must not arrive here as raw text.
-    assert_eq!(call.input, json!({ "city": "Tokyo" }));
+    assert_eq!(
+        call.input,
+        json!({ "city": "Tokyo" }),
+        "replay needs structured arguments even when the tool is unknown"
+    );
     assert_eq!(call.dynamic, Some(true));
     assert_eq!(call.invalid, Some(true));
     assert!(matches!(
@@ -135,7 +136,6 @@ async fn invalid_call_input_is_not_back_filled_with_forbidden_prototype_keys() {
         r#"{"city":"Tokyo","__proto__":{"polluted":true}}"#,
         r#"{"city":"Tokyo","days":[{"constructor":{"prototype":{"polluted":true}}}]}"#,
     ] {
-        // A known tool: the main path rejects the text.
         let call = parse_tool_call(
             raw("weather", text),
             Some(&[weather_tool()]),
@@ -151,8 +151,6 @@ async fn invalid_call_input_is_not_back_filled_with_forbidden_prototype_keys() {
         );
         assert_eq!(call.input, json!(text), "{text}");
 
-        // An unknown tool: invalid for another reason, but the back-fill
-        // still refuses the value.
         let call = parse_tool_call(
             raw("forecast", text),
             Some(&[weather_tool()]),
@@ -226,10 +224,7 @@ async fn an_invalid_repair_is_not_repaired_again() {
     .await;
 
     assert_eq!(calls.load(Ordering::SeqCst), 1);
-    // The invalid call is built from the original call (ai@7.0.127
-    // parse-tool-call.ts:112-133) and carries the repaired call's own
-    // validation error, not wrapped: only a failing repair function is
-    // wrapped in ToolCallRepairError (:90-96, :103-110).
+    // ai@7.0.127 parse-tool-call.ts:90-96,103-110,112-133
     assert_eq!(call.input, json!("{"));
     assert_eq!(call.invalid, Some(true));
     assert!(matches!(

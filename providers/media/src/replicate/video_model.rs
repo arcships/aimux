@@ -77,7 +77,6 @@ impl VideoModel for ReplicateVideoModel {
 
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
 
-        // Submit prediction.
         let resp = aimux_provider_utils::post_json_to_api(
             exchange.request(exchange.url("/predictions"), options),
             body,
@@ -106,6 +105,7 @@ impl VideoModel for ReplicateVideoModel {
         })
     }
 
+    /// Failed and canceled predictions return non-retryable errors.
     async fn do_status(
         &self,
         operation: &Value,
@@ -139,8 +139,6 @@ impl VideoModel for ReplicateVideoModel {
             .unwrap_or("");
         match status_str {
             "succeeded" => {}
-            // A terminally failed prediction must be a non-retryable error,
-            // not Pending, so the Core poll loop stops immediately.
             "failed" | "canceled" => {
                 return Err(task_failed(
                     format!("Replicate prediction {status_str}"),
@@ -149,11 +147,9 @@ impl VideoModel for ReplicateVideoModel {
                     response_body,
                 ));
             }
-            // starting / processing / unknown — keep polling.
             _ => return Ok(VideoOperationStatus::Pending),
         }
 
-        // Extract video from output.
         let videos: Vec<VideoData> =
             if let Some(url) = raw_body.get("output").and_then(|v| v.as_str()) {
                 vec![VideoData::Url {

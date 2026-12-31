@@ -444,7 +444,6 @@ impl ProviderDiscovery for GoogleProvider {
 pub(crate) async fn list_models_once(
     config: &EndpointConfig,
 ) -> Result<Vec<RuntimeModel>, AiMuxError> {
-    // Gemini response: { models: [{ name: "models/gemini-...", displayName, ... }] }
     #[derive(serde::Deserialize)]
     struct Resp {
         #[serde(default)]
@@ -473,7 +472,6 @@ pub(crate) async fn list_models_once(
         .models
         .into_iter()
         .map(|entry| RuntimeModel {
-            // Strip "models/" prefix -> bare model id.
             id: entry
                 .name
                 .strip_prefix("models/")

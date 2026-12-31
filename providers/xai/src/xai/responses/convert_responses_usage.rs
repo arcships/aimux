@@ -31,7 +31,7 @@ pub fn convert_xai_responses_usage(usage: &XaiResponsesUsage) -> Usage {
             Some(usage.output_tokens),
             Some(reasoning),
         ),
-        // RFC-0015 P0-3: keep the raw provider usage payload.
+        // RFC-0015 P0-3
         raw: serde_json::to_value(usage)
             .ok()
             .and_then(|value| value.as_object().cloned()),

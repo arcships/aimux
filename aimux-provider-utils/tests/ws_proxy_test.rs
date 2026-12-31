@@ -18,8 +18,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_tungstenite::tungstenite::Message;
 
-// ── Fixture: one fake proxy + two real WS servers on a parked runtime ────────
-
 struct Fixture {
     /// WS server reached THROUGH the proxy (its port is not in no_proxy).
     tunnel_port: u16,
@@ -60,24 +58,15 @@ fn fixture() -> &'static Fixture {
                 ready_tx
                     .send((proxy_port, tunnel_port, direct_port))
                     .expect("test process gone");
-                // Park this runtime forever: the listener tasks live on it.
                 std::future::pending::<()>().await;
             });
         });
         let (proxy_port, tunnel_port, direct_port) = ready_rx.recv().expect("fixture thread died");
 
-        // The default transport's proxy config, which the built-in connector
-        // shares: everything tunnels through the fake proxy except the
-        // direct server's port, which is covered by a port-specific no_proxy
-        // entry.
         set_default_transport(ReqwestFetch::new(ProxyConfig {
             http_url: Some(format!("http://127.0.0.1:{proxy_port}")),
-            // wss targets tunnel too — the live smoke relies on it to drive
-            // the rustls branch through the CONNECT proxy against the real
-            // endpoint.
             https_url: Some(format!("http://127.0.0.1:{proxy_port}")),
             all_url: None,
-            // Port-specific entry: also exercises the port-aware matching.
             no_proxy: Some(format!("127.0.0.1:{direct_port}")),
         }));
 
@@ -174,7 +163,6 @@ async fn spawn_fake_proxy(
                     return;
                 }
                 if authority.starts_with("hang.") {
-                    // Black hole: keep the connection open, never answer.
                     std::future::pending::<()>().await;
                 }
                 if stream
@@ -209,8 +197,6 @@ fn ws_request(url: String) -> WebSocketRequest {
         connector: None,
     }
 }
-
-// ── Integration ──────────────────────────────────────────────────────────────
 
 #[tokio::test]
 #[serial_test::serial]
@@ -367,7 +353,6 @@ async fn abort_during_connect_tunnel_surfaces_as_aborted() {
     });
     let mut request = ws_request(format!("ws://hang.local:{}", fixture.tunnel_port));
     request.abort_signal = Some(abort);
-    // Generous timeout: abort must win the race, not the timer.
     let error = match ws_connect(&request).await {
         Err(error) => error,
         Ok(_) => panic!("aborted connect must not succeed"),
@@ -417,8 +402,6 @@ async fn connect_request_wire_shape() {
         "no credentials configured: no Proxy-Authorization expected, got {request:?}"
     );
 }
-
-// ── Unit: proxy selection ────────────────────────────────────────────────────
 
 fn config_with(
     https_url: Option<&str>,
@@ -516,7 +499,6 @@ fn proxy_userinfo_becomes_basic_authorization() {
 
 #[test]
 fn ipv6_proxy_host_brackets_are_stripped_for_the_socket() {
-    // `url::Url::host_str` returns "[::1]"; the resolver needs "::1".
     let config = config_with(Some("http://[::1]:8080"), None, None);
     let target = url::Url::parse("wss://api.example.test").unwrap();
     let tunnel = aimux_provider_utils::ws::ws__proxy_decision_for(&target, &config)
@@ -543,8 +525,6 @@ fn proxy_errors_do_not_leak_credentials() {
     );
 }
 
-// ── Unit: no_proxy matching (reqwest NoProxy semantics) ─────────────────────
-
 #[test]
 fn no_proxy_matching_rules() {
     use aimux_provider_utils::ws::ws__no_proxy_matches as matches;
@@ -559,16 +539,6 @@ fn no_proxy_matching_rules() {
     assert!(!matches("", "api.example.test", 443));
 }
 
-// ── Live handshake smoke (manual: `cargo test -- --ignored`) ─────────────────
-//
-// No API key needed: the target is the REAL wss endpoint, so TLS through the
-// CONNECT tunnel validates against a public CA chain and the server answers
-// the WebSocket handshake itself (rejecting unauthenticated callers). Either
-// outcome — an HTTP-status rejection from the handshake, or a connected
-// session whose first event is an auth error/close — proves the full
-// tunnel+rustls path executed against the real internet. A proxy/TLS/cert
-// failure would surface as a transport error instead, which this test
-// rejects.
 #[tokio::test]
 #[serial_test::serial]
 #[ignore = "network-dependent manual smoke (RFC-0034 §2.3): exercises the real TLS+proxy path"]
@@ -592,8 +562,6 @@ async fn live_wss_handshake_through_connect_proxy() {
     let _ = &mut request;
 
     let saw_server_response = match ws_connect(&request).await {
-        // Handshake rejected with a real HTTP status: tunnel + TLS + upgrade
-        // all executed; the server answered.
         Err(aimux_provider::AiMuxError::ApiCall(api_call)) => {
             assert!(
                 api_call.status_code.is_some(),
@@ -601,16 +569,12 @@ async fn live_wss_handshake_through_connect_proxy() {
             );
             true
         }
-        // Connected: the server accepted the socket. Without a key the first
-        // inbound event must be an auth-flavored error or a close — anything
-        // the real server sent. A transport/TLS failure is Err here and fails
-        // the match.
         Ok(mut connection) => matches!(connection.next().await, Some(Ok(_)) | Some(Err(_))),
         Err(other) => panic!("tunnel/TLS failure against the real endpoint: {other:?}"),
     };
     assert!(
         saw_server_response,
-        "the real endpoint must answer the handshake"
+        "an unauthenticated request must receive a handshake rejection or a WebSocket event"
     );
     let authorities = fixture
         .connect_authorities

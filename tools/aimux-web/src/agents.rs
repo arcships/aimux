@@ -63,8 +63,6 @@ pub fn execute(name: &str, input: &Value) -> Result<Value, String> {
     }
 }
 
-// ── calculator: small recursive-descent arithmetic evaluator ────────────────
-
 fn eval(expr: &str) -> Result<f64, String> {
     let mut p = Parser {
         chars: expr.chars().collect(),
@@ -168,8 +166,6 @@ impl Parser {
         }
     }
 }
-
-// ── time helpers (no chrono dependency) ─────────────────────────────────────
 
 fn now_unix_ms() -> u64 {
     std::time::SystemTime::now()

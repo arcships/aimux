@@ -104,7 +104,6 @@ mod convert_to_deep_seek_chat_messages {
                         "role": "assistant",
                         "content": "I will inspect it.",
                         "name": "vision_assistant",
-                        // V4 requires the field on every assistant turn.
                         "reasoning_content": "",
                         "tool_calls": [
                             {
@@ -313,7 +312,6 @@ mod convert_to_deep_seek_chat_messages {
             assert_eq!(
                 result.request.and_then(|r| r.body).unwrap()["messages"],
                 json!([
-                    // upstream sends the empty text as `content: ""`, not null.
                     { "role": "assistant", "content": "", "tool_calls": wire_tool_call() },
                     { "role": "tool", "tool_call_id": "quux", "content": "{\"oof\":\"321rab\"}" }
                 ])
@@ -411,8 +409,6 @@ mod convert_to_deep_seek_chat_messages {
                 convert_to_deepseek_chat_messages(&prompt, None, "deepseek-chat", "deepseek", true)
                     .expect("the prompt converts");
 
-            // Upstream's `reasoning_content` and `tool_calls` are undefined, so
-            // they are absent from the JSON.
             assert_eq!(
                 Value::Array(result.messages),
                 json!([

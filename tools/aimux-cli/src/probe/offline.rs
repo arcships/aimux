@@ -83,7 +83,6 @@ mod tests {
     use std::io::Write;
 
     fn sample_record(session: &str, claimed: u64) -> TraceRecord {
-        // 最小 TraceRecord(其余字段默认/空指纹——offline 只消费统计字段)。
         serde_json::from_str(&format!(
             r#"{{
                 "provider": "openai",
@@ -125,7 +124,6 @@ mod tests {
         for rec in [sample_record("s1", 512), sample_record("s1", 1024)] {
             writeln!(f, "{}", serde_json::to_string(&rec).unwrap()).unwrap();
         }
-        // 一行坏数据(容错)。
         writeln!(f, "{{not json").unwrap();
         drop(f);
 
@@ -135,13 +133,11 @@ mod tests {
             session: None,
             format: Format::Json,
         };
-        // 捕获 stdout 断言 JSON 输出。
         let out = run_captured(&args);
         assert!(out.contains("\"requests\":2"), "aggregate count: {out}");
         assert!(out.contains("\"claimedCacheReadTotal\":1536"), "{out}");
         assert!(out.contains("\"provider\":\"openai\""), "{out}");
 
-        // session 过滤。
         let args2 = OfflineArgs {
             file: path.clone(),
             provider: None,
@@ -154,7 +150,6 @@ mod tests {
             "no matches for unknown session: {out2}"
         );
 
-        // provider 过滤:未知 provider → 空结果。
         let args3 = OfflineArgs {
             file: path,
             provider: Some("deepseek".into()),

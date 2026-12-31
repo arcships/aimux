@@ -18,6 +18,8 @@ use super::responses_language_model_options::validate_value;
 /// Convert a [`LanguageModelPrompt`] into the xAI Responses `input` array,
 /// returning warnings.
 ///
+/// Consecutive assistant text parts with the same `itemId` form one input item.
+///
 /// # Errors
 ///
 /// Returns `AiMuxError::invalid_argument` when a part cannot be converted.
@@ -86,10 +88,7 @@ pub fn convert_to_xai_responses_input(
                 input.push(json!({ "role": "user", "content": content_parts }));
             }
             LanguageModelMessage::Assistant { content, .. } => {
-                // Consecutive text parts of one message item become one
-                // input item with their joined text (#472; the AI SDK sends
-                // one item per part). Any other item in between starts a new
-                // one, so the order holds.
+                // The AI SDK sends one item per text part (#472).
                 let mut last_text_item: Option<(String, usize)> = None;
                 for part in content {
                     match part {
@@ -131,7 +130,6 @@ pub fn convert_to_xai_responses_input(
                             provider_options,
                             ..
                         }) => {
-                            // Skip provider-executed tool calls.
                             let is_provider_executed = provider_executed.unwrap_or(false);
                             if is_provider_executed {
                                 continue;
@@ -296,7 +294,6 @@ fn convert_image_part(
         "image_url": image_url,
     });
 
-    // Image detail provider option.
     if let Some(detail) = file_part
         .provider_options
         .as_ref()

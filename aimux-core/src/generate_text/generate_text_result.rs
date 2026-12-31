@@ -356,6 +356,8 @@ impl TryFrom<GenerateTextResultFacts> for GenerateTextResult {
 /// Parse the output of a generated final step: only a step that finished with
 /// `stop`, or with text and not with tool calls, is parsed, and a parse
 /// failure fails the call (`generate-text.ts:1599-1612`).
+/// For JSON output, provider-selected text takes precedence for parsing only.
+/// The step retains its original text and content (`generate-text.ts:1631-1640`).
 pub(super) fn generate_output(
     step: &StepResult,
     output: Option<&Output>,
@@ -365,8 +367,6 @@ pub(super) fn generate_output(
     if step.finish_reason == FinishReasonUnified::Stop
         || (step.finish_reason != FinishReasonUnified::ToolCalls && !text.is_empty())
     {
-        // A JSON output parses the provider's selected text when it supplies
-        // one, without changing the step's text or content (`generate-text.ts:1631-1640`).
         let text_for_output = match output.map(Output::response_format) {
             Some(aimux_provider::options::ResponseFormat::Json { .. }) => {
                 structured_output_text.unwrap_or(&text)

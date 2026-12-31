@@ -2,6 +2,8 @@
 //!
 //! Aligned with Vercel AI SDK `VideoModelV4`
 //! (`reference/ai/packages/provider/src/video-model/v4/`).
+//!
+//! JavaScript poll durations must be numbers. `JSON.stringify` rejects `bigint`.
 
 use async_trait::async_trait;
 use schemars::JsonSchema;
@@ -122,8 +124,6 @@ pub struct VideoCallOptions {
 
     /// Number of videos to generate. Default `1`; most models only support
     /// `n = 1` due to computational cost.
-    // serde default: typed binding structs omit unset fields, and a missing
-    // `n` must mean 1, not a hard deserialization failure at the FFI boundary.
     #[serde(default = "default_video_n")]
     pub n: u32,
 
@@ -237,8 +237,6 @@ impl VideoCallOptions {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VideoPollOptions {
     /// Delay between consecutive status checks, in milliseconds.
-    // `number` on the TypeScript side: the JS bindings pass options through
-    // `JSON.stringify`, which throws on BigInt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interval_ms: Option<u64>,
     /// Maximum total time to wait for completion, in milliseconds.
@@ -305,10 +303,10 @@ pub struct VideoOperationStart {
 ///
 /// Aligned with V4 `VideoModelV4OperationStatusResult`; its `error` arm maps
 /// to `Err(AiMuxError)` (a terminally failed task should be non-retryable).
-// One value per status poll, matched at once by the poll loop: boxing the
-// completed arm would only add an allocation. Insertion-ordered metadata maps
-// (`IndexMap`) put `VideoResult` just over clippy's size threshold.
-#[allow(clippy::large_enum_variant)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "each poll returns one status and boxing VideoResult would allocate"
+)]
 #[derive(Debug, Clone)]
 pub enum VideoOperationStatus {
     /// The generation is still in progress; poll again later.

@@ -43,6 +43,12 @@ pub(crate) struct EffortUpdateCheck<'a> {
 /// `has_previous_response_id` is true, assistant reasoning/function-call items
 /// that already carry an `itemId` are skipped (they live in the previous
 /// response chain).
+///
+/// With `store` disabled, hosted tool searches and program calls include their
+/// inputs. Reasoning parts with the same ID in one assistant message share a
+/// summary list and use the last supplied encrypted content. Reasoning items
+/// without encrypted content are omitted with a warning.
+///
 /// # Errors
 /// Rejects system-message provider options outside
 /// `openaiResponsesSystemMessageOptionsSchema` (`InvalidArgument`
@@ -149,13 +155,9 @@ pub(crate) fn convert_responses_input_with_conversation(
                 input.push(json!({ "role": "user", "content": content }));
             }
             LanguageModelMessage::Assistant { content, .. } => {
-                // Reasoning item id → its index in `input`: the parts of one
-                // reasoning item become one input item (per assistant
-                // message, as `reasoningMessages` upstream).
                 let mut reasoning_items: std::collections::HashMap<String, Option<usize>> =
                     std::collections::HashMap::new();
-                // The text parts of one message item reference it once (#468:
-                // each content part streams as its own text part).
+                // Parts of a streamed message share one item reference (#468).
                 let mut text_items = std::collections::HashSet::new();
                 for part in content {
                     match part {
@@ -201,8 +203,6 @@ pub(crate) fn convert_responses_input_with_conversation(
                                 continue;
                             }
                             let kind = provider_tool_kind(tools, tool_name);
-                            // Hosted tool search and program calls are replayed
-                            // in full without response storage.
                             if provider_executed == &Some(true)
                                 && !matches!(
                                     kind,
@@ -270,7 +270,8 @@ pub(crate) fn convert_responses_input_with_conversation(
                             provider_options,
                             ..
                         }) => {
-                            // convert-to-openai-responses-input.ts:1151-1250 (openai@4.0.83).
+                            // @ai-sdk/openai@4.0.83
+                            // src/responses/convert-to-openai-responses-input.ts:1151-1250
                             let reasoning_id = openai_sub_option(ns, provider_options, "itemId")
                                 .and_then(|id| id.as_str().map(str::to_owned));
                             let encrypted = openai_sub_option(
@@ -288,14 +289,11 @@ pub(crate) fn convert_responses_input_with_conversation(
                                 .then(|| json!({ "type": "summary_text", "text": text }));
                             if let Some(rid) = reasoning_id {
                                 if store {
-                                    // One item reference, at the first part.
                                     reasoning_items.entry(rid).or_insert_with_key(|rid| {
                                         input.push(json!({ "type": "item_reference", "id": rid }));
                                         None
                                     });
                                 } else if let Some(&Some(index)) = reasoning_items.get(&rid) {
-                                    // Later parts of the same item append their
-                                    // summary; the last encrypted content wins.
                                     let item = &mut input[index];
                                     match summary_part {
                                         Some(summary_part) => {
@@ -471,7 +469,6 @@ pub(crate) fn convert_responses_input_with_conversation(
         }
     }
 
-    // When store is false, remove reasoning parts without encrypted content.
     if !store
         && input.iter().any(|item| {
             item.get("type").and_then(|v| v.as_str()) == Some("reasoning")
@@ -957,7 +954,6 @@ pub(crate) fn apply_file_id_prefixes(body: &mut Value, prefixes: &[&str]) {
 /// `input_image` with a `file_id`.
 fn apply_prefix_to_part(part: &mut Value, prefixes: &[&str]) {
     let is_file_id = |data: &str| prefixes.iter().any(|prefix| data.starts_with(prefix));
-    // input_image: { type: "input_image", image_url: "data:<mime>;base64,<data>" }
     if part.get("type").and_then(|v| v.as_str()) == Some("input_image") {
         let file_id = part
             .get("image_url")
@@ -973,7 +969,6 @@ fn apply_prefix_to_part(part: &mut Value, prefixes: &[&str]) {
         }
     }
 
-    // input_file: { type: "input_file", file_data: "data:<mime>;base64,<data>" }
     if part.get("type").and_then(|v| v.as_str()) == Some("input_file") {
         let file_data = part
             .get("file_data")

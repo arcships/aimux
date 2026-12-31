@@ -19,8 +19,6 @@ fn test_provider(api_key: &str, base_url: impl Into<String>) -> VoyageProvider {
     .expect("valid settings")
 }
 
-// -- helpers -----------------------------------------------------------------
-
 fn rerank_response_body() -> Value {
     json!({
         "data": [
@@ -80,8 +78,6 @@ async fn mount_rerank_mock(server: &MockServer) {
         .mount(server)
         .await;
 }
-
-// -- object documents tests --------------------------------------------------
 
 #[tokio::test]
 async fn object_docs_should_send_request_with_stringified_json_documents() {
@@ -204,8 +200,6 @@ async fn object_docs_should_return_result_with_correct_response_body() {
     assert_eq!(body["object"], "list");
     assert_eq!(body["usage"]["total_tokens"], 12);
 }
-
-// -- text documents tests ----------------------------------------------------
 
 #[tokio::test]
 async fn text_docs_should_send_request_with_text_documents() {

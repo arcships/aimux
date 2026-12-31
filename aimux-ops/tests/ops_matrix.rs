@@ -34,7 +34,6 @@ impl ResourceRegistry for Registry {
             .filter(|(found, _)| *found == owner)
             .map(|(_, kind)| *kind);
         if actual.is_some_and(|kind| allowed.contains(&kind)) {
-            // Handlers only count admissions. No fake model/provider behaviour.
             Ok(Entry::Abort(Arc::new(aimux_provider::AbortSignal::new())))
         } else {
             Err(BindingError::InvalidHandle {
@@ -104,7 +103,6 @@ async fn invoke(
             Ok(())
         }
         OpMode::BinaryPush => {
-            // Generic JSON dispatch rejects BinaryPush for every target.
             let error = dispatcher
                 .call(ctx(owner), id, name, json!({}))
                 .await
@@ -113,7 +111,6 @@ async fn invoke(
                 &error,
                 OpsError::Protocol(ProtocolError::InvalidOp(_))
             ));
-            // Native binary admission uses this identical owner-aware typed resolver.
             registry
                 .get(owner, id, &[HandleKind::Operation])
                 .map(|_| ())

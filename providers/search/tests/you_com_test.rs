@@ -17,8 +17,6 @@ use aimux_search::you_com::{YouComProvider, YouComProviderSettings, create_you_c
 
 const API_KEY: &str = "test-ydc-key";
 
-// -- helpers -----------------------------------------------------------------
-
 /// A realistic You.com `/v1/search` success response.
 ///
 /// The first result has both `description` and `snippet` (description wins);
@@ -66,8 +64,6 @@ async fn mount_search_mock(server: &MockServer) {
         .await;
 }
 
-// -- result mapping ----------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_returns_correct_results() {
     let server = MockServer::start().await;
@@ -87,12 +83,10 @@ async fn do_search_returns_correct_results() {
         result.results[0].url.as_deref(),
         Some("https://www.rust-lang.org")
     );
-    // description takes precedence over snippet.
     assert_eq!(
         result.results[0].content.as_deref(),
         Some("A language empowering everyone to build reliable software.")
     );
-    // description is null → snippet is used as the content fallback.
     assert_eq!(
         result.results[1].title.as_deref(),
         Some("Rust (programming language) - Wikipedia")
@@ -103,8 +97,6 @@ async fn do_search_returns_correct_results() {
     );
     assert!(result.answer.is_none());
 }
-
-// -- URL + query params ------------------------------------------------------
 
 #[tokio::test]
 async fn do_search_hits_correct_url_with_query_params() {
@@ -131,12 +123,9 @@ async fn do_search_hits_correct_url_with_query_params() {
     assert!(query.contains("count=10"), "expected `count=10` in {query}");
 }
 
-// -- auth header --------------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_sends_correct_auth_header() {
     let server = MockServer::start().await;
-    // The mock only matches GET /v1/search with the correct X-API-Key header.
     Mock::given(method("GET"))
         .and(path("/v1/search"))
         .and(header("x-api-key", API_KEY))
@@ -156,8 +145,6 @@ async fn do_search_sends_correct_auth_header() {
         Some(API_KEY)
     );
 }
-
-// -- error mapping -----------------------------------------------------------
 
 #[tokio::test]
 async fn status_401_maps_to_auth_error() {

@@ -9,8 +9,6 @@ use aimux_provider::shared::FileData;
 use aimux_provider::types::Warning;
 use serde_json::{Value, json};
 
-// == Prompt conversion ==
-
 /// Convert a `LanguageModelPrompt` to the Open Responses input format.
 ///
 /// Mirrors the TS `convertToOpenResponsesInput`. System messages become

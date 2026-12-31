@@ -56,8 +56,6 @@ impl LanguageModel for Model {
         "model"
     }
 
-    // Match async_trait's expanded signature without adding a dev dependency
-    // to the crate manifest.
     fn do_generate<'a, 'b, 'f>(
         &'a self,
         _options: &'b CallOptions,
@@ -175,8 +173,6 @@ fn every_owner_pair_is_isolated_and_foreign_errors_reveal_nothing() {
         Owner::Python(45),
     ];
     for owner in owners {
-        // A Provider is deliberately different from the requested Language kind:
-        // a foreign-owner error must hide even that type distinction.
         let provider = Arc::new(custom_provider(CustomProviderOptions::default()));
         let id = registry.insert(owner, Entry::Provider(provider)).unwrap();
         for caller in owners {
@@ -185,7 +181,10 @@ fn every_owner_pair_is_isolated_and_foreign_errors_reveal_nothing() {
             }
             let foreign = invalid_handle(registry.get(caller, id, LANGUAGE), None);
             let unknown = invalid_handle(registry.get(caller, HandleId(0), LANGUAGE), None);
-            assert_eq!(foreign, unknown, "foreign lookup leaked details");
+            assert_eq!(
+                foreign, unknown,
+                "Foreign lookups must not reveal a mismatched handle kind"
+            );
             assert!(registry.remove(caller, id).is_none());
             assert!(registry.get(owner, id, &[HandleKind::Provider]).is_ok());
         }
@@ -206,8 +205,6 @@ fn remove_is_idempotent_for_live_dropped_zero_and_unknown_handles() {
     let id = registry.insert(OWNER, entry()).unwrap();
     assert!(registry.remove(OWNER, id).is_some());
     assert!(registry.remove(OWNER, id).is_none());
-    // An allocated-and-removed ID is guaranteed unknown even while other tests
-    // allocate from the same process-global registry.
     invalid_handle(registry.get(OWNER, id, LANGUAGE), None);
     invalid_handle(registry.get(OWNER, HandleId(0), LANGUAGE), None);
 }
@@ -366,8 +363,6 @@ fn dispatch_releases_registry_lock_before_calling_model_code() {
         return;
     }
 
-    // Isolate a potential synchronous mutex deadlock from the other tests.
-    // An async timeout cannot interrupt a blocked executor thread.
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
@@ -397,8 +392,6 @@ fn dispatch_releases_registry_lock_before_calling_model_code() {
     }
 }
 
-// Use the actual model.info descriptor with a reentrant probe to isolate
-// registry lock behavior from model metadata.
 fn info_probe(
     _: Ctx,
     target: dispatch::Target,

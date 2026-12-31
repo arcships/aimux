@@ -1,4 +1,5 @@
 //! C adapter for the synchronous and incremental async primitives.
+//! C string inputs must remain valid and NUL-terminated until the call returns.
 
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::future::{Future, poll_fn};
@@ -20,7 +21,10 @@ use serde_json::Value;
 use tokio::runtime::{Handle, Runtime};
 
 /// Owned error projection, captured once at the boundary.
-#[allow(non_camel_case_types)]
+#[allow(
+    non_camel_case_types,
+    reason = "The C ABI names this opaque type aimux_error_t"
+)]
 pub struct aimux_error_t {
     envelope: ErrorEnvelope,
 }
@@ -65,7 +69,6 @@ fn json_string(value: &impl serde::Serialize) -> Result<CString> {
     CString::new(serde_json::to_string(value).map_err(serialization)?).map_err(serialization)
 }
 
-// The caller supplies live, NUL-terminated strings for the duration of the call.
 unsafe fn text<'a>(value: *const c_char, argument: &'static str) -> Result<&'a str> {
     if value.is_null() {
         return Err(null_pointer(argument));
@@ -264,8 +267,6 @@ async fn deliver_frame_batches(
     let mut batch = Vec::with_capacity(BATCH_FRAMES);
     let mut next_seq = 0;
     let terminal = loop {
-        // Wait for one frame and poll only immediately ready frames after it,
-        // with the task's real waker. Keep the terminal out of the data batch.
         let mut frame = frames.next().await;
         let mut batch_bytes = 0;
         let terminal = loop {
@@ -289,7 +290,6 @@ async fn deliver_frame_batches(
                     });
                 }
             }
-            // Bound retained native bytes for streams of large events too.
             if batch.len() == BATCH_FRAMES || batch_bytes >= aimux_ops::limits::ITEM_BYTES {
                 break None;
             }
@@ -299,8 +299,6 @@ async fn deliver_frame_batches(
             }
         };
         if !batch.is_empty() {
-            // A foreign consumer may apply backpressure. Let Tokio replace
-            // this worker while the callback is running.
             tokio::task::block_in_place(|| {
                 let mut pointers = [ptr::null(); BATCH_FRAMES];
                 for (pointer, json) in pointers.iter_mut().zip(&batch) {
@@ -329,6 +327,8 @@ async fn deliver_frame_batches(
 }
 
 /// Accept a stream synchronously, then deliver borrowed batches on the shared runtime.
+/// Each callback must return before the next batch can be delivered. The terminal frame
+/// is delivered in a separate one-element batch.
 #[must_use]
 #[unsafe(no_mangle)]
 pub extern "C" fn aimux_stream_async(
@@ -348,8 +348,6 @@ pub extern "C" fn aimux_stream_async(
         );
         let ctx = context(abort)?;
         let runtime = runtime()?;
-        // Entering supplies the runtime context for admission without waiting
-        // on any task. Dispatch returns an owned stream before we spawn it.
         let frames = {
             let _entered = runtime.enter();
             dispatch::stream_wire(ctx, HandleId(handle), op, params)?.into_wire()
@@ -375,7 +373,6 @@ pub extern "C" fn aimux_operation_push(
         if data.is_null() && length != 0 {
             return Err(null_pointer("data"));
         }
-        // Reject oversize chunks before forming a slice or allocating a copy.
         if length > aimux_ops::limits::ITEM_BYTES || (data as usize).checked_add(length).is_none() {
             return Err(OpsError::Protocol(ProtocolError::ResourceLimit(
                 "audio chunk exceeds 1 MiB".into(),
@@ -393,6 +390,7 @@ pub extern "C" fn aimux_operation_push(
 }
 
 /// Poll one part. State: PART=1, ENDED=2, TIMEOUT=3; errors leave both outputs zeroed.
+/// A non-null output is cleared even if the other output pointer is null.
 #[must_use]
 #[unsafe(no_mangle)]
 pub extern "C" fn aimux_operation_next_part(
@@ -401,7 +399,6 @@ pub extern "C" fn aimux_operation_next_part(
     out_part: *mut *mut c_char,
     out_state: *mut i32,
 ) -> *mut aimux_error_t {
-    // Clear every supplied output, even when another output pointer is NULL.
     if !out_part.is_null() {
         unsafe { *out_part = ptr::null_mut() };
     }
@@ -465,11 +462,10 @@ pub extern "C" fn aimux_drop(handle: u64) {
 
 /// Enqueue handle cleanup without waiting on the finalizer thread.
 /// The token encodes the handle in its pointer value and is never dereferenced.
+/// A token received before runtime initialization is ignored.
 #[unsafe(no_mangle)]
 pub extern "C" fn aimux_handle_finalizer(token: *mut c_void) {
     let handle = token as usize as u64;
-    // Valid C handles are created through block_on, which initializes RUNTIME.
-    // A first-call/unknown token must not initialize threads on a GC thread.
     if handle != 0
         && let Some(Ok(runtime)) = RUNTIME.get()
     {
@@ -598,7 +594,7 @@ mod tests {
         consumer.frames.push(
             serde_json::from_str(unsafe { CStr::from_ptr(frame) }.to_str().unwrap()).unwrap(),
         );
-        // The frame CString stays alive across nested calls into the adapter.
+        // SAFETY: The callback receives a NUL-terminated frame valid until it returns.
         let before = unsafe { CStr::from_ptr(frame) }.to_owned();
         aimux_abort(consumer.abort);
         let mut out = ptr::dangling_mut();

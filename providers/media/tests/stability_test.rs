@@ -273,7 +273,6 @@ async fn should_decode_base64_json_response() {
         base_url: Some(server.uri().to_string()),
         ..Default::default()
     };
-    // Override Accept to request the JSON/base64 response shape.
     let config = StabilityProviderSettings {
         headers: Some(
             [("Accept".to_string(), Some("application/json".to_string()))]

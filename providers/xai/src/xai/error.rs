@@ -143,9 +143,6 @@ where
                 },
             )));
         }
-        // Borrow `raw` instead of `from_value(raw.clone())`: the whole body is
-        // already a `Value` here and is handed back as `raw_value`, so the
-        // clone was a second full tree resident at peak.
         let value = serde::Deserialize::deserialize(&raw).map_err(|error: serde_json::Error| {
             AiMuxError::ApiCall(Box::new(aimux_provider::ApiCallError {
                 status_code: Some(status),

@@ -18,7 +18,10 @@ use base64::Engine;
 const AGENT_SYSTEM: &str =
     "You are a helpful assistant. Always use the calculator tool for arithmetic, then answer.";
 
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Each demo call specifies its metadata, response and usage independently"
+)]
 fn recording(
     call_id: &str,
     recorded_at: &str,

@@ -154,6 +154,8 @@ impl From<WireUsage> for DecisionUsage {
 }
 
 /// One V4 answer per requested question, from the wire's answer map.
+/// Score legends must match the requested levels in order because probabilities
+/// use level indices. Validation errors can be reported with the HTTP response.
 pub fn convert_response(
     request: &DecisionCallOptions,
     data: WireResponse,
@@ -203,8 +205,6 @@ pub fn convert_response(
                     confidence,
                 },
             ) => {
-                // The server must have read the levels the request sent, in
-                // order; its distribution is keyed by their indices.
                 if legend.len() != criteria.len()
                     || criteria
                         .iter()
@@ -243,8 +243,6 @@ pub fn convert_response(
             "{provider} answered a question that was not asked: {id:?}"
         )));
     }
-    // Checked here as well as in `decide`, so a wrong answer keeps the
-    // exchange's HTTP context.
     validate_decision_answers(&request.questions, &answers, profile.rounding)?;
     let mut metadata = provider_metadata(provider, profile.probability_source, extras);
     if let Some(provider_meta) = metadata.get_mut(provider) {

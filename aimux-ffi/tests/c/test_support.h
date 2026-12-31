@@ -7,7 +7,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* All getter results are owned, even while the error remains alive. */
 static void check_error(aimux_error_t *error, int32_t expected) {
     assert(error != NULL);
     assert(aimux_error_code(error) == expected);
@@ -32,7 +31,6 @@ static uint64_t create_handle(const char *op, uint64_t parent, const char *param
         abort();
     }
     assert(json != NULL);
-    /* Handle-producing control DTOs return {"handle":"<decimal>"}. */
     const char *value = strstr(json, "\"handle\"");
     assert(value != NULL);
     value = strchr(value + 8, ':');

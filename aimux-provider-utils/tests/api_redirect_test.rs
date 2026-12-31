@@ -19,7 +19,10 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 #[derive(Deserialize)]
 struct Reply {
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "redirect tests require a boolean ok field only for deserialization"
+    )]
     ok: bool,
 }
 

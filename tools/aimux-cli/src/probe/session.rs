@@ -60,13 +60,11 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("trace.jsonl");
         let mut f = File::create(&path).unwrap();
-        // 两轮同一 session:前缀稳定(链上 LCP = 块1 相同 → stability 高)。
         for (i, len) in [8192u64, 12288u64].iter().enumerate() {
             writeln!(f, "{}", sample_record("sess-1", *len, i as u32)).unwrap();
         }
         drop(f);
 
-        // 直接走核心逻辑(JSON 分支断言)。
         let args = SessionArgs {
             file: path.clone(),
             session: "sess-1".into(),
@@ -82,7 +80,6 @@ mod tests {
         assert_eq!(chain.record_ids.len(), 2);
         assert!(json.contains("\"sessionId\":\"sess-1\""), "{json}");
 
-        // 未知 session → 无输出错误路径。
         let args2 = SessionArgs {
             file: path,
             session: "nope".into(),

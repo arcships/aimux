@@ -220,7 +220,6 @@ async fn n01_byte_fidelity_non_2xx_sse_multi_headers_and_golden_urls() {
         }
     });
 
-    // Golden URLs: /v1 and /v1/ both preserve prefix and query encoding/order verbatim.
     for base in ["https://api.example.com/v1", "https://api.example.com/v1/"] {
         let endpoint = NativeEndpoint::with_provider_headers(
             base,
@@ -264,7 +263,6 @@ async fn n01_byte_fidelity_non_2xx_sse_multi_headers_and_golden_urls() {
         assert_eq!(Sha256::digest(&got), resp_hash);
     }
 
-    // Golden root-path and query-only examples.
     let root_ep = NativeEndpoint::unauthenticated("https://api.example.com").unwrap();
     assert_eq!(
         root_ep.resolve_url("v1/models").unwrap().as_str(),
@@ -300,7 +298,6 @@ async fn n01_byte_fidelity_non_2xx_sse_multi_headers_and_golden_urls() {
         }
     }
 
-    // Non-2xx non-JSON, SSE stream, and 302 redirect are returned raw without model error or redirect following.
     let (mock_status, status_calls) = MockFetch::new(move |req| async move {
         let path = req.url.path().to_string();
         if path.ends_with("/bad") {
@@ -452,7 +449,6 @@ async fn n02_url_traversal_and_protected_header_guards_zero_network_or_auth() {
         );
     }
 
-    // Legitimate Vertex-style colon in later segment passes.
     assert_eq!(
         bearer_ep
             .resolve_url("models/gemini-2.5-flash:generateContent")
@@ -461,7 +457,6 @@ async fn n02_url_traversal_and_protected_header_guards_zero_network_or_auth() {
         "https://api.example.com/v1/models/gemini-2.5-flash:generateContent"
     );
 
-    // Caller overrides protected Authorization (case-insensitive) -> InvalidHeader, 0 auth/fetch.
     let mut bad_headers = HeaderMap::new();
     bad_headers.insert("Authorization", HeaderValue::from_static("Bearer attacker"));
     let err = native_request(
@@ -475,7 +470,6 @@ async fn n02_url_traversal_and_protected_header_guards_zero_network_or_auth() {
     assert_eq!(cred_evals.load(Ordering::SeqCst), 0);
     assert_eq!(fetch_calls.lock().unwrap().len(), 0);
 
-    // Header auth scheme protects x-api-key.
     let api_key_ep = NativeEndpoint::with_provider_headers(
         "https://api.anthropic.com/v1",
         ProviderHeaders::new(
@@ -498,7 +492,6 @@ async fn n02_url_traversal_and_protected_header_guards_zero_network_or_auth() {
     .unwrap_err();
     assert!(matches!(err, NativeError::InvalidHeader { .. }));
 
-    // SigV4-protected headers cannot be overridden; valid request gets SigV4 headers signed over body bytes.
     let (inner_capture, sigv4_wire_calls) = MockFetch::new(|req| async move {
         Ok(FetchResponse::from_bytes(
             StatusCode::OK,
@@ -566,7 +559,6 @@ async fn n02_url_traversal_and_protected_header_guards_zero_network_or_auth() {
         );
     }
 
-    // Unauthenticated endpoint permits normal headers and explicit policy can protect authorization.
     let unauth_ep = NativeEndpoint::unauthenticated("https://local.example.com/v1")
         .unwrap()
         .with_fetch(mock.clone());
@@ -600,7 +592,6 @@ async fn n02_url_traversal_and_protected_header_guards_zero_network_or_auth() {
 
 #[tokio::test]
 async fn n03_cancellation_timeout_drop_and_eof_race() {
-    // 1. Pre-aborted: 0 auth, 0 fetch, 0 observer.
     let cred_evals = Arc::new(AtomicUsize::new(0));
     let cred_evals_ref = cred_evals.clone();
     let (mock, calls) = MockFetch::new(|req| async move {
@@ -647,7 +638,6 @@ async fn n03_cancellation_timeout_drop_and_eof_race() {
     assert_eq!(obs.started.lock().unwrap().len(), 0);
     assert_eq!(obs.finished.lock().unwrap().len(), 0);
 
-    // 2. Abort while waiting for credential resolver.
     let sig = AbortSignal::new();
     let sig_trigger = sig.clone();
     tokio::spawn(async move {
@@ -665,7 +655,6 @@ async fn n03_cancellation_timeout_drop_and_eof_race() {
     assert_eq!(cred_evals.load(Ordering::SeqCst), 1);
     assert_eq!(calls.lock().unwrap().len(), 0);
 
-    // 3. Abort while awaiting response headers -> finish emitted once as Aborted.
     let (slow_head_mock, _) = MockFetch::new(|_req| async move {
         std::future::pending::<Result<FetchResponse, FetchError>>().await
     });
@@ -694,7 +683,6 @@ async fn n03_cancellation_timeout_drop_and_eof_race() {
     assert_eq!(finished[0].outcome, NativeExchangeOutcome::Aborted);
     assert!(!finished[0].recording_complete);
 
-    // 4. Abort mid-body stream + drop tracking: stops cleanly without extra chunks.
     let dropped = Arc::new(AtomicBool::new(false));
     let polls = Arc::new(AtomicUsize::new(0));
     let dropped_ref = dropped.clone();
@@ -746,7 +734,6 @@ async fn n03_cancellation_timeout_drop_and_eof_race() {
     assert_eq!(finished[0].outcome, NativeExchangeOutcome::Aborted);
     assert!(!finished[0].recording_complete);
 
-    // 5. Drop body mid-stream synchronously drops inner stream without background draining.
     let dropped2 = Arc::new(AtomicBool::new(false));
     let polls2 = Arc::new(AtomicUsize::new(0));
     let dropped2_ref = dropped2.clone();
@@ -794,7 +781,6 @@ async fn n03_cancellation_timeout_drop_and_eof_race() {
     assert_eq!(fin_drop[0].outcome, NativeExchangeOutcome::Aborted);
     assert!(!fin_drop[0].recording_complete);
 
-    // 6. Timeout mid-stream fires NativeError::Timeout and single finish.
     let (timeout_mock, _) = MockFetch::new(|req| async move {
         let stream: BoxStream<'static, Result<Bytes, FetchError>> =
             Box::pin(futures::stream::pending());
@@ -828,7 +814,6 @@ async fn n03_cancellation_timeout_drop_and_eof_race() {
         NativeExchangeOutcome::Failed(_)
     ));
 
-    // 7. Race abort() against EOF 50 times -> always exactly 1 finish per started exchange.
     let (fast_mock, _) = MockFetch::new(|req| async move {
         Ok(FetchResponse::from_bytes(
             StatusCode::OK,
@@ -872,7 +857,9 @@ async fn n03_cancellation_timeout_drop_and_eof_race() {
 
 #[tokio::test]
 async fn n04_bounded_backpressure_and_observer_failures() {
-    // Infinite 16 KiB stream polled through max_buffer_bytes = 4096.
+    const CHUNK_BYTES: usize = 16 * 1024;
+    const MAX_BUFFER_BYTES: usize = 4096;
+
     let polls = Arc::new(AtomicUsize::new(0));
     let polls_ref = polls.clone();
     let dropped = Arc::new(AtomicBool::new(false));
@@ -887,7 +874,7 @@ async fn n04_bounded_backpressure_and_observer_failures() {
         fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
             let n = self.polls.fetch_add(1, Ordering::SeqCst) + 1;
             let fill = (n % 255) as u8;
-            Poll::Ready(Some(Ok(Bytes::from(vec![fill; 16 * 1024]))))
+            Poll::Ready(Some(Ok(Bytes::from(vec![fill; CHUNK_BYTES]))))
         }
     }
     impl Drop for InfiniteBigChunks {
@@ -916,7 +903,7 @@ async fn n04_bounded_backpressure_and_observer_failures() {
 
     let ep = NativeEndpoint::unauthenticated("https://api.example.com/v1")
         .unwrap()
-        .try_with_max_buffer_bytes(4096)
+        .try_with_max_buffer_bytes(MAX_BUFFER_BYTES)
         .unwrap()
         .with_fetch(mock_inf);
     let sig = AbortSignal::new();
@@ -928,15 +915,13 @@ async fn n04_bounded_backpressure_and_observer_failures() {
     .await
     .unwrap();
 
-    // Reads 4 slices of 4096 bytes from the single 16 KiB upstream chunk -> upstream polled only once.
-    for _ in 0..4 {
+    for _ in 0..CHUNK_BYTES / MAX_BUFFER_BYTES {
         let slice = resp.body.next().await.unwrap().unwrap();
-        assert_eq!(slice.len(), 4096);
+        assert_eq!(slice.len(), MAX_BUFFER_BYTES);
         assert_eq!(polls.load(Ordering::SeqCst), 1);
     }
-    // 5th read pulls the second upstream chunk.
     let slice5 = resp.body.next().await.unwrap().unwrap();
-    assert_eq!(slice5.len(), 4096);
+    assert_eq!(slice5.len(), MAX_BUFFER_BYTES);
     assert_eq!(polls.load(Ordering::SeqCst), 2);
     sig.abort();
     assert!(matches!(
@@ -945,7 +930,6 @@ async fn n04_bounded_backpressure_and_observer_failures() {
     ));
     assert!(dropped.load(Ordering::SeqCst));
 
-    // Failing observer & max_recorded_bytes cap do not interrupt caller body delivery.
     let (mock_chunks, _) = MockFetch::new(|req| async move {
         let stream: BoxStream<'static, Result<Bytes, FetchError>> =
             Box::pin(futures::stream::iter(vec![
@@ -1015,7 +999,6 @@ async fn n04_bounded_backpressure_and_observer_failures() {
 async fn n05_retry_policy_and_no_stream_stitching() {
     let connect_err = || FetchError::Connect(SourceError::from("connection refused".to_string()));
 
-    // 1. POST with Safe but NO idempotency key -> 1 attempt only.
     let attempt_counter = Arc::new(AtomicUsize::new(0));
     let ac = attempt_counter.clone();
     let (mock_fail, _) = MockFetch::new(move |_| {
@@ -1047,7 +1030,6 @@ async fn n05_retry_policy_and_no_stream_stitching() {
     ));
     assert_eq!(attempt_counter.load(Ordering::SeqCst), 1);
 
-    // 2. POST with idempotency_key in options but endpoint did NOT declare idempotency_header -> 1 attempt only.
     attempt_counter.store(0, Ordering::SeqCst);
     let _ = native_request(
         &ep_no_idem,
@@ -1066,7 +1048,6 @@ async fn n05_retry_policy_and_no_stream_stitching() {
     .unwrap_err();
     assert_eq!(attempt_counter.load(Ordering::SeqCst), 1);
 
-    // 3. POST with BOTH endpoint idempotency_header and matching key -> retries connect error with distinct exchange IDs.
     let post_attempts = Arc::new(AtomicUsize::new(0));
     let pa = post_attempts.clone();
     let (mock_post_retry, post_calls) = MockFetch::new(move |req| {
@@ -1141,7 +1122,6 @@ async fn n05_retry_policy_and_no_stream_stitching() {
     assert_ne!(started[0].exchange_id, started[1].exchange_id);
     assert_eq!((started[0].attempt, started[1].attempt), (1, 2));
 
-    // 4. GET retries connect + 503 pre-head cleanly without mislabeling discarded 503 as Aborted.
     let get_attempts = Arc::new(AtomicUsize::new(0));
     let ga = get_attempts.clone();
     let (mock_get, _) = MockFetch::new(move |req| {
@@ -1193,7 +1173,6 @@ async fn n05_retry_policy_and_no_stream_stitching() {
     assert_eq!(fin_get[2].outcome, NativeExchangeOutcome::Completed);
     assert!(fin_get[2].recording_complete);
 
-    // 5. Shared timeout budget bounds retry backoff.
     let (mock_always_503, _) = MockFetch::new(|req| async move {
         Ok(FetchResponse::from_bytes(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -1218,7 +1197,6 @@ async fn n05_retry_policy_and_no_stream_stitching() {
     .unwrap_err();
     assert!(matches!(err, NativeError::Timeout(_)));
 
-    // 6. Mid-body failure after head arrived never retries or stitches streams.
     let mid_calls = Arc::new(AtomicUsize::new(0));
     let mc = mid_calls.clone();
     let (mock_mid_io, _) = MockFetch::new(move |req| {
@@ -1347,7 +1325,6 @@ async fn sentinel_secrets_never_leak_across_debug_errors_or_observer() {
     assert_no_leak(&format!("{:?}", started[0]), "observer started Debug");
     assert_no_leak(&started[0].sanitized_url, "observer sanitized_url");
 
-    // Also test error Display/Debug never echoes header secrets or url secrets.
     let mut conflict = HeaderMap::new();
     conflict.insert("authorization", HeaderValue::from_static(SENTINEL_RAW));
     let err_hdr = native_request(
@@ -1371,7 +1348,6 @@ async fn sentinel_secrets_never_leak_across_debug_errors_or_observer() {
     assert_no_leak(&format!("{err_path}"), "InvalidPath Display");
     assert_no_leak(&format!("{err_path:?}"), "InvalidPath Debug");
 
-    // Compile/smoke-check ReqwestFetch builder doesn't panic on unused proxy config.
     let _ = ReqwestFetch::default();
 }
 
@@ -1379,7 +1355,6 @@ async fn sentinel_secrets_never_leak_across_debug_errors_or_observer() {
 async fn regression_utf8_percent_escapes_and_query_preservation() {
     let ep = NativeEndpoint::unauthenticated("https://api.example.com/v1").unwrap();
 
-    // Multi-byte UTF-8 after `%` and `+`-prefixed hex must return InvalidPath without panicking.
     for bad in [
         "models/%€",
         "models/%1é",
@@ -1403,7 +1378,6 @@ async fn regression_utf8_percent_escapes_and_query_preservation() {
         "expected invalid percent-encoding message for `%+1`, got: {plus_err}"
     );
 
-    // Valid queries containing `'` or non-ASCII UTF-8 are accepted once origin/prefix pass.
     let apostrophe = ep
         .resolve_url("models?$filter=name%20eq%20'gpt-4o'")
         .unwrap();
@@ -1422,7 +1396,6 @@ async fn regression_utf8_percent_escapes_and_query_preservation() {
     assert_eq!(utf8_query.path(), "/v1/search");
     assert!(utf8_query.query().is_some());
 
-    // Already-encoded `%2F` and duplicate query keys remain verbatim.
     let golden = ep.resolve_url("models?x=1&x=2&enc=%2F").unwrap();
     assert_eq!(
         golden.as_str(),
@@ -1479,7 +1452,6 @@ async fn regression_observer_response_head_redaction_valueless_query_and_retry_d
         .await
         .unwrap();
 
-    // Caller still receives raw response headers and duplicate non-sensitive headers.
     assert_eq!(
         resp.headers.get("set-cookie").unwrap().to_str().unwrap(),
         "sid=cookie-secret"
@@ -1508,7 +1480,6 @@ async fn regression_observer_response_head_redaction_valueless_query_and_retry_d
         .collect();
     assert_eq!(multi, ["one", "two"]);
 
-    // Wire URL kept the original query intact.
     {
         let recorded_calls = calls.lock().unwrap();
         assert_eq!(
@@ -1624,7 +1595,6 @@ async fn security_with_header_resolver_auto_protects_dynamic_headers_and_handles
         ))
     });
 
-    // 1. Happy path + auto-protection even when protected_headers is empty.
     let evals = Arc::new(AtomicUsize::new(0));
     let evals_ref = evals.clone();
     let ep_auto =
@@ -1673,14 +1643,12 @@ async fn security_with_header_resolver_auto_protects_dynamic_headers_and_handles
         );
     }
 
-    // Dynamic headers returned by resolver must be redacted in observer events.
     let started = obs.started_events();
     assert_eq!(started.len(), 1);
     let started_dbg = format!("{:?}", started[0]);
     assert!(!started_dbg.contains("dynamic-secret"));
     assert!(!started_dbg.contains("dyn-custom-secret"));
 
-    // Caller override of resolver-returned `authorization` or `x-custom-dyn-auth` fails with 0 network calls.
     for (hdr_name, hdr_val) in [
         ("Authorization", "Bearer attacker"),
         ("X-Custom-Dyn-Auth", "attacker"),
@@ -1700,7 +1668,6 @@ async fn security_with_header_resolver_auto_protects_dynamic_headers_and_handles
         assert!(matches!(err, NativeError::InvalidHeader { .. }));
     }
 
-    // Retry idempotency_key cannot override a resolver-returned header either.
     let err_idem = native_request(
         &ep_auto,
         NativeRequest::new(Method::POST, "responses").with_retry(NativeRetryPolicy::Safe(
@@ -1716,7 +1683,6 @@ async fn security_with_header_resolver_auto_protects_dynamic_headers_and_handles
     assert!(matches!(err_idem, NativeError::InvalidHeader { .. }));
     assert_eq!(calls.lock().unwrap().len(), 1);
 
-    // 2. Pre-declared protected_headers reject caller overrides BEFORE calling resolver (0 evals, 0 network).
     let pre_evals = Arc::new(AtomicUsize::new(0));
     let pre_evals_ref = pre_evals.clone();
     let ep_pre = NativeEndpoint::with_header_resolver(
@@ -1746,7 +1712,6 @@ async fn security_with_header_resolver_auto_protects_dynamic_headers_and_handles
     assert_eq!(pre_evals.load(Ordering::SeqCst), 0);
     assert_eq!(calls.lock().unwrap().len(), 1);
 
-    // 3. Error path: resolver error surfaces as NativeError::Auth with 0 fetch calls.
     let ep_err = NativeEndpoint::with_header_resolver("https://api.example.com/v1", [], || {
         Box::pin(async { Err(AiMuxError::invalid_argument("token mint failed")) })
     })
@@ -1766,7 +1731,6 @@ async fn security_with_header_resolver_auto_protects_dynamic_headers_and_handles
 
 #[tokio::test]
 async fn security_rejects_cross_origin_response_url_from_transport() {
-    // 1. Cross-origin host, scheme downgrade, port mismatch, and unexpected userinfo must fail closed.
     for bad_resp_url in [
         "https://evil.test/v1/responses?secret=leak-me",
         "http://api.example.com/v1/responses",
@@ -1807,7 +1771,6 @@ async fn security_rejects_cross_origin_response_url_from_transport() {
             "expected Transport(Other) for `{bad_resp_url}`, got {err:?}"
         );
         assert!(!err.to_string().contains("leak-me"));
-        // Must never retry or deliver response head/chunks to observer.
         assert_eq!(calls.lock().unwrap().len(), 1);
         assert_eq!(obs.heads.lock().unwrap().len(), 0);
         assert_eq!(obs.chunk_count(), 0);
@@ -1820,7 +1783,6 @@ async fn security_rejects_cross_origin_response_url_from_transport() {
         assert!(!finished[0].recording_complete);
     }
 
-    // 2. Same-origin response URL with explicit default port / different path succeeds.
     let (mock_same, _) = MockFetch::new(|_| async move {
         Ok(FetchResponse::from_bytes(
             StatusCode::OK,
@@ -1869,7 +1831,6 @@ async fn security_sigv4_auto_protects_authorization_and_all_x_amz_headers() {
         SigV4Signing::AllHeaders,
     ));
 
-    // 1. Even WITHOUT calling try_with_protected_headers, with_fetch(SigV4Fetch) protects authorization + x-amz-*.
     let auto_ep =
         NativeEndpoint::unauthenticated("https://bedrock-runtime.us-east-1.amazonaws.com")
             .unwrap()
@@ -1903,7 +1864,6 @@ async fn security_sigv4_auto_protects_authorization_and_all_x_amz_headers() {
     }
     assert_eq!(wire_calls.lock().unwrap().len(), 0);
 
-    // 2. SigV4AuthFetch bound via with_fetch also auto-protects x-amz-*.
     let sigv4_auth: FetchFunction = Arc::new(SigV4AuthFetch::new(
         SigV4Fetch::new(
             inner_capture.clone(),
@@ -1929,7 +1889,6 @@ async fn security_sigv4_auto_protects_authorization_and_all_x_amz_headers() {
     .unwrap_err();
     assert!(matches!(err_auth_fetch, NativeError::InvalidHeader { .. }));
 
-    // 3. NativeEndpoint::with_sigv4 protects authorization and x-amz-* even behind an opaque custom Fetch wrapper.
     struct OpaqueWrapper(FetchFunction);
     #[async_trait]
     impl Fetch for OpaqueWrapper {
@@ -1954,7 +1913,6 @@ async fn security_sigv4_auto_protects_authorization_and_all_x_amz_headers() {
     assert!(matches!(err_wrapped, NativeError::InvalidHeader { .. }));
     assert_eq!(wire_calls.lock().unwrap().len(), 0);
 
-    // Valid request through with_sigv4 signs cleanly.
     let resp = native_request(
         &wrapped_ep,
         NativeRequest::new(Method::POST, "model/m/invoke").with_body(Bytes::from_static(b"hi")),
@@ -2037,7 +1995,6 @@ async fn regression_sigv4_auth_fetch_protects_custom_api_key_header_and_host() {
     }
     assert_eq!(wire_calls.lock().unwrap().len(), 0);
 
-    // Retry idempotency_key cannot smuggle x-api-key to bypass SigV4 signing.
     let ep_idem =
         NativeEndpoint::unauthenticated("https://bedrock-runtime.us-east-1.amazonaws.com")
             .unwrap()
@@ -2059,7 +2016,6 @@ async fn regression_sigv4_auth_fetch_protects_custom_api_key_header_and_host() {
     assert!(matches!(err_idem, NativeError::InvalidHeader { .. }));
     assert_eq!(wire_calls.lock().unwrap().len(), 0);
 
-    // Legitimate endpoint-owned ProviderHeaders x-api-key still flows through unsigned.
     let ep_owned_key = NativeEndpoint::with_provider_headers(
         "https://bedrock-runtime.us-east-1.amazonaws.com",
         ProviderHeaders::new(
@@ -2090,7 +2046,6 @@ async fn regression_sigv4_auth_fetch_protects_custom_api_key_header_and_host() {
 
 #[tokio::test]
 async fn regression_high_cardinality_headers_mid_poll_abort_fragment_and_u32_max_retry() {
-    // 1. Response with >24_576 duplicate header values + sensitive header must redact without panicking.
     let (many_headers_mock, _) = MockFetch::new(|req| async move {
         let mut h = HeaderMap::new();
         for _ in 0..25_000 {
@@ -2123,12 +2078,14 @@ async fn regression_high_cardinality_headers_mid_poll_abort_fragment_and_u32_max
     {
         let heads = obs_many.heads.lock().unwrap();
         assert_eq!(heads.len(), 1);
-        assert_eq!(heads[0].2.get("set-cookie").unwrap(), "[REDACTED]");
+        assert_eq!(
+            heads[0].2.get("set-cookie").unwrap(),
+            "[REDACTED]",
+            "redaction must still apply above 24,576 duplicate header values"
+        );
         assert_eq!(heads[0].2.get_all("x-dup").iter().count(), 25_000);
     }
 
-    // 2. Mid-poll AbortSignal trigger before returning Ready(Some(Ok(bytes))) or Ready(None)
-    //    must surface NativeError::Aborted and deliver 0 post-abort bytes.
     struct AbortDuringPollStream {
         signal: AbortSignal,
         step: usize,
@@ -2201,7 +2158,6 @@ async fn regression_high_cardinality_headers_mid_poll_abort_fragment_and_u32_max
         assert!(!fin[0].recording_complete);
     }
 
-    // 3. Fragment secrets on response.url never leak in Debug, observer head, or cross-origin errors.
     let (frag_same_mock, _) = MockFetch::new(|_| async move {
         Ok(FetchResponse::from_bytes(
             StatusCode::OK,
@@ -2254,7 +2210,6 @@ async fn regression_high_cardinality_headers_mid_poll_abort_fragment_and_u32_max
     assert!(!err_cross.to_string().contains("frag-secret"));
     assert!(!format!("{err_cross:?}").contains("frag-secret"));
 
-    // 4. SafeRetryOptions with max_retries = u32::MAX retries cleanly without overflow.
     let retry_calls = Arc::new(AtomicUsize::new(0));
     let retry_calls_ref = retry_calls.clone();
     let (retry_mock, _) = MockFetch::new(move |req| {

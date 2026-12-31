@@ -439,9 +439,7 @@ fn does_not_expose_skills_without_configuration_or_fallback_support() {
     assert!(provider.skills().is_none());
 }
 
-// Discovery is an aimux extension with no upstream counterpart; it follows
-// upstream's files/skills forwarding (`ai@7.0.127
-// src/registry/custom-provider.ts:268-283`: `files ?? fallbackProvider.files()`).
+// ai@7.0.127 src/registry/custom-provider.ts:268-283
 
 async fn listed(provider: &aimux_core::CustomProvider) -> Option<Vec<String>> {
     let discovery = provider.discovery()?;
@@ -497,8 +495,6 @@ fn does_not_expose_discovery_without_configuration_or_fallback_support() {
     });
     assert!(provider.discovery().is_none());
 }
-
-// ── evaluation-model.test.ts (decision lookups) ─────────────────────────────
 
 /// TS: resolves an alias before consulting the fallback
 #[test]
@@ -650,8 +646,6 @@ fn registry_reports_malformed_ids() {
 /// TS: reports missing evaluation capabilities or models
 #[test]
 fn registry_reports_missing_decision_models() {
-    // A provider that offers no decision models at all, and one that
-    // declines this id, are the same to the registry.
     let registry = registry(vec![("provider", Arc::new(Fallback::default()))], ":");
     assert_no_such_model(
         registry.decision_model("provider:model"),
@@ -673,8 +667,6 @@ fn custom_provider_explicit_language_apis_do_not_fall_back_to_fallback_provider(
     use aimux_provider::LanguageApi;
 
     let fallback = Arc::new(Fallback::default());
-    // Also lock in exhaustive construction of `CustomProviderOptions` without
-    // `..Default::default()` so no breaking pub fields are added.
     let custom = custom_provider(CustomProviderOptions {
         language_models: HashMap::new(),
         embedding_models: HashMap::new(),

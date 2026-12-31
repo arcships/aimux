@@ -129,6 +129,7 @@ where
 
 /// The stream [`pipe_through`] returns: it pulls a chunk from `input` only
 /// when everything the transformer emitted so far has been handed out.
+/// Only the input stream is pinned. The transformer is accessed through `&mut T`.
 pub struct PipeThrough<S, T: Transformer> {
     input: Pin<Box<S>>,
     /// `None` once `flush` has run.
@@ -136,7 +137,6 @@ pub struct PipeThrough<S, T: Transformer> {
     controller: TransformStreamController<T::Output>,
 }
 
-// The transformer is never pinned: it is only reached through `&mut`.
 impl<S, T: Transformer> Unpin for PipeThrough<S, T> {}
 
 impl<S, T> Stream for PipeThrough<S, T>

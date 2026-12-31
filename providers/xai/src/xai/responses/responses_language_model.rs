@@ -314,7 +314,6 @@ impl LanguageModel for XaiResponsesModel {
                 continue;
             }
 
-            // ── file_search_call ──
             if part_type == "file_search_call" {
                 let tool_name = resolve_tool_name(part_type, None, &provider_tool_names);
                 let part_id = part.get("id").and_then(|v| v.as_str()).unwrap_or("");
@@ -358,7 +357,6 @@ impl LanguageModel for XaiResponsesModel {
                 continue;
             }
 
-            // ── Server-side tool calls ──
             if matches!(
                 part_type,
                 "web_search_call"
@@ -559,6 +557,8 @@ impl LanguageModel for XaiResponsesModel {
         })
     }
 
+    /// A late text delta reopens its content block. Completed message items supply
+    /// text only for parts that received no deltas.
     async fn do_stream(&self, options: &CallOptions) -> Result<StreamResult, AiMuxError> {
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let request_result = build_responses_request_body(&self.model_id, options, true)?;
@@ -669,8 +669,6 @@ impl Transformer for XaiResponsesStream {
         }
         self.transform_event(event, controller);
         if self.finished {
-            // An error event ends the response: the rest of the body is not
-            // read and the stream finishes now.
             self.finish(controller);
             controller.terminate();
         }
@@ -727,7 +725,6 @@ impl XaiResponsesStream {
                 }
                 let event_type = types::event_type(&parsed);
 
-                // ── response.created / response.in_progress ──
                 if event_type == "response.created" || event_type == "response.in_progress" {
                     if !*metadata_emitted {
                         *metadata_emitted = true;
@@ -754,7 +751,6 @@ impl XaiResponsesStream {
                     return;
                 }
 
-                // ── reasoning_summary_part.added ──
                 if event_type == "response.reasoning_summary_part.added" {
                     let item_id = parsed.get("item_id").and_then(|v| v.as_str()).unwrap_or("");
                     let block_id = format!("reasoning-{item_id}");
@@ -770,14 +766,11 @@ impl XaiResponsesStream {
                     return;
                 }
 
-                // ── reasoning_summary_text.done ──
                 if event_type == "response.reasoning_summary_text.done" {
                     return;
                 }
 
-                // ── reasoning_summary_text.delta / reasoning_text.delta ──
-                // A summary delta may arrive before its `part.added` (#471),
-                // so it opens the block like a reasoning text delta.
+                // A summary delta can precede reasoning_summary_part.added (#471).
                 if event_type == "response.reasoning_summary_text.delta"
                     || event_type == "response.reasoning_text.delta"
                 {
@@ -803,12 +796,10 @@ impl XaiResponsesStream {
                     return;
                 }
 
-                // ── reasoning_text.done ──
                 if event_type == "response.reasoning_text.done" {
                     return;
                 }
 
-                // ── output_text.delta ──
                 if event_type == "response.output_text.delta" {
                     let item_id = parsed.get("item_id").and_then(|v| v.as_str()).unwrap_or("");
                     let content_index = parsed
@@ -818,9 +809,6 @@ impl XaiResponsesStream {
                     let delta = parsed.get("delta").and_then(|v| v.as_str()).unwrap_or("");
                     let block_id = text_block_id(item_id, content_index);
                     filled_text_blocks.insert(block_id.clone());
-                    // A late delta for a part whose block the next part
-                    // already ended reopens it, so its text is kept and a
-                    // strict stream sees a started block.
                     if !content_blocks.contains(&block_id) {
                         start_text_block(item_id, content_index, content_blocks, controller);
                     }
@@ -828,7 +816,6 @@ impl XaiResponsesStream {
                     return;
                 }
 
-                // ── output_text.done ──
                 if event_type == "response.output_text.done" {
                     if let Some(annotations) = parsed.get("annotations").and_then(|v| v.as_array())
                     {
@@ -852,7 +839,6 @@ impl XaiResponsesStream {
                     return;
                 }
 
-                // ── output_text.annotation.added ──
                 if event_type == "response.output_text.annotation.added" {
                     let annotation = parsed.get("annotation").cloned().unwrap_or(Value::Null);
                     if annotation.get("type").and_then(|v| v.as_str()) == Some("url_citation") {
@@ -872,7 +858,6 @@ impl XaiResponsesStream {
                     return;
                 }
 
-                // ── response.done / response.completed / response.incomplete ──
                 if event_type == "response.done"
                     || event_type == "response.completed"
                     || event_type == "response.incomplete"
@@ -924,8 +909,6 @@ impl XaiResponsesStream {
                             raw: Some(status.to_string()),
                         });
                     } else {
-                        // The terminal event arrived, but supplied no
-                        // recognized reason.
                         *final_finish_reason = Some(FinishReason {
                             unified: FinishReasonUnified::Other,
                             raw: None,
@@ -934,7 +917,6 @@ impl XaiResponsesStream {
                     return;
                 }
 
-                // ── response.failed ──
                 if event_type == "response.failed" {
                     let response = parsed.get("response").cloned().unwrap_or(Value::Null);
                     let reason = response
@@ -970,7 +952,6 @@ impl XaiResponsesStream {
                     return;
                 }
 
-                // ── error event ──
                 if event_type == "error" {
                     controller.enqueue(StreamPart::Error {
                         error: crate::xai::error::xai_stream_error(
@@ -988,14 +969,12 @@ impl XaiResponsesStream {
                     return;
                 }
 
-                // ── custom_tool_call_input.delta / .done ──
                 if event_type == "response.custom_tool_call_input.delta"
                     || event_type == "response.custom_tool_call_input.done"
                 {
                     return;
                 }
 
-                // ── function_call_arguments.delta ──
                 if event_type == "response.function_call_arguments.delta" {
                     let output_index = parsed
                         .get("output_index")
@@ -1008,12 +987,10 @@ impl XaiResponsesStream {
                     return;
                 }
 
-                // ── function_call_arguments.done ──
                 if event_type == "response.function_call_arguments.done" {
                     return;
                 }
 
-                // ── output_item.added / output_item.done ──
                 if event_type == "response.output_item.added"
                     || event_type == "response.output_item.done"
                     || matches!(
@@ -1034,7 +1011,6 @@ impl XaiResponsesStream {
                         .and_then(serde_json::Value::as_u64)
                         .unwrap_or(0);
 
-                    // ── reasoning item ──
                     if item_type == "reasoning" {
                         if event_type == "response.output_item.done" {
                             let part_id = item.get("id").and_then(|v| v.as_str()).unwrap_or("");
@@ -1076,7 +1052,6 @@ impl XaiResponsesStream {
                         return;
                     }
 
-                    // ── file_search_call item ──
                     if item_type == "file_search_call" || item_type == "image_generation_call" {
                         let tool_name = resolve_tool_name(item_type, None, provider_tool_names);
                         let part_id = item.get("id").and_then(|v| v.as_str()).unwrap_or("");
@@ -1134,7 +1109,6 @@ impl XaiResponsesStream {
                         return;
                     }
 
-                    // ── Server-side tool calls ──
                     if matches!(
                         item_type,
                         "web_search_call"
@@ -1193,7 +1167,6 @@ impl XaiResponsesStream {
                         return;
                     }
 
-                    // ── message item ──
                     if item_type == "message" {
                         let content_parts = item
                             .get("content")
@@ -1205,7 +1178,6 @@ impl XaiResponsesStream {
                             if let Some(text) = cp.get("text").and_then(|v| v.as_str())
                                 && !text.is_empty()
                             {
-                                // Fill only the parts no delta has written.
                                 let block_id = text_block_id(part_id, content_index);
                                 if filled_text_blocks.insert(block_id.clone()) {
                                     start_text_block(
@@ -1244,7 +1216,6 @@ impl XaiResponsesStream {
                         return;
                     }
 
-                    // ── function_call item ──
                     if item_type == "function_call" {
                         let call_id = item.get("call_id").and_then(|v| v.as_str()).unwrap_or("");
                         let name = item.get("name").and_then(|v| v.as_str()).unwrap_or("");
@@ -1261,7 +1232,6 @@ impl XaiResponsesStream {
                                 provider_metadata: function_call_metadata(&item),
                             });
                         } else {
-                            // output_item.done
                             *has_function_call = true;
                             ongoing_tool_calls.remove(&output_index);
                             let arguments =
@@ -1279,8 +1249,6 @@ impl XaiResponsesStream {
                         }
                     }
                 }
-
-                // All other event types (web_search_call.in_progress, etc.) are ignored.
             }
             Err(error) => {
                 if error.is_recoverable_stream_error() {
@@ -1301,12 +1269,10 @@ impl XaiResponsesStream {
     /// Close the open text blocks and emit `Finish`: at the end of the
     /// body, or right after an error event.
     fn finish(&mut self, controller: &mut Controller) {
-        // Close any remaining open text blocks.
         for block_id in std::mem::take(&mut self.content_blocks) {
             controller.text_end(block_id);
         }
 
-        // Final part: Finish.
         let provider_meta = response_provider_metadata(
             self.cost_in_usd_ticks,
             self.service_tier.as_deref(),
@@ -1315,9 +1281,6 @@ impl XaiResponsesStream {
         );
 
         controller.enqueue(StreamPart::Finish {
-            // A clean end without the provider's completion signal is
-            // interrupted; a stream that reported an error before one is an
-            // error.
             finish_reason: match self.final_finish_reason.clone() {
                 Some(reason) => reason,
                 None if self.stream_errored => FinishReason {
@@ -1335,8 +1298,6 @@ impl XaiResponsesStream {
     }
 }
 
-// ── Request body builder ─────────────────────────────────────────────────────
-
 #[derive(Debug, Clone)]
 pub struct ResponsesRequestBodyResult {
     pub body: Value,
@@ -1346,6 +1307,9 @@ pub struct ResponsesRequestBodyResult {
 
 /// Build the xAI Responses request body, returning warnings and provider tool
 /// names.
+///
+/// Generic reasoning levels map to the closest supported effort. Only models
+/// that support disabling reasoning receive `none` from this mapping.
 ///
 /// # Errors
 ///
@@ -1389,7 +1353,6 @@ pub fn build_responses_request_body(
         warnings.push(tw.clone());
     }
 
-    // Reasoning effort.
     let mut reasoning_effort: Option<String> = xai_option(xai_opts, "reasoningEffort").map(|v| {
         v.as_str()
             .map(std::string::ToString::to_string)
@@ -1406,8 +1369,6 @@ pub fn build_responses_request_body(
                 )),
             });
         } else {
-            // `none` is sent only where the model can disable reasoning; the
-            // other levels map to the closest effort the model supports.
             let mut effort_map: Vec<(ReasoningEffort, &str)> = Vec::new();
             if supports_none_reasoning_effort(model_id) {
                 effort_map.push((ReasoningEffort::None, "none"));
@@ -1430,10 +1391,8 @@ pub fn build_responses_request_body(
         }
     }
 
-    // Store option.
     let store = xai_option(xai_opts, "store").and_then(|v| v.as_bool());
 
-    // Include array.
     let mut include: Option<Vec<String>> = xai_option(xai_opts, "include").and_then(|v| {
         v.as_array().map(|arr| {
             arr.iter()
@@ -1455,13 +1414,11 @@ pub fn build_responses_request_body(
     let previous_response_id = xai_option(xai_opts, "previousResponseId")
         .and_then(|v| v.as_str().map(std::string::ToString::to_string));
 
-    // Logprobs.
     let logprobs = xai_option(xai_opts, "logprobs")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
     let top_logprobs = xai_option(xai_opts, "topLogprobs");
 
-    // Build body.
     let mut body = json!({ "model": model_id, "input": input });
 
     if stream {
@@ -1506,22 +1463,18 @@ pub fn build_responses_request_body(
         }
     }
 
-    // Store.
     if store == Some(false) {
         body["store"] = json!(false);
     }
 
-    // Include.
     if let Some(inc) = &include {
         body["include"] = json!(inc);
     }
 
-    // Previous response ID.
     if let Some(prev_id) = &previous_response_id {
         body["previous_response_id"] = json!(prev_id);
     }
 
-    // Response format.
     if let Some(ref rf) = options.response_format
         && let ResponseFormat::Json {
             schema,
@@ -1545,7 +1498,6 @@ pub fn build_responses_request_body(
         body["text"] = json!({ "format": format });
     }
 
-    // Tools.
     if let Some(tools) = &prepared.tools {
         body["tools"] = json!(tools);
     }
@@ -1559,8 +1511,6 @@ pub fn build_responses_request_body(
         provider_tool_names: prepared.provider_tool_names,
     })
 }
-
-// ── Tool name resolution helpers ─────────────────────────────────────────────
 
 /// Sub-tool names that map to web_search.
 pub const WEB_SEARCH_SUB_TOOLS: &[&str] =

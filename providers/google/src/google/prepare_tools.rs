@@ -26,7 +26,6 @@ pub fn prepare_tools(
     tools: &Option<Vec<FunctionTool>>,
     tool_choice: Option<&LanguageModelV4ToolChoice>,
 ) -> PreparedTools {
-    // Coerce empty arrays to None (matches TS `tools?.length ? tools : undefined`).
     let non_empty = tools.as_ref().filter(|&t| !t.is_empty());
 
     let Some(tools) = non_empty else {
@@ -93,6 +92,10 @@ pub struct PreparedToolsWithWarnings {
 /// `Tool::Provider` entries (`google.google_search`, `google.code_execution`,
 /// `google.url_context`, `google.google_maps`, `google.enterprise_web_search`,
 /// `google.file_search`) and the Gemini 3 combined function+provider shape.
+///
+/// Gemini's `NONE` mode only disables function calls. With
+/// `LanguageModelV4ToolChoice::None`, provider tools are omitted and function
+/// declarations remain available for past calls.
 #[must_use]
 pub fn prepare_all_tools(
     tools: Option<&[Tool]>,
@@ -102,10 +105,6 @@ pub fn prepare_all_tools(
     let caps = get_google_model_capabilities(model_id);
     let mut warnings: Vec<Warning> = Vec::new();
 
-    // `NONE` only disables function calling in the Google API. Provider tools
-    // must be omitted so they cannot execute server-side. Function
-    // declarations are kept for conversation history containing function
-    // calls.
     let tools = if tool_choice == Some(&LanguageModelV4ToolChoice::None) {
         tools.map(|tools| {
             tools
@@ -118,7 +117,6 @@ pub fn prepare_all_tools(
         tools.map(<[Tool]>::to_vec)
     };
 
-    // Coerce empty arrays to None (matches TS `tools?.length ? tools : undefined`).
     let Some(tools) = tools.as_deref().filter(|tools| !tools.is_empty()) else {
         return PreparedToolsWithWarnings::default();
     };
@@ -143,7 +141,6 @@ pub fn prepare_all_tools(
             push_provider_tool(tool, &caps, &mut google_tools, &mut warnings);
         }
 
-        // Gemini 3: keep function declarations alongside provider tools.
         if has_function_tools && caps.uses_gemini_3_features && !google_tools.is_empty() {
             let function_declarations: Vec<Value> = tools
                 .iter()
@@ -202,7 +199,6 @@ pub fn prepare_all_tools(
         };
     }
 
-    // Function-only path: delegate to the existing `prepare_tools`.
     let function_tools: Vec<FunctionTool> = tools
         .iter()
         .filter_map(|t| match t {

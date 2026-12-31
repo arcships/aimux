@@ -124,8 +124,6 @@ fn completed_event(output: Value, usage: Option<Value>) -> Value {
     json!({ "type": "response.completed", "response": response })
 }
 
-// ── gpt-image-2: direct endpoints ───────────────────────────────────────────
-
 #[tokio::test]
 async fn gpt_image_2_generate_posts_the_minimal_json_body() {
     let server = MockServer::start().await;
@@ -188,7 +186,6 @@ async fn gpt_image_2_edit_posts_json_images_not_multipart() {
     let mut options = ImageCallOptions::new("make it blue");
     options.files = Some(vec![
         png_file(),
-        // A partial media type is sniffed from the bytes.
         ImageFile::File {
             media_type: "image".to_string(),
             data: ImageFileData::Base64("/9j/4AAQSkZJRg==".to_string()),
@@ -307,8 +304,6 @@ async fn gpt_image_2_403_is_a_plain_api_error() {
     assert_eq!(detail.message, "no image access");
 }
 
-// ── input image validation ─────────────────────────────────────────────────
-
 #[tokio::test]
 async fn corrupt_input_images_are_rejected_before_sending() {
     for model_id in ["gpt-image-2", "gpt-image-2.5-flare"] {
@@ -387,8 +382,6 @@ async fn input_data_url_with_media_type_parameters_is_accepted() {
         .unwrap();
     let mut options = ImageCallOptions::new("make it blue");
     options.files = Some(vec![ImageFile::Url {
-        // Media type parameters before `;base64` are legal and the payload is
-        // forwarded normalized, without them.
         url: format!("data:image/png;charset=utf-8;base64,{PNG_B64}"),
     }]);
     model.do_generate(&options).await.expect("edit");
@@ -415,7 +408,6 @@ async fn input_data_url_scheme_is_case_insensitive() {
         .unwrap();
     let mut options = ImageCallOptions::new("make it blue");
     options.files = Some(vec![ImageFile::Url {
-        // An uppercase scheme must be treated as inline data, not downloaded.
         url: "DATA:IMAGE/PNG;BASE64,iVBORw0KGgo=".to_string(),
     }]);
     model.do_generate(&options).await.expect("edit");
@@ -428,12 +420,9 @@ async fn input_data_url_scheme_is_case_insensitive() {
     );
 }
 
-// ── gpt-image-2.5: Responses image_generation tool ─────────────────────────
-
 #[tokio::test]
 async fn gpt_image_2_5_generate_sends_the_tool_request_and_reads_the_item() {
     let server = MockServer::start().await;
-    // The final event's `output` is empty: the image is only in the item.
     mount_sse(
         &server,
         &[
@@ -494,7 +483,6 @@ async fn gpt_image_2_5_generate_sends_the_tool_request_and_reads_the_item() {
 #[tokio::test]
 async fn gpt_image_2_5_edit_sends_input_images_and_falls_back_to_the_output() {
     let server = MockServer::start().await;
-    // No `output_item.done` with a result: the completed output is used.
     mount_sse(
         &server,
         &[completed(json!([{
@@ -568,8 +556,6 @@ async fn gpt_image_2_5_reports_usage_from_the_completed_response() {
 #[tokio::test]
 async fn gpt_image_2_5_ignores_an_item_that_did_not_complete() {
     let server = MockServer::start().await;
-    // A `response.output_item.done` item that is still generating (or failed)
-    // must not be retained; the completed item in the final output is used.
     mount_sse(
         &server,
         &[

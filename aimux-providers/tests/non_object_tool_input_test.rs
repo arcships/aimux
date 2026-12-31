@@ -118,7 +118,6 @@ async fn openai_chat_sends_an_empty_object_for_non_object_input() {
     .unwrap()
     .chat("gpt-4o");
 
-    // Only the request is asserted.
     let _ = model.do_generate(&prompt()).await;
 
     assert_eq!(

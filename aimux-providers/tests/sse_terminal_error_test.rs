@@ -242,7 +242,6 @@ async fn invalid_utf8_terminates_openai_compatible_and_mistral_without_flushing(
         assert_terminal_decode_error(&parts);
     }
 
-    // OpenAI-compatible completion model must also terminate immediately without Finish.
     let comp_server = MockServer::start().await;
     let mut comp_body =
         b"data: {\"id\":\"cmpl-1\",\"choices\":[{\"index\":0,\"text\":\"hello\"}]}\n\n".to_vec();
@@ -290,7 +289,6 @@ async fn strict_stream_missing_finish_reason_is_unified_across_openai_style_chat
         ..CallOptions::new(vec![LanguageModelMessage::user_text("Hello")])
     };
 
-    // 1. Clean [DONE] with text and no finish_reason recovers to Interrupted on all 5 chat models.
     let done_server = MockServer::start().await;
     mount_sse(
         &done_server,
@@ -330,7 +328,6 @@ async fn strict_stream_missing_finish_reason_is_unified_across_openai_style_chat
         );
     }
 
-    // 2. Bare EOF without [DONE] fails on all 5 chat models.
     let eof_server = MockServer::start().await;
     mount_sse(
         &eof_server,
@@ -355,7 +352,6 @@ async fn strict_stream_missing_finish_reason_is_unified_across_openai_style_chat
         );
     }
 
-    // 3. Truncated trailing SSE frame fails specifically as mid-SSE-frame on all 5 chat models.
     let truncated_server = MockServer::start().await;
     mount_sse(
         &truncated_server,
@@ -380,7 +376,6 @@ async fn strict_stream_missing_finish_reason_is_unified_across_openai_style_chat
         );
     }
 
-    // 4. Tool call + [DONE] without finish_reason fails and drops the tool call on all 5 chat models.
     let tool_server = MockServer::start().await;
     let tool_body = concat!(
         "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1,",

@@ -57,13 +57,13 @@ async fn official_choice_requires_a_maximum_probability_and_accepts_ties() {
             "technical",
             false,
         ),
-        // ai@7.1.1 validate-decision.ts:241: 0.35 - 0.33 > 2 * 0.005 (not a rounded tie).
+        // ai@7.1.1 validate-decision.ts:241 (0.35 - 0.33 > 2 * 0.005)
         (
             json!({"billing":0.35,"technical":0.33,"sales":0.32}),
             "technical",
             false,
         ),
-        // ai@7.1.1 validate-decision.ts:241: 0.34 - 0.33 <= 2 * 0.005 (valid rounded tie).
+        // ai@7.1.1 validate-decision.ts:241 (0.34 - 0.33 <= 2 * 0.005)
         (
             json!({"billing":0.34,"technical":0.33,"sales":0.33}),
             "technical",
@@ -484,7 +484,6 @@ async fn systemone_boolean_requires_instructions_or_non_null_criteria_before_htt
     }
     assert!(server.received_requests().await.unwrap().is_empty());
 
-    // A non-null true or false criterion satisfies SystemOne when instructions is None.
     for criteria in [
         DecisionBooleanCriteria {
             true_: Some(Some("urgent".into())),
@@ -528,7 +527,10 @@ async fn systemone_boolean_requires_instructions_or_non_null_criteria_before_htt
         let body: Value = server.received_requests().await.unwrap()[0]
             .body_json()
             .unwrap();
-        assert!(body["questions"]["flag"].get("instructions").is_none());
+        assert!(
+            body["questions"]["flag"].get("instructions").is_none(),
+            "one non-null boolean criterion suffices without instructions"
+        );
     }
 }
 
@@ -679,7 +681,6 @@ async fn typesafe_images_upload_via_multipart_with_assets_and_reference_controls
     .unwrap();
     let model = provider.decision("jev-1.16.0");
 
-    // 1. Explicit reference already in JSON state stays native JSON + insertReference: false image
     let mut opts: DecisionCallOptions = serde_json::from_value(json!({
         "state": [
             { "type": "json", "value": { "photo": "[found]", "note": "wet box" } }
@@ -729,13 +730,13 @@ async fn typesafe_images_upload_via_multipart_with_assets_and_reference_controls
     assert!(raw_body.contains("Content-Type: image/png"));
     assert!(raw_body.contains("name=\"image-1\"; filename=\"image-1.jpeg\""));
     assert!(raw_body.contains("Content-Type: image/jpeg"));
-    // Extract the request.json JSON payload from the multipart body.
     let json_start = raw_body.find("{\"model\":").expect("request json part");
     let json_end = raw_body[json_start..].find("\r\n--").unwrap() + json_start;
     let payload: Value = serde_json::from_str(&raw_body[json_start..json_end]).unwrap();
     assert_eq!(
         payload["state"],
-        json!({ "photo": "[found]", "note": "wet box" })
+        json!({ "photo": "[found]", "note": "wet box" }),
+        "explicit image references must preserve the original JSON state"
     );
     assert_eq!(
         payload["assets"],
@@ -745,18 +746,13 @@ async fn typesafe_images_upload_via_multipart_with_assets_and_reference_controls
         })
     );
 
-    // 2. Reject invalid image options before HTTP
     for bad in [
-        // insertReference: false without explicit reference
         json!({ "typesafe": { "images": [{ "data": "iVBORw==", "mediaType": "image/png", "insertReference": false }] } }),
-        // duplicate reference
         json!({ "typesafe": { "images": [
             { "data": "iVBORw==", "mediaType": "image/png", "reference": "[dup]" },
             { "data": "/9j/4A==", "mediaType": "image/jpeg", "reference": "[dup]" }
         ] } }),
-        // blank reference
         json!({ "typesafe": { "images": [{ "data": "iVBORw==", "mediaType": "image/png", "reference": "  " }] } }),
-        // invalid longContext type
         json!({ "typesafe": { "longContext": "true" } }),
         json!({ "typesafe": { "longContext": null } }),
     ] {
@@ -768,7 +764,6 @@ async fn typesafe_images_upload_via_multipart_with_assets_and_reference_controls
         ));
     }
 
-    // Unsupported image media type -> UnsupportedFunctionality
     let mut bad_media = opts.clone();
     bad_media.provider_options = Some(
         serde_json::from_value(json!({
@@ -792,7 +787,7 @@ async fn typesafe_env_vars_prefer_typesafe_ai_and_fall_back_to_legacy_key() {
     impl EnvGuard {
         fn set(k: &'static str, v: Option<&str>) -> Self {
             let prev = std::env::var_os(k);
-            // SAFETY: serialized via #[serial].
+            // SAFETY: No other thread may access the process environment during this write.
             unsafe {
                 match v {
                     Some(val) => std::env::set_var(k, val),
@@ -804,7 +799,7 @@ async fn typesafe_env_vars_prefer_typesafe_ai_and_fall_back_to_legacy_key() {
     }
     impl Drop for EnvGuard {
         fn drop(&mut self) {
-            // SAFETY: serialized via #[serial].
+            // SAFETY: No other thread may access the process environment during this write.
             unsafe {
                 match &self.1 {
                     Some(val) => std::env::set_var(self.0, val),
@@ -836,7 +831,6 @@ async fn typesafe_env_vars_prefer_typesafe_ai_and_fall_back_to_legacy_key() {
         .await
         .unwrap();
 
-    // JevConfig::from_env picks TYPESAFE_AI_API_KEY + TYPESAFE_AI_BASE_URL first.
     let jev_cfg = JevConfig::from_env().unwrap();
     assert_eq!(jev_cfg.api_key, "primary-key");
     assert_eq!(
@@ -844,7 +838,6 @@ async fn typesafe_env_vars_prefer_typesafe_ai_and_fall_back_to_legacy_key() {
         format!("{}/custom/v1/systemone", server.uri())
     );
 
-    // Removing TYPESAFE_AI_API_KEY falls back to TYPESAFE_API_KEY.
     let _g4 = EnvGuard::set("TYPESAFE_AI_API_KEY", None);
     let fallback_cfg = JevConfig::from_env().unwrap();
     assert_eq!(fallback_cfg.api_key, "legacy-key");

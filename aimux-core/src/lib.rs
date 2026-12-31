@@ -53,7 +53,7 @@ pub mod prelude {
     pub use crate::composite::ChildModel;
     pub use crate::decide::{DecideOptions, DecideResult, DecideUsage, decide};
     pub use crate::embed::embed;
-    #[allow(deprecated)]
+    #[allow(deprecated, reason = "preserve the prelude export of generate_object")]
     pub use crate::generate::generate_object;
     pub use crate::generate::{
         GenerateObjectResponse, GenerateObjectResult, GenerateTextOptions, GenerateTextResult,
@@ -95,6 +95,5 @@ pub mod prelude {
     pub use crate::wrap_provider::wrap_provider;
 }
 
-// Root-level re-exports for convenience.
 pub use custom_provider::{CustomProvider, CustomProviderOptions, custom_provider};
 pub use provider_registry::{ProviderRegistry, ProviderRegistryOptions, create_provider_registry};

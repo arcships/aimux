@@ -15,8 +15,6 @@ use aimux_provider::error::AiMuxError;
 use aimux_provider::search_model::{SearchCallOptions, SearchModel};
 use aimux_search::searxng::{SearxngProvider, SearxngProviderSettings, create_searxng};
 
-// -- helpers -----------------------------------------------------------------
-
 /// A realistic SearXNG `/search` success response.
 fn search_body() -> Value {
     json!({
@@ -60,8 +58,6 @@ async fn mount_search_mock(server: &MockServer) {
         .await;
 }
 
-// -- result mapping ----------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_returns_correct_results() {
     let server = MockServer::start().await;
@@ -93,13 +89,9 @@ async fn do_search_returns_correct_results() {
     assert!(result.answer.is_none());
 }
 
-// -- URL + query params ------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_hits_correct_url_with_query_params() {
     let server = MockServer::start().await;
-    // The mock matches GET /search with format=json and q=rust language, so a
-    // wrong URL or missing param would fail to match.
     Mock::given(method("GET"))
         .and(path("/search"))
         .and(query_param("q", "rust language"))
@@ -126,19 +118,16 @@ async fn do_search_hits_correct_url_with_query_params() {
         "expected format=json in {query}"
     );
 
-    // SearXNG is unauthenticated — no Authorization header.
     assert!(
         requests[0].headers.get("authorization").is_none(),
         "searxng must not send an Authorization header"
     );
 }
 
-// -- error mapping -----------------------------------------------------------
-
 #[tokio::test]
 async fn status_403_maps_to_provider_error() {
     let server = MockServer::start().await;
-    // 403 typically means the json output format is not enabled.
+    // SearXNG can return HTTP 403 when JSON output is disabled.
     Mock::given(method("GET"))
         .and(path("/search"))
         .respond_with(ResponseTemplate::new(403).set_body_string("format not enabled"))
@@ -186,8 +175,6 @@ fn model_id_is_searxng_search() {
     assert_eq!(model.provider(), "searxng.search");
 }
 
-// -- instance URL from the environment ---------------------------------------
-
 /// Without `base_url`, the instance URL is `SEARXNG_URL`, read for each
 /// request: set, the request goes there; unset, the request fails with
 /// `LoadSetting` and nothing is sent.
@@ -200,16 +187,19 @@ async fn instance_url_comes_from_searxng_url_per_request() {
     let provider = create_searxng(SearxngProviderSettings::default()).unwrap();
     let model = provider.search_model();
 
+    // SAFETY: No other thread may access the process environment during this write.
     unsafe {
         std::env::set_var("SEARXNG_URL", server.uri());
     }
     let found = model.do_search(&opts("rust language")).await;
 
+    // SAFETY: No other thread may access the process environment during this write.
     unsafe {
         std::env::remove_var("SEARXNG_URL");
     }
     let missing = model.do_search(&opts("rust language")).await;
 
+    // SAFETY: No other thread may access the process environment during this write.
     unsafe {
         if let Some(value) = saved {
             std::env::set_var("SEARXNG_URL", value);

@@ -214,7 +214,6 @@ fn check_frame(media_type: &str, bytes: &[u8], which: &str) -> Result<(), AiMuxE
                 "MiniMax {which} must be 256 to 5760 px per side, got {width}x{height}"
             )));
         }
-        // 0.4 <= width / height <= 2.5, in integers.
         let (w, h) = (u64::from(width), u64::from(height));
         if 5 * w < 2 * h || 2 * w > 5 * h {
             return Err(AiMuxError::invalid_argument(format!(
@@ -254,8 +253,6 @@ fn build_body(
         ));
     }
 
-    // Frames: the first from `image` or `frameImages`, the last from
-    // `frameImages` or `providerOptions.minimax.lastFrame`.
     let frame = |kind: VideoFrameType| {
         options
             .frame_images
@@ -471,6 +468,7 @@ impl VideoModel for MiniMaxVideoModel {
 
     /// Query the task. A transient failure (429, 5xx, transport) stays
     /// retryable: querying creates nothing.
+    /// Completed tasks return a video URL for download without provider headers.
     async fn do_status(
         &self,
         operation: &Value,
@@ -543,7 +541,6 @@ impl VideoModel for MiniMaxVideoModel {
                 let mut provider_metadata = aimux_provider::shared::SharedProviderMetadata::new();
                 provider_metadata.insert(NAMESPACE.to_string(), metadata);
                 Ok(VideoOperationStatus::Completed(VideoResult {
-                    // Core downloads the URL without the provider headers.
                     videos: vec![VideoData::Url {
                         url: video_url,
                         media_type: "video/mp4".to_string(),
@@ -632,8 +629,10 @@ mod tests {
         assert!(err("MiniMax-H3", &VideoCallOptions::new("   ")).contains("1 to 7000"));
         let long = "猫".repeat(7001);
         assert!(err("MiniMax-H3", &VideoCallOptions::new(long)).contains("got 7001"));
-        // 7000 multi-byte characters are within the limit.
-        assert!(build_body("MiniMax-H3", &VideoCallOptions::new("猫".repeat(7000))).is_ok());
+        assert!(
+            build_body("MiniMax-H3", &VideoCallOptions::new("猫".repeat(7000))).is_ok(),
+            "the 7000-character limit applies to Unicode scalar values"
+        );
     }
 
     #[test]
@@ -729,12 +728,14 @@ mod tests {
             data: VideoFileData::Binary(vec![1]),
         });
         assert!(err("MiniMax-H3", &o).contains("must be an image"));
-        // An unreadable header (HEIC, say) is left to MiniMax.
         o.image = Some(VideoFile::File {
             media_type: "image/heic".into(),
             data: VideoFileData::Binary(vec![0; 64]),
         });
-        assert!(build_body("MiniMax-H3", &o).is_ok());
+        assert!(
+            build_body("MiniMax-H3", &o).is_ok(),
+            "MiniMax validates dimensions when the image header is unreadable"
+        );
     }
 
     #[test]

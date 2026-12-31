@@ -39,7 +39,7 @@ fn assert_json<T: Serialize + DeserializeOwned>(value: &T, wire: Value) -> T {
     serde_json::from_value(wire).unwrap()
 }
 
-// ── Bytes (#232 C33) ────────────────────────────────────────────────────────
+// #232 C33
 
 /// `ImagePart.image` and `FilePart.data` are `DataContent`
 /// (`provider-utils` `types/content-part.ts:42`, `:75`; `data-content.ts:4`):
@@ -65,7 +65,6 @@ fn prompt_bytes_are_base64_strings() {
     );
     assert_eq!(back, file);
 
-    // An array of numbers is not the AI SDK's JSON for bytes.
     assert!(
         serde_json::from_value::<UserContentPart>(
             json!({ "type": "image", "image": [1, 2], "mediaType": "image/png" })
@@ -91,7 +90,6 @@ fn file_bytes_are_one_base64_string() {
     );
     assert_eq!(back, binary);
 
-    // A base64 string is passed through verbatim, as upstream passes it on.
     let text = FileBytes::Base64("aGk".into());
     assert_eq!(serde_json::to_value(&text).unwrap(), json!("aGk"));
     assert_eq!(text, FileBytes::Binary(b"hi".to_vec()));
@@ -137,7 +135,7 @@ fn model_result_bytes_are_base64_strings() {
     ));
 }
 
-// ── null and undefined (#232 C34) ───────────────────────────────────────────
+// #232 C34
 
 /// `unknown` fields keep `null` apart from a missing value, as the AI SDK's
 /// JSON does (`undefined` is omitted, `null` is kept): response and request
@@ -184,7 +182,7 @@ fn unknown_fields_keep_null_apart_from_missing() {
     ));
 }
 
-// ── File parts (#232 C35) ───────────────────────────────────────────────────
+// #232 C35
 
 /// `FilePart` (`provider-utils` `types/content-part.ts:62-102`) has one tag,
 /// `file`; its `data` is a tagged `FileData` (`types/file-data.ts:44-48`) or a
@@ -229,7 +227,6 @@ fn file_parts_are_the_ai_sdk_file_part() {
         );
     }
 
-    // The constructors write the tagged form the AI SDK documents.
     assert_eq!(
         serde_json::to_value(UserContentPart::file_base64("aGk=", "text/plain")).unwrap(),
         json!({ "type": "file", "data": { "type": "data", "data": "aGk=" }, "mediaType": "text/plain" })
@@ -267,10 +264,9 @@ fn file_part_data_converts_as_the_ai_sdk_does() {
         data: FileBytes::Base64(text.into()),
     };
 
-    // A string that is not a URL is base64 (`:125-130`).
+    // file-part-data.ts:125-130
     assert_eq!(convert(json!("aGk=")).unwrap(), (data("aGk="), None));
-    // A URL string is a URL; parsing changes it, so the text is kept as
-    // `originalUrl` (`:50-58`).
+    // file-part-data.ts:50-58
     assert_eq!(
         convert(json!("https://example.com/a.pdf")).unwrap(),
         (
@@ -291,8 +287,7 @@ fn file_part_data_converts_as_the_ai_sdk_does() {
             None
         )
     );
-    // A `data:` URL, bare or tagged, is inline data with its media type
-    // (`:31-41`, `split-data-url.ts`).
+    // file-part-data.ts:31-41
     for wire in [
         json!("data:image/png;base64,iVBORw=="),
         json!({ "type": "url", "url": "data:image/png;base64,iVBORw==" }),
@@ -303,9 +298,9 @@ fn file_part_data_converts_as_the_ai_sdk_does() {
         );
     }
     assert!(convert(json!("data:image/png;base64")).is_err());
-    // A `data:` URL is not inline data (`:94-104`).
+    // file-part-data.ts:94-104
     assert!(convert(json!({ "type": "data", "data": "data:image/png;base64,iVBORw==" })).is_err());
-    // A bare provider reference is a reference (`:133-138`).
+    // file-part-data.ts:133-138
     assert_eq!(
         convert(json!({ "openai": "file-abc" })).unwrap(),
         (
@@ -318,7 +313,6 @@ fn file_part_data_converts_as_the_ai_sdk_does() {
         )
     );
 
-    // In the prompt, the data URL's media type wins over the part's.
     let prompt = convert_to_language_model_prompt(
         &[ModelMessage::user_parts(vec![UserContentPart::File {
             data: FilePartData::String("data:image/png;base64,iVBORw==".into()),
@@ -338,7 +332,7 @@ fn file_part_data_converts_as_the_ai_sdk_does() {
     );
 }
 
-// ── Generated files (#232 C46) ──────────────────────────────────────────────
+// #232 C46
 
 /// `GeneratedFile` (`ai` `generate-text/generated-file.ts:10-32`) is
 /// `{ base64, mediaType, providerMetadata? }` in the JSON, never tagged
@@ -417,7 +411,7 @@ fn generated_files_are_base64_and_media_type() {
     );
 }
 
-// ── Timestamps (#232 C48) ────────────────────────────────────────────────────
+// #232 C48
 
 /// Response timestamps are a `Date` (`provider` `language-model-v4-response-metadata.ts:10`,
 /// `ai` `types/language-model-response-metadata.ts:22`, and the image,
@@ -448,7 +442,6 @@ fn timestamps_are_iso_strings() {
         json!({ "timestamp": "2025-03-06T13:50:19.000Z" }),
     );
 
-    // Reading is `new Date(text).toISOString()` for an RFC 3339 date-time.
     let read: ResponseInfo =
         serde_json::from_value(json!({ "timestamp": "2025-03-06T21:50:19.5+08:00" })).unwrap();
     assert_eq!(
@@ -469,7 +462,7 @@ fn timestamps_are_iso_strings() {
     }
 }
 
-// ── Text stream deltas (#229 B9) ─────────────────────────────────────────────
+// #229 B9
 
 /// The text stream's `text-delta` and `reasoning-delta` carry `text`
 /// (`ai` `generate-text/stream-text-result.ts:435-440`, `:466-471`), copied
@@ -506,7 +499,7 @@ fn text_stream_deltas_are_text() {
     );
 }
 
-// ── Standalone type tags (#229 NP2-7) ───────────────────────────────────────
+// #229 NP2-7
 
 /// Outside `content`, a tool call is the AI SDK's `TypedToolCall`, tagged
 /// `{type: 'tool-call', ...}` (`generate-text/tool-call.ts:8-14`), and a
@@ -539,7 +532,6 @@ fn standalone_tool_calls_and_sources_are_tagged() {
         "mediaType": "application/pdf",
         "title": "Doc",
     });
-    // A one-step result whose content holds the call and the sources.
     let step = StepResult {
         call_id: "call".into(),
         step_number: 0,
@@ -576,14 +568,12 @@ fn standalone_tool_calls_and_sources_are_tagged() {
     assert_eq!(generated.tool_calls().len(), 1);
     assert_eq!(generated.sources().len(), 2);
 
-    // An approval request's call is tagged, standalone and in `content`.
     assert_json_back::<ToolApprovalRequestOutput>(json!({ "approvalId": "a1", "toolCall": call }));
     assert_json_back::<ContentPart>(json!({
         "type": "tool-approval-request",
         "approvalId": "a1",
         "toolCall": call,
     }));
-    // In `content` the union writes a tool call's tag, once.
     let part = assert_json_back::<ContentPart>(call.clone());
     assert_eq!(
         serde_json::to_string(&part)
@@ -593,8 +583,6 @@ fn standalone_tool_calls_and_sources_are_tagged() {
         1
     );
 
-    // JSON written before the tag still reads, and gains it; another tag is
-    // rejected.
     let untagged = json!({ "toolCallId": "call-1", "toolName": "weather", "input": {} });
     let read: ToolApprovalRequestOutput =
         serde_json::from_value(json!({ "approvalId": "a1", "toolCall": untagged })).unwrap();
@@ -823,8 +811,6 @@ fn decisions_are_the_ai_sdk_json() {
     );
 }
 
-// ── Unknown types ───────────────────────────────────────────────────────────
-
 /// Every tagged union of the public JSON rejects an unknown `type` (or
 /// `role`) with an error that names it, never as empty content (RFC-0042
 /// §7.2, `rfc/0042-v4-type-boundaries.md:211`).
@@ -880,7 +866,6 @@ fn untagged_wrappers_keep_the_unknown_type_error() {
             error.contains(&format!("unknown variant `{tag}`")),
             "{error}"
         );
-        // The same inside a prompt.
         let error = decode_error::<ModelPrompt>(json!([{ "role": "user", "content": [
             { "type": "file", "data": data, "mediaType": "application/pdf" }
         ] }]));
@@ -894,8 +879,6 @@ fn untagged_wrappers_keep_the_unknown_type_error() {
     );
     assert!(error.contains("unknown variant `reference`"), "{error}");
 
-    // A bare `{ provider: id }` map is still a reference and a string still a
-    // string (`file_part_data_converts_as_the_ai_sdk_does` covers the rest).
     assert!(matches!(
         serde_json::from_value::<FilePartData>(json!({ "openai": "file-abc" })).unwrap(),
         FilePartData::Reference(_)
@@ -904,15 +887,12 @@ fn untagged_wrappers_keep_the_unknown_type_error() {
         serde_json::from_value::<FilePartData>(json!("aGk=")).unwrap(),
         FilePartData::String(_)
     ));
-    // Neither a string nor an array says what was expected.
     let error = decode_error::<ModelPrompt>(json!(42));
     assert!(
         error.contains("expected a prompt string or an array of messages"),
         "{error}"
     );
 }
-
-// ── Request configuration ───────────────────────────────────────────────────
 
 /// The message of a value that must not decode.
 fn decode_error<T: DeserializeOwned>(wire: Value) -> String {
@@ -958,8 +938,6 @@ fn request_options_reject_unknown_keys() {
         assert!(error.contains(&format!("unknown field `{key}`")), "{error}");
     }
 
-    // The other operations' options, the nested settings objects and the MoA
-    // config. The unknown key is reported before any missing field.
     for (error, key) in [
         (
             decode_error::<TimeoutConfiguration>(json!({ "first_chunk_ms": 1 })),
@@ -1009,8 +987,6 @@ fn request_options_reject_unknown_keys() {
         assert!(error.contains(&format!("unknown field `{key}`")), "{error}");
     }
 
-    // `CallOptions` stays lenient: a recording holds the call options and
-    // the operation settings in one object, and replay reads both from it.
     let call: CallOptions = serde_json::from_value(json!({
         "prompt": [],
         "temperature": 0.5,
@@ -1018,7 +994,7 @@ fn request_options_reject_unknown_keys() {
         "timeout": { "totalMs": 5 },
         "sessionId": "s",
     }))
-    .unwrap();
+    .expect("replay reads CallOptions and operation settings from the same recorded object");
     assert_eq!(call.temperature, Some(0.5));
 }
 

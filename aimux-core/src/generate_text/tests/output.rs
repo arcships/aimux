@@ -51,7 +51,6 @@ fn object_output_parses_and_validates() {
             if message.starts_with("No object generated: response did not match schema.")),
         "{error:?}"
     );
-    // `NoObjectGeneratedError.cause` is the `TypeValidationError`.
     assert!(
         matches!(&error, AiMuxError::InvalidResponseData {
             cause: Some(ErrorCause::AiMux(cause)), ..

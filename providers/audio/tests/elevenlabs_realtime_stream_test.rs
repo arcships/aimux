@@ -47,8 +47,6 @@ fn test_provider(
     .expect("valid settings")
 }
 
-// ── helpers ─────────────────────────────────────────────────────────────────
-
 #[derive(Clone)]
 struct Captured {
     uri: Arc<Mutex<Option<String>>>,
@@ -103,14 +101,12 @@ async fn serve(
         .expect("ws handshake");
     let mut ws = ws;
 
-    // session_started first — the client holds audio until this arrives.
     ws.send(Message::Text(
         r#"{"message_type":"session_started","session_id":"s-1","sample_rate":24000}"#.into(),
     ))
     .await
     .unwrap();
 
-    // Audio frames until the committing one.
     loop {
         let Some(Ok(Message::Text(text))) = ws.next().await else {
             return;
@@ -189,8 +185,6 @@ async fn collect(
     out
 }
 
-// ── tests ───────────────────────────────────────────────────────────────────
-
 /// Happy path: URL/config on the query string, audio as base64 JSON with the
 /// commit flag on the LAST chunk, partial/final/finish parts, close(1000).
 #[tokio::test]
@@ -232,7 +226,6 @@ async fn stream_realtime_happy_path() {
         .expect("do_stream should connect");
     let parts = collect(result).await;
 
-    // Config travels on the URL, not a session message (wire fact).
     let uri = captured.uri();
     assert!(
         uri.starts_with("/v1/speech-to-text/realtime?"),
@@ -247,7 +240,6 @@ async fn stream_realtime_happy_path() {
         "xi-api-key header must ride the WS handshake"
     );
 
-    // Hold-one-chunk pipeline: exactly two frames, commit on the last.
     assert_eq!(
         captured.chunks(),
         vec![
@@ -291,7 +283,7 @@ async fn stream_empty_audio_commits_empty_chunk() {
             ))
             .await
             .unwrap();
-            let _ = ws.next().await; // close
+            let _ = ws.next().await;
         })
     })
     .await;
@@ -348,7 +340,6 @@ async fn stream_error_classification() {
             .await
             .unwrap();
         let parts = collect(result).await;
-        // StreamStart precedes the error (session_started arrives first).
         let error_part = parts.iter().find_map(|p| match p {
             Err(e) => Some(e.clone()),
             Ok(_) => None,
@@ -380,7 +371,6 @@ async fn stream_error_classification() {
 async fn stream_silent_server_finishes_via_settle_window() {
     let (base_url, _captured) = start(|ws| {
         Box::pin(async move {
-            // Silence: hold the socket open, never answer the commit.
             let _ = ws.next().await;
         })
     })
@@ -413,8 +403,6 @@ async fn stream_silent_server_finishes_via_settle_window() {
 async fn stream_abort_mid_session() {
     let (base_url, _captured) = start(|ws| {
         Box::pin(async move {
-            // Drain client messages without acting; the abort is what ends
-            // the session.
             while let Some(_msg) = ws.next().await {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
@@ -433,9 +421,6 @@ async fn stream_abort_mid_session() {
         .await
         .unwrap();
 
-    // Arm the abort only once the session is up: a timer started before
-    // `do_stream` can fire during the connect on a slow runner, and then the
-    // abort is no longer mid-session.
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(100)).await;
         abort.abort();
@@ -445,7 +430,7 @@ async fn stream_abort_mid_session() {
         parts
             .iter()
             .any(|p| matches!(p, Err(AiMuxError::Aborted(_)))),
-        "expected Aborted in {parts:?}"
+        "expected cancellation after the WebSocket connected, got {parts:?}"
     );
 }
 

@@ -1,4 +1,6 @@
 //! RFC-0049/0050: direct Rust timing and allocation counts on fixed in-memory HTTP.
+//! ID scenarios compare owned and borrowed IDs without SSE decoding.
+//! Allocation samples include runtime work and result destruction. Timing excludes counting.
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;
 use std::sync::Arc;
@@ -122,7 +124,6 @@ fn options(tool_count: usize) -> GenerateTextOptions {
             }})
         })
         .collect::<Vec<_>>();
-    // Keep the fixture source identical across the Vec and Arc options types.
     serde_json::from_value(if tools.is_empty() {
         json!({"maxRetries": 0})
     } else {
@@ -222,8 +223,6 @@ fn main() {
                 black_box(call);
                 return;
             }
-            // Isolate constant-ID ownership from SSE decoding and stream
-            // scheduling. The control runs the same number of borrowed IDs.
             if matches!(scenario, "id-control" | "id-text" | "id-reasoning") {
                 let id = if scenario == "id-reasoning" { "reasoning-0" } else { "0" };
                 for _ in 0..STEADY_DELTAS {
@@ -308,8 +307,6 @@ fn main() {
             tokio::time::timeout(OP_TIMEOUT, run()).await.unwrap();
         }
         let mut nanoseconds = Vec::with_capacity(samples);
-        // The timer pass does not increment counters. The separate allocation
-        // pass includes the current-thread runtime's pump and result teardown.
         for _ in 0..samples {
             let start = Instant::now();
             tokio::time::timeout(OP_TIMEOUT, run()).await.unwrap();

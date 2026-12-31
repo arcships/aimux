@@ -30,6 +30,9 @@ const DEFAULT_VOICE: &str = "Kore";
 const DEFAULT_SAMPLE_RATE: u32 = 24000;
 
 /// A Google Gemini speech (TTS) model.
+///
+/// Gemini 2.5 and 3.1 use prompt instructions. Other model IDs use structured
+/// speech. A multi-speaker configuration overrides the single voice.
 pub struct GoogleSpeechModel {
     model_id: String,
     config: EndpointConfig,
@@ -71,13 +74,9 @@ impl GoogleSpeechModel {
         let text = options.text.as_str();
         let instructions = options.instructions.as_deref();
 
-        // Vertex reads `googleVertex`/`vertex` (then `google`); every other
-        // Google provider reads `google`. The constructor decides.
         let raw = self.namespace.read(options.provider_options.as_ref());
         let google = parse_options(self.namespace, options.provider_options.as_ref())?;
 
-        // Older Gemini families require prompt-based directions. Default newer
-        // and custom model IDs to structured speech.
         let structured =
             !self.model_id.starts_with("gemini-2.5-") && !self.model_id.starts_with("gemini-3.1-");
 
@@ -99,15 +98,12 @@ impl GoogleSpeechModel {
             ));
         }
 
-        // Multi-speaker (provider option) takes precedence over the single voice.
         let multi = google.multi_speaker_voice_config.as_ref();
         let speech_config = match multi {
             Some(multi) => json!({"multiSpeakerVoiceConfig": multi}),
             None => json!({"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}),
         };
 
-        // Older models expect directions in the prompt. Prepending them to a
-        // labelled multi-speaker transcript would break speaker parsing.
         let mut prompt_text = text.to_owned();
         if let Some(instructions) = instructions
             && !structured
@@ -270,8 +266,6 @@ impl SpeechModel for GoogleSpeechModel {
         .await?;
 
         let usage_metadata = response.value.usage_metadata;
-        // `generate_speech` returns one audio result and Gemini returns one
-        // inline audio part per request: take the first inline part with data.
         let inline = response
             .value
             .candidates
@@ -309,8 +303,7 @@ impl SpeechModel for GoogleSpeechModel {
             })
             .unwrap_or(DEFAULT_SAMPLE_RATE);
 
-        // Older models return PCM, which needs a container for default WAV
-        // output. Gemini 3.8 returns WAV itself; another header would corrupt it.
+        // Gemini 3.8 returns WAV with its header already present.
         let is_pcm = regex::Regex::new(r"(?i)^audio/(?:l16|pcm)(?:;|$)")
             .expect("static pattern")
             .is_match(mime_type.as_deref().unwrap_or(""))

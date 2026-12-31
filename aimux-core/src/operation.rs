@@ -82,9 +82,6 @@ mod tests {
 
     #[test]
     fn the_settings_serialize_as_the_call_options_fields_did() {
-        // The recorded input keeps the keys it had when the three settings
-        // were `CallOptions` fields: `maxRetries`, `timeout` and `sessionId`,
-        // each only when set.
         let json = serde_json::to_value(OperationSettings::default()).unwrap();
         assert_eq!(json, serde_json::json!({}));
         let back: OperationSettings = serde_json::from_value(serde_json::json!({

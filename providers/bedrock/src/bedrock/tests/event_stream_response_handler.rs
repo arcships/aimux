@@ -88,10 +88,6 @@ fn chunk_frame(body: &str) -> Vec<u8> {
 mod create_event_source_response_handler {
     use super::*;
 
-    // Not ported (ts-only): "throws EmptyResponseBodyError when response body
-    // is null". A `FetchResponse` always has a body stream (an empty one for
-    // no content); there is no null body to reject.
-
     /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-event-stream-response-handler.test.ts › createEventSourceResponseHandler › successfully processes valid event stream data
     ///
     /// The `rawValue` of the parse result is the `raw` part. aimux has no
@@ -137,11 +133,6 @@ mod create_event_source_response_handler {
             "{parts:?}"
         );
     }
-
-    // Not ported (sub-feature): "handles schema validation failures". The
-    // response handler takes no chunk schema (upstream's `chunkSchema`
-    // parameter): the chat stream reads the event payloads leniently, so a
-    // payload that does not match a schema is not reported.
 
     /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-event-stream-response-handler.test.ts › createEventSourceResponseHandler › surfaces event stream decoding failures
     ///

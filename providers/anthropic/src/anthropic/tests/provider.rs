@@ -19,22 +19,6 @@ mod anthropic_provider_custom_provider_name {
     }
 }
 
-// ── Older ports (previously `tests/anthropic_factory_test.rs`) ──
-//
-// `create_anthropic` against the recorded AI SDK behavior.
-//
-// `fixtures/aisdk/anthropic/*.json` hold what `@ai-sdk/anthropic`'s
-// `createAnthropic` sent over a mocked fetch for a fixed input: URL, headers,
-// body and the model's `provider` string. Each fixture is replayed here
-// through an injected [`Fetch`] (the factory's `fetch` setting), so the test
-// also proves the transport is the one the settings name. The expected
-// request comes from the fixture; the inputs are rebuilt from the fixture's
-// recorded `sdk.input`.
-//
-// The recorded `x-api-key` is redacted, so the key the case used is
-// substituted back. The user-agent aimux sends is checked against the
-// recorded one (package and provider-utils parts).
-
 mod older_factory {
 
     use crate::anthropic::{AnthropicProviderSettings, create_anthropic};
@@ -57,8 +41,6 @@ mod older_factory {
     use std::collections::{BTreeMap, VecDeque};
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
-
-    // ── injected transport ───────────────────────────────────────────────────────
 
     const KEY: &str = "sk-test-fixture";
 
@@ -156,8 +138,6 @@ mod older_factory {
         }
     }
 
-    // ── fixtures ─────────────────────────────────────────────────────────────────
-
     /// Every fixture under `fixtures/aisdk/anthropic/`; the directory listing is
     /// compared to this so a new fixture cannot go unreplayed.
     const FIXTURES: [&str; 5] = [
@@ -238,10 +218,6 @@ mod older_factory {
                 .iter()
                 .map(|(k, v)| (k.to_ascii_lowercase(), v.as_str().unwrap().to_string()))
                 .collect();
-            // The user-agent is checked against the recording, not overwritten:
-            // aimux sends `ai-sdk-anthropic/<v> ai-sdk-provider-utils/<v>`; every
-            // recording carries the same provider-utils part, and a provider-layer
-            // recording (not made through `ai`) starts with the same package part.
             let recorded_ua = expected.remove("user-agent").expect("recorded user-agent");
             let mut sent_headers = seen.headers.clone();
             let sent_ua = sent_headers.remove("user-agent").expect("sent user-agent");
@@ -420,9 +396,8 @@ mod older_factory {
             "{}: output tokens",
             fixture.name
         );
-        // The recorded `result.usage` is ai@7.1.1's totalUsage, the sum over
-        // the steps (`types/usage.ts`): both detail objects present, `{}` when
-        // empty, and `raw` preserved for a single-step sum.
+        // `ai@7.1.1` preserves raw usage for a single step and includes empty detail objects
+        // (types/usage.ts).
         assert_eq!(
             usage_json(&result.usage),
             recorded["usage"],
@@ -445,9 +420,6 @@ mod older_factory {
             "{}: raw finish",
             fixture.name
         );
-        // The result-level providerMetadata: the raw usage, stop sequence,
-        // iterations, container and context management, under the canonical key
-        // and the provider's own.
         assert_eq!(
             serde_json::to_value(&result.provider_metadata).unwrap(),
             recorded["providerMetadata"],
@@ -455,8 +427,6 @@ mod older_factory {
             fixture.name
         );
     }
-
-    // ── the fixtures ─────────────────────────────────────────────────────────────
 
     #[test]
     fn every_fixture_is_replayed() {
@@ -508,7 +478,6 @@ mod older_factory {
     #[serial_test::serial]
     async fn messages_provider_options_use_the_canonical_namespace() {
         let (_, _, result) = replay_generate("messages-provider-options").await;
-        // The reasoning block carries its signature under the canonical key.
         let reasoning = result
             .content
             .iter()
@@ -565,14 +534,11 @@ mod older_factory {
         })
         .unwrap();
         let model = provider.messages(fixture.model_id());
-        // The name is the provider string verbatim, with no `.messages` added.
         assert_eq!(model.provider(), "myproxy");
         assert_eq!(model.provider(), fixture.provider_string());
 
         let result = model.do_generate(&fixture.call_options()).await.unwrap();
 
-        // The name changes identity and the options namespace, never the URL; the
-        // recorded body carries the `myproxy` user id, not the `anthropic` one.
         fixture.assert_request(&mock.seen()[0]);
         assert_generate_result(&fixture, &result);
         assert_eq!(
@@ -643,8 +609,7 @@ mod older_factory {
                 )
             })
             .unwrap();
-        // The chunk that does not parse is an error part, and the stream goes on
-        // (anthropic-language-model.ts:1960-1963).
+        // Invalid JSON is recoverable (anthropic-language-model.ts:1960-1963).
         assert!(
             matches!(
                 &items[not_json + 1],
@@ -657,7 +622,6 @@ mod older_factory {
             .iter()
             .position(|item| matches!(item, Ok(StreamPart::TextDelta { .. })))
             .unwrap();
-        // The chunk a delta was made from is the last raw part before it.
         let source = items[..first_delta]
             .iter()
             .rev()
@@ -705,8 +669,6 @@ mod older_factory {
             .collect()
             .await;
 
-        // The recording's user-agent names the provider package; the stream case
-        // is checked like the others.
         assert!(
             fixture.json["request"]["headers"]["user-agent"]
                 .as_str()
@@ -735,7 +697,6 @@ mod older_factory {
             _ => None,
         });
         let (reason, usage, metadata) = finish.expect("a finish part");
-        // `message_start`'s usage updated by `message_delta`'s.
         let finish_step = fixture.json["result"]["parts"]
             .as_array()
             .and_then(|parts| parts.iter().find(|p| p["type"] == "finish-step"))
@@ -751,20 +712,6 @@ mod older_factory {
         assert_eq!(usage.output_tokens.total, Some(2));
     }
 }
-
-// ── Older ports (previously `tests/anthropic_remaining_test.rs`) ──
-//
-// Remaining Anthropic provider tests — ported from the TS SDK suite.
-//
-// Sources:
-//
-// - `anthropic-provider.test.ts` — provider configuration (baseURL, auth,
-//   custom provider name, `supportedUrls`).
-// - `anthropic-unknown-model-max-output-tokens.test.ts` — unknown-model
-//   `max_tokens` defaulting + compatibility warning.
-// - `sanitize-json-schema.test.ts` — JSON Schema sanitization.
-// - `anthropic-language-model.test.ts` → `mid-conversation tool changes`
-//   describe block.
 
 mod older_remaining {
     use super::super::remaining_support::*;

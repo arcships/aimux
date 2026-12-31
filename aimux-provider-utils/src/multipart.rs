@@ -207,7 +207,6 @@ mod tests {
 
     #[test]
     fn text_rejects_malicious_name() {
-        // A double-quote would break out of the quoted-string.
         let mut form = MultipartForm::new();
         let err = form.text("evil\"", "value").unwrap_err();
         assert!(
@@ -216,12 +215,10 @@ mod tests {
         );
         assert!(err.to_string().contains("multipart name"));
 
-        // CRLF would inject a new header line.
         let mut form = MultipartForm::new();
         let err = form.text("evil\r\nX-Injected: yes", "value").unwrap_err();
         assert!(matches!(err, AiMuxError::InvalidArgument { .. }));
 
-        // Nothing should have been appended after a rejected field.
         let mut form = MultipartForm::new();
         let _ = form.text("evil\r\n", "value");
         assert!(
@@ -232,7 +229,6 @@ mod tests {
 
     #[test]
     fn file_rejects_malicious_filename_and_media_type() {
-        // Malicious filename (quote injection).
         let mut form = MultipartForm::new();
         let err = form
             .file("file", "evil\".wav", "audio/wav", b"data")
@@ -240,14 +236,12 @@ mod tests {
         assert!(matches!(err, AiMuxError::InvalidArgument { .. }));
         assert!(err.to_string().contains("multipart filename"));
 
-        // Malicious filename (CRLF injection).
         let mut form = MultipartForm::new();
         let err = form
             .file("file", "evil\r\nX-Injected: yes", "audio/wav", b"data")
             .unwrap_err();
         assert!(matches!(err, AiMuxError::InvalidArgument { .. }));
 
-        // Malicious media type (CRLF injection / header splitting).
         let mut form = MultipartForm::new();
         let err = form
             .file("file", "audio.wav", "audio/wav\r\nX-Injected: yes", b"data")
@@ -255,7 +249,6 @@ mod tests {
         assert!(matches!(err, AiMuxError::InvalidArgument { .. }));
         assert!(err.to_string().contains("multipart media_type"));
 
-        // Malicious name is rejected before any bytes are appended.
         let mut form = MultipartForm::new();
         let _ = form.file("evil\"", "audio.wav", "audio/wav", b"data");
         assert!(
@@ -279,7 +272,6 @@ mod tests {
         assert!(body.contains("filename=\"audio.wav\""));
         assert!(body.contains("Content-Type: audio/wav"));
         assert!(body.contains("diarize"));
-        // No injected headers.
         assert!(!body.contains("X-Injected"));
     }
 }

@@ -1370,12 +1370,12 @@ mod provider_specific_metadata_merging {
             json!([
                 {
                     "role": "user",
-                    "priority": "high", // hoisted from message-level providerOptions
+                    "priority": "high",
                     "content": [
                         {
                             "type": "text",
                             "text": "Hello from part 1",
-                            "sentiment": "positive", // hoisted from part-level openaiCompatible
+                            "sentiment": "positive",
                         },
                         {
                             "type": "image_url",
@@ -1403,7 +1403,6 @@ mod provider_specific_metadata_merging {
             },
         ])));
 
-        // Because there are multiple text parts, the converter won't flatten them
         assert_eq!(
             result,
             json!([
@@ -1483,7 +1482,6 @@ mod provider_specific_metadata_merging {
             {
                 "role": "tool",
                 "providerOptions": {
-                    // this just gets omitted as we prioritize content-level metadata
                     "openaiCompatible": { "responseTier": "detailed" },
                 },
                 "content": [
@@ -1545,7 +1543,6 @@ mod provider_specific_metadata_merging {
                     },
                     {
                         "type": "file",
-                        // Buffer.from([9, 8, 7, 6]).toString('base64')
                         "data": { "type": "data", "data": "CQgHBg==" },
                         "mediaType": "image/png",
                         "providerOptions": {
@@ -1650,7 +1647,7 @@ mod provider_specific_metadata_merging {
                         "input": { "num": 42 },
                         "providerOptions": {
                             "openaiCompatible": {
-                                "cacheControl": { "type": "ephemeral" }, // overwrites top-level
+                                "cacheControl": { "type": "ephemeral" },
                                 "sharedKey": "toolLevel",
                             },
                         },
@@ -1934,7 +1931,6 @@ mod google_gemini_thought_signatures_open_ai_compatibility {
             },
         ])));
 
-        // Verify both signatures are preserved
         assert_eq!(
             result[1],
             json!({
@@ -2005,7 +2001,6 @@ mod google_gemini_thought_signatures_open_ai_compatibility {
                         "toolCallId": "function-call-london",
                         "toolName": "get_current_temperature",
                         "input": { "location": "London" },
-                        // No signature on parallel function call
                     },
                 ],
             },
@@ -2038,7 +2033,6 @@ mod google_gemini_thought_signatures_open_ai_compatibility {
                                 "name": "get_current_temperature",
                                 "arguments": stringify(&json!({ "location": "London" })),
                             },
-                            // No extra_content for second parallel call
                         },
                     ],
                 },

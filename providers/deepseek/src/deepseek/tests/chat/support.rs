@@ -418,7 +418,6 @@ pub(super) fn prefix_prompt(prefix_options: Value) -> LanguageModelPrompt {
     ]
 }
 
-// Upstream emits provider error envelopes as error parts, including the first event.
 pub(super) async fn stream_error(data: &Value) -> aimux_provider::error::ApiCallError {
     let server = sse_server(vec![data_event(data)]).await;
     let result = chat(&server, "deepseek-chat")

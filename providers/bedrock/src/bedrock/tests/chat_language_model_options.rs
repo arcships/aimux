@@ -63,7 +63,6 @@ mod amazon_bedrock_language_model_chat_options {
                 let result = safe_parse(json!({ "serviceTier": value }));
 
                 let body = result.unwrap_or_else(|error| panic!("{value}: {error}"));
-                // `result.data.serviceTier` is what the body carries.
                 assert_eq!(body["serviceTier"]["type"], json!(value));
             }
         }

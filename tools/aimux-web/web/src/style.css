@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "markstream-vue/index.css";
 
-/* ── shadcn-style tokens (dark first — dev tool) ─────────────────────────── */
 :root {
   --background: #09090b;
   --foreground: #fafafa;
@@ -67,7 +66,6 @@
   }
 }
 
-/* thin scrollbars for the dev-tool feel */
 *::-webkit-scrollbar {
   width: 8px;
   height: 8px;

@@ -22,7 +22,7 @@ use aimux_provider_utils::{
 use aimux_providers::preset;
 use aimux_providers::{PresetSettings, create_provider};
 
-// ── injected transport ───────────────────────────────────────────────────────
+const DISCARD_BASE_URL: &str = "http://127.0.0.1:9/v1";
 
 /// One request as the transport saw it.
 #[derive(Clone, Debug)]
@@ -118,8 +118,6 @@ impl Drop for EnvVar {
     }
 }
 
-// ── helpers ──────────────────────────────────────────────────────────────────
-
 fn chat_ok() -> Vec<u8> {
     serde_json::to_vec(&json!({
         "id": "chatcmpl-1", "object": "chat.completion", "created": 1, "model": "m",
@@ -168,7 +166,6 @@ fn every_registry_row_loads_and_creates_without_environment() {
 #[serial]
 async fn kunavo_uses_its_default_chat_url_and_api_key_variable() {
     let _key = EnvVar::set("KUNAVO_API_KEY", Some("test-key"));
-    // Reuse the shared Chat Completions recording with the preset's real URL.
     let recording: serde_json::Value = serde_json::from_str(include_str!(
         "cassettes/openai/completions_api_raw_response_text_matches_normalized_choice_text.json"
     ))
@@ -195,8 +192,7 @@ async fn kunavo_uses_its_default_chat_url_and_api_key_variable() {
 #[tokio::test]
 #[serial]
 async fn rapid_mlx_is_keyless_on_port_8000_and_sends_an_optional_key() {
-    // Rapid-MLX listens on 127.0.0.1:8000 and only checks a key when started
-    // with --api-key, so the row sends RAPID_MLX_API_KEY only when it is set.
+    // Rapid-MLX requires an API key only when started with --api-key.
     for (key, authorization) in [(None, None), (Some("test-key"), Some("Bearer test-key"))] {
         let _key = EnvVar::set("RAPID_MLX_API_KEY", key);
         let _url = EnvVar::set("RAPID_MLX_BASE_URL", None);
@@ -227,13 +223,12 @@ async fn rapid_mlx_is_keyless_on_port_8000_and_sends_an_optional_key() {
 #[tokio::test]
 #[serial]
 async fn a_keyless_row_sends_no_authorization() {
-    // The row's optional key variable must be unset for this assertion.
     let _key = EnvVar::set("OLLAMA_API_KEY", None);
     let mock = MockFetch::new(vec![chat_ok()]);
     let preset = preset::create(
         "ollama",
         PresetSettings {
-            base_url: Some("http://127.0.0.1:9/v1".into()),
+            base_url: Some(DISCARD_BASE_URL.into()),
             fetch: Some(mock.transport()),
             ..Default::default()
         },
@@ -378,7 +373,6 @@ async fn moonshot_and_zenmux_send_max_completion_tokens() {
             "{name}"
         );
     }
-    // A row without `max_tokens_key` keeps `max_tokens`.
     assert_eq!(
         sent_token_limit("openrouter").await,
         json!({ "max_tokens": 64, "max_completion_tokens": null })
@@ -412,8 +406,7 @@ async fn the_base_url_variable_is_read_per_request() {
 async fn an_explicit_base_url_wins_over_the_variable() {
     let server = chat_server().await;
     let _key = EnvVar::set("OLLAMA_API_KEY", None);
-    // Port 9 (discard) refuses connections: reaching it fails the call.
-    let _url = EnvVar::set("OLLAMA_BASE_URL", Some("http://127.0.0.1:9/v1"));
+    let _url = EnvVar::set("OLLAMA_BASE_URL", Some(DISCARD_BASE_URL));
     let preset = preset::create(
         "ollama",
         PresetSettings {

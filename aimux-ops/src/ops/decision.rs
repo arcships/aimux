@@ -52,7 +52,6 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         mode: OpMode::Call,
         allowed_handle_kinds: &[HandleKind::Decision],
         request_type: TypeRef::of::<crate::ops::operation::EmptyParams>(),
-        // The canonical property helper already returns this JSON value.
         result_type: TypeRef::of::<serde_json::Value>(),
         event_type: None,
         scope: Scope::Current,

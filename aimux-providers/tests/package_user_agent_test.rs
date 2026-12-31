@@ -50,7 +50,6 @@ async fn sent_user_agent_with(
     options: CallOptions,
 ) -> String {
     let model = provider.language_model(model_id).unwrap();
-    // The empty response does not parse; the request has gone out by then.
     let _ = model.do_generate(&options).await;
     let seen = fetch.seen();
     assert_eq!(seen.len(), 1, "{model_id}: one request");

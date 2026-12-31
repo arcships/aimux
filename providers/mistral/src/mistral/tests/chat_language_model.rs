@@ -49,8 +49,6 @@ const SNAPSHOT_DO_GENERATE_REASONING: &str = include_str!("snapshots/do_generate
 const SNAPSHOT_DO_STREAM_TOOL_CALL: &str = include_str!("snapshots/do_stream_tool_call.json");
 const SNAPSHOT_DO_STREAM_REASONING: &str = include_str!("snapshots/do_stream_reasoning.json");
 
-// ── helpers ─────────────────────────────────────────────────────────────────
-
 fn json_value(source: &str) -> Value {
     serde_json::from_str(source).expect("fixture or snapshot is JSON")
 }
@@ -251,8 +249,6 @@ fn assert_sent_headers(fetch: &MockFetch, expected: &[(&str, &str)]) {
         "user-agent was {user_agent}"
     );
 }
-
-// ── doGenerate ──────────────────────────────────────────────────────────────
 
 mod do_generate {
     use super::*;
@@ -927,8 +923,6 @@ mod do_generate {
     }
 }
 
-// ── doStream ────────────────────────────────────────────────────────────────
-
 mod do_stream {
     use super::*;
 
@@ -1286,8 +1280,6 @@ mod do_stream {
     /// upstream: @ai-sdk/mistral src/mistral-chat-language-model.test.ts › doStream › should handle interleaved thinking and text
     #[tokio::test]
     async fn should_handle_interleaved_thinking_and_text() {
-        // The second reasoning block is `id-2`: the shared `mockId()` counter
-        // has already handed out `id-0` to the reasoning stream test.
         let fetch = stream_fetch(&[
             r#"{"id":"interleaved-test","object":"chat.completion.chunk","created":1750538000,"model":"magistral-small-2507","choices":[{"index":0,"delta":{"role":"assistant","content":[{"type":"thinking","thinking":[{"type":"text","text":"First thought."}]}]},"finish_reason":null}]}"#,
             r#"{"id":"interleaved-test","object":"chat.completion.chunk","created":1750538000,"model":"magistral-small-2507","choices":[{"index":0,"delta":{"role":"assistant","content":[{"type":"text","text":"Partial answer."}]},"finish_reason":null}]}"#,
@@ -1328,7 +1320,8 @@ mod do_stream {
                         "raw": {"completion_tokens": 30, "prompt_tokens": 10, "total_tokens": 40}
                     }
                 }
-            ])
+            ]),
+            "upstream uses id-0 in the preceding test, so these reasoning IDs start at id-1"
         );
     }
 
@@ -1417,8 +1410,6 @@ mod do_stream {
     }
 }
 
-// ── tool result format support ──────────────────────────────────────────────
-
 mod tool_result_format_support {
     use super::*;
 
@@ -1481,8 +1472,6 @@ mod tool_result_format_support {
         );
     }
 }
-
-// ── reference content parsing ───────────────────────────────────────────────
 
 mod reference_content_parsing {
     use super::*;
@@ -1559,8 +1548,6 @@ mod reference_content_parsing {
     }
 }
 
-// Not an upstream case: the shape of the error an in-stream `{"error": ...}`
-// chunk becomes (`mistral_stream_error` through `create_provider_stream_error`).
 mod in_stream_error {
     use super::*;
 

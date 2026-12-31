@@ -330,7 +330,6 @@ mod create_sig_v4_fetch_function {
     #[tokio::test]
     async fn should_handle_a_post_request_with_a_string_body_and_merge_signed_headers() {
         let mock = MockFetch::new(vec![ok("Signed")]);
-        // The session token makes the signer add `x-amz-security-token`.
         let fetch = sigv4_fetch(
             Resolvable::from_fn(|| Ok(credentials(Some("test-session-token")))),
             mock.transport(),
@@ -359,7 +358,6 @@ mod create_sig_v4_fetch_function {
         assert_signed(&seen[0], "test-access-key");
         assert_eq!(headers["x-amz-security-token"], "test-session-token");
         assert_eq!(headers["user-agent"], user_agent());
-        // Body is left unmodified for a string body.
         assert_eq!(seen[0].body, br#"{"test": "data"}"#);
     }
 
@@ -431,11 +429,6 @@ mod create_sig_v4_fetch_function {
         assert_signed(&seen[0], "test-access-key");
         assert_eq!(headers["user-agent"], user_agent());
     }
-
-    // Not ported (ts-only): "should handle non-string body by stringifying it".
-    // Its only subject is a JS object passed as `body` and coerced with
-    // `JSON.stringify`. `FetchRequest.body` is bytes, so there is no
-    // non-string body to coerce.
 
     /// upstream: @ai-sdk/anthropic-aws src/anthropic-aws-fetch.test.ts › createSigV4FetchFunction › should handle Uint8Array body
     ///
@@ -539,7 +532,6 @@ mod create_sig_v4_fetch_function {
         assert_eq!(seen.len(), 1);
         assert_eq!(seen[0].headers["array-header"], "array-value");
         assert_eq!(seen[0].headers["another-header"], "another-value");
-        // Also check that the signing headers are included.
         assert_signed(&seen[0], "test-access-key");
     }
 
@@ -630,7 +622,6 @@ mod create_sig_v4_fetch_function {
             error.to_string().contains("Failed to get credentials"),
             "unexpected error: {error}"
         );
-        // The underlying transport is not called.
         assert!(mock.seen().is_empty());
     }
 }
@@ -1028,8 +1019,6 @@ mod create_api_key_fetch_function {
         );
     }
 }
-
-// ── Tests without an upstream case ──────────────────────────────────────────
 
 /// `list_models` with SigV4 auth: the model-list `GET` goes through the same
 /// signing transport as the model calls (docs/aisdk-architecture-alignment.md

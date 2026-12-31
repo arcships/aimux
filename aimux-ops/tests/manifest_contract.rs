@@ -250,8 +250,7 @@ fn names_are_case_sensitive_and_have_no_implicit_aliases() {
     }
 }
 
-// Serialize recursively instead of relying on serde_json::Map ordering: the
-// workspace enables preserve_order, which must not affect canonical hashing.
+/// Canonical object key order is independent of the `serde_json` feature `preserve_order`.
 fn canonical(value: &Value, output: &mut String) {
     match value {
         Value::Object(object) => {

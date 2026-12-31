@@ -37,8 +37,6 @@ use aimux_provider::types::FinishReasonUnified;
 
 use aimux_providers::{PresetSettings, create_provider};
 
-// ── shared helpers ───────────────────────────────────────────────────────────
-
 fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("Hello")]
 }
@@ -100,10 +98,6 @@ fn make_provider(server: &MockServer) -> Arc<dyn LanguageModel> {
     .language_model("sonar")
     .expect("perplexity provider should build")
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Provider configuration
-// ════════════════════════════════════════════════════════════════════════════
 
 /// TS: `createPerplexity()` produces a provider whose name is "perplexity".
 #[test]
@@ -263,10 +257,6 @@ async fn from_env_fails_without_env_var() {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Request body & message conversion (perplexity-language-model.test.ts)
-// ════════════════════════════════════════════════════════════════════════════
-
 /// TS: "should send correct request body" �?the body carries the model id and
 /// a single user message with string content.
 #[tokio::test]
@@ -327,10 +317,6 @@ async fn stream_request_body_has_stream_flag() {
     assert_eq!(req_body["model"], "sonar");
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Usage extraction
-// ════════════════════════════════════════════════════════════════════════════
-
 /// TS: "should extract usage" �?prompt/completion tokens are surfaced.
 #[tokio::test]
 async fn extracts_usage() {
@@ -350,10 +336,6 @@ async fn extracts_usage() {
     assert_eq!(result.usage.input_tokens.total, Some(11));
     assert_eq!(result.usage.output_tokens.total, Some(392));
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// doGenerate / doStream / errors / headers
-// ════════════════════════════════════════════════════════════════════════════
 
 /// TS (perplexity-text fixture): do_generate returns text content.
 #[tokio::test]

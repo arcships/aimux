@@ -34,10 +34,6 @@ use aimux_provider::types::{
 };
 use aimux_provider_utils::DiagnosticScope;
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Layer 1: judge unit scenarios (prototype §9)
-// ─────────────────────────────────────────────────────────────────────────────
-
 fn spec_for(provider: &str, model: &str) -> ProviderAuditSpec {
     verdict_matrix::for_provider(provider, model)
 }
@@ -69,10 +65,10 @@ fn base_input(spec: ProviderAuditSpec) -> JudgmentInput {
 }
 
 fn with_lcp(mut inp: JudgmentInput, lcp_bytes: u64, same_session: bool) -> JudgmentInput {
+    const BLOCK_BYTES: u64 = 512;
     inp.lcp = Some(LcpInput {
         lcp_bytes,
-        // Block upper bound for a single 512-byte block (test convention).
-        lcp_upper_bytes: lcp_bytes + 512,
+        lcp_upper_bytes: lcp_bytes + BLOCK_BYTES,
         same_session,
         matched_exists: true,
     });
@@ -83,7 +79,6 @@ fn with_lcp(mut inp: JudgmentInput, lcp_bytes: u64, same_session: bool) -> Judgm
 #[test]
 fn scenario1_append_only_loop_is_trusted() {
     let spec = spec_for("openai", "gpt-4o");
-    // 3 blocks shared = 1536 bytes = 384 tokens upper bound.
     let mut inp = base_input(spec);
     inp.claimed = 384;
     inp = with_lcp(inp, 1536, true);
@@ -99,15 +94,12 @@ fn scenario1_append_only_loop_is_trusted() {
 /// Exact-token evidence (byte_proxy=false) keeps the original SuspectOverclaim.
 #[test]
 fn scenario2_overclaim_is_suspect() {
-    let spec = spec_for("openai", "gpt-5.6"); // gran=None (no quantization noise)
-    // 3 blocks shared → lower bound 1536 B (384 tokens), upper bound
-    // (3+1)·512 = 2048 B (512 tokens). claimed=600 > 512+τ → R-1.1.
+    let spec = spec_for("openai", "gpt-5.6");
     let mut inp = base_input(spec);
     inp.claimed = 600;
-    inp.no_cache = Some(4096 - 600); // R-1.7 equality holds (write=0)
+    inp.no_cache = Some(4096 - 600);
     inp = with_lcp(inp, 1536, true);
     let v = judge(&inp);
-    // C4-2: byte-proxy-only overclaim → Unknown (not SuspectOverclaim).
     assert_eq!(v.kind, VerdictKind::Unknown, "{}", v.describe());
     assert!(
         v.violated.iter().any(|r| r == "R-1.1"),
@@ -120,7 +112,6 @@ fn scenario2_overclaim_is_suspect() {
         v.describe()
     );
 
-    // With exact token evidence the same violation is SuspectOverclaim (High).
     let mut exact = base_input(spec);
     exact.byte_proxy = false;
     exact.claimed = 600;
@@ -135,7 +126,6 @@ fn scenario2_overclaim_is_suspect() {
         ve.describe()
     );
 
-    // Within the block upper bound → Trusted (block-granularity ceiling).
     let mut within = base_input(spec);
     within.claimed = 500;
     within.no_cache = Some(4096 - 500);
@@ -150,18 +140,22 @@ fn scenario3_first_request_zero_hits() {
     let spec = spec_for("openai", "gpt-4o");
     let mut inp = base_input(spec);
     inp.first = true;
-    inp.claimed = 2048; // 128-token quantization aligned
+    inp.claimed = 2048;
     let v = judge(&inp);
     assert_eq!(v.kind, VerdictKind::SuspectOverclaim, "{}", v.describe());
     assert!(v.violated.iter().any(|r| r == "R-1.2"));
 
-    // Shared mode, no local history: UNKNOWN (other process may have warmed).
     let mut shared = base_input(spec);
     shared.strict = false;
     shared.first = true;
     shared.claimed = 2048;
     let vs = judge(&shared);
-    assert_eq!(vs.kind, VerdictKind::Unknown, "{}", vs.describe());
+    assert_eq!(
+        vs.kind,
+        VerdictKind::Unknown,
+        "other processes may have populated the shared cache: {}",
+        vs.describe()
+    );
 }
 
 /// Scenario 4: 5.6+ implicit breakpoint — large LCP with claimed=0 is legal.
@@ -170,7 +164,7 @@ fn scenario4_implicit_breakpoint_not_false_positive() {
     let spec = spec_for("openai", "gpt-5.6");
     let mut inp = base_input(spec);
     inp.claimed = 0;
-    inp = with_lcp(inp, 16384, true); // LCP > 1024 tokens
+    inp = with_lcp(inp, 16384, true);
     let v = judge(&inp);
     assert_eq!(v.kind, VerdictKind::Trusted, "{}", v.describe());
     assert!(!v.violated.iter().any(|r| r == "R-2.2"));
@@ -184,12 +178,11 @@ fn scenario5_deepseek_equality() {
     inp.prompt_tokens = 1000;
     inp.claimed = 500;
     inp.hit = Some(500);
-    inp.miss = Some(510); // 500+510 != 1000 → violation
+    inp.miss = Some(510);
     let v = judge(&inp);
     assert!(v.violated.iter().any(|r| r == "R-1.3"), "{}", v.describe());
     assert_eq!(v.kind, VerdictKind::SuspectOverclaim);
 
-    // Equality holds → no R-1.3.
     let mut ok = base_input(spec);
     ok.prompt_tokens = 1000;
     ok.claimed = 500;
@@ -211,12 +204,11 @@ fn scenario6_ttl_violation() {
     let spec = spec_for("openai", "gpt-4o");
     let mut inp = base_input(spec);
     inp.claimed = 128;
-    inp.lcp = None; // no live source
-    inp.candidate_expired = true; // …because the candidate expired (TTL)
+    inp.lcp = None;
+    inp.candidate_expired = true;
     let v = judge(&inp);
     assert!(v.violated.iter().any(|r| r == "R-1.8"), "{}", v.describe());
 
-    // Granularity floor (no candidate at all) → conservative UNKNOWN.
     let mut floor = base_input(spec);
     floor.claimed = 128;
     floor.lcp = None;
@@ -230,7 +222,7 @@ fn scenario6_ttl_violation() {
 fn scenario7_threshold() {
     let spec = spec_for("openai", "gpt-4o");
     let mut inp = base_input(spec);
-    inp.prompt_tokens = 800; // < 1024
+    inp.prompt_tokens = 800;
     inp.claimed = 100;
     let v = judge(&inp);
     assert!(v.violated.iter().any(|r| r == "R-3.3"), "{}", v.describe());
@@ -244,11 +236,10 @@ fn scenario7_threshold() {
 fn scenario8_cross_session_system_segment_only() {
     let spec = spec_for("openai", "gpt-4o");
     let mut inp = base_input(spec);
-    inp.system_tokens = 128; // system segment = 128 tokens
-    inp.claimed = 512; // > 128 tokens → over the shared segment (128-aligned)
-    inp = with_lcp(inp, 2048, false); // large cross-session LCP
+    inp.system_tokens = 128;
+    inp.claimed = 512;
+    inp = with_lcp(inp, 2048, false);
     let v = judge(&inp);
-    // C4-2: byte-proxy-only overclaim → Unknown (R-1.1 still fires).
     assert_eq!(v.kind, VerdictKind::Unknown, "{}", v.describe());
     assert!(
         v.violated.iter().any(|r| r == "R-1.1"),
@@ -261,7 +252,6 @@ fn scenario8_cross_session_system_segment_only() {
         v.describe()
     );
 
-    // With exact token evidence the same cross-session overclaim is W (High).
     let mut exact = base_input(spec);
     exact.byte_proxy = false;
     exact.system_tokens = 128;
@@ -275,7 +265,6 @@ fn scenario8_cross_session_system_segment_only() {
         ve.describe()
     );
 
-    // Within the system segment → OK.
     let mut ok = base_input(spec);
     ok.system_tokens = 512;
     ok.claimed = 128;
@@ -290,7 +279,7 @@ fn response_cache_header_hit_skips_audit() {
     let spec = spec_for("openrouter", "gpt-4o");
     let mut inp = base_input(spec);
     inp.response_cache_header_hit = true;
-    inp.claimed = 999999; // would be a violation otherwise
+    inp.claimed = 999999;
     let v = judge(&inp);
     assert_eq!(v.kind, VerdictKind::Unknown, "{}", v.describe());
     assert!(v.violated.iter().any(|r| r == "R-4.1"));
@@ -300,7 +289,6 @@ fn response_cache_header_hit_skips_audit() {
 #[test]
 fn scenario_r14_anthropic_three_field_sum() {
     let spec = spec_for("anthropic", "claude-3-5-sonnet");
-    // Unified usage: total == no_cache + read + write.
     let mut ok = base_input(spec);
     ok.prompt_tokens = 1000;
     ok.input_no_cache = Some(500);
@@ -309,11 +297,10 @@ fn scenario_r14_anthropic_three_field_sum() {
     let v = judge(&ok);
     assert!(!v.violated.iter().any(|r| r == "R-1.4"), "{}", v.describe());
 
-    // Sum violation → W.
     let mut bad = base_input(spec);
     bad.prompt_tokens = 1000;
     bad.input_no_cache = Some(500);
-    bad.input_cache_read = Some(400); // 500+400+200 != 1000
+    bad.input_cache_read = Some(400);
     bad.input_cache_write = Some(200);
     let vb = judge(&bad);
     assert!(
@@ -323,7 +310,6 @@ fn scenario_r14_anthropic_three_field_sum() {
     );
     assert_eq!(vb.kind, VerdictKind::SuspectOverclaim);
 
-    // First request reporting reads → R-1.4.
     let mut first = base_input(spec);
     first.first = true;
     first.input_no_cache = Some(1000);
@@ -466,10 +452,6 @@ fn missing_usage_is_unknown() {
     assert_eq!(v.kind, VerdictKind::Unknown, "{}", v.describe());
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Layer 2: TraceMiddleware end-to-end (mock model, synthetic bodies)
-// ─────────────────────────────────────────────────────────────────────────────
-
 type Part = Result<StreamPart, AiMuxError>;
 
 /// 4 bytes per token, hex-encoded — the byte proxy LCPb/4 matches token
@@ -589,7 +571,6 @@ impl LanguageModel for MockModel {
             usage: self.usage.clone(),
             warnings: vec![],
             provider_metadata: None,
-            // Built from JSON, so the test does not name the response type.
             response: Some(
                 serde_json::from_value(json!({ "id": "req-1", "headers": self.headers }))
                     .expect("response info"),
@@ -607,7 +588,6 @@ impl LanguageModel for MockModel {
         Ok(StreamResult {
             stream: Box::pin(futures::stream::iter(parts)),
             request: self.request(),
-            // Built from JSON, as above.
             response: Some(
                 serde_json::from_value(json!({ "headers": self.headers }))
                     .expect("stream response info"),
@@ -800,21 +780,16 @@ fn records(store: &RingTraceStore) -> Vec<TraceRecord> {
 fn trace_layer_end_to_end() {
     let store = Arc::new(RingTraceStore::new());
 
-    // Call 1: first request — claimed 0 → Trusted.
-    // 6144 B → block 1 matches later calls.
     let layer1 = audited(MockModel::new(token_body(1024, 512, 0), 0, 1536), &store);
     let r1 = generate_in(&layer1, Some("sess-1"), opts()).unwrap();
     assert!(r1.usage.input_tokens.total.is_some());
 
-    // Call 2: same session, prefix extended; claimed matches the shared
-    // first block (1024 tokens) → Trusted. 10240 B → block 1 shared.
     let layer2 = audited(
         MockModel::new(token_body(1024, 1536, 0), 1024, 2560),
         &store,
     );
     generate_in(&layer2, Some("sess-1"), opts()).unwrap();
 
-    // Call 3: overclaim — claimed exceeds the client LCP bound (1024 + τ).
     let layer3 = audited(
         MockModel::new(token_body(1024, 1536, 0), 1200, 2560),
         &store,
@@ -826,17 +801,13 @@ fn trace_layer_end_to_end() {
     let s = &stats[0];
     assert_eq!(s.requests, 3);
     assert_eq!(s.errors, 0);
-    // 2 Trusted + 1 SuspectOverclaim.
     assert_eq!(s.verdict_counts.get("Trusted"), Some(&2));
     assert_eq!(s.verdict_counts.get("SuspectOverclaim"), Some(&1));
     assert!(s.reported_hit_rate.is_some());
 
-    // Session chain: stable prefix (LCP grows monotonically).
     let chain = store.session_chain("sess-1").expect("chain exists");
     assert!(chain.prefix_stability >= 0.5);
 
-    // JSONL export round-trips: one record per call, in call order, each with
-    // the response id and the session of its call.
     let recs = records(&store);
     assert_eq!(recs.len(), 3, "one TraceRecord per line");
     let ids: Vec<&str> = recs.iter().map(|rec| rec.call_id.as_str()).collect();
@@ -861,8 +832,6 @@ fn trace_layer_stream_records_ttft_and_usage() {
     let chain = store.session_chain("sess-1").expect("chain exists");
     assert_eq!(chain.record_ids.len(), 1);
 
-    // The deleted version matched `"ttft_ms":` in the JSONL, which a null
-    // also matches; check the value.
     let recs = records(&store);
     let rec = &recs[0];
     assert!(
@@ -940,12 +909,9 @@ fn trace_layer_records_failures() {
 fn aggregate_uses_lcp_upper_bound_not_full_length() {
     let store = Arc::new(RingTraceStore::new());
 
-    // Call 1: first request — no history → no LCP upper bound.
     let layer1 = audited(MockModel::new(token_body(1024, 512, 0), 0, 1536), &store);
     generate_in(&layer1, Some("sess-1"), opts()).unwrap();
 
-    // Call 2: same-session prefix continuation → block-1 LCP upper bound
-    // (4096 B → 1024 tokens).
     let layer2 = audited(
         MockModel::new(token_body(1024, 1536, 0), 1024, 2560),
         &store,
@@ -957,12 +923,10 @@ fn aggregate_uses_lcp_upper_bound_not_full_length() {
     let s = &stats[0];
     assert_eq!(s.requests, 2);
     let rate = s.client_upper_bound_hit_rate.expect("rate present");
-    // LCP upper contributions: call1 = 0 (no match), call2 = 2×4096B/4 =
-    // 2048 tokens; total input = 1536+2560.
     let expected = 2048.0 / (1536.0 + 2560.0);
     assert!(
         (rate - expected).abs() < 1e-9,
-        "client upper bound must be LCP-based: {rate} vs {expected}"
+        "only the second call contributes a prefix bound of 2048 tokens: {rate} vs {expected}"
     );
     assert!(
         rate < 0.9,
@@ -985,7 +949,6 @@ fn r22_suppressed_without_route_affinity_evidence() {
         lcp_gt_1024: true,
     };
 
-    // 4 rounds, stable prefix, claimed=0 — cluster signature.
     let mut inp = base_input(spec);
     inp.claimed = 0;
     inp.session_stats = Some(stats(4));
@@ -1006,8 +969,6 @@ fn r22_suppressed_without_route_affinity_evidence() {
         v.describe()
     );
 
-    // With route affinity KNOWN (single node / sticky / global cache), the
-    // same signature IS the broken-prefix diagnostic.
     let mut aff = base_input(spec);
     aff.claimed = 0;
     aff.route_affinity_known = true;
@@ -1018,10 +979,6 @@ fn r22_suppressed_without_route_affinity_evidence() {
     assert_eq!(va.confidence, VerdictConfidence::Low);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// B1 / C4-2 / F1 regression tests
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// B1: `scope_key` isolates by provider and model_id. Two TraceMiddleware instances over the SAME model_id but DIFFERENT providers
 /// sharing one RingTraceStore must not cross-match LCP history. (Before the
 /// fix `scope_key` hashed only the model_id, so beta would have matched
@@ -1029,22 +986,17 @@ fn r22_suppressed_without_route_affinity_evidence() {
 #[test]
 fn scope_key_isolates_by_provider_same_model_id() {
     let store = Arc::new(RingTraceStore::new());
-    let body = token_body(1024, 512, 0); // > 4 KiB → block-aligned prefix
+    let body = token_body(1024, 512, 0);
     let model = |provider: &'static str| {
         MockModel::with_identity(provider, "shared-m", body.clone(), 0, 1536)
     };
 
-    // Provider "alpha", model "shared-m": two identical calls. Call 2 must
-    // match call 1 (same provider → same scope) → LCP upper bound present.
     generate_in(&audited(model("alpha"), &store), Some("sa"), opts()).unwrap();
     generate_in(&audited(model("alpha"), &store), Some("sa"), opts()).unwrap();
 
-    // Provider "beta", SAME model "shared-m", SAME body — must NOT match
-    // alpha's records (different provider → different scope_key).
     generate_in(&audited(model("beta"), &store), Some("sb"), opts()).unwrap();
 
     let stats = store.aggregate(&TraceFilter::default());
-    // Two groups: (alpha, shared-m) and (beta, shared-m).
     let alpha = stats
         .iter()
         .find(|s| s.provider == "alpha")
@@ -1055,12 +1007,10 @@ fn scope_key_isolates_by_provider_same_model_id() {
         .expect("beta group");
     assert_eq!(alpha.requests, 2);
     assert_eq!(beta.requests, 1);
-    // alpha call 2 matched call 1 → client upper bound present.
     assert!(
         alpha.client_upper_bound_hit_rate.is_some(),
         "same-provider continuation must produce an LCP upper bound"
     );
-    // beta is isolated → no LCP evidence (would be Some if scope leaked).
     assert!(
         beta.client_upper_bound_hit_rate.is_none(),
         "different provider must NOT cross-match LCP history (B1)"
@@ -1073,9 +1023,7 @@ fn scope_key_isolates_by_provider_same_model_id() {
 /// the byte-proxy F2 rule, but still an overclaim).
 #[test]
 fn c42_byte_proxy_overclaim_with_independent_evidence_is_not_unknown() {
-    let spec = spec_for("openai", "gpt-4o"); // gran=128
-    // u = 512 tokens (LCP upper 2048 B / 4). claimed=700 > 640 (u+τ) → R-1.1,
-    // and 700 % 128 ≠ 0 → R-1.6b (independent). byte_proxy = true.
+    let spec = spec_for("openai", "gpt-4o");
     let mut inp = base_input(spec);
     inp.claimed = 700;
     inp = with_lcp(inp, 1536, true);
@@ -1088,8 +1036,12 @@ fn c42_byte_proxy_overclaim_with_independent_evidence_is_not_unknown() {
     );
     assert!(v.violated.iter().any(|r| r == "R-1.6b"));
     assert!(v.violated.iter().any(|r| r == "R-1.1"));
-    // Byte-proxy R-1.1 is capped at Medium (F2); the independent R-1.6b is B.
-    assert_eq!(v.confidence, VerdictConfidence::Medium, "{}", v.describe());
+    assert_eq!(
+        v.confidence,
+        VerdictConfidence::Medium,
+        "R-1.6b is independent of the byte estimate but supports only medium confidence: {}",
+        v.describe()
+    );
 }
 
 /// F1: a stream dropped before completion (take(N) / abort / timeout) must
@@ -1103,7 +1055,6 @@ fn trace_layer_stream_dropped_early_still_records() {
     };
     let layer = traced(model, &store);
     let mut result = stream_in(&layer, Some("sess-drop"), opts()).unwrap();
-    // Consume only 2 parts, then drop the stream (no Finish seen).
     for _ in 0..2 {
         assert!(block_on(result.stream.next()).is_some());
     }
@@ -1111,7 +1062,7 @@ fn trace_layer_stream_dropped_early_still_records() {
         store.is_empty(),
         "nothing is recorded while the stream is live"
     );
-    drop(result); // early drop — must NOT lose the record (F1)
+    drop(result);
 
     let stats = store.aggregate(&TraceFilter::default());
     assert_eq!(
@@ -1124,10 +1075,6 @@ fn trace_layer_stream_dropped_early_still_records() {
         "dropped stream record must carry the non-success marker"
     );
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Call id, response fields and usage on the record
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// The call id comes from the call's diagnostic scope, on the success,
 /// failure and stream paths alike. A call without a scope gets

@@ -54,7 +54,10 @@ const CUSTOM_HANDLES: &[crate::op::HandleField] = &[
     (&["imageModelMiddleware", "*"], &[HandleKind::Middleware]),
 ];
 
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Each parameter sets a distinct field of the static operation descriptor"
+)]
 const fn descriptor(
     name: &'static str,
     kinds: &'static [HandleKind],
@@ -439,8 +442,6 @@ pub(crate) fn packages() -> Vec<&'static str> {
     aimux_providers::package_ids()
 }
 
-// Entry::Provider holds the canonical trait object. Keep only weak, per-object
-// descriptor metadata here; package configuration stays in aimux-providers.
 struct ProviderDescriptor {
     provider: Weak<dyn Provider>,
     default_method: Option<ModelMethod>,
@@ -532,14 +533,13 @@ fn get(owner: Owner, handle: HandleId, kind: HandleKind) -> Result<Entry, OpsErr
     HandleRegistry::global().get(owner, handle, &[kind])
 }
 
+/// Returns a capability error for any requested runtime service that is unavailable.
 fn resolve_fetch_and_unsupported_slots(
     owner: Owner,
     fetch: Option<HandleId>,
     web_socket: Option<HandleId>,
     credential_resolver: Option<HandleId>,
 ) -> Result<Option<FetchFunction>, OpsError> {
-    // Resolve every runtime slot before constructing anything. A valid but
-    // unavailable slot is a capability error, never silently ignored.
     let fetch = match fetch {
         Some(handle) => match get(owner, handle, HandleKind::Fetch)? {
             Entry::Fetch(fetch) => Some(fetch),

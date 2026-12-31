@@ -1,4 +1,7 @@
 //! Bounded, cancellation-aware bridge. Worker tasks never acquire the GIL.
+//! The 8 MiB limit covers unread data. One additional encoded frame of up to 1 MiB
+//! may await capacity. Terminal delivery requires no queue space. Cancellation may
+//! discard unread events but cannot replace a completed outcome.
 use std::future::Future;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
 use std::time::{Duration, Instant};
@@ -16,8 +19,6 @@ use crate::{InterpreterOwner, check_owner, context, error, invalid_state, runtim
 
 const WAIT_SLICE: Duration = Duration::from_millis(20);
 const QUEUE_ITEMS: usize = 64;
-// Admitted queue data only. The producer may hold one additional encoded
-// frame (at most 1 MiB) while waiting for admission.
 const QUEUE_BYTES: usize = 8 * 1024 * 1024;
 
 type Terminal = Result<(), ErrorEnvelope>;
@@ -95,9 +96,9 @@ impl Task {
         })
     }
 
+    /// Interrupts producers waiting for item or byte capacity.
     fn cancel(&self) {
         self.signal.abort();
-        // Also interrupts a producer waiting for channel or byte capacity.
         self.handle.abort();
     }
 
@@ -179,14 +180,11 @@ pub(crate) fn wait_call(
 
 struct Delivery {
     json: String,
-    // Queue bytes remain reserved until Python removes the event.
     _bytes: tokio::sync::OwnedSemaphorePermit,
 }
 
 struct Queue {
     receiver: Mutex<channel::Receiver<Delivery>>,
-    // Independent of the bounded data queue: terminal delivery cannot block
-    // behind data, and EOF cannot conceal a missing terminal frame.
     terminal: Mutex<Option<Terminal>>,
 }
 
@@ -240,7 +238,6 @@ async fn pump(
         }
     };
     *lock(&queue.terminal) = Some(terminal);
-    // sender drops only AFTER publishing terminal.
 }
 
 #[pyclass(module = "aimux.aimux")]
@@ -305,8 +302,6 @@ impl StreamIterator {
 
     fn check_cancelled(&self, py: Python<'_>) -> PyResult<()> {
         if self.task.signal.is_aborted() {
-            // A settled terminal is immutable, even when close/cancel is late.
-            // Live cancellation may discard queued events immediately.
             let terminal = lock(&self.queue.terminal).clone();
             return match terminal {
                 Some(Ok(())) => Ok(()),
@@ -343,7 +338,6 @@ impl StreamIterator {
                 Ok(delivery) => Ok(Some(delivery)),
                 Err(channel::error::TryRecvError::Disconnected) => Ok(None),
                 Err(channel::error::TryRecvError::Empty) => {
-                    // Task::spawn initialized the runtime before returning the iterator.
                     let rt = runtime().map_err(|e| error::ops_error(py, e))?;
                     py.allow_threads(|| {
                         let mut receiver = lock(&self.queue.receiver);
@@ -357,7 +351,6 @@ impl StreamIterator {
                 self.task.cancel();
                 return Err(error);
             }
-            // Live cancellation wins over buffered data.
             self.check_cancelled(py)?;
             match result {
                 Ok(Some(delivery)) => return Ok(Some(delivery.json)),

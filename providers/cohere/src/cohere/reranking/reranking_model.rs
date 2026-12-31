@@ -47,7 +47,6 @@ impl RerankingModel for CohereRerankingModel {
 
         let mut warnings = Vec::new();
 
-        // Convert documents to strings.
         let documents: Vec<String> = match &options.documents {
             RerankingDocuments::Text { values } => values.clone(),
             RerankingDocuments::Object { values } => {
@@ -100,7 +99,6 @@ impl RerankingModel for CohereRerankingModel {
         )
         .await?;
 
-        // Capture response headers.
         let response_headers = resp.response_headers;
 
         let raw_body = resp.raw_value.unwrap_or(Value::Null);

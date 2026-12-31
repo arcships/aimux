@@ -278,7 +278,6 @@ async fn wrap_language_model_traces_generate_stream_ttft_early_drop_and_modes() 
         }
     }
 
-    // Early drop records non-success marker once stream pump releases TraceRecordingStream.
     let store = Arc::new(RingTraceStore::new());
     let mw = Arc::new(TraceMiddleware::new(TraceOptions::new(store.clone())));
     let mut inner = FakeModel::new("openai.chat", "gpt-5.6", body.clone());
@@ -303,7 +302,6 @@ async fn wrap_language_model_traces_generate_stream_ttft_early_drop_and_modes() 
         Some("stream dropped before completion")
     );
 
-    // Stream error part preserves error string in TraceRecord.
     let store_err = Arc::new(RingTraceStore::new());
     let mw_err = Arc::new(TraceMiddleware::new(TraceOptions::new(store_err.clone())));
     let mut inner_err = FakeModel::new("openai.chat", "gpt-5.6", body);
@@ -394,8 +392,6 @@ async fn scope_name_and_default_session_salt_isolate_scopes() {
 
 #[tokio::test]
 async fn audit_family_override_selects_explicit_matrix_spec() {
-    // DeepSeek checks hit + miss == prompt_tokens (R-1.3). With provider="custom.proxy"
-    // and audit_family=Some(DeepSeek), a mismatched hit+miss must trigger R-1.3.
     let body = json!({"messages": [{"role": "user", "content": "x".repeat(400)}]});
     let store = Arc::new(RingTraceStore::new());
     let mw = Arc::new(TraceMiddleware::new(TraceOptions {
@@ -569,7 +565,6 @@ fn bounded_session_tracker_evicts_oldest_at_257_entries() {
     assert!(!tracker.contains_key(1, "session-0"));
     assert!(tracker.contains_key(1, "session-1"));
 
-    // Different scope_key with the same session_id is isolated.
     let stats_scope2 = tracker.update(2, "session-1", 960, 1_200);
     assert_eq!(stats_scope2.same_session_rounds, 1);
     assert!(!stats_scope2.prefix_stable);

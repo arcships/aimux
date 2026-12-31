@@ -12,10 +12,6 @@ use serde_json::{Value, json};
 use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-// ============================================================================
-// Shared helpers
-// ============================================================================
-
 /// The TS `TEST_PROMPT`: a single user text message "Hello".
 pub(super) fn wiremock_test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("Hello")]
@@ -86,10 +82,6 @@ pub(super) async fn collect_stream(
     }
     parts
 }
-
-// ============================================================================
-// Fixture data
-// ============================================================================
 
 /// The `lmstudio-basic.1.json` fixture (simplified to the essential fields).
 pub(super) fn lmstudio_basic_json() -> Value {

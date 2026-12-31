@@ -28,7 +28,6 @@ async fn mock_task_and_result(
     result_videos: &[Value],
     headers: &[(&str, &str)],
 ) {
-    // Submit task
     let mut t = ResponseTemplate::new(200).set_body_json(json!({
         "code": 0,
         "data": {"task_id": "task-123", "id": "job-456"},
@@ -43,7 +42,6 @@ async fn mock_task_and_result(
         .mount(server)
         .await;
 
-    // Poll result (succeeded on first poll)
     let mut t2 = ResponseTemplate::new(200).set_body_json(json!({
         "code": 0,
         "data": {

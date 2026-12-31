@@ -498,6 +498,7 @@ pub enum NativeRetryPolicy {
 pub struct NativeRequest {
     pub method: Method,
     pub relative_path_and_query: String,
+    /// Caller headers replace unprotected endpoint defaults of the same name.
     pub headers: HeaderMap,
     pub body: Bytes,
     pub retry: NativeRetryPolicy,
@@ -832,6 +833,8 @@ impl StreamObserverState {
 
 /// Consumer-driven response byte stream bounded by [`NativeEndpoint::max_buffer_bytes`],
 /// caller [`AbortSignal`], and [`NativeContext::timeout`].
+/// Dropping the stream before EOF releases the transport before reporting an
+/// aborted exchange to the observer. No background reads continue (RFC-0040 §5.3).
 pub struct NativeBodyStream {
     inner: Option<BoxStream<'static, Result<Bytes, FetchError>>>,
     buffered: Bytes,
@@ -996,8 +999,6 @@ impl Stream for NativeBodyStream {
 
 impl Drop for NativeBodyStream {
     fn drop(&mut self) {
-        // Release the underlying transport stream before finalizing observation so no
-        // background consumption continues after consumer drop (RFC-0040 §5.3).
         self.inner = None;
         self.buffered = Bytes::new();
         self.abort_fut = None;
@@ -1167,7 +1168,10 @@ pub async fn native_request(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "each attempt borrows the wire request, redacted context and retry limits separately"
+)]
 async fn execute_attempt(
     fetch: &dyn crate::fetch::Fetch,
     method: &Method,
@@ -1729,7 +1733,6 @@ fn assemble_wire_headers(
         ) {
             wire.append(name.clone(), value.clone());
         } else {
-            // Non-protected endpoint defaults apply only when the caller did not specify the name.
             if !caller_headers.contains_key(name) {
                 wire.append(name.clone(), value.clone());
             }

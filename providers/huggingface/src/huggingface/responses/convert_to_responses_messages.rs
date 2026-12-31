@@ -15,6 +15,8 @@ use aimux_provider_utils::{
 
 /// Convert a [`LanguageModelPrompt`] into the Hugging Face Responses `input`
 /// array, returning the JSON value and any warnings.
+/// Assistant reasoning becomes output text. Assistant tool calls and results are omitted
+/// without warnings. Standalone tool messages produce an unsupported-feature warning.
 ///
 /// Mirrors the TS `convertToHuggingFaceResponsesMessages`. Returns an error
 /// for unsupported file part variants (provider references, non-image media
@@ -89,8 +91,6 @@ pub fn convert_to_huggingface_responses_messages(
                                 "content": [{ "type": "output_text", "text": text }]
                             }));
                         }
-                        // Tool calls and tool results are handled by the
-                        // Responses API — skip (no warning, matching TS).
                         AssistantPart::ToolCall(_)
                         | AssistantPart::ToolResult(_)
                         | AssistantPart::File(_)
@@ -145,10 +145,6 @@ fn convert_file_part_url(media_type: &str, url: &str) -> Result<Value, AiMuxErro
         )))
     }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Media type detection (top-level-only media type resolution)
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// Resolve a media type to its full `type/subtype` form.
 ///

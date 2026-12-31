@@ -25,12 +25,6 @@ pub(super) use crate::huggingface::{
     HuggingFaceProvider, HuggingFaceProviderSettings, create_huggingface,
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Shared helpers
-// ─────────────────────────────────────────────────────────────────────────────
-
-// `test_prompt` (the TS `TEST_PROMPT`) is the one in responses_language_model.rs.
-
 /// `CallOptions` with only `prompt` set (everything else default/None).
 pub(super) fn default_options(prompt: LanguageModelPrompt) -> CallOptions {
     CallOptions::new(prompt)

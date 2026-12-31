@@ -24,8 +24,6 @@ use aimux_provider_utils::provider_support::shared::{EndpointConfig, EndpointHea
 use aimux_provider_utils::test_support::mock_fetch::{Canned, MockFetch, Seen};
 use aimux_provider_utils::{AuthScheme, Credential, ProviderHeaders};
 
-// ── doGenerate helpers ───────────────────────────────────────────────────────
-
 /// The default base URL every upstream `doGenerate` request goes to.
 const GENERATE_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta";
 
@@ -371,8 +369,6 @@ async fn generate_body_with_reasoning(model_id: &str, reasoning: &str) -> (Value
     .await;
     (generate_only_body(&mock), result)
 }
-
-// ── Shared helpers of the stream / schema ports ──────────────────────────────
 
 /// The base URL of the upstream test server.
 const STREAM_TEST_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta";
@@ -804,9 +800,6 @@ mod do_generate {
     /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › should forward supported Vertex tool result URLs as function response file data
     #[tokio::test]
     async fn should_forward_supported_vertex_tool_result_urls_as_function_response_file_data() {
-        // Upstream also passes `downloadToolResultFiles: { maxBytes,
-        // supportsGoogleCloudStorageUrls: true }`; aimux's Vertex model always
-        // forwards supported `gs://` URLs and has no such setting.
         let mock = generate_mock_with_body(&generate_done_body());
         let vertex_model = generate_direct_model(
             "gemini-3.7-flash",
@@ -2114,8 +2107,6 @@ mod do_generate {
                 "x-goog-api-key": "test-api-key",
             })
         );
-        // Upstream mocks the package version as `0.0.0-test`; aimux pins
-        // `4.0.87`.
         let user_agent = call.headers.get("user-agent").cloned().unwrap_or_default();
         assert!(user_agent.contains("ai-sdk-google/4.0.133"), "{user_agent}");
     }
@@ -2492,8 +2483,6 @@ mod do_generate {
         /// upstream: @ai-sdk/google src/google-language-model.test.ts › doGenerate › async headers handling › merges async config headers with sync request headers
         #[tokio::test]
         async fn merges_async_config_headers_with_sync_request_headers() {
-            // Upstream also passes `supportedUrls`, which the request does not
-            // read.
             let mock = generate_mock_with_body(&generate_empty_text_body());
             let model = generate_direct_model_with_async_headers(
                 "gemini-pro",
@@ -4243,7 +4232,6 @@ mod grounding_metadata_schema {
             "groundingChunks": [
                 {
                     "web": {
-                        // Missing `title`
                         "uri": "https://example.com/weather",
                     },
                 },
@@ -4289,7 +4277,6 @@ mod grounding_metadata_schema {
             "groundingChunks": [
                 {
                     "retrievedContext": {
-                        // Missing `title`
                         "uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AXiHM.....QTN92V5ePQ==",
                     },
                 },
@@ -4326,7 +4313,6 @@ mod grounding_metadata_schema {
                     "retrievedContext": {
                         "text": "Content without uri field",
                         "fileSearchStore": "fileSearchStores/store-abc",
-                        // Missing `uri` - should still be valid
                     },
                 },
             ],
@@ -4377,7 +4363,6 @@ mod grounding_metadata_schema {
     fn validates_partial_grounding_metadata() {
         let metadata = json!({
             "webSearchQueries": ["sample query"],
-            // Missing other optional fields
         });
 
         assert!(grounding_metadata_parses(metadata));
@@ -4443,7 +4428,6 @@ mod grounding_metadata_schema {
         let metadata = json!({
             "groundingSupports": [
                 {
-                    // Missing `segment`
                     "groundingChunkIndices": [0],
                 },
             ],
@@ -4562,8 +4546,6 @@ mod do_stream {
         /// upstream: @ai-sdk/google src/google-language-model.test.ts › doStream › text › should emit response-metadata with the provider responseId
         #[tokio::test]
         async fn should_emit_response_metadata_with_the_provider_response_id() {
-            // Gemini repeats `responseId` on every chunk; the provider emits a single
-            // response-metadata part carrying it (see google-text.chunks.txt fixture).
             let mock = text_fixture_mock();
             let model = stream_test_provider(&mock).chat("gemini-pro");
 
@@ -4572,7 +4554,8 @@ mod do_stream {
 
             assert_eq!(
                 Value::Array(response_metadata),
-                json!([{ "type": "response-metadata", "id": "bH6LaZW8Fp_3nsEPqtaSwQ4" }])
+                json!([{ "type": "response-metadata", "id": "bH6LaZW8Fp_3nsEPqtaSwQ4" }]),
+                "repeated responseId values must produce a single metadata event"
             );
         }
 
@@ -4836,11 +4819,6 @@ mod do_stream {
             )
             .await;
 
-            // The fixture is a real Vertex recording where the model picked the
-            // no-args `read_theme` first (carrying the response's only
-            // thoughtSignature), then streamed three parallel `read_screen` calls
-            // for A, B, C. Pre-fix the read_theme call and its signature were
-            // dropped entirely.
             let tool_calls = stream_events_of_type(&events, &["tool-call"]);
             assert_eq!(
                 tool_calls
@@ -4860,15 +4838,16 @@ mod do_stream {
                 .find(|call| call["toolName"] == "read_theme")
                 .unwrap();
             let signature = &read_theme_call["providerMetadata"]["vertex"]["thoughtSignature"];
-            assert!(signature.is_string());
+            assert!(
+                signature.is_string(),
+                "read_theme has no arguments but contains the only thought signature"
+            );
             assert!(signature.as_str().unwrap().len() > 100);
             assert_eq!(
                 &read_theme_call["providerMetadata"]["googleVertex"]["thoughtSignature"],
                 signature
             );
 
-            // The no-args call must emit start/end framing too, so the signature
-            // is exposed at every stage downstream consumers might inspect.
             let tool_input_starts = stream_events_of_type(&events, &["tool-input-start"]);
             let no_args_start = tool_input_starts
                 .iter()
@@ -4882,9 +4861,11 @@ mod do_stream {
             let no_args_end = tool_input_ends.iter().find(|event| {
                 &event["providerMetadata"]["vertex"]["thoughtSignature"] == signature
             });
-            assert!(no_args_end.is_some());
+            assert!(
+                no_args_end.is_some(),
+                "read_theme must retain its signature through tool-input-end"
+            );
 
-            // The no-args branch must not emit any tool-input-delta events.
             let deltas = stream_events_of_type(&events, &["tool-input-delta"]);
             assert!(deltas.iter().all(
                 |event| &event["providerMetadata"]["vertex"]["thoughtSignature"] != signature
@@ -5511,8 +5492,6 @@ mod do_stream {
     /// upstream: @ai-sdk/google src/google-language-model.test.ts › doStream › should read serviceTier from chunk usageMetadata
     #[tokio::test]
     async fn should_read_service_tier_from_chunk_usage_metadata() {
-        // Gemini streaming does not set the x-gemini-service-tier response header
-        // but does include serviceTier in each chunk's usageMetadata.
         let mock = sse_stream_mock(vec![sse_data_chunk(&json!({
             "candidates": [
                 {
@@ -5534,8 +5513,8 @@ mod do_stream {
         let finish_event = stream_finish_event(&events);
 
         assert_eq!(
-            finish_event["providerMetadata"]["google"]["serviceTier"],
-            "priority"
+            finish_event["providerMetadata"]["google"]["serviceTier"], "priority",
+            "Gemini streams report serviceTier in usageMetadata without a response header"
         );
     }
 
@@ -5794,8 +5773,6 @@ mod do_stream {
 
         let finish_event = stream_finish_event(&events);
 
-        // Provider-executed tools should not trigger 'tool-calls' finish reason
-        // since they don't require SDK iteration - allows structured output to work
         assert_stream_match_object(
             &finish_event,
             &json!({
@@ -6422,11 +6399,9 @@ mod do_stream {
 
         let events = stream_events_of(&model, json!({ "includeRawChunks": false })).await;
 
-        // Filter to content events only (excluding metadata)
         let content_events =
             stream_events_of_type(&events, &["text-start", "text-delta", "text-end", "file"]);
 
-        // Verify that text and file parts are interleaved in the correct order
         assert_eq!(
             Value::Array(content_events),
             json!([
@@ -7470,7 +7445,6 @@ mod gemma_model_system_instruction_fix {
             .await
             .expect("doGenerate succeeds");
 
-        // Verify that systemInstruction was NOT sent for GEMMA model
         let request_body = mock.seen().last().unwrap().json_body();
 
         assert!(request_body.get("systemInstruction").is_none());
@@ -7588,10 +7562,6 @@ mod gemma_model_system_instruction_fix {
         );
     }
 }
-
-// ── Older ports (previously `tests/google_upstream_e2e_test.rs`) ──
-//
-// Small public-factory end-to-end subset of the pinned Google upstream tests.
 
 mod older_upstream_e2e {
     use crate::google::{GoogleProviderSettings, create_google};
@@ -8126,10 +8096,7 @@ mod older_upstream_e2e {
     }
 }
 
-// Not an upstream case: Gemini signs the last part of each text block (the
-// recordings end a block with an empty signed part), so a signed part closes
-// its block, the next part opens a new one, and text closes before a function
-// call (#467).
+// #467
 mod signed_text_parts {
     use super::*;
 
@@ -8194,8 +8161,7 @@ mod signed_text_parts {
     }
 }
 
-// Not an upstream case: the stream ends at the finish reason and its usage,
-// whether or not the body ends with them (#469).
+// #469
 mod terminal_chunk {
     use std::time::Duration;
 
@@ -8216,6 +8182,7 @@ mod terminal_chunk {
 
     #[tokio::test]
     async fn the_terminal_chunk_finishes_while_the_body_stays_open() {
+        const OPEN_BODY_DURATION: Duration = Duration::from_secs(5);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
@@ -8234,8 +8201,7 @@ mod terminal_chunk {
                 .await
                 .unwrap();
             socket.flush().await.unwrap();
-            // Keep the body open past the wait below.
-            tokio::time::sleep(Duration::from_secs(5)).await;
+            tokio::time::sleep(OPEN_BODY_DURATION).await;
         });
         let model = create_google(GoogleProviderSettings {
             api_key: Some("test-api-key".into()),
@@ -8310,9 +8276,6 @@ mod terminal_chunk {
         assert_eq!(events.last().unwrap()["type"], "finish");
     }
 
-    // An error event after the terminal chunk is not read. Upstream reads on
-    // but parses the event as an empty chunk (its `chunkSchema` has only
-    // optional fields) and ignores it, so it surfaces nothing either.
     #[tokio::test]
     async fn an_error_event_after_the_terminal_chunk_is_not_surfaced() {
         let mock = sse_stream_mock(vec![
@@ -8335,8 +8298,6 @@ mod terminal_chunk {
     }
 }
 
-// Not an upstream case: the shape of the error an in-stream `{"error": ...}`
-// event becomes (`google_stream_error` through `create_provider_stream_error`).
 mod in_stream_error {
     use super::*;
 
@@ -8351,9 +8312,6 @@ mod in_stream_error {
                 "status": "RESOURCE_EXHAUSTED",
             }
         });
-        // The text chunk carries no finish reason: the error arrives before
-        // the terminal chunk (an error after it is not read, see
-        // `terminal_chunk`).
         let text_chunk = json!({
             "candidates": [{ "content": { "parts": [{ "text": "Hello" }], "role": "model" } }],
         });

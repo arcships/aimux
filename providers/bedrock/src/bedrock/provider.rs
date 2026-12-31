@@ -159,8 +159,8 @@ pub fn create_amazon_bedrock(
                 async move { auth.credentials().await }
             }),
             SIGV4_SERVICE,
-            // aws4fetch (amazon-bedrock-sigv4-fetch.ts:73-83) signs
-            // `host;x-amz-date` (+ `x-amz-security-token`).
+            // aws4fetch signs `host`, `x-amz-date` and any session token
+            // (amazon-bedrock-sigv4-fetch.ts:73-83).
             SigV4Signing::Aws4Fetch,
         ),
         inner,
@@ -232,9 +232,7 @@ impl ResolveEndpoint for BedrockEndpoint {
 impl BedrockEndpoint {
     async fn headers(&self) -> Result<HeaderMapOpt, AiMuxError> {
         let mut user = combine_headers(&[&self.user.clone().unwrap_or_default()]);
-        // amazon-bedrock-provider.ts:292-295 (getHeaders) appends the pinned
-        // package part. The helper then adds `ai-sdk-provider-utils/<v>` and
-        // the transport (`sigv4_fetch::auth_fetch`) the second occurrence.
+        // The SDK includes the package twice in User-Agent (amazon-bedrock-provider.ts:292-295).
         let package = AMAZON_BEDROCK;
         let suffix = format!("ai-sdk-{}/{}", package.name, package.version);
         let agent = user
@@ -394,15 +392,12 @@ impl Provider for AmazonBedrockProvider {
 impl ProviderDiscovery for AmazonBedrockProvider {
     /// `GET /foundation-models` (the Bedrock `ListFoundationModels` API): one
     /// exchange, no retry, authenticated like any other request.
+    /// Uses the regional Bedrock control plane unless a base URL is configured.
     fn list_models(&self) -> BoxFuture<'_, Result<Vec<RuntimeModel>, AiMuxError>> {
         let auth = self.auth.clone();
         let base_url = self.base_url.clone();
         let config = self.runtime_config();
         Box::pin(async move {
-            // `ListFoundationModels` is on the control plane, whose host is
-            // `bedrock.{region}.amazonaws.com` (the runtime is
-            // `bedrock-runtime.{region}.amazonaws.com`); an explicit base URL
-            // replaces it.
             let url = match &base_url {
                 Some(base) => format!("{base}/foundation-models"),
                 None => format!(
@@ -426,7 +421,6 @@ impl ProviderDiscovery for AmazonBedrockProvider {
             )
             .await?;
 
-            // AWS response: { modelSummaries: [{ modelId, modelName, ... }] }
             #[derive(serde::Deserialize)]
             struct Resp {
                 #[serde(default, rename = "modelSummaries")]

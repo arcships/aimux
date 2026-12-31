@@ -83,7 +83,6 @@ async fn connection_policies_enforce_direct_vs_default_transport_proxy() {
 
     let (proxy_url, proxy_seen) = fake_proxy(b"proxied-ok").await;
     let _restore = RestoreDefaultTransport(default_transport());
-    // Keep parallel loopback mock-server tests direct while routing `.invalid` via fake_proxy.
     let proxy_cfg = ProxyConfig {
         http_url: Some(proxy_url),
         no_proxy: Some("localhost,127.0.0.1".into()),
@@ -91,7 +90,6 @@ async fn connection_policies_enforce_direct_vs_default_transport_proxy() {
     };
     set_default_transport(ReqwestFetch::new(proxy_cfg.clone()));
 
-    // 1. DefaultTransportProxy routes through default_transport().proxy() (D26).
     let proxied = download_untrusted_with_origins(
         UntrustedDownloadRequest {
             url: "http://upstream.invalid/proxied".into(),
@@ -109,7 +107,6 @@ async fn connection_policies_enforce_direct_vs_default_transport_proxy() {
     assert_eq!(proxied.data, b"proxied-ok");
     assert_eq!(proxy_seen.lock().unwrap().len(), 1);
 
-    // 2. Direct policy bypasses default_transport proxy (never hits fake_proxy).
     let direct_err = download_untrusted_with_origins(
         direct_req("http://upstream.invalid/direct".into(), None),
         Vec::new(),
@@ -128,7 +125,6 @@ async fn connection_policies_enforce_direct_vs_default_transport_proxy() {
         "Direct connection policy must not route through default_transport proxy"
     );
 
-    // 3. PinnedFetch::direct connects directly to pinned addresses, bypassing proxy.
     let pinned_url = Url::parse(&format!("http://pinned-direct.invalid:{port}/direct")).unwrap();
     let resp = PinnedFetch::direct(vec![IpAddr::V4(Ipv4Addr::LOCALHOST)])
         .fetch(FetchRequest::new(Method::GET, pinned_url))

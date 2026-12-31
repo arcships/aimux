@@ -30,6 +30,7 @@ struct ResponseBody {
 
 #[derive(Deserialize)]
 struct ResponseSegment {
+    /// Only `transcription_segment`, null and an absent field are accepted.
     r#type: Option<String>,
     text: String,
     start: Number,
@@ -85,6 +86,8 @@ impl TranscriptionModel for MistralTranscriptionModel {
         &self.model_id
     }
 
+    /// Setting both `language` and `timestampGranularities` in the Mistral
+    /// options returns `InvalidArgument` before sending audio.
     async fn do_generate(
         &self,
         options: &TranscriptionCallOptions,
@@ -93,9 +96,6 @@ impl TranscriptionModel for MistralTranscriptionModel {
             options.provider_options.as_ref(),
         )?;
 
-        // Mistral documents these options as mutually incompatible. Rejecting
-        // the combination locally provides a stable SDK error instead of an
-        // API 4xx.
         if mistral.language().is_some() && mistral.timestamp_granularities().is_some() {
             return Err(AiMuxError::invalid_argument(
                 "providerOptions.mistral.language cannot be combined with \
@@ -149,7 +149,6 @@ impl TranscriptionModel for MistralTranscriptionModel {
         )
         .await?;
         let response = resp.value;
-        // z.literal('transcription_segment').nullish()
         if response.segments.iter().flatten().any(|segment| {
             segment
                 .r#type

@@ -165,7 +165,7 @@ impl ImageModel for GoogleImageModel {
         call.seed = options.seed;
         call.headers = options.headers.clone();
         call.abort_signal = options.abort_signal.clone();
-        // google-image-model.ts:169-173
+        // @ai-sdk/google@4.0.87 src/google-image-model.ts:169-173
         let image_options: GoogleImageOptions =
             aimux_provider_utils::parse_provider_options(GOOGLE, Some(&options.provider_options))?
                 .unwrap_or_default();

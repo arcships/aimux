@@ -8,7 +8,6 @@ mod get_google_speech_input {
     /// upstream: @ai-sdk/google src/google-speech-input.test.ts › getGoogleSpeechInput › does not infer custom voices from unrelated fields: %j
     #[test]
     fn does_not_infer_custom_voices_from_unrelated_fields_j() {
-        // `undefined` leaves the key out; the other rows are the value itself.
         let configs = [
             None,
             Some(Value::Null),
@@ -33,8 +32,6 @@ mod get_google_speech_input {
         }
     }
 }
-
-// ── Older ports (previously the `getGoogleSpeechInput` section of `tests/google_speech_test.rs`) ──
 
 mod older_speech_input {
     use serde_json::{Value, json};

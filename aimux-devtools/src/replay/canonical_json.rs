@@ -103,7 +103,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_array(&mut self, depth: usize) -> Result<CanonicalJson, &'static str> {
-        self.pos += 1; // '['
+        self.pos += 1;
         self.skip_ws();
         let mut items = Vec::new();
         if self.peek() == Some(b']') {
@@ -128,7 +128,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_object(&mut self, depth: usize) -> Result<CanonicalJson, &'static str> {
-        self.pos += 1; // '{'
+        self.pos += 1;
         self.skip_ws();
         let mut map = BTreeMap::new();
         if self.peek() == Some(b'}') {
@@ -164,7 +164,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_string(&mut self) -> Result<String, &'static str> {
-        self.pos += 1; // opening '"'
+        self.pos += 1;
         let mut out = String::new();
         let mut chunk_start = self.pos;
         while self.pos < self.bytes.len() {

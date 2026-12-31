@@ -23,7 +23,6 @@ import StreamMessage from '../components/StreamMessage.vue'
 const store = useAppStore()
 const router = useRouter()
 
-// ── model / params ──────────────────────────────────────────────────────────
 const provider = ref('openai')
 const model = ref('gpt-4o')
 const apiKey = ref('')
@@ -68,7 +67,6 @@ function onModelPick(v: string) {
   }
 }
 
-// ── chat ────────────────────────────────────────────────────────────────────
 interface ChatItem {
   role: 'user' | 'assistant'
   text: string
@@ -198,7 +196,6 @@ function openTrace(item: ChatItem) {
 
 <template>
   <div class="flex h-full min-w-0">
-    <!-- main chat -->
     <div class="flex min-w-0 flex-1 flex-col">
       <div class="flex items-center gap-2 border-b px-4 py-2">
         <span class="text-sm font-semibold">Playground</span>
@@ -257,7 +254,6 @@ function openTrace(item: ChatItem) {
       </div>
     </div>
 
-    <!-- params -->
     <aside class="w-72 shrink-0 overflow-auto border-l p-4">
       <div class="space-y-4">
         <div>

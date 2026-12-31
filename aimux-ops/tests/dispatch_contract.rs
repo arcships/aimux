@@ -266,8 +266,6 @@ struct ReentrantDrop {
     registry: &'static HandleRegistry,
     owner: Owner,
 }
-// An Arc-backed built-in closure is only a canonical resource payload here, not
-// an ops configuration callback; its captured guard probes registry-lock release.
 impl Drop for ReentrantDrop {
     fn drop(&mut self) {
         let id = self

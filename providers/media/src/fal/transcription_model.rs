@@ -138,6 +138,8 @@ impl TranscriptionModel for FalTranscriptionModel {
         &self.model_id
     }
 
+    /// With an empty `providerOptions.fal`, `chunk_level` defaults to `segment`.
+    /// Omitting the namespace uses `word`. Polling never resubmits the job.
     async fn do_generate(
         &self,
         options: &TranscriptionCallOptions,
@@ -153,8 +155,6 @@ impl TranscriptionModel for FalTranscriptionModel {
         body.insert("chunk_level".to_string(), json!("word"));
         body.insert("audio_url".to_string(), json!(audio_url));
 
-        // fal-transcription-model.ts getArgs: the parsed options, defaults
-        // included, go into the body only when `providerOptions.fal` is set.
         if let Some(fal) = aimux_provider_utils::parse_provider_options::<FalTranscriptionOptions>(
             options::NAMESPACE,
             options.provider_options.as_ref(),
@@ -180,7 +180,6 @@ impl TranscriptionModel for FalTranscriptionModel {
 
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
 
-        // Submit job.
         let resp = aimux_provider_utils::post_json_to_api(
             exchange.request(exchange.url(&self.submit_path()), options),
             Value::Object(body),
@@ -191,8 +190,6 @@ impl TranscriptionModel for FalTranscriptionModel {
 
         let job: FalJobResponse = resp.value;
 
-        // Poll for the result. Submitting is over: only this status request
-        // repeats.
         let poll_url = exchange.url(&self.poll_path(&job.request_id));
         let resp = poll_until(
             &format!("fal request {}", job.request_id),

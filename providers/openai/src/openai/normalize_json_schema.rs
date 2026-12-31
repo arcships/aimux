@@ -66,9 +66,8 @@ pub(crate) fn normalize_json_schema(
                 }
             }
         }
-        // Zod 4 writes recursive references as `allOf: [{ $ref }]`; OpenAI
-        // has no `allOf`, so a singleton local reference becomes a direct
-        // `$ref`, expanded at the root where OpenAI requires an object.
+        // Zod 4 uses `allOf` for recursive references. OpenAI rejects `allOf` and
+        // requires a root object.
         let reference = match obj.get("allOf") {
             Some(Value::Array(all_of)) if all_of.len() == 1 => all_of[0]
                 .as_object()

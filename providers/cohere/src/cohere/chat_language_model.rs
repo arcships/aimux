@@ -61,15 +61,11 @@ impl CohereModel {
     }
 }
 
-// ── Pending tool call accumulator (streaming) ────────────────────────────────
-
 struct PendingToolCall {
     id: String,
     name: String,
     arguments: String,
 }
-
-// ── LanguageModel impl ───────────────────────────────────────────────────────
 
 #[async_trait]
 impl LanguageModel for CohereModel {
@@ -88,6 +84,8 @@ impl LanguageModel for CohereModel {
         SupportedUrls(std::iter::once(("image/*".to_string(), vec![http])).collect())
     }
 
+    /// Each citation produces a document source. Its `cohere` metadata preserves
+    /// the supplied offsets, text and sources, plus `citationType` for nonempty types.
     async fn do_generate(&self, options: &CallOptions) -> Result<GenerateResult, AiMuxError> {
         let body_result = build_request_body(&self.model_id, options, false)?;
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
@@ -103,10 +101,8 @@ impl LanguageModel for CohereModel {
         let response_headers = resp.response_headers;
         let data: ChatResponse = resp.value;
 
-        // Build content array.
         let mut content = Vec::new();
 
-        // Content items (text and thinking).
         if let Some(items) = &data.message.content {
             for item in items {
                 match item {
@@ -119,8 +115,6 @@ impl LanguageModel for CohereModel {
                         }
                     }
                     super::api_types::ContentItem::Thinking { thinking } => {
-                        // Mirrors TS: a `thinking` content item becomes a
-                        // `reasoning` content item. Empty thinking is dropped.
                         if !thinking.is_empty() {
                             content.push(GenerateContent::Reasoning(ReasoningOutput {
                                 text: thinking.clone(),
@@ -132,13 +126,6 @@ impl LanguageModel for CohereModel {
             }
         }
 
-        // Citations (RAG) → Source content items.
-        //
-        // Mirrors TS `cohere-chat-language-model.ts`: each citation becomes a
-        // `{ type: 'source', sourceType: 'document', title, providerMetadata:
-        // { cohere: { start, end, text, sources, citationType } } }` content
-        // item. The per-citation metadata (start/end/text/sources/citationType)
-        // is preserved in `provider_metadata`.
         if let Some(citations) = &data.message.citations {
             for citation in citations {
                 let title = citation
@@ -152,11 +139,6 @@ impl LanguageModel for CohereModel {
                     .map(std::string::ToString::to_string)
                     .unwrap_or_else(|| "Document".to_string());
 
-                // Build `providerMetadata.cohere` from the citation's fields.
-                // Only present fields are included (matching TS, where `undefined`
-                // values are dropped); `citationType` mirrors the TS spread
-                // `...(citation.type && { citationType: citation.type })` and is
-                // included only when `citation.type` is a non-empty string.
                 let mut cohere_meta = serde_json::Map::new();
                 for field in ["start", "end", "text", "sources"] {
                     if let Some(v) = citation.get(field) {
@@ -182,11 +164,9 @@ impl LanguageModel for CohereModel {
             }
         }
 
-        // Tool calls.
         if let Some(tool_calls) = &data.message.tool_calls {
             for tc in tool_calls {
-                // Cohere returns the literal string "null" for tools defined
-                // as having no arguments (TS: `.replace(/^null$/, '{}')`).
+                // Cohere can send the string `"null"` for a tool with no arguments.
                 let args_str = if tc.function.arguments == "null" {
                     "{}".to_string()
                 } else {
@@ -230,6 +210,7 @@ impl LanguageModel for CohereModel {
         })
     }
 
+    /// In non-strict mode, clean EOF before `message-end` means interruption.
     async fn do_stream(&self, options: &CallOptions) -> Result<StreamResult, AiMuxError> {
         let body_result = build_request_body(&self.model_id, options, true)?;
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
@@ -463,8 +444,6 @@ impl Transformer for CohereChatStream {
         let provider_metadata =
             chat_provider_metadata(logprobs, self.final_usage_response.as_ref());
         controller.enqueue(StreamPart::Finish {
-            // A clean end without the provider's completion signal is
-            // interrupted.
             finish_reason: self.finish_reason.unwrap_or(FinishReason {
                 unified: FinishReasonUnified::Interrupted,
                 raw: None,
@@ -535,8 +514,6 @@ fn contains_prototype_key(value: &Value) -> bool {
     }
 }
 
-// ── Request body ────────────────────────────────────────────────────────────
-
 /// Result of building a Cohere request body, including warnings collected from
 /// tool preparation (provider-defined tools are unsupported).
 #[derive(Debug, Clone)]
@@ -576,7 +553,6 @@ pub fn build_request_body(
         body["documents"] = json!(converted.documents);
     }
 
-    // Provider options.
     if let Some(cohere) = &cohere {
         if let Some(safety_mode) = cohere.safety_mode {
             body["safety_mode"] = json!(safety_mode.as_str());
@@ -624,7 +600,6 @@ pub fn build_request_body(
         body["presence_penalty"] = json!(pp);
     }
 
-    // Response format.
     if let Some(ref rf) = options.response_format {
         match rf {
             ResponseFormat::Text => {}
@@ -638,7 +613,6 @@ pub fn build_request_body(
         }
     }
 
-    // Tools.
     let prepared = prepare_tools(options.tools.as_deref(), options.tool_choice.as_ref());
     warnings.extend(prepared.tool_warnings);
     if let Some(tools) = prepared.tools {
@@ -648,7 +622,6 @@ pub fn build_request_body(
         }
     }
 
-    // Reasoning / thinking.
     if let Some(thinking) =
         resolve_cohere_thinking(options.reasoning, cohere.as_ref(), &mut warnings)
     {
@@ -657,8 +630,6 @@ pub fn build_request_body(
 
     Ok(RequestBodyResult { body, warnings })
 }
-
-// ── Reasoning / thinking ────────────────────────────────────────────────────
 
 /// Resolve the Cohere `thinking` config from the top-level `reasoning` option
 /// and the already parsed `providerOptions.cohere.thinking`.
@@ -673,7 +644,6 @@ pub fn resolve_cohere_thinking(
     cohere: Option<&CohereChatOptions>,
     warnings: &mut Vec<Warning>,
 ) -> Option<Value> {
-    // Provider options take precedence.
     if let Some(thinking) = cohere.and_then(|cohere| cohere.thinking.as_ref()) {
         let kind = thinking
             .kind

@@ -137,8 +137,6 @@ impl TranscriptionModel for VertexGeminiTranscriptionModel {
             });
         }
         let mut config = transcription_options.audio_transcription_config();
-        // Requesting word timings turns them on unless the provider option
-        // explicitly turns them off.
         if wants_word && config.get("wordTimestamp").is_none() {
             config["wordTimestamp"] = json!(true);
         }

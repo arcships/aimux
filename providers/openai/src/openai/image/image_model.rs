@@ -123,7 +123,6 @@ impl ImageModel for OpenAIImageModel {
             .await?;
 
         let (body_value, response_headers, _response_body) = if options.files.is_some() {
-            // ── Edit path: multipart form data ──
             let openai_options = parse_edit_provider_options(&options.provider_options)?;
             let (form_body, content_type) =
                 build_edit_multipart(&self.model_id, options, &openai_options).await?;
@@ -141,7 +140,6 @@ impl ImageModel for OpenAIImageModel {
             let val: Value = resp.value;
             (val, resp.response_headers, None)
         } else {
-            // ── Generation path: JSON body ──
             let openai_options = parse_generation_provider_options(&options.provider_options)?;
             let body = self
                 .config
@@ -182,8 +180,6 @@ impl ImageModel for OpenAIImageModel {
         })
     }
 }
-
-// ── Helpers ─────────────────────────────────────────────────────────────────
 
 /// Build the JSON body for `/images/generations`.
 ///
@@ -255,8 +251,7 @@ async fn image_file_to_bytes(
             Ok((bytes, media_type.clone()))
         }
         ImageFile::Url { url, .. } => {
-            // openai-image-model.ts:166, :357: `downloadBlob(file.url,
-            // {abortSignal})`, guarded and with no headers.
+            // Image URL downloads omit request headers (openai-image-model.ts:166,357).
             let response =
                 aimux_provider_utils::download_blob(url.clone(), options.abort_signal.clone())
                     .await?;
@@ -281,7 +276,6 @@ async fn build_edit_multipart(
     let boundary = generate_boundary();
     let mut body = Vec::new();
 
-    // Text fields.
     write_text_field(&mut body, &boundary, "model", model_id);
     if let Some(ref prompt) = options.prompt {
         write_text_field(&mut body, &boundary, "prompt", prompt);
@@ -325,7 +319,6 @@ async fn build_edit_multipart(
         write_text_field(&mut body, &boundary, "user", user);
     }
 
-    // Image file(s).
     let files = options.files.as_ref().unwrap();
     if files.len() == 1 {
         let file = &files[0];
@@ -345,13 +338,11 @@ async fn build_edit_multipart(
         }
     }
 
-    // Mask (optional).
     if let Some(ref mask) = options.mask {
         let (bytes, media_type) = image_file_to_bytes(mask, options).await?;
         write_file_field(&mut body, &boundary, "mask", "mask", &media_type, &bytes);
     }
 
-    // Closing boundary.
     body.extend_from_slice(b"--");
     body.extend_from_slice(boundary.as_bytes());
     body.extend_from_slice(b"--\r\n");

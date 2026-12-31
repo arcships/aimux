@@ -368,8 +368,6 @@ mod do_generate {
             serde_json::to_value(result.provider_metadata).unwrap(),
             json!({"google": {"usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 4}}})
         );
-        // `result.usage` is not asserted: aimux's `TranscriptionResult` has no
-        // `usage` field.
     }
 
     /// upstream: @ai-sdk/google-vertex src/gemini-transcription/google-vertex-gemini-transcription-model.test.ts › doGenerate › accepts options under the google namespace as a fallback
@@ -561,7 +559,6 @@ mod do_stream {
                     "wss://us-central1-aiplatform.googleapis.com/ws/google.cloud.aiplatform.v1.LlmBidiService/BidiGenerateContent"
                 )
             );
-            // Header names compared case-insensitively.
             let headers: std::collections::BTreeMap<String, String> = seen
                 .headers
                 .iter()
@@ -572,7 +569,6 @@ mod do_stream {
                 json!({"authorization": "Bearer test-oauth-token"})
             );
 
-            // audio is gated on setupComplete: only the setup message was sent
             assert_eq!(seen.sent_before_setup_complete, Some(1));
             assert_eq!(
                 seen.sent[0],
@@ -584,7 +580,6 @@ mod do_stream {
                 })
             );
 
-            // audio chunk + audioStreamEnd
             assert_eq!(seen.sent.len(), 3);
             assert_eq!(
                 seen.sent[1],
@@ -596,8 +591,6 @@ mod do_stream {
             );
         }
 
-        // The finish part's `usage` is left out: aimux's finish part has no
-        // `usage` field.
         assert_eq!(
             parts,
             vec![
@@ -635,7 +628,6 @@ mod do_stream {
             .await
             .unwrap();
         let parts = collect_parts(result.stream).await.unwrap();
-        // `toMatchObject`
         let last = parts.last().expect("a part");
         assert_eq!(last["type"], "finish");
         assert_eq!(last["text"], "hello world.");

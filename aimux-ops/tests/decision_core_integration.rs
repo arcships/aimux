@@ -161,7 +161,6 @@ async fn invalid_requests_never_reach_http() {
             Err(AiMuxError::InvalidArgument { .. })
         ));
     }
-    // Invalid TypeSafe option types fail before any HTTP request.
     let mut invalid_long_context = jev_options();
     invalid_long_context.provider_options = Some(
         [(
@@ -174,7 +173,6 @@ async fn invalid_requests_never_reach_http() {
         decide(jev_model(&server).as_ref(), invalid_long_context).await,
         Err(AiMuxError::InvalidArgument { .. })
     ));
-    // Unsupported image media type fails before any HTTP request.
     let mut bad_image = jev_options();
     bad_image.provider_options = Some(
         [(

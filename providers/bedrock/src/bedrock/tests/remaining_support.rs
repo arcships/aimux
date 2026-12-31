@@ -65,8 +65,6 @@ pub(super) fn tool_result(id: String, output: Value) -> ToolPart {
     })
 }
 
-// ── Shared helpers ───────────────────────────────────────────────────────────
-
 pub(super) fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::User {
         content: vec![text("Hello")],

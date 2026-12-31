@@ -54,7 +54,6 @@ fn replaces_const_with_enum_while_preserving_json_schema() {
         })
     );
 
-    // toMatchObject: the input schema is left unchanged.
     assert_eq!(
         schema["properties"]["response"]["oneOf"][0]["properties"]["type"],
         json!({ "type": "string", "const": "fruit" })

@@ -146,12 +146,9 @@ impl VertexImageModel {
             provider_options: None,
         }]);
         call_options.seed = options.seed;
-        // Under both Vertex keys, as google-vertex-image-model.ts:190-194
-        // passes them to the inner language model.
+        // @ai-sdk/google-vertex@5.0.100 src/google-vertex-image-model.ts:190-194
         call_options.provider_options =
             Some(Namespace::Vertex.metadata(Value::Object(inner_options)));
-        // The inner language model's `doGenerate` parses these options
-        // against `googleLanguageModelOptions` before it sends anything.
         validate_call_options_for_namespace(&call_options, Namespace::Vertex)?;
         let body = build_vertex_request_body(&self.model_id, &call_options);
         let exchange = self.config.exchange(options.headers.as_ref()).await?;

@@ -15,7 +15,10 @@ use serial_test::parallel;
 use aimux_core::decide::{DecideOptions, decide};
 use aimux_core::embed::embed;
 use aimux_core::generate_image::generate_image;
-#[allow(deprecated)]
+#[allow(
+    deprecated,
+    reason = "cover the generate_object compatibility entry point"
+)]
 use aimux_core::generate_object::generate_object;
 use aimux_core::generate_speech::generate_speech;
 use aimux_core::generate_text::{
@@ -873,7 +876,6 @@ fn assert_single_call_lifecycle(
 async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
     let lm = MockLanguageModel::simple("mock.lm", "m-1");
 
-    // 1. generate_text
     let obs = RecordingCallObserver::new();
     CallScope::new(vec![obs.clone() as Arc<dyn CallObserver>])
         .scope(generate_text(&lm, "hi", GenerateTextOptions::default()))
@@ -885,9 +887,11 @@ async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
         "language-model",
     );
 
-    // Forwarding wrappers: generate_object, generate_text_as_openai, stream_text_as_openai must NOT double-emit.
     let obs = RecordingCallObserver::new();
-    #[allow(deprecated)]
+    #[allow(
+        deprecated,
+        reason = "verify that generate_object emits a single call lifecycle"
+    )]
     CallScope::new(vec![obs.clone() as Arc<dyn CallObserver>])
         .scope(generate_object(&lm, "hi", GenerateTextOptions::default()))
         .await
@@ -913,7 +917,6 @@ async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
         "language-model",
     );
 
-    // 2. stream_text & stream_text_as_openai
     let obs = RecordingCallObserver::new();
     let res = CallScope::new(vec![obs.clone() as Arc<dyn CallObserver>])
         .scope(stream_text(&lm, "hi", GenerateTextOptions::default()))
@@ -943,7 +946,6 @@ async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
         "language-model",
     );
 
-    // 3. decide
     let obs = RecordingCallObserver::new();
     let mut questions = IndexMap::new();
     questions.insert(
@@ -962,7 +964,6 @@ async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
         .unwrap();
     assert_single_call_lifecycle(&obs.events(), OperationKind::Decision, "decision");
 
-    // 4. embed
     let obs = RecordingCallObserver::new();
     CallScope::new(vec![obs.clone() as Arc<dyn CallObserver>])
         .scope(embed(&MockEmbeddingModel, EmbeddingCallOptions::new("hi")))
@@ -970,7 +971,6 @@ async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
         .unwrap();
     assert_single_call_lifecycle(&obs.events(), OperationKind::Embedding, "embedding");
 
-    // 5. generate_image
     let obs = RecordingCallObserver::new();
     CallScope::new(vec![obs.clone() as Arc<dyn CallObserver>])
         .scope(generate_image(
@@ -981,7 +981,6 @@ async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
         .unwrap();
     assert_single_call_lifecycle(&obs.events(), OperationKind::Image, "image");
 
-    // 6. generate_speech
     let obs = RecordingCallObserver::new();
     CallScope::new(vec![obs.clone() as Arc<dyn CallObserver>])
         .scope(generate_speech(
@@ -992,7 +991,6 @@ async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
         .unwrap();
     assert_single_call_lifecycle(&obs.events(), OperationKind::Speech, "speech");
 
-    // 7. generate_video
     let obs = RecordingCallObserver::new();
     let video_model = MockVideoModel {
         max_per_call: None,
@@ -1014,7 +1012,6 @@ async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
         .unwrap();
     assert_single_call_lifecycle(&obs.events(), OperationKind::Video, "video");
 
-    // 8. transcribe
     let obs = RecordingCallObserver::new();
     let stt = MockTranscriptionModel::batch_only();
     CallScope::new(vec![obs.clone() as Arc<dyn CallObserver>])
@@ -1026,7 +1023,6 @@ async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
         .unwrap();
     assert_single_call_lifecycle(&obs.events(), OperationKind::Transcription, "transcription");
 
-    // 9. stream_transcribe
     let obs = RecordingCallObserver::new();
     let stt_stream = MockTranscriptionModel::streaming(vec![Ok(TranscriptionStreamPart::Finish {
         text: "live".into(),
@@ -1046,7 +1042,6 @@ async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
         "transcription-stream",
     );
 
-    // 10. rerank
     let obs = RecordingCallObserver::new();
     CallScope::new(vec![obs.clone() as Arc<dyn CallObserver>])
         .scope(rerank(
@@ -1062,7 +1057,6 @@ async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
         .unwrap();
     assert_single_call_lifecycle(&obs.events(), OperationKind::Rerank, "rerank");
 
-    // 11. search
     let obs = RecordingCallObserver::new();
     CallScope::new(vec![obs.clone() as Arc<dyn CallObserver>])
         .scope(search(&MockSearchModel, SearchCallOptions::new("rust")))
@@ -1076,7 +1070,6 @@ async fn all_11_entrypoints_and_forwarding_wrappers_emit_expected_events() {
 async fn non_streaming_prepare_error_validation_error_select_cancel_and_panic_obey_h1_h2_h3() {
     let lm = MockLanguageModel::simple("mock.lm", "m-1");
 
-    // 1. prepare_prompt download `?` failure -> Error (NOT Cancelled), no on_call_input, root (0,1) present.
     let obs = RecordingCallObserver::new();
     let prompt = ModelPrompt::Messages(vec![ModelMessage::User {
         content: UserContent::Parts(vec![UserContentPart::File {
@@ -1131,7 +1124,6 @@ async fn non_streaming_prepare_error_validation_error_select_cancel_and_panic_ob
         .unwrap();
     assert!(pos_fin < pos_close);
 
-    // 2. Validation failure (generate_video n=0 & output.validate).
     let obs = RecordingCallObserver::new();
     let video_model = MockVideoModel {
         max_per_call: None,
@@ -1199,7 +1191,6 @@ async fn non_streaming_prepare_error_validation_error_select_cancel_and_panic_ob
             .any(|e| matches!(e, ObsEvent::TransportClosed { .. }))
     );
 
-    // 3. select! cancellation -> Abandoned & Cancelled both precede TransportClosed.
     let obs = RecordingCallObserver::new();
     let mut hanging = MockLanguageModel::simple("mock.lm", "m-hang");
     hanging.hang_on_generate = true;
@@ -1247,7 +1238,6 @@ async fn non_streaming_prepare_error_validation_error_select_cancel_and_panic_ob
     assert!(pos_ex < pos_close, "H1 failed on select! cancel: {evs:?}");
     assert!(pos_fin < pos_close, "H2 failed on select! cancel: {evs:?}");
 
-    // 4. Panic unwind in do_generate -> TransportClosed exactly once, no CallFinished.
     let obs = RecordingCallObserver::new();
     let obs_clone = obs.clone();
     let join = tokio::spawn(async move {
@@ -1279,7 +1269,6 @@ async fn non_streaming_prepare_error_validation_error_select_cancel_and_panic_ob
 #[tokio::test]
 #[parallel]
 async fn stream_text_break_on_finish_without_drop_abort_error_usage_eof_and_panic() {
-    // 1. Break immediately on Finish WITHOUT dropping stream -> TransportClosed fires immediately!
     let obs = RecordingCallObserver::new();
     let mut lm = MockLanguageModel::simple("mock.lm", "m-stream");
     lm.do_http = true;
@@ -1292,7 +1281,6 @@ async fn stream_text_break_on_finish_without_drop_abort_error_usage_eof_and_pani
             break;
         }
     }
-    // `res` is STILL alive here!
     let evs_before_drop = obs.events();
     assert!(
         evs_before_drop
@@ -1330,7 +1318,6 @@ async fn stream_text_break_on_finish_without_drop_abort_error_usage_eof_and_pani
         1
     );
 
-    // 2. Early consumer drop -> Cancelled + Abandoned precede TransportClosed.
     struct SlowStreamModel;
     #[async_trait]
     impl LanguageModel for SlowStreamModel {
@@ -1390,11 +1377,10 @@ async fn stream_text_break_on_finish_without_drop_abort_error_usage_eof_and_pani
         ))
         .await
         .unwrap();
-    let _ = res.stream.next().await; // Start
-    let _ = res.stream.next().await; // StartStep
-    let _ = res.stream.next().await; // TextStart
+    let _ = res.stream.next().await;
+    let _ = res.stream.next().await;
+    let _ = res.stream.next().await;
     drop(res);
-    // Allow aborted pump task to unwind and release ObservedBodyStream.
     for _ in 0..10 {
         if obs
             .events()
@@ -1439,7 +1425,6 @@ async fn stream_text_break_on_finish_without_drop_abort_error_usage_eof_and_pani
         "H1/H2 violated on early drop: {evs:?}"
     );
 
-    // 3. TextStreamPart::Abort -> Cancelled (NOT Incomplete).
     let obs = RecordingCallObserver::new();
     let signal = AbortSignal::new();
     let mut res = CallScope::new(vec![obs.clone() as Arc<dyn CallObserver>])
@@ -1482,7 +1467,6 @@ async fn stream_text_break_on_finish_without_drop_abort_error_usage_eof_and_pani
         }
     )));
 
-    // 4. Provider Error + trailing Finish -> Error { usage: Some(..) }; Recoverable Err + Finish -> Error { usage: Some(..) }; EOF without Finish -> Incomplete.
     struct CustomStreamModel {
         parts: Mutex<Option<Vec<Result<StreamPart, AiMuxError>>>>,
         panic_mid_stream: bool,
@@ -1576,7 +1560,6 @@ async fn stream_text_break_on_finish_without_drop_abort_error_usage_eof_and_pani
         }
     )));
 
-    // Partial output then pump panic -> TransportClosed still fires exactly once.
     let obs = RecordingCallObserver::new();
     let m = CustomStreamModel {
         parts: Mutex::new(Some(vec![
@@ -1606,7 +1589,6 @@ async fn stream_text_break_on_finish_without_drop_abort_error_usage_eof_and_pani
         1
     );
 
-    // 5. TextStreamPart::Error followed by early consumer drop -> Error (usage: None), NOT Cancelled.
     let obs = RecordingCallObserver::new();
     let m = CustomStreamModel {
         parts: Mutex::new(Some(vec![
@@ -1646,7 +1628,6 @@ async fn stream_text_break_on_finish_without_drop_abort_error_usage_eof_and_pani
         1
     );
 
-    // 6. Consumer panic unwind while holding stream -> TransportClosed once, NO CallFinished.
     let obs = RecordingCallObserver::new();
     let obs_clone = obs.clone();
     let join = tokio::spawn(async move {
@@ -1689,7 +1670,6 @@ async fn stream_text_break_on_finish_without_drop_abort_error_usage_eof_and_pani
 #[tokio::test]
 #[parallel]
 async fn stream_transcribe_lifecycle_break_on_finish_open_body_and_raw_scope() {
-    // 1. BatchOnly -> UnsupportedFunctionality -> Error -> TransportClosed.
     let obs = RecordingCallObserver::new();
     let batch = MockTranscriptionModel::batch_only();
     assert!(
@@ -1718,7 +1698,6 @@ async fn stream_transcribe_lifecycle_break_on_finish_open_body_and_raw_scope() {
             .any(|e| matches!(e, ObsEvent::TransportClosed { .. }))
     );
 
-    // 2. Finish + immediate break without drop -> immediate TransportClosed.
     let obs = RecordingCallObserver::new();
     let stt = MockTranscriptionModel::streaming(vec![Ok(TranscriptionStreamPart::Finish {
         text: "done".into(),
@@ -1744,7 +1723,6 @@ async fn stream_transcribe_lifecycle_break_on_finish_open_body_and_raw_scope() {
     );
     drop(res);
 
-    // 3. Finish arrives while underlying ObservedBodyStream is still open -> H1 waits until body drops!
     struct OpenBodySttModel;
     #[async_trait]
     impl TranscriptionModel for OpenBodySttModel {
@@ -1800,7 +1778,6 @@ async fn stream_transcribe_lifecycle_break_on_finish_open_body_and_raw_scope() {
                             duration_in_seconds: None,
                             provider_metadata: None,
                         });
-                        // Keep `body` alive until next poll or drop.
                         while body.next().await.is_some() {}
                     }),
                     request: None,
@@ -1853,7 +1830,6 @@ async fn stream_transcribe_lifecycle_break_on_finish_open_body_and_raw_scope() {
         "H1/H2 violated: {evs:?}"
     );
 
-    // 4. EOF without Finish -> Incomplete; Error part -> Error; early drop -> Cancelled.
     let obs = RecordingCallObserver::new();
     let stt_eof =
         MockTranscriptionModel::streaming(vec![Ok(TranscriptionStreamPart::TranscriptDelta {
@@ -1911,7 +1887,6 @@ async fn stream_transcribe_lifecycle_break_on_finish_open_body_and_raw_scope() {
         }
     )));
 
-    // 5. Four-quadrant: CallScope::new([]) inside outer DiagnosticScope([raw]) still wraps scope_stream!
     let raw_events = Arc::new(Mutex::new(Vec::new()));
     let raw_fetch: Arc<dyn FetchObserver> = Arc::new(RecordingFetch {
         events: raw_events.clone(),
@@ -1928,7 +1903,6 @@ async fn stream_transcribe_lifecycle_break_on_finish_open_body_and_raw_scope() {
         |e| matches!(e, ObsEvent::ExchangeFinished { call_id, .. } if call_id == "stt-raw-id")
     ));
 
-    // 6. Nested Core call invoked during stream_transcribe polling outside original CallScope inherits CallObserver with parent_call_id and target_ref = None.
     struct NestedCallingSttModel {
         inner_lm: Arc<MockLanguageModel>,
     }
@@ -1983,7 +1957,6 @@ async fn stream_transcribe_lifecycle_break_on_finish_open_body_and_raw_scope() {
         .scope(stream_transcribe(&stt_nested, stt_stream_options()))
         .await
         .unwrap();
-    // Poll outside CallScope to verify ObservedStream carries inner_call_scope.
     while res.stream.next().await.is_some() {}
     let starts: Vec<_> = obs
         .events()
@@ -2001,7 +1974,7 @@ async fn stream_transcribe_lifecycle_break_on_finish_open_body_and_raw_scope() {
     assert_eq!(
         starts.len(),
         2,
-        "nested call during stream_transcribe poll must be observed"
+        "polling outside CallScope must preserve the nested transcription call's observer"
     );
     assert!(starts[0].2.is_some());
     assert_eq!(starts[1].1.as_deref(), Some(starts[0].0.as_str()));
@@ -2011,12 +1984,10 @@ async fn stream_transcribe_lifecycle_break_on_finish_open_body_and_raw_scope() {
 #[tokio::test]
 #[parallel]
 async fn six_scenario_dual_task_local_matrix_and_four_quadrant_decoupling() {
-    // Row 1: Bare Rust call -> zero-copy passthrough (pointer-equal Bytes) and no observers.
     let payload = Bytes::from_static(b"zero-copy-bytes");
     let got = run_observed_fetch("https://api.example.test/bare", payload.clone()).await;
     assert_eq!(got.as_ptr(), payload.as_ptr());
 
-    // Row 2 & Row 4: Outer DiagnosticScope([raw]) + CallScope([A], target_ref), serial calls close independently.
     let raw_events = Arc::new(Mutex::new(Vec::new()));
     let raw_fetch: Arc<dyn FetchObserver> = Arc::new(RecordingFetch {
         events: raw_events.clone(),
@@ -2098,8 +2069,6 @@ async fn six_scenario_dual_task_local_matrix_and_four_quadrant_decoupling() {
         .collect();
     assert_eq!(serial_ex_ids, vec!["0.1.1".to_owned(), "0.1.1".to_owned()]);
 
-    // Four-quadrant: CallScope::new([]) (empty, NOT Silenced) inside DiagnosticScope([raw]) keeps [raw] working
-    // across op == None, op == Some (nested), and stream_text!
     let raw_events_q = Arc::new(Mutex::new(Vec::new()));
     let raw_fetch_q: Arc<dyn FetchObserver> = Arc::new(RecordingFetch {
         events: raw_events_q.clone(),
@@ -2152,7 +2121,6 @@ async fn six_scenario_dual_task_local_matrix_and_four_quadrant_decoupling() {
         "op == Some outer DiagnosticScope under CallScope::new([]) must nest with new call_id and keep [raw]"
     );
 
-    // Row 5a: Nested repair_tool_call in BOTH generate_text AND stream_text -> parent_call_id = Some(C1), target_ref = None, FetchObserver not duplicated.
     let mut tool_lm = MockLanguageModel::simple("mock.outer", "m-outer");
     tool_lm.do_http = true;
     tool_lm.emit_invalid_tool_call = true;
@@ -2190,7 +2158,6 @@ async fn six_scenario_dual_task_local_matrix_and_four_quadrant_decoupling() {
         let scope = CallScope::new(vec![obs.clone() as Arc<dyn CallObserver>])
             .with_target_ref(target_ref.clone());
         if is_stream {
-            // Poll stream OUTSIDE CallScope to verify stream captures inner_call_scope!
             let res = scope
                 .scope(stream_text(&tool_lm, "run", opts))
                 .await
@@ -2218,7 +2185,7 @@ async fn six_scenario_dual_task_local_matrix_and_four_quadrant_decoupling() {
         assert_eq!(
             starts.len(),
             2,
-            "expected outer + nested repair call (is_stream={is_stream}): {evs:?}"
+            "repair must inherit the call observer (is_stream={is_stream}): {evs:?}"
         );
         assert_eq!(starts[0].1, None);
         assert_eq!(starts[0].2, Some(target_ref.clone()));
@@ -2237,7 +2204,6 @@ async fn six_scenario_dual_task_local_matrix_and_four_quadrant_decoupling() {
         );
     }
 
-    // Row 5b: Inner replaced CallScope([B]) does NOT leak orphan exchanges to A.
     let obs_outer = RecordingCallObserver::new();
     let obs_inner = RecordingCallObserver::new();
     let inner_obs_clone = obs_inner.clone();
@@ -2289,7 +2255,6 @@ async fn six_scenario_dual_task_local_matrix_and_four_quadrant_decoupling() {
         1
     );
 
-    // Row 5c: Duplicate CallObserver dedup + shared FetchObserver across two distinct CallObservers dedup.
     let shared_fetch_events = Arc::new(Mutex::new(Vec::new()));
     let shared_fetch: Arc<dyn FetchObserver> = Arc::new(RecordingFetch {
         events: shared_fetch_events.clone(),
@@ -2330,8 +2295,6 @@ async fn six_scenario_dual_task_local_matrix_and_four_quadrant_decoupling() {
         "shared FetchObserver must fire once per exchange"
     );
 
-    // Row 6: CallScope::none() silences both outer DiagnosticScope([raw]) and CallScope([A]),
-    // and inner CallScope::new([B]) inside none() re-activates B.
     let silent_raw_events = Arc::new(Mutex::new(Vec::new()));
     let silent_raw: Arc<dyn FetchObserver> = Arc::new(RecordingFetch {
         events: silent_raw_events.clone(),
@@ -2423,7 +2386,6 @@ async fn concurrent_tokio_join_calls_are_isolated() {
 #[parallel]
 async fn prepare_retry_auxiliary_composite_preabort_and_generate_video_exchange_ids_are_collision_free()
  {
-    // 1. generate_text: Prepare (2 hops) + Attempt 1 (retryable fail) + Attempt 2 (ok) -> 0.1.1, 0.1.2, 0.1.3, 0.2.1.
     let obs = RecordingCallObserver::new();
     let lm = MockLanguageModel {
         provider: "mock.lm",
@@ -2499,7 +2461,6 @@ async fn prepare_retry_auxiliary_composite_preabort_and_generate_video_exchange_
         ]
     );
 
-    // 2. transcribe with Prepare URL download + retry -> on_call_input sees Binary + updated media_type; 0.1.1 (Prepare), 0.1.2 (Model), 0.2.1 (Model).
     let obs = RecordingCallObserver::new();
     let stt = MockTranscriptionModel {
         fail_once: AtomicUsize::new(1),
@@ -2544,7 +2505,6 @@ async fn prepare_retry_auxiliary_composite_preabort_and_generate_video_exchange_
         ]
     );
 
-    // 3. Nested RouterModel(MoaModel) -> every child parent is already declared; pre-aborted emits no phantom child ModelCall.
     let obs = RecordingCallObserver::new();
     let ref_a = Arc::new(MockLanguageModel::simple("mock.a", "a"));
     let ref_b = Arc::new(MockLanguageModel::simple("mock.b", "b"));
@@ -2614,7 +2574,6 @@ async fn prepare_retry_auxiliary_composite_preabort_and_generate_video_exchange_
         "pre-aborted call must emit only root (0,1), no phantom retry/child ModelCall: {mcs:?}"
     );
 
-    // 4. generate_video: 2 concurrent batches (n=4, max=2) + start retry + 2 polls (poll retry) + Auxiliary URL download.
     let obs = RecordingCallObserver::new();
     let video_model = MockVideoModel {
         max_per_call: Some(2),
@@ -2686,7 +2645,6 @@ async fn prepare_retry_auxiliary_composite_preabort_and_generate_video_exchange_
         "VideoData::Url download must run under ExchangePhase::Auxiliary"
     );
 
-    // 5. generate_video fail-fast batch error still obeys H1 & H2.
     let obs = RecordingCallObserver::new();
     let fail_video = MockVideoModel {
         max_per_call: Some(2),

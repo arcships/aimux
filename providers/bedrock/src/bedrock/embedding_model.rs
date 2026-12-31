@@ -95,6 +95,8 @@ impl EmbeddingModel for BedrockEmbeddingModel {
         true
     }
 
+    /// Reports zero tokens when neither the response body nor the Bedrock
+    /// token count header supplies a usable count.
     async fn do_embed(
         &self,
         options: &EmbeddingCallOptions,
@@ -111,9 +113,7 @@ impl EmbeddingModel for BedrockEmbeddingModel {
         let is_nova = self.model_family() == "nova";
         let is_cohere = self.model_family() == options::COHERE_MODEL_FAMILY;
 
-        // Build request body based on model family.
         let body = if is_nova {
-            // Nova embedding models use a SINGLE_EMBEDDING payload.
             let mut text_obj = Map::new();
             text_obj.insert(
                 "truncationMode".to_string(),
@@ -148,7 +148,6 @@ impl EmbeddingModel for BedrockEmbeddingModel {
             );
             Value::Object(body)
         } else if is_cohere {
-            // Cohere embedding models on Bedrock.
             let mut body = Map::new();
             body.insert(
                 "input_type".to_string(),
@@ -167,7 +166,6 @@ impl EmbeddingModel for BedrockEmbeddingModel {
             }
             Value::Object(body)
         } else {
-            // Titan embedding models (default).
             let mut body = Map::new();
             body.insert("inputText".to_string(), json!(options.values[0]));
             if let Some(dimensions) = bedrock_options.dimensions {
@@ -195,14 +193,11 @@ impl EmbeddingModel for BedrockEmbeddingModel {
         )
         .await?;
 
-        // Capture response headers (needed for token count extraction).
         let response_headers = resp.response_headers;
 
         let raw_value: Value = resp.value;
 
-        // Extract embeddings based on response format.
         let embeddings: Vec<Vec<f32>> = if raw_value.get("embedding").is_some() {
-            // Titan response: { embedding: [...] }
             vec![
                 raw_value
                     .get("embedding")
@@ -221,7 +216,6 @@ impl EmbeddingModel for BedrockEmbeddingModel {
                 .is_some_and(|first| first.get("embeddingType").is_some())
             {
                 let first = &embeddings_arr[0];
-                // Nova response: { embeddings: [{ embeddingType, embedding }] }
                 vec![
                     first
                         .get("embedding")
@@ -234,7 +228,6 @@ impl EmbeddingModel for BedrockEmbeddingModel {
                         .unwrap_or_default(),
                 ]
             } else {
-                // Cohere v3 response: { embeddings: [[...], ...] }
                 embeddings_arr
                     .iter()
                     .map(|row| {
@@ -247,7 +240,6 @@ impl EmbeddingModel for BedrockEmbeddingModel {
                     .collect()
             }
         } else {
-            // Cohere v4 response: { embeddings: { float: [[...], ...] } }
             raw_value
                 .get("embeddings")
                 .and_then(|e| e.get("float"))
@@ -266,7 +258,6 @@ impl EmbeddingModel for BedrockEmbeddingModel {
                 .unwrap_or_default()
         };
 
-        // Extract token count based on response format.
         let header_token_count = response_headers
             .get("x-amzn-bedrock-input-token-count")
             .and_then(|v| v.parse::<f64>().ok());
@@ -296,5 +287,3 @@ impl EmbeddingModel for BedrockEmbeddingModel {
         })
     }
 }
-
-// ── Provider options parsing ─────────────────────────────────────────────────

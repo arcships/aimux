@@ -2,8 +2,6 @@
 
 use aimux_provider::types::FinishReasonUnified;
 
-// == Finish reason mapping ==
-
 /// Map an Open Responses finish reason to the unified enum.
 ///
 /// Mirrors the TS `mapOpenResponsesFinishReason`.

@@ -532,7 +532,7 @@ mod tests {
 
     impl Drop for EnvVar {
         fn drop(&mut self) {
-            // SAFETY: as in `set`.
+            // SAFETY: Restoring the variable requires exclusive access to the environment.
             unsafe {
                 match &self.1 {
                     Some(value) => std::env::set_var(self.0, value),
@@ -604,13 +604,11 @@ mod tests {
             Some("AWS_BEARER_TOKEN_BEDROCK")
         );
         assert_eq!(provider_api_key_env("fal"), Some("FAL_KEY"));
-        // Registry rows.
         assert_eq!(
             provider_api_key_env("openrouter"),
             Some("OPENROUTER_API_KEY")
         );
         assert_eq!(provider_api_key_env("ollama"), Some("OLLAMA_API_KEY"));
-        // Every package that takes a key names its variable; the rest none.
         let keyless = [
             "anthropic_aws",
             "aws_polly",
@@ -628,7 +626,6 @@ mod tests {
                 "{name}"
             );
         }
-        // A registry row without a variable, and an unknown name.
         let without = crate::preset::entries()
             .find(|entry| entry.descriptor.env_var.is_empty())
             .map(|entry| entry.descriptor.name.as_str());
@@ -662,7 +659,6 @@ mod tests {
             "codex",
             "google_vertex",
             "searxng",
-            // A registry row with template parameters.
             "bedrock_mantle",
             "no-such-provider",
         ] {
@@ -740,7 +736,6 @@ mod tests {
         }))
         .unwrap();
 
-        // 1. Canonical "typesafe" built-in factory construction + injected fetch decision call.
         let ts_fetch = MockFetch::new(vec![Canned::json(&wire_response)]);
         let ts_provider = create_provider(
             "typesafe",
@@ -776,7 +771,6 @@ mod tests {
             "ai-sdk-typesafe-ai/3.0.58 ai-sdk-provider-utils/5.0.98"
         );
 
-        // 2. Backwards-compatible "jev" alias through the same built-in factory + injected fetch.
         let jev_fetch = MockFetch::new(vec![Canned::json(&wire_response)]);
         let jev_provider = create_provider(
             "jev",

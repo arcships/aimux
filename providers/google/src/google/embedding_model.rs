@@ -134,7 +134,6 @@ impl EmbeddingModel for GoogleEmbeddingModel {
         &self,
         options: &EmbeddingCallOptions,
     ) -> Result<EmbeddingResult, AiMuxError> {
-        // google-embedding-model.ts: `parseProviderOptions` under `google`.
         let google_options: GoogleEmbeddingOptions = aimux_provider_utils::parse_provider_options(
             GOOGLE,
             options.provider_options.as_ref(),

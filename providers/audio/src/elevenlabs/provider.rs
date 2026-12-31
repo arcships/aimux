@@ -18,8 +18,6 @@ use super::speech_model::ElevenLabsSpeechModel;
 #[cfg(feature = "elevenlabs-transcription")]
 use super::transcription_model::ElevenLabsTranscriptionModel;
 
-// ── Settings ─────────────────────────────────────────────────────────────────
-
 const DEFAULT_NAME: &str = "elevenlabs";
 
 /// Settings of [`create_elevenlabs`] (the AI SDK's `ElevenLabsProviderSettings`).
@@ -123,8 +121,6 @@ pub fn elevenlabs() -> &'static ElevenLabsProvider {
             .expect("default ElevenLabs settings are always valid")
     })
 }
-
-// ── Provider ─────────────────────────────────────────────────────────────────
 
 /// ElevenLabs provider (the AI SDK's `ElevenLabsProvider`) — creates speech
 /// and transcription models. Cheap to clone the models out of; it holds no

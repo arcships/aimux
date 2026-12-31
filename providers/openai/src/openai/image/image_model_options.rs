@@ -203,7 +203,6 @@ fn output_compression<'de, D: serde::Deserializer<'de>>(
     use serde::Deserialize as _;
     let value = f64::deserialize(deserializer)?;
     if (0.0..=100.0).contains(&value) && value.fract() == 0.0 {
-        // An integer from 0 to 100: the cast is exact.
         Ok(Some(value as u8))
     } else {
         Err(serde::de::Error::custom(

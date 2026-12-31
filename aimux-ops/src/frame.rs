@@ -42,8 +42,10 @@ pub enum StreamFrame {
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(untagged)]
 #[schemars(untagged, extend("x-aimux-codec" = "ordered-untagged"))]
-// Keep native events inline rather than allocating a box for every frame.
-#[allow(clippy::large_enum_variant)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "Inline events avoid a heap allocation per frame"
+)]
 pub enum StreamEvent {
     Text(aimux_core::generate_text::TextStreamPart),
     OpenAi(aimux_core::openai_output::ChatCompletionChunk),

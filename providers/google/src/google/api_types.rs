@@ -24,8 +24,6 @@ where
     Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
-// ── Non-streaming response (`generateContent`) ───────────────────────────────
-
 /// Top-level Gemini `generateContent` response.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,8 +74,6 @@ pub struct CandidateContent<P = Value> {
     _role: Option<String>,
 }
 
-// ── Usage metadata ───────────────────────────────────────────────────────────
-
 /// `usageMetadata` block. Mirrors `convert-google-usage.ts`'s
 /// `GoogleUsageMetadata`. Fields the response did not carry stay absent when
 /// the block is echoed in `providerMetadata`, as in the AI SDK.
@@ -122,8 +118,6 @@ pub struct TokenDetail {
     #[serde(flatten)]
     pub extra: std::collections::BTreeMap<String, Value>,
 }
-
-// ── Streaming chunk (`streamGenerateContent?alt=sse`) ────────────────────────
 
 /// A single SSE chunk in a `streamGenerateContent` stream. Same shape as
 /// `GenerateContentResponse` (the `candidates` array may be empty or
@@ -179,8 +173,7 @@ impl<'a> StreamText<'a> {
 /// permissive chunk shape, whose fields are all optional.
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
-// Keep the common chunk inline to avoid allocating a box for every SSE event.
-#[allow(clippy::large_enum_variant)]
+#[allow(clippy::large_enum_variant, reason = "Avoid one allocation per chunk")]
 pub enum GoogleStreamEvent<'a> {
     Error(GoogleErrorEnvelope),
     Chunk(#[serde(borrow)] StreamChunk<'a>),

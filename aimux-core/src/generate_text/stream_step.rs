@@ -326,6 +326,8 @@ impl Drop for AbortOnDrop {
 pub(super) type PumpItem = (Instant, Result<StreamPart, AiMuxError>);
 pub(super) type OverflowError = Arc<Mutex<Option<(Instant, AiMuxError)>>>;
 
+/// Waiting for space in a full channel pauses the chunk timeout. The operation
+/// deadline and abort signal still apply.
 pub(super) fn spawn_stream_pump(
     mut provider_stream: impl Stream<Item = Result<StreamPart, AiMuxError>> + Unpin + Send + 'static,
     pump_abort: Option<AbortSignal>,
@@ -385,9 +387,6 @@ pub(super) fn spawn_stream_pump(
             let terminal = is_terminal_item(&item);
             let is_output = matches!(&item, Ok(part) if is_output_chunk(part));
 
-            // Fast path: if the bounded channel has space, enqueue immediately
-            // without awaiting or perturbing timers. Only when the 256-slot
-            // channel is full do we await consumer backpressure.
             match tx.try_send((arrived, item)) {
                 Ok(()) => {}
                 Err(mpsc::error::TrySendError::Closed(_)) => break,

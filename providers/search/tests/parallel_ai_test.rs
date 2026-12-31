@@ -19,8 +19,6 @@ use aimux_search::parallel_ai::{
 
 const API_KEY: &str = "test-parallel-key";
 
-// -- helpers -----------------------------------------------------------------
-
 /// A realistic Parallel AI `/v1/search` success response.
 fn search_body() -> Value {
     json!({
@@ -60,8 +58,6 @@ async fn mount_search_mock(server: &MockServer) {
         .await;
 }
 
-// -- result mapping ----------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_returns_correct_results() {
     let server = MockServer::start().await;
@@ -88,7 +84,6 @@ async fn do_search_returns_correct_results() {
             .unwrap()
             .contains("reliable software")
     );
-    // Excerpts are joined with newlines.
     assert_eq!(
         result.results[1].content.as_deref(),
         Some("Rust is a multi-paradigm language.\nIt focuses on safety.")
@@ -96,8 +91,6 @@ async fn do_search_returns_correct_results() {
     assert!(result.results[0].score.is_none());
     assert!(result.answer.is_none());
 }
-
-// -- URL + auth header -------------------------------------------------------
 
 #[tokio::test]
 async fn do_search_hits_correct_url_with_auth_header() {
@@ -133,8 +126,6 @@ async fn do_search_hits_correct_url_with_auth_header() {
     );
 }
 
-// -- request body ------------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_sends_correct_request_body() {
     let server = MockServer::start().await;
@@ -151,8 +142,6 @@ async fn do_search_sends_correct_request_body() {
     assert_eq!(body["search_queries"], json!(["rust language"]));
     assert_eq!(body["mode"], "advanced");
 }
-
-// -- error mapping -----------------------------------------------------------
 
 #[tokio::test]
 async fn status_401_maps_to_auth_error() {

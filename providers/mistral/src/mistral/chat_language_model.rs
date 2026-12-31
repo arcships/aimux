@@ -59,8 +59,6 @@ impl MistralModel {
     }
 }
 
-// ── Content extraction helpers ───────────────────────────────────────────────
-
 /// Extract text content from a Mistral `content` field (string or array).
 ///
 /// When the content is an array, only `text` parts are joined; `thinking`,
@@ -110,8 +108,6 @@ fn extract_reasoning_part(part: &Value) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-// ── LanguageModel impl ───────────────────────────────────────────────────────
-
 #[async_trait]
 impl LanguageModel for MistralModel {
     fn provider(&self) -> &str {
@@ -153,7 +149,6 @@ impl LanguageModel for MistralModel {
             .next()
             .ok_or_else(|| AiMuxError::invalid_response_data("no choices in response"))?;
 
-        // Build content array.
         let mut content = Vec::new();
 
         if let Some(Value::Array(parts)) = &choice.message.content {
@@ -189,7 +184,6 @@ impl LanguageModel for MistralModel {
             });
         }
 
-        // Tool calls.
         if let Some(tool_calls) = choice.message.tool_calls {
             for tc in tool_calls {
                 let input = tc.function.arguments;
@@ -233,6 +227,8 @@ impl LanguageModel for MistralModel {
         })
     }
 
+    /// Uses the first choice in each chunk. A new tool call without a function
+    /// name terminates the stream with an invalid response error.
     async fn do_stream(&self, options: &CallOptions) -> Result<StreamResult, AiMuxError> {
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let mut warnings = request_warnings(options, &self.model_id);
@@ -346,7 +342,6 @@ impl MistralChatStream {
             }
         };
 
-        // Emit ResponseMetadata from the first valid chunk.
         if !self.response_metadata_emitted {
             self.response_metadata_emitted = true;
             controller.enqueue(StreamPart::ResponseMetadata(
@@ -358,17 +353,14 @@ impl MistralChatStream {
             ));
         }
 
-        // Update usage.
         if let Some(usage) = &chunk.usage {
             self.final_usage = convert_usage(usage);
         }
 
-        // Upstream processes only the first choice.
         let Some(choice) = chunk.choices.into_iter().next() else {
             return;
         };
 
-        // Reasoning content (from thinking parts in array content).
         for reasoning_delta in choice
             .delta
             .content
@@ -382,7 +374,6 @@ impl MistralChatStream {
                 self.has_output = true;
             }
             if self.reasoning_id.is_none() {
-                // End any active text before starting reasoning.
                 if self.text_started {
                     controller.text_end(TEXT_ID);
                     self.text_started = false;
@@ -396,13 +387,11 @@ impl MistralChatStream {
             }
         }
 
-        // Text content.
         if let Some(text_delta) = extract_text_content(&choice.delta.content)
             && !text_delta.is_empty()
         {
             self.has_output = true;
             if !self.text_started {
-                // End reasoning before starting text.
                 if let Some(rid) = self.reasoning_id.take() {
                     controller.reasoning_end(rid);
                 }
@@ -412,7 +401,6 @@ impl MistralChatStream {
             controller.text_delta(TEXT_ID, text_delta);
         }
 
-        // Tool calls: assembled by the shared tracker.
         if let Some(tool_call_deltas) = choice.delta.tool_calls {
             for dtc in &tool_call_deltas {
                 let delta = ToolCallDelta {
@@ -422,15 +410,12 @@ impl MistralChatStream {
                     arguments: dtc.function.arguments.as_deref(),
                     ..ToolCallDelta::default()
                 };
-                // A new call without a function name is invalid response
-                // data, as in the AI SDK; the stream ends.
                 if !self.tool_calls.delta(delta, controller) {
                     return;
                 }
             }
         }
 
-        // Finish reason.
         if let Some(reason) = choice.finish_reason {
             self.final_finish_reason = Some(parse_finish_reason(&reason));
         }
@@ -482,7 +467,6 @@ impl Transformer for MistralChatStream {
         {
             return;
         }
-        // Close any remaining open segments.
         if self.text_started {
             controller.text_end(TEXT_ID);
         }
@@ -493,8 +477,6 @@ impl Transformer for MistralChatStream {
         self.tool_calls.finish(controller);
 
         controller.enqueue(StreamPart::Finish {
-            // A clean end without the provider's completion signal is
-            // interrupted; an errored stream without one is an error.
             finish_reason: match self.final_finish_reason {
                 Some(reason) => reason,
                 None if self.stream_errored => FINISH_ERROR,
@@ -506,9 +488,10 @@ impl Transformer for MistralChatStream {
     }
 }
 
-// ── Request body ────────────────────────────────────────────────────────────
-
 /// Convert `CallOptions` to a Mistral request body.
+///
+/// A nonempty list of unsupported tools produces an empty `tools` array.
+/// Use [`request_warnings`] for reasoning effort warnings.
 ///
 /// # Errors
 /// Rejects invalid provider options and unsupported prompt parts.
@@ -524,8 +507,8 @@ pub fn build_request_body(
     let structured_outputs = provider_options
         .and_then(|o| o.structured_outputs)
         .unwrap_or(true);
-    // Mistral's JSON object mode needs the instruction in the prompt
-    // (@ai-sdk/mistral@4.0.55 mistral-chat-language-model.ts:171-181).
+    // JSON object mode requires a prompt instruction.
+    // @ai-sdk/mistral@4.0.55 src/mistral-chat-language-model.ts:171-181
     let messages = match &options.response_format {
         Some(ResponseFormat::Json { schema, .. }) if !structured_outputs || schema.is_none() => {
             convert_prompt_to_mistral_messages(
@@ -572,7 +555,6 @@ pub fn build_request_body(
         body["presence_penalty"] = json!(pp);
     }
 
-    // Response format — Mistral uses json_schema / json_object.
     if let Some(ref rf) = options.response_format {
         match rf {
             ResponseFormat::Text => {}
@@ -622,7 +604,6 @@ pub fn build_request_body(
         }
     }
     if supports_reasoning_effort(model_id) {
-        // The warnings of this mapping are reported by `request_warnings`.
         if let Some(effort) =
             resolve_reasoning_effort(model_id, options, provider_options, &mut Vec::new())
         {
@@ -630,7 +611,6 @@ pub fn build_request_body(
         }
     }
 
-    // Preserve the empty tools array when the supplied tools are all unsupported.
     if let Some(tools) = options.tools.as_ref().filter(|tools| !tools.is_empty()) {
         let function_tools = Some(
             tools
@@ -675,9 +655,7 @@ fn resolve_reasoning_effort(
     let provider_options_effort = provider_options
         .and_then(|options| options.reasoning_effort)
         .map(super::chat_language_model_options::MistralReasoningEffort::as_str);
-    // GLM-5.3 models accept only low, high and max, and cannot disable
-    // reasoning (omitting the effort uses max); the other models accept none
-    // and high.
+    // GLM-5.3 defaults to max reasoning and cannot disable it.
     let effort_map: &[(ReasoningEffort, &str)] = if supports_low_high_max(model_id) {
         &[
             (ReasoningEffort::Low, "low"),
@@ -742,6 +720,9 @@ fn supports_reasoning_effort(model_id: &str) -> bool {
 }
 
 /// The warnings emitted while preparing an upstream Mistral request.
+///
+/// Invalid provider options are treated as absent here. [`build_request_body`]
+/// rejects them.
 #[must_use]
 pub fn request_warnings(options: &CallOptions, model_id: &str) -> Vec<Warning> {
     let mut warnings = Vec::new();
@@ -752,8 +733,6 @@ pub fn request_warnings(options: &CallOptions, model_id: &str) -> Vec<Warning> {
         });
     }
     if supports_reasoning_effort(model_id) {
-        // An invalid namespace fails the request body; its warnings are
-        // computed as if it were absent.
         let provider_options =
             super::chat_language_model_options::chat_options(options.provider_options.as_ref())
                 .ok()

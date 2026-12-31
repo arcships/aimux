@@ -5,8 +5,6 @@ use serde_json::{Value, json};
 use aimux_provider::options::LanguageModelV4ToolChoice;
 use aimux_provider::tool::FunctionTool;
 
-// ── Prepared tools ──────────────────────────────────────────────────────────
-
 /// The result of preparing tools for a Mistral request body.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreparedTools {

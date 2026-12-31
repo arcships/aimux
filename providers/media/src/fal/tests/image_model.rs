@@ -330,8 +330,6 @@ mod fal_image_model {
         #[tokio::test]
         async fn should_pass_headers() {
             let server = default_server(MODEL_ID).await;
-            // The config headers are only `Custom-Provider-Header`: the
-            // credential header is removed.
             let model_with_headers = create_fal(FalProviderSettings {
                 api_key: Some(Resolvable::Value("test-key".to_string())),
                 base_url: Some(server.uri()),
@@ -367,8 +365,6 @@ mod fal_image_model {
                 .iter()
                 .find(|request| request.method.as_str() == "POST")
                 .unwrap();
-            // The test server reports neither the user agent nor the
-            // headers the HTTP client adds on its own.
             let headers: serde_json::Map<String, Value> = post
                 .headers
                 .iter()
@@ -430,8 +426,6 @@ mod fal_image_model {
             #[tokio::test]
             async fn should_include_timestamp_headers_and_model_id_in_response() {
                 let server = default_server(MODEL_ID).await;
-                // No `currentDate` hook in Rust: the timestamp is the real
-                // time.
                 let before = aimux_provider::Timestamp::now();
                 let result = create_basic_model(&server)
                     .do_generate(&call_options(PROMPT))

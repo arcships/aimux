@@ -161,12 +161,6 @@ impl LanguageModel for OpenAIModel {
     }
 }
 
-// ── Shared OpenAI chat-completions execution ─────────────────────────────────
-//
-// These free functions contain the actual HTTP + response-parsing logic. They
-// are shared with providers that speak the OpenAI chat wire format (Azure
-// OpenAI), which supply their own request: URL, auth headers and transport.
-
 /// Execute a non-streaming OpenAI chat-completion request.
 ///
 /// `http` carries the full chat-completions URL, the auth and request headers
@@ -220,13 +214,12 @@ pub(crate) async fn execute_generate(
         AiMuxError::invalid_response_data("Response did not contain any choices.")
     })?;
 
-    // Build content array.
     let mut content = Vec::new();
     if let Some(text) = choice
         .message
         .content
         .filter(|text| !text.is_empty())
-        // aimux extension (#461): the AI SDK does not read `refusal`.
+        // The AI SDK ignores `refusal` (#461).
         .or(choice.message.refusal)
         .filter(|text| !text.is_empty())
         .or_else(|| choice.message.audio.and_then(|audio| audio.transcript))
@@ -237,7 +230,6 @@ pub(crate) async fn execute_generate(
             provider_metadata: None,
         });
     }
-    // Reasoning: prefer reasoning_content over reasoning.
     let reasoning_text = choice
         .message
         .reasoning_content
@@ -264,7 +256,6 @@ pub(crate) async fn execute_generate(
             }));
         }
     }
-    // Parse annotations (URL citations) → Source content items.
     if let Some(annotations) = choice.message.annotations {
         for (i, ann) in annotations.iter().enumerate() {
             if ann.get("type").and_then(|v| v.as_str()) == Some("url_citation")
@@ -298,12 +289,10 @@ pub(crate) async fn execute_generate(
     });
     let raw_usage = data.usage.map(|usage| usage.typed).unwrap_or_default();
 
-    // Build provider metadata: logprobs + prediction tokens.
     let mut pm_openai = serde_json::json!({});
     if let Some(logprobs) = choice.logprobs.as_ref().and_then(logprobs_for_message) {
         pm_openai["logprobs"] = json!(logprobs);
     }
-    // Accepted/rejected prediction tokens from completion_tokens_details.
     if let Some(ref details) = raw_usage.completion_tokens_details {
         if let Some(apt) = details.accepted_prediction_tokens {
             pm_openai["acceptedPredictionTokens"] = json!(apt);
@@ -325,8 +314,7 @@ pub(crate) async fn execute_generate(
         response: Some(aimux_provider::shared::ResponseInfo {
             headers: Some(response_headers),
             body: response_body,
-            // `created || undefined`: Azure content-filter chunks use 0 as a
-            // placeholder (openai chat/get-response-metadata.ts).
+            // Azure uses `created: 0` for content filtering (chat/get-response-metadata.ts).
             ..aimux_provider_utils::create_language_model_response_metadata(
                 data.id,
                 data.model,
@@ -366,8 +354,7 @@ pub(crate) async fn execute_stream(
         true,
         chat_options,
     )?;
-    // M9 (RFC-0016): keep the warnings computed while building the body —
-    // they are emitted in `StreamStart` below instead of being dropped.
+    // RFC-0016 M9 requires request warnings in `StreamStart`.
     let RequestBodyResult { body, warnings } = request_result;
     let body = match transform_request_body {
         Some(transform) => transform(body),
@@ -388,11 +375,7 @@ pub(crate) async fn execute_stream(
 
     let mut sse_stream = resp.value;
 
-    // Aimux checks only the first SSE event before returning the stream. The
-    // baseline OpenAI provider scans until semantic output; this narrower peek
-    // still keeps an immediately reported provider error inside Core's
-    // operation-retry boundary (RFC-0031 §8.3). A normal event is chained back
-    // below and is never consumed.
+    // Provider errors in the first SSE event can be retried by Core (RFC-0031 §8.3).
     let first_event = match sse_stream.next().await {
         Some(Err(error @ AiMuxError::ApiCall(_))) => return Err(error),
         first_event => first_event,
@@ -413,7 +396,6 @@ pub(crate) async fn execute_stream(
         ctx: StreamContext::new(options, warnings, endpoint, &body, &response_headers),
         ..OpenAIChatStream::default()
     };
-    // Process the first event (already peeked) then the rest.
     let events = futures::stream::iter(first_event).chain(sse_stream);
     let stream = pipe_through(events, transformer);
 
@@ -565,7 +547,6 @@ impl Transformer for OpenAIChatStream {
             }
         };
 
-        // Emit ResponseMetadata from the first valid chunk.
         if !self.response_metadata_emitted
             && (chunk.id.as_ref().is_some_and(|id| !id.is_empty())
                 || chunk.model.as_ref().is_some_and(|model| !model.is_empty())
@@ -584,7 +565,6 @@ impl Transformer for OpenAIChatStream {
             ));
         }
 
-        // Update usage from the chunk that carries it.
         if let Some(raw_usage) = &chunk.usage
             && let Ok(usage) = <UsageResponse as serde::Deserialize>::deserialize(raw_usage)
         {
@@ -593,10 +573,7 @@ impl Transformer for OpenAIChatStream {
         }
 
         for choice in chunk.choices {
-            // Logprobs either follow the text content or the refusal; they
-            // are streamed token by token, so collect every chunk's and report
-            // the complete list at the end of the stream
-            // (openai-chat-language-model.ts:709-721).
+            // Logprobs arrive per text or refusal token (openai-chat-language-model.ts:709-721).
             if let Some(logprobs) = choice.logprobs.as_ref() {
                 let content = logprobs_entries(logprobs, "content");
                 let refusal = logprobs_entries(logprobs, "refusal");
@@ -609,7 +586,6 @@ impl Transformer for OpenAIChatStream {
                 }
             }
 
-            // Reasoning delta: prefer reasoning_content over reasoning.
             let reasoning_delta = choice.delta.reasoning_content.or(choice.delta.reasoning);
             if let Some(reasoning) = reasoning_delta
                 && !reasoning.is_empty()
@@ -622,8 +598,7 @@ impl Transformer for OpenAIChatStream {
                 controller.reasoning_delta(REASONING_ID, reasoning);
             }
 
-            // Text delta; an active reasoning block ends before text starts.
-            // aimux extension (#461): a refusal delta is text too.
+            // Refusal deltas count as text (#461).
             let refusal = choice.delta.refusal.filter(|text| !text.is_empty());
             let text = match choice.delta.content {
                 Some(content) if content.is_empty() => refusal.or(Some(content)),
@@ -641,7 +616,6 @@ impl Transformer for OpenAIChatStream {
                 controller.text_delta(TEXT_ID, content);
             }
 
-            // Tool-call deltas; an active reasoning block ends first.
             if let Some(tool_call_deltas) = choice.delta.tool_calls {
                 self.end_reasoning(controller);
                 for dtc in &tool_call_deltas {
@@ -651,20 +625,15 @@ impl Transformer for OpenAIChatStream {
                         id: dtc.id.as_deref(),
                         name: function.and_then(|f| f.name.as_deref()),
                         arguments: function.and_then(|f| f.arguments.as_deref()),
-                        // `type` is optional, but must be 'function' when present.
                         invalid_type: dtc.r#type.as_deref().is_some_and(|t| t != "function"),
                         provider_metadata: None,
                     };
-                    // A malformed delta (new call without a function name, or
-                    // a non-`function` type) is invalid response data, as in
-                    // the AI SDK; the stream ends.
                     if !self.tool_calls.delta(delta, controller) {
                         return;
                     }
                 }
             }
 
-            // Annotations / citations (URL citations → Source).
             if let Some(annotations) = choice.delta.annotations {
                 for (i, ann) in annotations.iter().enumerate() {
                     if ann.get("type").and_then(|v| v.as_str()) == Some("url_citation")
@@ -687,7 +656,6 @@ impl Transformer for OpenAIChatStream {
                 }
             }
 
-            // Finish reason; closes any open reasoning segment.
             if let Some(reason) = choice.finish_reason {
                 self.end_reasoning(controller);
                 self.stream_errored = false;
@@ -710,7 +678,6 @@ impl Transformer for OpenAIChatStream {
         {
             return;
         }
-        // Close any remaining open reasoning and text segments.
         self.end_reasoning(controller);
         if self.text_started {
             controller.text_end(TEXT_ID);
@@ -718,7 +685,6 @@ impl Transformer for OpenAIChatStream {
 
         self.tool_calls.finish(controller);
 
-        // Provider metadata for the Finish part: logprobs + prediction tokens.
         let mut pm_openai = serde_json::json!({});
         if self.has_logprobs {
             let logprobs: Vec<Value> = self
@@ -1017,8 +983,7 @@ fn apply_service_tier(
 ) {
     let service_tier = openai_option(provider_opts, "serviceTier")
         .and_then(|v| v.as_str().map(std::string::ToString::to_string));
-    // aimux extension (#462): `forceServiceTier` declares the tier support of
-    // a model id the capability table cannot know, such as a deployment alias.
+    // `forceServiceTier` covers deployment aliases with unknown tier support (#462).
     let force = openai_option(provider_opts, "forceServiceTier")
         .is_some_and(|v| v.as_bool().unwrap_or(false));
     if let Some(ref st) = service_tier {
@@ -1151,8 +1116,7 @@ pub(crate) fn build_request_body_with_chat_options(
         });
     let provider_opts = &parsed_provider_opts;
 
-    // Some models reject function tools unless reasoning is disabled, even
-    // when no reasoning effort is sent, so reasoning is set to `none`
+    // Some models require `reasoning_effort: none` with function tools
     // (openai-chat-language-model.ts:139-158).
     let has_function_tools = options
         .tools
@@ -1202,7 +1166,6 @@ pub(crate) fn build_request_body_with_chat_options(
     let is_reasoning_model = resolve_is_reasoning_model(provider_opts, &caps);
     let system_message_mode = resolve_system_message_mode(provider_opts, is_reasoning_model, &caps);
 
-    // OpenAI has no top_k.
     if options.top_k.is_some() {
         warnings.push(Warning::Unsupported {
             feature: "topK".to_string(),
@@ -1284,7 +1247,6 @@ pub(crate) fn build_request_body_with_chat_options(
         }
     }
 
-    // Provider reasoning takes precedence over the standardized setting.
     if let Some(ref effort) = resolved_reasoning_effort {
         body["reasoning_effort"] = json!(effort);
     }

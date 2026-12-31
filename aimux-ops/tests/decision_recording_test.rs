@@ -121,7 +121,6 @@ async fn ring_records_one_complete_call_and_forbids_sensitive_input_without_leak
         assert!(!serialized.contains(secret));
     }
 
-    // Clean options (without sensitive headers) capture full input and replay cleanly.
     let clean_recorder = Arc::new(RingRecorder::with_options(
         DEFAULT_RING_CAPACITY,
         CapturePolicy::Payload,
@@ -446,7 +445,6 @@ async fn typesafe_multipart_box_long_context_and_google_native_decisions_replay_
         GoogleProviderSettings, TypeSafeAiProviderSettings, create_google, create_typesafe_ai,
     };
 
-    // 1. TypeSafe multipart + Box + longContext exact recording & replay.
     let ts_server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/v1/systemone"))
@@ -522,7 +520,6 @@ async fn typesafe_multipart_box_long_context_and_google_native_decisions_replay_
     );
     ts_session.verify_consumed().unwrap();
 
-    // 2. Native Google Gemini Decisions exact recording & replay.
     let g_server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/v1beta/decisions"))

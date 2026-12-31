@@ -95,7 +95,6 @@ impl TranscriptionModel for GroqTranscriptionModel {
         &self,
         options: &TranscriptionCallOptions,
     ) -> Result<TranscriptionResult, AiMuxError> {
-        // `getArgs`.
         let groq_options = parse_groq_transcription_options(options.provider_options.as_ref())?;
         let audio = audio_input_to_bytes(&options.audio)?;
 
@@ -129,7 +128,6 @@ impl TranscriptionModel for GroqTranscriptionModel {
         }
         let (body, content_type) = form.finish();
 
-        // `doGenerate`.
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let request = exchange.request(exchange.url("/audio/transcriptions"), options);
         let body = HttpBody::Bytes(body, content_type);

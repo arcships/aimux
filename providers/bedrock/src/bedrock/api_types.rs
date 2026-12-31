@@ -10,8 +10,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-// ── Non-streaming response (`/converse`) ─────────────────────────────────────
-
 /// Top-level Converse response.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

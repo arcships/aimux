@@ -124,6 +124,8 @@ fn verdict_summary(stats: &[aimux_devtools::trace::TraceStats]) -> (u64, u64) {
     (trusted, overclaim)
 }
 
+/// Runs a strict cache probe. Statistics use the provider ID reported by the model.
+/// Returns an error if every request fails.
 pub async fn run(args: &ProviderArgs) -> anyhow::Result<Option<serde_json::Value>> {
     if args.max_requests == 0 {
         anyhow::bail!("--max-requests must be >= 1");
@@ -136,7 +138,6 @@ pub async fn run(args: &ProviderArgs) -> anyhow::Result<Option<serde_json::Value
         args.base_url.as_deref(),
     )?;
 
-    // 探测层:单客户端直连 → strict 模式。
     let store = Arc::new(RingTraceStore::new());
     let mw = Arc::new(TraceMiddleware::new(TraceOptions {
         store: store.clone(),
@@ -159,7 +160,6 @@ pub async fn run(args: &ProviderArgs) -> anyhow::Result<Option<serde_json::Value
                     "Question {i}: what is the capital of Atlantis?"
                 )),
             ];
-            // 追加历史轮次(前缀延续:每轮在前面基础上加 assistant+user)。
             for j in 0..i {
                 msgs.push(aimux_provider_utils::message::ModelMessage::assistant(
                     format!("The capital of Atlantis is Poseidonia (round {j})."),
@@ -202,8 +202,6 @@ pub async fn run(args: &ProviderArgs) -> anyhow::Result<Option<serde_json::Value
         }
     }
 
-    // 全部 round 失败(网络/provider 错误)→ 非零退出(脚本可用性):
-    // 没有收集到任何缓存证据,不应以成功状态结束。
     if per_round.iter().all(|(_, r)| r.is_err()) {
         anyhow::bail!(
             "all {} probe request(s) failed — no cache evidence collected",
@@ -211,8 +209,6 @@ pub async fn run(args: &ProviderArgs) -> anyhow::Result<Option<serde_json::Value
         );
     }
 
-    // Traces carry the model's own provider string (`openai.responses`, `groq`,
-    // ...), which is not the name the user typed on the command line.
     let stats = store.aggregate(&TraceFilter {
         provider: Some(model.provider().to_string()),
         model: None,
@@ -234,7 +230,6 @@ pub async fn run(args: &ProviderArgs) -> anyhow::Result<Option<serde_json::Value
                     Err(e) => println!("  round {i}: ERROR {e}"),
                 }
             }
-            // 命中演变:第二轮起应有 cache_read > 0(前缀已建立)。
             let with_claim: Vec<(usize, u64)> = per_round
                 .iter()
                 .filter_map(|(i, r)| match r {
@@ -318,7 +313,6 @@ mod tests {
                 };
                 let mut buf = [0u8; 65536];
                 let _n = stream.read(&mut buf).ok();
-                // 模拟:首个请求写缓存(0 命中),后续请求前缀命中。
                 let n = hits.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 let cached = if n == 0 { 0 } else { 512 };
                 let body = format!(
@@ -353,14 +347,13 @@ mod tests {
             api_key: "sk-test".into(),
             base_url: Some(format!("http://{addr}")),
             max_requests: 3,
-            prompt: Some("short probe prompt".into()), // 覆盖默认模板,测 mock 即可
+            prompt: Some("short probe prompt".into()),
             format: Format::Json,
         };
         let report = run(&args).await.expect("probe run failed");
         let report = report.expect("Json format must return a report");
         let rounds = report["rounds"].as_array().expect("rounds array");
         assert_eq!(rounds.len(), 3);
-        // 命中演变行为:首轮 0,后续前缀命中 512。
         assert_eq!(
             rounds[0]["cache_read_tokens"], 0,
             "first request writes cache"
@@ -378,12 +371,9 @@ mod tests {
 
     #[test]
     fn api_key_env_resolution() {
-        // env: 引用缺省变量 → 明确错误。
         assert!(resolve_api_key("env:AIMUX_CLI_TEST_MISSING_KEY").is_err());
-        // 字面 key 原样。
         assert_eq!(resolve_api_key("sk-literal").unwrap(), "sk-literal");
-        // env: 引用存在的变量(edition 2024:set_var 为 unsafe)。
-        // SAFETY: 单线程测试,无并发 env 读取。
+        // SAFETY: This test requires exclusive access to the process environment.
         unsafe {
             std::env::set_var("AIMUX_CLI_TEST_KEY", "sk-env");
         }

@@ -26,7 +26,6 @@ fn provider_options(value: serde_json::Value) -> SharedProviderOptions {
     serde_json::from_value(value).expect("valid provider options")
 }
 
-// Not an upstream case: `providerOptions?.[provider] == null` returns undefined.
 #[test]
 fn returns_none_without_the_namespace() {
     let options = provider_options(json!({ "other": { "userId": "u" } }));
@@ -41,7 +40,6 @@ fn returns_none_without_the_namespace() {
     );
 }
 
-// Not an upstream case: a zod object drops keys it does not declare.
 #[test]
 fn parses_the_namespace_and_drops_unknown_keys() {
     let options = provider_options(json!({
@@ -57,9 +55,6 @@ fn parses_the_namespace_and_drops_unknown_keys() {
     );
 }
 
-// Not an upstream case: a failed schema throws `InvalidArgumentError` with
-// message `invalid ${provider} provider options` and the validation error
-// as its cause.
 #[test]
 fn reports_a_mismatch_as_invalid_provider_options_with_a_cause() {
     let options = provider_options(json!({ "test": { "topLogprobs": "three" } }));
@@ -76,7 +71,6 @@ fn reports_a_mismatch_as_invalid_provider_options_with_a_cause() {
     assert!(cause.is_some());
 }
 
-// Not an upstream case: a strict schema (`z.strictObject`) rejects unknown keys.
 #[test]
 fn a_strict_schema_rejects_unknown_keys() {
     let options = provider_options(json!({ "test": { "mode": "a", "extra": 1 } }));
@@ -90,8 +84,6 @@ struct OptionalFields {
     user: Option<String>,
 }
 
-// Not an upstream case: a zod `.optional()` field may be absent, but an
-// explicit `null` fails the schema as a wrong type does.
 #[test]
 fn optional_field_is_none_when_absent_and_rejects_null() {
     let absent = provider_options(json!({ "test": {} }));

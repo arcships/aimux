@@ -88,8 +88,6 @@ impl EmbeddingModel for OpenAIEmbeddingModel {
         )
         .await?;
 
-        // `send` retries 408/409/429/5xx and returns an error for non-2xx, so an `Ok`
-        // response here is guaranteed to be 2xx — no manual is_success() check.
         let response_headers = resp.response_headers;
 
         let raw_value: Value = resp.value;

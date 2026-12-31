@@ -47,8 +47,10 @@ fn test_function_tool() -> Value {
     ])
 }
 
-// The `prepareTools` describe block shares the file's name.
-#[allow(clippy::module_inception)]
+#[allow(
+    clippy::module_inception,
+    reason = "The test module follows the upstream prepareTools suite name"
+)]
 mod prepare_tools {
     use super::*;
 

@@ -54,7 +54,6 @@ enum TransportParams {
     },
 }
 
-// The schema uses the canonical proxy configuration, with a closed object.
 #[derive(schemars::JsonSchema)]
 #[schemars(schema_with = "transport_proxy_schema")]
 pub(super) struct TransportProxy;
@@ -109,8 +108,8 @@ struct MiddlewareParams {
     audit_mode: Option<AuditMode>,
 }
 
+/// Protocol errors omit caller values, including credentials.
 fn params<'a, T: DeserializeOwned>(value: impl Into<Params<'a>>) -> Result<T, OpsError> {
-    // Do not echo caller-supplied data (in particular credential material).
     crate::dispatch::decode(value).map_err(|error| match error {
         OpsError::Protocol(_) => ProtocolError::invalid_params("invalid parameters").into(),
         other => other,
@@ -169,8 +168,7 @@ fn credential_create(_ctx: Ctx, _target: Target, value: Params<'_>) -> CallFutur
     Box::pin(async move {
         let request: CredentialParams = params(value)?;
         let _ = request.kind;
-        // Resolvable callbacks and explicit provider credentials are not built-in
-        // RFC-0040 resolvers. The baseline has no such resolver to construct.
+        // RFC-0039 §3.2 defers built-in resolver construction to RFC-0041.
         Err(unsupported("built-in credential resolvers are unavailable"))
     })
 }
@@ -186,8 +184,6 @@ fn middleware_create(ctx: Ctx, _target: Target, value: Params<'_>) -> CallFuture
                 "traceStore must be a decimal handle string",
             ))
         })?;
-        // Use the same owner-aware resolver as dispatch, including when the
-        // store is dropped between preflight and handler execution.
         let Entry::TraceStore(store) =
             HandleRegistry::global().get(ctx.owner, id, &[HandleKind::TraceStore])?
         else {
@@ -226,7 +222,6 @@ fn middleware_create(ctx: Ctx, _target: Target, value: Params<'_>) -> CallFuture
     })
 }
 
-// Dispatch owns raw-ID admission and teardown before ordinary handle lookup.
 fn drop_requires_id(_ctx: Ctx, _target: Target, _value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async {
         Err(OpsError::Protocol(ProtocolError::InvalidState(

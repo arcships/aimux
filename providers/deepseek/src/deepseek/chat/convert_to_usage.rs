@@ -21,8 +21,7 @@ pub(crate) fn convert_deepseek_usage(usage: Option<&Value>) -> Usage {
     let cache_read_tokens = count(usage, "/prompt_cache_hit_tokens");
     let reasoning_tokens = count(usage, "/completion_tokens_details/reasoning_tokens");
 
-    // #478: a count the provider did not report stays unknown (the AI SDK
-    // fills 0); a reported zero stays zero.
+    // An unreported token count differs from an explicit zero (#478).
     Usage {
         input_tokens: InputTokenUsage::from_inclusive_total(prompt_tokens, cache_read_tokens, None),
         output_tokens: OutputTokenUsage::from_inclusive_total(completion_tokens, reasoning_tokens),

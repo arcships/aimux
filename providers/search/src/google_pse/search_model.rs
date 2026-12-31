@@ -117,8 +117,6 @@ impl SearchModel for GooglePseSearchModel {
                 )
             })?;
 
-        // Google PSE authenticates via query parameters, so the provider headers
-        // carry no credential.
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let api_key = self.credential.secret().await?.unwrap_or_default();
 

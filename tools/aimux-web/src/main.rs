@@ -110,7 +110,6 @@ async fn main() -> Result<()> {
     }
 
     if !cli.no_open {
-        // Best-effort browser open (ignore failures on headless machines).
         let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
     }
 

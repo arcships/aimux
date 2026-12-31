@@ -14,16 +14,12 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 use aimux_audio::aws_polly::{AwsPollyProviderSettings, create_aws_polly};
 use aimux_provider::speech_model::{AudioData, SpeechCallOptions, SpeechModel};
 
-// ── helpers ─────────────────────────────────────────────────────────────────
-
 /// Fake credentials used for all tests. Never real.
 const TEST_ACCESS_KEY: &str = "test-access-key";
 const TEST_SECRET_KEY: &str = "test-secret-key";
 const TEST_REGION: &str = "us-east-1";
 
 fn mock_audio_bytes() -> Vec<u8> {
-    // A minimal valid MP3-like header followed by zeros — only the bytes
-    // need to round-trip through the binary response.
     let mut bytes = vec![0xff, 0xfb, 0x90, 0x00];
     bytes.extend(std::iter::repeat_n(0u8, 96));
     bytes
@@ -54,10 +50,6 @@ async fn mock_audio_response(server: &MockServer, format: &str) {
         .mount(server)
         .await;
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// doGenerate
-// ════════════════════════════════════════════════════════════════════════════
 
 /// `do_generate` returns the binary audio stream.
 #[tokio::test]
@@ -174,7 +166,6 @@ async fn request_carries_sigv4_authorization_header() {
         auth_str.starts_with("AWS4-HMAC-SHA256 "),
         "expected SigV4 Authorization header, got: {auth_str}"
     );
-    // The credential scope must reference the polly service.
     assert!(
         auth_str.contains("/polly/aws4_request"),
         "expected polly service in credential scope, got: {auth_str}"
@@ -206,7 +197,6 @@ async fn request_carries_sigv4_supporting_headers() {
         "x-amz-content-sha256 header should be present"
     );
     assert!(h.get("host").is_some(), "host header should be present");
-    // No session token configured → no x-amz-security-token header.
     assert!(
         h.get("x-amz-security-token").is_none(),
         "x-amz-security-token should not be present without a session token"
@@ -241,7 +231,6 @@ async fn session_token_is_forwarded_and_signed() {
         h.get("x-amz-security-token").unwrap().to_str().unwrap(),
         "test-session-token"
     );
-    // The session token must be part of the signed headers.
     let auth = h.get("authorization").unwrap().to_str().unwrap();
     assert!(
         auth.contains("SignedHeaders="),
@@ -307,10 +296,6 @@ async fn response_carries_metadata() {
     );
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Error mapping
-// ════════════════════════════════════════════════════════════════════════════
-
 /// A 401 response maps to `ApiCall` (401 in `status_code`).
 #[tokio::test]
 async fn error_401_maps_to_auth_error() {
@@ -337,7 +322,6 @@ async fn error_401_maps_to_auth_error() {
         matches!(err, ref e if e.status_code() == Some(401)),
         "expected Auth error for 401, got: {err:?}"
     );
-    // The error must not leak the secret key.
     let err_str = format!("{err:?}");
     assert!(
         !err_str.contains(TEST_SECRET_KEY),

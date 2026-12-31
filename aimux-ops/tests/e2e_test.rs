@@ -55,10 +55,6 @@ async fn received_json_body(server: &MockServer) -> serde_json::Value {
     serde_json::from_slice(&requests[0].body).expect("request body is JSON")
 }
 
-// ─────────────────────────────────────────────────────────────────
-// OpenAI end-to-end
-// ─────────────────────────────────────────────────────────────────
-
 #[tokio::test]
 async fn e2e_openai_generate_text() {
     let server = MockServer::start().await;
@@ -136,7 +132,6 @@ async fn e2e_openai_stream_text_ends_at_a_strict_failure() {
         )
     };
 
-    // 1. Bare EOF without `[DONE]` or `finish_reason` fails in strict mode.
     let eof_server = MockServer::start().await;
     let eof_body = "data: {\"id\":\"1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n";
     Mock::given(method("POST"))
@@ -193,8 +188,6 @@ async fn e2e_openai_stream_text_ends_at_a_strict_failure() {
         "{strict_eof:?}"
     );
 
-    // 2. Clean `data: [DONE]` after text without `finish_reason` completes
-    // with `FinishReasonUnified::Interrupted` and preserves the text.
     let done_server = MockServer::start().await;
     let done_body = concat!(
         "data: {\"id\":\"1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n",
@@ -235,8 +228,6 @@ async fn e2e_openai_stream_text_ends_at_a_strict_failure() {
 async fn e2e_openai_generate_with_tools() {
     let server = MockServer::start().await;
 
-    // First call: model requests a tool call
-    // Second call: model returns final text after tool result
     Mock::given(method("POST"))
         .and(path("/chat/completions"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -303,7 +294,6 @@ async fn e2e_openai_generate_with_tools() {
     .await
     .expect("generate_text should succeed");
 
-    // The first call should return a tool call
     assert_eq!(result.finish_reason(), FinishReasonUnified::ToolCalls);
     assert_eq!(result.tool_calls().len(), 1);
     assert_eq!(result.tool_calls()[0].tool_name, "get_weather");
@@ -334,10 +324,6 @@ async fn e2e_openai_error_401() {
         "expected Auth error, got {err:?}"
     );
 }
-
-// ─────────────────────────────────────────────────────────────────
-// Anthropic end-to-end
-// ─────────────────────────────────────────────────────────────────
 
 #[tokio::test]
 async fn e2e_anthropic_generate_text() {
@@ -448,10 +434,6 @@ async fn e2e_anthropic_error_429() {
     );
 }
 
-// ─────────────────────────────────────────────────────────────────
-// Stream part sequence verification
-// ─────────────────────────────────────────────────────────────────
-
 #[tokio::test]
 async fn e2e_openai_stream_part_sequence() {
     let server = MockServer::start().await;
@@ -485,22 +467,19 @@ async fn e2e_openai_stream_part_sequence() {
         parts.push(part.expect("stream part should be ok"));
     }
 
-    // Expected sequence (the AI SDK's fullStream): Start, StartStep,
-    // TextStart, TextDelta, TextEnd, FinishStep, Finish
+    const MIN_TEXT_STREAM_PARTS: usize = 7;
     assert!(
-        parts.len() >= 7,
-        "expected at least 7 parts, got {}",
+        parts.len() >= MIN_TEXT_STREAM_PARTS,
+        "expected start, step start, text start/delta/end, step end and finish, got {} parts",
         parts.len()
     );
 
     assert!(matches!(parts[0], TextStreamPart::Start {}));
     assert!(matches!(parts[1], TextStreamPart::StartStep { .. }));
 
-    // Last part must be Finish
     let last = parts.last().unwrap();
     assert!(matches!(last, TextStreamPart::Finish { .. }));
 
-    // Must contain at least one TextDelta
     let has_text_delta = parts
         .iter()
         .any(|p| matches!(p, TextStreamPart::TextDelta { text, .. } if text == "Hi"));
@@ -552,27 +531,17 @@ async fn e2e_anthropic_stream_part_sequence() {
     assert!(matches!(parts[0], TextStreamPart::Start {}));
     assert!(matches!(parts[1], TextStreamPart::StartStep { .. }));
 
-    // Last part must be Finish
     let last = parts.last().unwrap();
     assert!(matches!(last, TextStreamPart::Finish { .. }));
 
-    // Must contain at least one TextDelta
     let has_text_delta = parts
         .iter()
         .any(|p| matches!(p, TextStreamPart::TextDelta { text, .. } if text == "Hi"));
     assert!(has_text_delta, "expected a TextDelta with 'Hi'");
 }
 
-// ─────────────────────────────────────────────────────────────────
-// Provider interchangeability: same user API, different providers
-// ─────────────────────────────────────────────────────────────────
-
 #[tokio::test]
 async fn e2e_provider_interchangeability() {
-    // Verify that the same generate_text call works with different providers
-    // through the LanguageModel trait (the core goal of this SDK).
-
-    // OpenAI
     let openai_server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/chat/completions"))
@@ -591,7 +560,6 @@ async fn e2e_provider_interchangeability() {
         .expect("openai generate should succeed");
     assert_eq!(openai_result.text(), "from-openai");
 
-    // Anthropic
     let anthropic_server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/v1/messages"))
@@ -611,20 +579,14 @@ async fn e2e_provider_interchangeability() {
         .expect("anthropic generate should succeed");
     assert_eq!(anthropic_result.text(), "from-anthropic");
 
-    // Both use the same user-facing API (generate_text) and return the same result type
     assert_eq!(openai_result.finish_reason(), FinishReasonUnified::Stop);
     assert_eq!(anthropic_result.finish_reason(), FinishReasonUnified::Stop);
 }
-
-// ─────────────────────────────────────────────────────────────────
-// Tool-call full round-trip: ToolCall → user executes → ToolResult → final text
-// ─────────────────────────────────────────────────────────────────
 
 #[tokio::test]
 async fn e2e_openai_tool_call_round_trip() {
     let server = MockServer::start().await;
 
-    // First call: model requests a tool call.
     Mock::given(method("POST"))
         .and(path("/chat/completions"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -647,7 +609,6 @@ async fn e2e_openai_tool_call_round_trip() {
         .mount(&server)
         .await;
 
-    // Second call: model returns final text after receiving the tool result.
     Mock::given(method("POST"))
         .and(path("/chat/completions"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -680,7 +641,6 @@ async fn e2e_openai_tool_call_round_trip() {
         )
     };
 
-    // Step 1: first call — model requests a tool call.
     let result1 = generate_text(
         &model,
         vec![ModelMessage::user("What's the weather in Tokyo?")],
@@ -698,8 +658,6 @@ async fn e2e_openai_tool_call_round_trip() {
     assert_eq!(result1.tool_calls()[0].input["location"], "Tokyo");
     assert_eq!(result1.tool_calls()[0].tool_call_id, "call_abc");
 
-    // Step 2: user executes the tool, then builds the full conversation:
-    //   user → assistant(tool_call) → tool(result)
     let messages = vec![
         ModelMessage::user("What's the weather in Tokyo?"),
         ModelMessage::assistant_parts(vec![AssistantContentPart::tool_call(
@@ -717,7 +675,6 @@ async fn e2e_openai_tool_call_round_trip() {
         )]),
     ];
 
-    // Step 3: second call — model returns final text after the tool result.
     let result2 = generate_text(
         &model,
         messages,
@@ -733,7 +690,6 @@ async fn e2e_openai_tool_call_round_trip() {
     assert_eq!(result2.finish_reason(), FinishReasonUnified::Stop);
     assert!(result2.tool_calls().is_empty());
 
-    // Step 4: verify the second request carried the full tool round-trip.
     let requests = server
         .received_requests()
         .await
@@ -743,7 +699,6 @@ async fn e2e_openai_tool_call_round_trip() {
         serde_json::from_slice(&requests[1].body).expect("second request body is JSON");
 
     let msgs = body["messages"].as_array().expect("messages is an array");
-    // user, assistant(tool_calls), tool(result)
     assert_eq!(msgs.len(), 3, "expected 3 messages in second request");
     assert_eq!(msgs[0]["role"], "user");
     assert_eq!(msgs[1]["role"], "assistant");
@@ -756,10 +711,6 @@ async fn e2e_openai_tool_call_round_trip() {
     assert_eq!(msgs[2]["role"], "tool");
     assert_eq!(msgs[2]["tool_call_id"], "call_abc");
 }
-
-// ─────────────────────────────────────────────────────────────────
-// Multi-turn dialog: system + user + assistant + user message sequence
-// ─────────────────────────────────────────────────────────────────
 
 #[tokio::test]
 async fn e2e_openai_multi_turn_dialog() {
@@ -782,8 +733,6 @@ async fn e2e_openai_multi_turn_dialog() {
     let provider = openai_at(server.uri(), "test-key");
     let model = provider.chat("gpt-4o");
 
-    // Full multi-turn conversation:
-    //   system → user(q1) → assistant(a1) → user(q2 follow-up)
     let messages = vec![
         ModelMessage::system("You are a helpful geography assistant."),
         ModelMessage::user("What is the capital of Japan?"),
@@ -798,7 +747,6 @@ async fn e2e_openai_multi_turn_dialog() {
     assert_eq!(result.text(), "Tokyo has about 14 million people.");
     assert_eq!(result.finish_reason(), FinishReasonUnified::Stop);
 
-    // Verify the full multi-turn message sequence was sent.
     let requests = server
         .received_requests()
         .await
@@ -821,10 +769,6 @@ async fn e2e_openai_multi_turn_dialog() {
     assert_eq!(msgs[3]["role"], "user");
     assert_eq!(msgs[3]["content"], "And what is its population?");
 }
-
-// ─────────────────────────────────────────────────────────────────
-// ToolChoice end-to-end: verify tool_choice reaches the provider request
-// ─────────────────────────────────────────────────────────────────
 
 #[tokio::test]
 async fn e2e_openai_tool_choice_required() {
@@ -878,11 +822,9 @@ async fn e2e_openai_tool_choice_required() {
     .await
     .expect("generate_text should succeed");
 
-    // Model returned a tool call
     assert_eq!(result.tool_calls().len(), 1);
     assert_eq!(result.tool_calls()[0].tool_name, "get_weather");
 
-    // Verify the request body carries tool_choice: "required"
     let requests = server
         .received_requests()
         .await
@@ -893,10 +835,6 @@ async fn e2e_openai_tool_choice_required() {
     assert_eq!(body["tool_choice"], "required");
     assert!(body["tools"].is_array(), "tools array present in request");
 }
-
-// ─────────────────────────────────────────────────────────────────
-// Streaming tool calls end-to-end: stream_text with tools → ToolCall/ToolInputDelta parts
-// ─────────────────────────────────────────────────────────────────
 
 #[tokio::test]
 async fn e2e_openai_stream_tool_calls() {
@@ -953,7 +891,6 @@ async fn e2e_openai_stream_tool_calls() {
 
     assert!(!parts.is_empty(), "stream should produce parts");
 
-    // Must contain tool-related parts (not just TextDelta/Finish)
     let has_tool_part = parts.iter().any(|p| {
         matches!(
             p,
@@ -968,13 +905,11 @@ async fn e2e_openai_stream_tool_calls() {
         "expected a tool-related StreamPart; got: {parts:?}"
     );
 
-    // Must contain a Finish part
     let has_finish = parts
         .iter()
         .any(|p| matches!(p, TextStreamPart::Finish { .. }));
     assert!(has_finish, "expected a Finish StreamPart");
 
-    // If a complete ToolCall part exists, verify its fields
     let tool_call = parts.iter().find_map(|p| match p {
         TextStreamPart::ToolCall(ToolCall {
             tool_name, input, ..
@@ -986,10 +921,6 @@ async fn e2e_openai_stream_tool_calls() {
         assert_eq!(input["location"], "Tokyo");
     }
 }
-
-// ─────────────────────────────────────────────────────────────────
-// Google (Gemini native protocol) end-to-end
-// ─────────────────────────────────────────────────────────────────
 
 #[tokio::test]
 async fn e2e_google_generate_text() {
@@ -1032,7 +963,6 @@ async fn e2e_google_generate_text() {
     assert_eq!(result.usage().input_tokens, Some(10));
     assert_eq!(result.usage().output_tokens, Some(8));
 
-    // Request body shape: Gemini `contents[].parts[].text`.
     let body = received_json_body(&server).await;
     assert_eq!(body["contents"][0]["role"], "user");
     assert_eq!(body["contents"][0]["parts"][0]["text"], "What is Rust?");
@@ -1042,7 +972,7 @@ async fn e2e_google_generate_text() {
 async fn e2e_google_stream_text() {
     let server = MockServer::start().await;
 
-    // Gemini SSE: one JSON object per `data:` event, no [DONE] sentinel.
+    // Gemini sends one JSON value per SSE event without a [DONE] marker.
     let sse_body = concat!(
         "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello\"}],\"role\":\"model\"},\"index\":0}],\"responseId\":\"resp-1\"}\n\n",
         "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\", World\"}],\"role\":\"model\"},\"index\":0}],\"responseId\":\"resp-1\"}\n\n",
@@ -1085,15 +1015,10 @@ async fn e2e_google_stream_text() {
     let text = result.text().await.expect("should collect text");
     assert_eq!(text, "Hello, World!");
 
-    // Streaming request body shape: same contents[] structure.
     let body = request_body.expect("stream request body should be recorded");
     assert_eq!(body["contents"][0]["role"], "user");
     assert_eq!(body["contents"][0]["parts"][0]["text"], "Say hello");
 }
-
-// ─────────────────────────────────────────────────────────────────
-// Mistral (OpenAI-compatible variant) end-to-end
-// ─────────────────────────────────────────────────────────────────
 
 #[tokio::test]
 async fn e2e_mistral_generate_text() {
@@ -1133,7 +1058,6 @@ async fn e2e_mistral_generate_text() {
     assert_eq!(result.usage().input_tokens, Some(10));
     assert_eq!(result.usage().output_tokens, Some(8));
 
-    // Request body shape: Mistral sends content as a parts array.
     let body = received_json_body(&server).await;
     assert_eq!(body["model"], "mistral-small-latest");
     assert_eq!(body["messages"][0]["role"], "user");
@@ -1189,17 +1113,12 @@ async fn e2e_mistral_stream_text() {
     let text = result.text().await.expect("should collect text");
     assert_eq!(text, "Hello world");
 
-    // Streaming request body shape: stream=true + the user message.
     let body = request_body.expect("stream request body should be recorded");
     assert_eq!(body["model"], "mistral-small-latest");
     assert_eq!(body["stream"], json!(true));
     assert_eq!(body["messages"][0]["role"], "user");
     assert_eq!(body["messages"][0]["content"][0]["text"], "Say hello");
 }
-
-// ─────────────────────────────────────────────────────────────────
-// Cohere (native protocol) end-to-end
-// ─────────────────────────────────────────────────────────────────
 
 #[tokio::test]
 async fn e2e_cohere_generate_text() {
@@ -1236,11 +1155,10 @@ async fn e2e_cohere_generate_text() {
 
     assert_eq!(result.text(), "Rust is fearless concurrency.");
     assert_eq!(result.finish_reason(), FinishReasonUnified::Stop);
-    // Cohere maps the `tokens` pair (not `billed_units`) into usage.
+    // Cohere reports model token counts in tokens and billing counts in billed_units.
     assert_eq!(result.usage().input_tokens, Some(12));
     assert_eq!(result.usage().output_tokens, Some(9));
 
-    // Request body shape: Cohere sends plain-string message content.
     let body = received_json_body(&server).await;
     assert_eq!(body["model"], "command-r-plus");
     assert_eq!(body["messages"][0]["role"], "user");
@@ -1251,7 +1169,7 @@ async fn e2e_cohere_generate_text() {
 async fn e2e_cohere_stream_text() {
     let server = MockServer::start().await;
 
-    // Cohere SSE: typed `event:` lines + `data:` payloads.
+    // Cohere supplies the SSE event type separately from its data payload.
     let sse_body = concat!(
         "event: message-start\n",
         "data: {\"id\":\"321d178c\",\"type\":\"message-start\",\"delta\":{\"message\":{\"role\":\"assistant\",\"content\":[],\"tool_plan\":\"\",\"tool_calls\":[],\"citations\":[]}}}\n\n",
@@ -1303,7 +1221,6 @@ async fn e2e_cohere_stream_text() {
     let text = result.text().await.expect("should collect text");
     assert_eq!(text, "Hello world");
 
-    // Streaming request body shape: stream=true + plain-string content.
     let body = request_body.expect("stream request body should be recorded");
     assert_eq!(body["model"], "command-r-plus");
     assert_eq!(body["stream"], json!(true));

@@ -179,7 +179,6 @@ mod do_generate {
                 {"text": "world", "startSecond": 0.5, "endSecond": 1.0},
             ])
         );
-        // BCP-47 `en-US` is reduced to the ISO-639-1 `en`.
         assert_eq!(result.language.as_deref(), Some("en"));
         assert_eq!(result.duration_in_seconds, Some(1.0));
     }
@@ -212,7 +211,6 @@ mod do_generate {
             ))
             .await
             .unwrap();
-        // `toMatchObject`
         let body = server.seen()[0].json_body();
         assert_eq!(body["config"]["languageCodes"], json!(["en-US", "fr-FR"]));
         assert_eq!(
@@ -445,9 +443,6 @@ mod do_generate {
     #[tokio::test]
     async fn should_include_response_data_with_timestamp_model_id_and_headers() {
         let server = prepare_json_response(&[("x-request-id", "test-request-id")]);
-        // `new GoogleVertexTranscriptionModel('chirp_2', { provider, project,
-        // location, headers: () => ({}) })`: the project and location come
-        // from a provider with those settings.
         let custom_model = VertexTranscriptionModel::from_config(
             "chirp_2".to_string(),
             EndpointConfig::new(
@@ -460,8 +455,6 @@ mod do_generate {
             ),
             provider_with(&server, None).project_location("transcription"),
         );
-        // aimux cannot inject `currentDate`: the timestamp is asserted to be
-        // set, not to equal a fixed date.
         let before = aimux_provider::Timestamp::now();
         let result = custom_model
             .do_generate(&options(audio(), None))
@@ -505,8 +498,6 @@ mod region_validation {
                 ))
                 .await
                 .unwrap_err();
-            // `AI_InvalidArgumentError` with `argument: 'region'`: aimux's
-            // invalid-argument error names the argument in its message.
             assert!(
                 matches!(&error, AiMuxError::InvalidArgument { message, .. } if message.contains("region")),
                 "{namespace}: {error:?}"
@@ -515,11 +506,6 @@ mod region_validation {
         }
     }
 }
-
-// ── Older ports (previously `tests/vertex_transcription_test.rs`) ──
-//
-// Rust translation of the Google Vertex transcription model tests.
-// Source: `reference/ai/packages/google-vertex/src/google-vertex-transcription-model.test.ts`
 
 fn mock_audio() -> Vec<u8> {
     vec![1u8, 2, 3, 4, 5, 6, 7, 8]

@@ -73,8 +73,6 @@ impl SpeechModel for CartesiaSpeechModel {
     }
 }
 
-// ── Output format resolution ─────────────────────────────────────────────────
-
 /// The resolved Cartesia output format.
 ///
 /// Mirrors the TS `CartesiaSpeechOutputFormat` discriminated union: MP3 output
@@ -179,8 +177,6 @@ fn resolve_output_format(
         default_output_format()
     });
 
-    // If the format was known and a sample rate suffix was provided, try to
-    // parse it.
     if mapped.is_some()
         && let Some(srt) = sample_rate_text
     {
@@ -251,7 +247,6 @@ fn resolve_output_format(
         };
     }
 
-    // raw or wav
     if provider_bit_rate.is_some() {
         warnings.push(unsupported(
             "providerOptions.cartesia.bitRate",
@@ -313,8 +308,6 @@ fn set_sample_rate(fmt: &mut CartesiaOutputFormat, rate: u32) {
     }
 }
 
-// ── Request builder ──────────────────────────────────────────────────────────
-
 /// Build the Cartesia TTS request body and collect warnings.
 ///
 /// Mirrors the TS `CartesiaSpeechModel.getArgs`:
@@ -349,19 +342,16 @@ fn build_request(
     body.insert("voice".to_string(), json!({ "mode": "id", "id": voice }));
     body.insert("output_format".to_string(), output_format.to_json());
 
-    // Map generic language.
     if let Some(ref language) = options.language {
         body.insert("language".to_string(), json!(language));
     }
 
-    // Provider-specific options override generic ones.
     if let Some(ref opts) = cartesia_options
         && let Some(ref language) = opts.language
     {
         body.insert("language".to_string(), json!(language));
     }
 
-    // Speed: provider options take precedence over generic speed.
     let resolved_speed = cartesia_options
         .as_ref()
         .and_then(|o| o.speed)
@@ -386,8 +376,6 @@ fn build_request(
 
     Ok((body, warnings))
 }
-
-// ── Provider options parsing ─────────────────────────────────────────────────
 
 /// Parsed `cartesia` speech provider options.
 #[derive(Debug, Default)]

@@ -139,8 +139,6 @@ pub fn create_anthropic_aws(
             None
         }
     };
-    // The providerOptions key stays `anthropic` unless the caller named the
-    // provider.
     let provider_options_name = settings
         .name
         .as_deref()

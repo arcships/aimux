@@ -11,6 +11,16 @@
 //! Reference: <https://docs.aws.amazon.com/transcribe/latest/dg/event-stream.md>
 //!            <https://github.com/smithy-lang/smithy-typescript/tree/main/packages/eventstream-codec>
 
+const HEADER_TRUE: u8 = 0;
+const HEADER_FALSE: u8 = 1;
+const HEADER_STRING: u8 = 7;
+const STRING_LENGTH_BYTES: usize = 2;
+const LENGTH_FIELD_BYTES: usize = 4;
+const CRC_BYTES: usize = 4;
+pub(super) const PRELUDE_CRC_OFFSET: usize = 2 * LENGTH_FIELD_BYTES;
+const PRELUDE_LEN: usize = PRELUDE_CRC_OFFSET + CRC_BYTES;
+const MIN_FRAME_LEN: usize = PRELUDE_LEN + CRC_BYTES;
+
 /// CRC32 lookup table (IEEE polynomial 0xEDB88320).
 const CRC32_TABLE: [u32; 256] = {
     let mut table = [0u32; 256];
@@ -64,19 +74,16 @@ pub fn encode_message(message_type: &str, event_type: &str, payload: &str) -> Ve
     ] {
         header_buf.push(name.len() as u8);
         header_buf.extend_from_slice(name.as_bytes());
-        header_buf.push(7); // AWS event stream string
+        header_buf.push(HEADER_STRING);
         header_buf.extend_from_slice(&(value.len() as u16).to_be_bytes());
         header_buf.extend_from_slice(value.as_bytes());
     }
 
     let payload_bytes = payload.as_bytes();
 
-    // Prelude: total_length(4) + headers_length(4) + prelude_crc(4)
-    // Then headers, then payload, then message_crc(4)
-    let total_length = (4 + 4 + 4 + header_buf.len() + payload_bytes.len() + 4) as u32;
+    let total_length = (PRELUDE_LEN + header_buf.len() + payload_bytes.len() + CRC_BYTES) as u32;
     let headers_length = header_buf.len() as u32;
 
-    // Prelude CRC: CRC32 of the first 8 bytes (total_length + headers_length)
     let mut prelude = Vec::new();
     prelude.extend_from_slice(&total_length.to_be_bytes());
     prelude.extend_from_slice(&headers_length.to_be_bytes());
@@ -113,8 +120,7 @@ pub fn decode_messages(data: &[u8]) -> Vec<EventStreamMessage> {
     let mut messages = Vec::new();
     let mut offset = 0;
 
-    while offset + 12 <= data.len() {
-        // Read prelude: total_length(4) + headers_length(4)
+    while offset + PRELUDE_LEN <= data.len() {
         let total_length = u32::from_be_bytes([
             data[offset],
             data[offset + 1],
@@ -122,19 +128,18 @@ pub fn decode_messages(data: &[u8]) -> Vec<EventStreamMessage> {
             data[offset + 3],
         ]) as usize;
 
-        if total_length < 16 || offset + total_length > data.len() {
+        if total_length < MIN_FRAME_LEN || offset + total_length > data.len() {
             break;
         }
 
-        // Verify prelude CRC before trusting total_length/headers_length.
-        // Prelude = first 8 bytes (total_length + headers_length); CRC at byte 8.
+        let prelude_crc_start = offset + PRELUDE_CRC_OFFSET;
         let prelude_crc_stored = u32::from_be_bytes([
-            data[offset + 8],
-            data[offset + 9],
-            data[offset + 10],
-            data[offset + 11],
+            data[prelude_crc_start],
+            data[prelude_crc_start + 1],
+            data[prelude_crc_start + 2],
+            data[prelude_crc_start + 3],
         ]);
-        if crc32(&data[offset..offset + 8]) != prelude_crc_stored {
+        if crc32(&data[offset..prelude_crc_start]) != prelude_crc_stored {
             break;
         }
 
@@ -145,16 +150,15 @@ pub fn decode_messages(data: &[u8]) -> Vec<EventStreamMessage> {
             data[offset + 7],
         ]) as usize;
 
-        let header_start = offset + 12; // skip prelude (4+4+4)
+        let header_start = offset + PRELUDE_LEN;
         let header_end = header_start + headers_length;
         let payload_start = header_end;
-        let payload_end = offset + total_length - 4; // last 4 bytes are CRC
+        let payload_end = offset + total_length - CRC_BYTES;
 
         if header_end > payload_end || payload_end > data.len() {
             break;
         }
 
-        // Parse headers
         let mut message_type = String::new();
         let mut event_type = String::new();
         let mut h_offset = header_start;
@@ -174,13 +178,12 @@ pub fn decode_messages(data: &[u8]) -> Vec<EventStreamMessage> {
             h_offset += 1;
 
             match type_byte {
-                7 => {
-                    // String: 2-byte length + value
-                    if h_offset + 2 > header_end {
+                HEADER_STRING => {
+                    if h_offset + STRING_LENGTH_BYTES > header_end {
                         break;
                     }
                     let val_len = u16::from_be_bytes([data[h_offset], data[h_offset + 1]]) as usize;
-                    h_offset += 2;
+                    h_offset += STRING_LENGTH_BYTES;
                     if h_offset + val_len > header_end {
                         break;
                     }
@@ -193,31 +196,26 @@ pub fn decode_messages(data: &[u8]) -> Vec<EventStreamMessage> {
                         _ => {}
                     }
                 }
-                0 | 1 => {
-                    // Bool true/false: no value bytes
-                }
+                HEADER_TRUE | HEADER_FALSE => {}
                 _ => {
-                    // Unknown type; skip remaining headers to avoid misparsing.
                     break;
                 }
             }
         }
 
-        // Extract payload
         let payload = if payload_end > payload_start {
             String::from_utf8_lossy(&data[payload_start..payload_end]).to_string()
         } else {
             String::new()
         };
 
-        // Verify message CRC (over everything except the trailing 4 CRC bytes).
         let msg_crc_stored = u32::from_be_bytes([
-            data[offset + total_length - 4],
-            data[offset + total_length - 3],
-            data[offset + total_length - 2],
-            data[offset + total_length - 1],
+            data[payload_end],
+            data[payload_end + 1],
+            data[payload_end + 2],
+            data[payload_end + 3],
         ]);
-        if crc32(&data[offset..offset + total_length - 4]) != msg_crc_stored {
+        if crc32(&data[offset..payload_end]) != msg_crc_stored {
             break;
         }
 
@@ -236,14 +234,18 @@ pub fn decode_messages(data: &[u8]) -> Vec<EventStreamMessage> {
 /// The checksum errors of `@smithy/eventstream-codec`'s `splitMessage`,
 /// verbatim, for a frame of at least 16 bytes.
 fn checksum_error(frame: &[u8]) -> Option<String> {
-    let stored = |at: usize| u32::from_be_bytes(frame[at..at + 4].try_into().expect("four bytes"));
-    let (expected, computed) = (stored(8), crc32(&frame[..8]));
+    let stored =
+        |at: usize| u32::from_be_bytes(frame[at..at + CRC_BYTES].try_into().expect("four bytes"));
+    let (expected, computed) = (
+        stored(PRELUDE_CRC_OFFSET),
+        crc32(&frame[..PRELUDE_CRC_OFFSET]),
+    );
     if expected != computed {
         return Some(format!(
             "The prelude checksum specified in the message ({expected}) does not match the calculated CRC32 checksum ({computed})"
         ));
     }
-    let end = frame.len() - 4;
+    let end = frame.len() - CRC_BYTES;
     let (expected, computed) = (stored(end), crc32(&frame[..end]));
     (expected != computed).then(|| {
         format!("The message checksum ({computed}) did not match the expected value of {expected}")
@@ -273,15 +275,19 @@ pub fn decode_stream(
                 Ok(chunk) => buffer.extend_from_slice(&chunk),
                 Err(error) => { yield Err(error); return; }
             }
-            while buffer.len() >= 4 {
-                let length = u32::from_be_bytes(buffer[..4].try_into().expect("four bytes")) as usize;
-                if !(16..=MAX_EVENT_STREAM_FRAME_LEN).contains(&length) {
+            while buffer.len() >= LENGTH_FIELD_BYTES {
+                let length = u32::from_be_bytes(
+                    buffer[..LENGTH_FIELD_BYTES].try_into().expect("four bytes"),
+                ) as usize;
+                if !(MIN_FRAME_LEN..=MAX_EVENT_STREAM_FRAME_LEN).contains(&length) {
                     yield Err(aimux_provider::AiMuxError::invalid_response_data("Invalid Amazon Bedrock event-stream frame length"));
                     return;
                 }
-                if buffer.len() >= 12 {
-                    let expected = u32::from_be_bytes(buffer[8..12].try_into().expect("four bytes"));
-                    let computed = crc32(&buffer[..8]);
+                if buffer.len() >= PRELUDE_LEN {
+                    let expected = u32::from_be_bytes(
+                        buffer[PRELUDE_CRC_OFFSET..PRELUDE_LEN].try_into().expect("four bytes"),
+                    );
+                    let computed = crc32(&buffer[..PRELUDE_CRC_OFFSET]);
                     if expected != computed {
                         yield Err(aimux_provider::AiMuxError::invalid_response_data(format!(
                             "The prelude checksum specified in the message ({expected}) does not match the calculated CRC32 checksum ({computed})"

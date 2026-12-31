@@ -156,13 +156,12 @@ impl SpeechModel for XaiSpeechModel {
         ""
     }
 
+    /// A timestamped response without audio returns an empty audio buffer.
     async fn do_generate(&self, options: &SpeechCallOptions) -> Result<SpeechResult, AiMuxError> {
         let (body, warnings, with_timestamps) = build_request(options)?;
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let url = exchange.url("/tts");
 
-        // With `with_timestamps` the API returns a JSON envelope instead of
-        // raw audio bytes.
         let (audio, headers, raw, envelope) = if with_timestamps {
             let resp = aimux_provider_utils::post_json_to_api(
                 exchange.request(url, options).generation_for(options),
@@ -172,7 +171,6 @@ impl SpeechModel for XaiSpeechModel {
             )
             .await?;
             let envelope = resp.value;
-            // Empty audio is returned as-is so the core layer reports it.
             let audio =
                 match &envelope.audio {
                     Some(audio) => aimux_provider_utils::convert_base64_to_uint8_array(audio)
@@ -194,7 +192,6 @@ impl SpeechModel for XaiSpeechModel {
             (resp.value.to_vec(), resp.response_headers, None, None)
         };
 
-        // xAI returns a trace id on every response.
         let mut metadata = Map::new();
         if let Some(trace_id) = headers.get("x-trace-id") {
             metadata.insert("traceId".to_owned(), json!(trace_id));

@@ -7,6 +7,8 @@
 //! every DNS answer, and hands the validated addresses back so the transport
 //! can pin the actual connection to them (defeating TTL-0 DNS rebinding).
 //! The address policy mirrors AI SDK's `validateUrl` blocklists.
+//! IPv4-compatible, mapped, SIIT and NAT64 addresses also undergo IPv4 checks.
+//! The AI SDK's `isPrivateIPv6` excludes 6to4 and Teredo from that check.
 
 use std::net::IpAddr;
 
@@ -49,6 +51,7 @@ fn host_ip_literal(host: &str) -> Option<IpAddr> {
 }
 
 /// Syntactic checks: scheme, disallowed hostnames, and literal-IP publicness.
+/// Hostname checks ignore trailing dots, so `localhost.` is treated as `localhost`.
 ///
 /// Callers that resolve DNS afterwards rely on this having rejected every
 /// non-public literal, so keep this the single literal-check site.
@@ -72,10 +75,6 @@ pub fn validate_download_url(url: &str) -> Result<url::Url, AiMuxError> {
     let host = parsed
         .host_str()
         .ok_or_else(|| AiMuxError::invalid_argument("download URL has no host"))?;
-    // Strip every trailing dot so a fully-qualified name like `localhost.`
-    // (which resolves identically to `localhost`) cannot bypass the hostname
-    // blocklist below. `trim_end_matches` scans once, so long dot runs such as
-    // `localhost....` stay linear rather than backtracking.
     let normalized_host = host.to_ascii_lowercase();
     let normalized_host = normalized_host.trim_end_matches('.');
     if normalized_host.is_empty() {
@@ -196,9 +195,6 @@ pub(crate) fn is_public_download_address(address: IpAddr) -> bool {
                 return false;
             }
 
-            // Transition prefixes embedding an IPv4 address are judged by their
-            // embedded IPv4 bits: IPv4-compatible, mapped, SIIT, and NAT64.
-            // 6to4/Teredo are omitted for parity with AI SDK's isPrivateIPv6.
             let embeds_ipv4 = top_zero(6)
                 || (top_zero(5) && groups[5] == 0xffff)
                 || (top_zero(4) && groups[4] == 0xffff && groups[5] == 0)

@@ -1,4 +1,4 @@
-// API client — typed wrappers for the console endpoints (RFC-0029 §5).
+// RFC-0029 §5 defines the console API.
 
 import type { WireCallRequest } from '@/types/generated/WireCallRequest'
 import type { WireCallResponse } from '@/types/generated/WireCallResponse'
@@ -11,9 +11,7 @@ async function parseError(res: Response): Promise<Error> {
   try {
     const j = await res.json()
     if (j.error) msg = String(j.error)
-  } catch {
-    /* keep fallback */
-  }
+  } catch {}
   return new Error(msg)
 }
 
@@ -21,8 +19,6 @@ async function j<T>(res: Response): Promise<T> {
   if (!res.ok) throw await parseError(res)
   return res.json() as Promise<T>
 }
-
-// ── SSE ─────────────────────────────────────────────────────────────────────
 
 export interface SSEEvent {
   event: string
@@ -76,8 +72,6 @@ function parseSSE(raw: string): SSEEvent | null {
   if (!data.length) return null
   return { event, data: data.join('\n') }
 }
-
-// ── typed endpoints ─────────────────────────────────────────────────────────
 
 /** One entry of `GET /api/settings/keys` — masked, never the plaintext key. */
 export interface StoredKey {

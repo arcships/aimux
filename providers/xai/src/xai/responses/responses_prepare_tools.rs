@@ -17,6 +17,8 @@ pub struct PreparedResponsesTools {
     pub provider_tool_names: std::collections::HashMap<String, String>,
 }
 
+/// Selecting a server-side tool by name produces a warning and omits the choice.
+///
 /// # Errors
 /// Rejects provider-tool arguments that do not match the upstream schemas.
 pub fn prepare_responses_tools(
@@ -74,7 +76,6 @@ pub(super) fn prepare_responses_tools_slice(
         (None, _) => None,
         (Some(_), None) => None,
         (Some(_), Some(tc)) => {
-            // Build a map of tool name -> is_provider_tool from the original tools.
             let non_empty_tools = non_empty.unwrap();
             match tc {
                 LanguageModelV4ToolChoice::Auto => Some(json!("auto")),
@@ -92,7 +93,6 @@ pub(super) fn prepare_responses_tools_slice(
                             Some(json!({ "type": "function", "name": tool_name }))
                         }
                         Some(Tool::Provider(pt)) => {
-                            // Server-side tools cannot be forced via toolChoice.
                             tool_warnings.push(Warning::Unsupported {
                                 feature: format!("toolChoice for server-side tool \"{}\"", pt.name),
                                 details: None,

@@ -25,8 +25,6 @@ fn lmnt_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMux
     nested_error_response_handler("LMNT request failed")
 }
 
-// ── Speech model ─────────────────────────────────────────────────────────────
-
 /// An LMNT speech (TTS) model.
 pub struct LMNTSpeechModel {
     model_id: String,
@@ -83,8 +81,6 @@ impl SpeechModel for LMNTSpeechModel {
     }
 }
 
-// ── Request builder ──────────────────────────────────────────────────────────
-
 /// Build the LMNT TTS request body and collect warnings.
 ///
 /// Mirrors the TS `LMNTSpeechModel.getArgs`:
@@ -121,7 +117,6 @@ fn build_request(
         ));
     }
 
-    // Add provider-specific options.
     let lmnt_options = parse_lmnt_provider_options(options.provider_options.as_ref());
     if let Some(ref opts) = lmnt_options {
         if let Some(conversational) = opts.conversational {
@@ -145,8 +140,6 @@ fn build_request(
         if let Some(sample_rate) = opts.sample_rate {
             body.insert("sample_rate".to_string(), json!(sample_rate));
         }
-        // The TS test passes `providerOptions.lmnt.format` but the schema also
-        // has a `format` field. If present, override `response_format`.
         if let Some(ref format) = opts.format {
             body.insert("response_format".to_string(), json!(format));
         }
@@ -158,8 +151,6 @@ fn build_request(
 
     Ok((body, warnings))
 }
-
-// ── Provider options parsing ─────────────────────────────────────────────────
 
 /// Parsed `lmnt` speech provider options.
 #[derive(Debug, Default)]

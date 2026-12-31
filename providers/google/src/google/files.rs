@@ -55,7 +55,7 @@ fn parse_google_files_options(
     Ok(options)
 }
 
-// Preserve file names in a single path segment, including dot segments.
+/// Encodes the file ID as one path segment, including literal `.` and `..` IDs.
 fn file_poll_path(name: &str) -> String {
     fn encode(segment: &str) -> String {
         if segment == "." {
@@ -132,14 +132,14 @@ impl Files for GoogleFiles {
         &self.config.provider
     }
 
+    /// Each request is attempted once. A `FAILED` file returns `AiMuxError::ApiCall`
+    /// with the upload or poll response that reported the failure.
     async fn upload_file(
         &self,
         options: &UploadFileCallOptions,
     ) -> Result<UploadFileResult, AiMuxError> {
         let google_options = parse_google_files_options(options.provider_options.as_ref())?;
         let exchange = self.config.exchange(None).await?;
-        // The upload endpoint hangs off the origin: `base_url` without
-        // `/v1beta`.
         let init_endpoint = format!(
             "{}/upload/v1beta/files",
             exchange.base_url().trim_end_matches("/v1beta")
@@ -158,8 +158,6 @@ impl Files for GoogleFiles {
         let media_type = &options.media_type;
         let display_name = &google_options.display_name;
 
-        // Build the init body: `{ "file": { "display_name": "..." } }` or
-        // `{ "file": {} }` when no display_name is provided.
         let init_body_value: Value = if let Some(name) = display_name {
             json!({ "file": { "display_name": name } })
         } else {
@@ -182,13 +180,7 @@ impl Files for GoogleFiles {
         ));
         init_headers.push(("Content-Type".to_string(), "application/json".to_string()));
 
-        // Nothing retries a file upload: the init, upload and poll exchanges
-        // each run once, and a failure is reported as it happened (a replayed
-        // upload would resend the file body).
-        // google-files.ts:84-92 starts the upload with the provider's plain
-        // `fetch`, not `postToApi`: the provider headers (their
-        // `ai-sdk-google/<v>` part included) go out with no
-        // `ai-sdk-provider-utils/<v>` part.
+        // No provider-utils User-Agent suffix (@ai-sdk/google@4.0.87 src/google-files.ts:84-92).
         let init_resp = aimux_provider_utils::post_json_to_api(
             exchange.with_transport(HttpRequest {
                 url: init_endpoint,
@@ -232,7 +224,6 @@ impl Files for GoogleFiles {
                 )
             })?;
 
-        // Step 2: Upload file data.
         let upload_headers: Vec<(String, String)> = vec![
             ("X-Goog-Upload-Offset".to_string(), "0".to_string()),
             (
@@ -242,11 +233,7 @@ impl Files for GoogleFiles {
         ];
 
         let upload_request_url = upload_url.clone();
-        // The upload URL comes from the init response's x-goog-upload-url
-        // header and receives the user's file bytes; validate it. (AI SDK
-        // fetches this URL unvalidated — kept stricter here deliberately.)
-        // Its plain `fetch` sends only the two `X-Goog-Upload-*` headers
-        // (google-files.ts:118-126), so there is no user-agent.
+        // No SDK User-Agent header (@ai-sdk/google@4.0.87 src/google-files.ts:118-126).
         let upload_resp = aimux_provider_utils::post_to_api(
             exchange.with_transport(HttpRequest {
                 url: upload_url,
@@ -279,13 +266,10 @@ impl Files for GoogleFiles {
             .cloned()
             .unwrap_or(Value::Null);
 
-        // Step 3: Poll if file is PROCESSING.
         let poll_interval_ms = google_options.poll_interval_ms.unwrap_or(2000.0);
         let poll_timeout_ms = google_options.poll_timeout_ms.unwrap_or(300000.0);
         let start_time = Instant::now();
 
-        // Seed evidence from the upload response so a file that is already
-        // FAILED (never polled) still carries the observed status + raw body.
         let mut last_poll_body = upload_resp.raw_value.map(|value| value.to_string());
         let mut last_poll_status: Option<u16> = Some(200);
         let mut last_poll_url = upload_request_url;
@@ -330,7 +314,6 @@ impl Files for GoogleFiles {
         }
 
         if file.state == "FAILED" {
-            // Provider-declared job failure inside a 2xx envelope: stays ApiCall.
             return Err(AiMuxError::ApiCall(Box::new(ApiCallError {
                 status_code: last_poll_status,
                 provider_code: Some("FAILED".to_string()),
@@ -345,7 +328,6 @@ impl Files for GoogleFiles {
             })));
         }
 
-        // Build provider metadata.
         let mut metadata = serde_json::Map::new();
         metadata.insert("name".to_string(), json!(file.name));
         if file.display_name.is_some() || raw_file.get("displayName").is_some() {

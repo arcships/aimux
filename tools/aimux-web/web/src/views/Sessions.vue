@@ -36,7 +36,6 @@ function recLatency(r: Recording): number {
 }
 
 function verdictBadge(r: Recording): string {
-  // verdicts live in TraceRecord; for recordings show outcome only here
   return String(r.outcome?.status ?? '').toLowerCase()
 }
 </script>

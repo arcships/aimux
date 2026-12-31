@@ -82,10 +82,8 @@ function recTtfbMs(r: Recording): number | null {
   return headUs != null ? Math.round(headUs / 1000) : null
 }
 
+/** Accepts flat token counts and nested totals from older recordings. */
 function recTokens(r: Recording): number | null {
-  // Recordings store the call-level usage (`LanguageModelUsage`: flat token
-  // counts); older recordings stored `{ inputTokens: { total } }` or the
-  // snake_case `{ input_tokens: { total } }`.
   type Count = number | { total?: number | null } | null | undefined
   const u = r.outcome?.usage as
     | { inputTokens?: Count; outputTokens?: Count; input_tokens?: Count; output_tokens?: Count }
@@ -210,7 +208,6 @@ function traceMetaOf(r: Recording): WireMeta {
       </div>
     </div>
 
-    <!-- detail -->
     <aside v-if="selected" class="flex w-[30rem] shrink-0 flex-col border-l">
       <div class="flex items-center gap-2 border-b px-3 py-2">
         <span class="truncate font-mono text-xs">{{ selected.callId }}</span>

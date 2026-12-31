@@ -80,7 +80,6 @@ pub struct ReplayOfflineParams {
     pub model: Option<HandleId>,
     #[serde(default)]
     pub input: Option<InputRecord>,
-    // Dispatch resolves this into Ctx before invoking the handler.
     #[serde(default, rename = "abort")]
     pub _abort: Option<HandleId>,
 }

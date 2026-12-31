@@ -311,8 +311,6 @@ mod google_json_accumulator {
         /// upstream: @ai-sdk/google src/google-json-accumulator.test.ts › GoogleJSONAccumulator › prototype pollution protection › should not pollute Object.prototype through __proto__ path segments
         #[test]
         fn should_not_pollute_object_prototype_through_proto_path_segments() {
-            // Rust has no `Object.prototype` to pollute; the accumulated
-            // object is asserted the same way (an own `__proto__` key).
             let polluted_key = "pollutedByGoogleAccumulatorTest";
             let mut accumulator = GoogleJsonAccumulator::new();
             let result = process(
@@ -1101,8 +1099,6 @@ mod google_json_accumulator {
         }
     }
 }
-
-// ── Older port (previously the inline test in `google/utils.rs`) ──
 
 mod older_utils {
     use super::*;

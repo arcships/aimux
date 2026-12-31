@@ -28,8 +28,6 @@ use aimux_provider::transcription_model::{
 const LIVE_WEB_SOCKET_PATH: &str =
     "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 
-// ── Interactions API response ───────────────────────────────────────────────
-
 #[derive(Deserialize)]
 struct WordAnnotation {
     #[serde(rename = "type")]
@@ -57,8 +55,6 @@ struct InteractionsResponse {
     steps: Option<Vec<Step>>,
     usage: Option<Map<String, Value>>,
 }
-
-// ── Model ───────────────────────────────────────────────────────────────────
 
 /// Live transcription is only supported by `*-live` model variants.
 fn is_live(model_id: &str) -> bool {
@@ -118,7 +114,6 @@ impl TranscriptionModel for GoogleTranscriptionModel {
         )?;
         let audio = audio_input_to_base64(&options.audio)?;
 
-        // Unary transcription is served by the Interactions API.
         let mut body = json!({
             "model": self.model_id,
             "input": [{"type": "audio", "data": audio, "mime_type": options.media_type}],
@@ -231,7 +226,6 @@ impl GoogleTranscriptionModel {
         validate_live_input_audio_format(&options)?;
 
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
-        // The key travels in the URL, not in a header.
         let mut api_key = None;
         let mut headers = Vec::new();
         for (name, value) in exchange.headers() {
@@ -248,10 +242,7 @@ impl GoogleTranscriptionModel {
         let mut url = live_web_socket_url(exchange.base_url(), LIVE_WEB_SOCKET_PATH)?;
         url.query_pairs_mut().append_pair("key", &api_key);
 
-        // Google's GA announcement shows the setup with
-        // `generationConfig: { responseModalities: ['TEXT'] }`, but sending it
-        // suppresses the final `inputTranscription` segments on the current
-        // endpoint: omit generationConfig.
+        // Gemini Live suppresses final inputTranscription segments in TEXT response mode.
         let model_path = if self.model_id.contains('/') {
             self.model_id.clone()
         } else {
@@ -397,8 +388,6 @@ pub(crate) fn live_stream(
                 incoming = socket.next() => {
                     let incoming = match incoming {
                         Some(Ok(incoming)) => incoming,
-                        // A close frame after the input audio ended means the server
-                        // delivered everything it will deliver.
                         Some(Err(error)) => match peer_close(&error) {
                             Some(_) if audio_ended => { complete = true; break; }
                             Some(frame) => { yield Err(closed_before_finishing(label, frame)); break; }
@@ -451,8 +440,7 @@ pub(crate) fn live_stream(
                             segment_counter += 1;
                         }
                     }
-                    // `interactionStatus` idle (REQUIRES_ACTION in the EAP builds)
-                    // is the definitive all-processing-complete signal.
+                    // Gemini Live used REQUIRES_ACTION for IDLE in early access.
                     let status = content.and_then(|value| value.get("interactionStatus")).and_then(Value::as_str);
                     if audio_ended && (matches!(status, Some("IDLE" | "REQUIRES_ACTION")) || (turn_complete && status.is_none())) {
                         complete = true; break;

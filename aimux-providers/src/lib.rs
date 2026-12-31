@@ -103,7 +103,6 @@ pub mod huggingface {
     pub use aimux_huggingface::huggingface::*;
 }
 
-// Speech-only providers (TTS).
 #[cfg(any(feature = "cartesia-speech", feature = "cartesia-transcription"))]
 pub use aimux_audio::cartesia;
 #[cfg(any(feature = "elevenlabs-speech", feature = "elevenlabs-transcription"))]
@@ -113,7 +112,6 @@ pub use aimux_audio::hume;
 #[cfg(feature = "lmnt")]
 pub use aimux_audio::lmnt;
 
-// Transcription-only providers (STT).
 #[cfg(feature = "assemblyai")]
 pub use aimux_audio::assemblyai;
 #[cfg(feature = "deepgram")]
@@ -131,7 +129,6 @@ pub use aimux_audio::gladia;
 #[cfg(feature = "revai")]
 pub use aimux_audio::revai;
 
-// Image-only providers.
 #[cfg(feature = "black-forest-labs")]
 pub use aimux_media::black_forest_labs;
 #[cfg(feature = "luma")]
@@ -141,19 +138,15 @@ pub use aimux_media::prodia;
 #[cfg(any(feature = "replicate-image", feature = "replicate-video"))]
 pub use aimux_media::replicate;
 
-// Native image and video protocols.
 #[cfg(any(feature = "bytedance-image", feature = "bytedance-video"))]
 pub use aimux_media::bytedance;
 
-// Video-only providers.
 #[cfg(feature = "klingai")]
 pub use aimux_media::klingai;
 
-// Image and video media providers (text models stay on the registry rows).
 #[cfg(any(feature = "minimax-image", feature = "minimax-video"))]
 pub use aimux_media::minimax;
 
-// Generic Responses API wrapper.
 #[cfg(feature = "open-responses")]
 pub use aimux_open_responses::open_responses;
 
@@ -320,7 +313,6 @@ pub use fal::FalVideoModel;
 #[doc(hidden)]
 pub use fal::{FalProvider, FalProviderSettings, create_fal, fal};
 
-// Image-only provider re-exports.
 #[cfg(feature = "black-forest-labs")]
 #[doc(hidden)]
 pub use black_forest_labs::{
@@ -379,7 +371,6 @@ pub use open_responses::{
     OpenResponsesModel, OpenResponsesProvider, OpenResponsesProviderSettings, create_open_responses,
 };
 
-// Modality-specific providers (non-language, e.g. rerank-only).
 #[cfg(feature = "jina-ai")]
 pub use aimux_search::jina_ai;
 #[cfg(feature = "jina-ai")]
@@ -388,7 +379,6 @@ pub use jina_ai::{
     JinaAiProvider, JinaAiProviderSettings, JinaAiRerankingModel, create_jina_ai, jina_ai,
 };
 
-// AWS Polly speech (TTS) provider — SigV4 authenticated, speech modality only.
 #[cfg(feature = "aws-polly")]
 pub use aimux_audio::aws_polly;
 #[cfg(feature = "aws-polly")]
@@ -397,7 +387,6 @@ pub use aws_polly::{
     AwsPollyProvider, AwsPollyProviderSettings, AwsPollySpeechModel, aws_polly, create_aws_polly,
 };
 
-// Recraft image provider (OpenAI Images-compatible + Recraft extension fields).
 #[cfg(feature = "recraft")]
 pub use aimux_media::recraft;
 #[cfg(feature = "recraft")]
@@ -406,7 +395,6 @@ pub use recraft::{
     RecraftImageModel, RecraftProvider, RecraftProviderSettings, create_recraft, recraft,
 };
 
-// Stability image provider (image modality only).
 #[cfg(feature = "stability")]
 pub use aimux_media::stability;
 #[cfg(feature = "stability")]
@@ -415,7 +403,6 @@ pub use stability::{
     StabilityImageModel, StabilityProvider, StabilityProviderSettings, create_stability, stability,
 };
 
-// Video-only provider (runwayml).
 #[cfg(feature = "runwayml")]
 pub use aimux_media::runwayml;
 #[cfg(feature = "runwayml")]
@@ -424,7 +411,6 @@ pub use runwayml::{
     RunwaymlProvider, RunwaymlProviderSettings, RunwaymlVideoModel, create_runwayml, runwayml,
 };
 
-// Search and decision provider (parallel_ai).
 #[cfg(any(feature = "parallel-ai-search", feature = "parallel-ai-decision"))]
 pub use aimux_search::parallel_ai;
 #[cfg(feature = "parallel-ai-search")]
@@ -442,7 +428,6 @@ pub use parallel_ai::{
     ParallelDecisionProviderMetadata, parallel_model_capabilities,
 };
 
-// Search-only providers (web search modality).
 #[cfg(feature = "dataforseo")]
 pub use aimux_search::dataforseo;
 #[cfg(feature = "exa-ai")]

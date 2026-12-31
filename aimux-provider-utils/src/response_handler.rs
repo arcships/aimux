@@ -294,6 +294,8 @@ where
 
 /// Parse a successful response into `T`, retaining its full JSON body only
 /// when the caller needs it. `T` should capture any raw subtrees it needs.
+/// With `retain_body`, failure to obtain `raw_value` leaves it unset without
+/// invalidating the decoded `T`.
 #[doc(hidden)]
 #[must_use]
 pub fn create_json_response_handler_with_body<T>(retain_body: bool) -> ResponseHandler<T>
@@ -302,12 +304,6 @@ where
 {
     ResponseHandler::new_with_source(move |input, body_source| async move {
         let (value, body, headers) = read_json_response::<T>(input, body_source).await?;
-        // `raw_value` (needed by callers such as `Usage.raw`) is a
-        // best-effort second parse: `T`'s successful deserialization already
-        // proves `body` is valid JSON, so this cannot fail in a way that
-        // changes the outcome. A caller whose `T` is already a
-        // `serde_json::Value` uses [`create_json_bytes_response_handler`]
-        // instead and skips it.
         let raw_value = retain_body
             .then(|| serde_json::from_slice(&body).ok())
             .flatten();
@@ -373,6 +369,7 @@ const ERROR_BODY_PARSE_CAP: usize = 1024 * 1024;
 /// [`ERROR_BODY_PUBLIC_CAP`] *after* lossy UTF-8 decoding: U+FFFD expands an
 /// invalid byte to 3 bytes, so capping raw bytes alone can still produce a
 /// ~192 KiB string.
+/// Trailing replacement characters are removed before the truncation marker.
 fn error_body_string(body: &[u8], read_truncated: bool) -> String {
     let mut value = String::from_utf8_lossy(body).into_owned();
     let mut truncated = read_truncated;
@@ -385,8 +382,6 @@ fn error_body_string(body: &[u8], read_truncated: bool) -> String {
         truncated = true;
     }
     if truncated {
-        // A cut can land inside a replacement run; drop partial noise before
-        // the marker.
         while value.ends_with('\u{FFFD}') {
             value.pop();
         }
@@ -441,8 +436,6 @@ fn create_json_error_response_handler_dyn(
             .unwrap_or_default()
             .to_string();
         let headers = extract_response_headers(input.response.headers());
-        // Best-effort, truncating read: an oversize or dying error body must
-        // not replace the provider's actual error message.
         let (body, truncated) = crate::read_response_with_size_limit::read_error_body_truncated(
             input.response,
             ERROR_BODY_PARSE_CAP,
@@ -482,6 +475,8 @@ fn create_json_error_response_handler_dyn(
 }
 
 /// Parse an error JSON and map its data to a provider message and code.
+/// Oversized or interrupted bodies retain the available prefix in `response_body`.
+/// If that prefix cannot be parsed, the HTTP status supplies the message.
 #[must_use]
 pub fn create_json_error_response_handler<F>(
     error_to_message_and_code: F,
@@ -608,13 +603,6 @@ fn raw_framed_event_source_stream(
                 break;
             };
             match item {
-                // `data: [DONE]` is OpenAI's terminal frame ("the stream
-                // terminated by a `data: [DONE]` message", openai-openapi
-                // `CreateChatCompletionRequest.stream`). End here rather
-                // than wait for the body to close: a server that keeps
-                // the connection open after it would otherwise hold the
-                // caller's last `next()` forever. The AI SDK skips the
-                // frame and waits for EOF (`parse-json-event-stream.ts`).
                 Ok(event) if event.data == "[DONE]" => {
                     yield Ok(SseFrame::Done);
                     terminated = true;
@@ -622,8 +610,6 @@ fn raw_framed_event_source_stream(
                 }
                 Ok(event) => yield Ok(SseFrame::Data(event.data)),
                 Err(SseError::Stream(error)) => {
-                    // Preserve response transport failures as ApiCallError
-                    // items, eligible for retry before output is emitted.
                     yield Err(AiMuxError::ApiCall(Box::new(ApiCallError {
                         response_headers: Some(stream_headers.clone()),
                         is_retryable: true,
@@ -639,9 +625,6 @@ fn raw_framed_event_source_stream(
                     break;
                 }
                 Err(error) => {
-                    // The SSE decoder ends after this error. Reporting a
-                    // recoverable JsonParse would let providers treat that
-                    // EOF as success and flush incomplete output/tool calls.
                     yield Err(AiMuxError::ApiCall(Box::new(ApiCallError {
                         response_headers: Some(stream_headers.clone()),
                         is_retryable: false,
@@ -686,6 +669,11 @@ fn raw_event_source_stream(
 /// Stream framed SSE payloads so consumers can distinguish `data: [DONE]`
 /// from a truncated trailing frame or bare EOF while borrowing from each raw
 /// `data:` string during deserialization.
+///
+/// `[DONE]` ends the stream without waiting for EOF (`openai-openapi`,
+/// `CreateChatCompletionRequest.stream`, #396). Transport failures permit
+/// retry before output. SSE decoding failures end the stream with a
+/// non-retryable `ApiCall` error, even when a tool call is incomplete.
 #[doc(hidden)]
 #[must_use]
 pub fn create_raw_framed_event_source_response_handler()
@@ -770,6 +758,7 @@ where
 }
 
 /// Build an error using only status, headers and body.
+/// Oversized or interrupted bodies retain the available prefix in `response_body`.
 #[must_use]
 pub fn create_status_code_error_response_handler() -> ResponseHandler<AiMuxError> {
     ResponseHandler::new_with_source(|input, body_source| async move {
@@ -781,9 +770,6 @@ pub fn create_status_code_error_response_handler() -> ResponseHandler<AiMuxError
             .unwrap_or_default()
             .to_string();
         let headers = extract_response_headers(input.response.headers());
-        // Same best-effort contract as the JSON error handler: an oversize
-        // or dying body must not replace the provider's actual error text
-        // with a size-limit failure.
         let (body, truncated) = crate::read_response_with_size_limit::read_error_body_truncated(
             input.response,
             ERROR_BODY_PUBLIC_CAP,
