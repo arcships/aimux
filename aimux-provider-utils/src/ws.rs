@@ -13,7 +13,7 @@
 //!   the loop alone does not cover the send path).
 //! - **Backpressure is socket-level**: tungstenite's `send().await` drives
 //!   flush and pends while the socket write buffer is full.
-//! - [`TungsteniteConnector`](crate::ws::TungsteniteConnector) accepts a
+//! - [`TungsteniteConnector`] accepts a
 //!   `ProxyConfig` (RFC-0034 §2). The default connector uses the proxy settings
 //!   of the default HTTP transport. `wss` uses `https_url` (or `all_url`), `ws` uses `http_url`
 //!   (or `all_url`), `no_proxy` entries are honored, and tunneled

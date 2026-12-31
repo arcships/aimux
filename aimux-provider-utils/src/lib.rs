@@ -67,8 +67,6 @@ pub mod transform_stream;
 pub mod uint8_utils;
 pub mod url;
 pub mod user_agent_fetch;
-/// WebSocket client for realtime provider APIs (RFC-0028). Empty unless the
-/// `ws` feature is enabled.
 #[cfg(feature = "ws")]
 pub mod ws;
 
