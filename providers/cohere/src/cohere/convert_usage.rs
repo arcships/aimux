@@ -21,8 +21,6 @@ pub struct UsageResponse {
 
 impl<'de> Deserialize<'de> for UsageResponse {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        // `tokens` and its counts are nullish upstream; `billed_units` is
-        // validated but never used as a token count.
         let raw = Value::deserialize(deserializer)?;
         #[derive(Deserialize)]
         struct Validated {
@@ -91,7 +89,7 @@ pub(super) fn convert_usage(usage: &UsageResponse) -> Usage {
     Usage {
         input_tokens: InputTokenUsage::from_inclusive_total(input, cache_read, None),
         output_tokens: OutputTokenUsage::from_inclusive_total(output, reasoning),
-        // RFC-0015 P0-3: keep the raw provider usage payload.
+        // RFC-0015 P0-3 preserves the original usage object.
         raw: usage.raw.as_object().cloned(),
     }
 }

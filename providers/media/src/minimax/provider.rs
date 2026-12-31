@@ -225,7 +225,6 @@ mod tests {
                 "https://relay.example/minimax",
             ),
             ("http://127.0.0.1:8080/v1", "http://127.0.0.1:8080"),
-            // Only whole trailing segments go.
             ("https://relay.example/apiv1", "https://relay.example/apiv1"),
         ] {
             assert_eq!(normalize_base_url(input).unwrap(), expected, "{input}");

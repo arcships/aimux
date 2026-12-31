@@ -187,8 +187,6 @@ fn language(target: Target) -> Result<Arc<dyn LanguageModel>, OpsError> {
 
 impl TextRequest {
     fn lift(mut self, ctx: &Ctx) -> Self {
-        // Dispatch has already resolved the optional abort handle with its registry
-        // and owner policy. Retain that signal instead of looking up the ID again.
         self.options.core.abort_signal = ctx.abort.clone();
         self
     }
@@ -227,7 +225,10 @@ fn generate(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
     })
 }
 
-#[allow(deprecated)]
+#[allow(
+    deprecated,
+    reason = "text.generateObject retains the deprecated core API for compatibility"
+)]
 fn generate_object(ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let target_ref = crate::owner_devtools::target_ref_for(ctx.owner, &target);
@@ -320,6 +321,8 @@ fn stream_openai(
     Ok(start_stream(model, request, Some(options), call_scope))
 }
 
+/// OpenAI chunks use the provider response ID and model. Runtime failures terminate the
+/// stream separately from the converted chunks.
 fn start_stream(
     model: Arc<dyn LanguageModel>,
     request: TextRequest,
@@ -328,7 +331,6 @@ fn start_stream(
 ) -> TypedEventStream {
     let signal = request.options.core.abort_signal.clone();
     let setup = async move {
-        // The OpenAI chunks carry the response id and model the provider reports.
         let identity = ResponseIdentity::default();
         let observed = identity.observe(model.as_ref());
         let result = cancellable(signal.clone(), async move {
@@ -437,7 +439,6 @@ impl Stream for NativeEvents {
     }
 }
 
-// Preserve runtime failures before Core's OpenAI converter turns them into chunks.
 struct TerminalGuard {
     native: NativeEvents,
     sender: Option<oneshot::Sender<AiMuxError>>,
@@ -557,7 +558,6 @@ mod tests {
         }
     }
 
-    // Spell out async_trait's signatures so this module needs no extra test dependency.
     impl LanguageModel for MockModel {
         fn provider(&self) -> &str {
             "mock.chat"

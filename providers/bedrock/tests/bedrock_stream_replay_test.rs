@@ -68,9 +68,6 @@ async fn body_base64_cassette_decodes_and_parses_into_stream_parts() {
     .expect("valid settings")
     .chat(MODEL_ID);
 
-    // No error tolerance on purpose. A failed base64 decode, or frames the
-    // eventstream parser rejects, surfaces here — and must fail the test rather
-    // than be waved through as "some provider error".
     let stream_result = match model.do_stream(&CallOptions::new(prompt())).await {
         Ok(result) => result,
         Err(e) => panic!(
@@ -89,9 +86,6 @@ async fn body_base64_cassette_decodes_and_parses_into_stream_parts() {
         }
     }
 
-    // The frames carry a JSON object spelled out across several text deltas;
-    // asserting on its content proves the bytes survived decode *and* parse,
-    // which "at least one part arrived" would not.
     let text: String = parts
         .iter()
         .filter_map(|p| match p {

@@ -18,7 +18,6 @@ struct DecimalHandle;
 fn handle_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
     let mut schema = <DecimalHandle as schemars::JsonSchema>::json_schema(generator);
     if generator.contract().is_deserialize() {
-        // The Rust reader accepts leading zeroes; the writer always emits the canonical form.
         schema.insert(
             "pattern".into(),
             format!("^0*{}", &decimal_u64_pattern()[1..]).into(),
@@ -38,6 +37,7 @@ impl std::str::FromStr for HandleId {
     type Err = String;
 
     /// The one handle-id rule: a decimal string that fits u64.
+    /// Leading zeroes are accepted on input and omitted on serialization.
     fn from_str(value: &str) -> Result<Self, String> {
         if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
             return Err("expected a decimal handle string".into());
@@ -195,7 +195,7 @@ pub struct HandleRegistry {
     devtools: crate::owner_devtools::OwnerDevtoolsTable,
 }
 
-// Even separate registry instances allocate from the same process-wide sequence.
+const EXHAUSTED_ID: u64 = 0;
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 impl Owner {
@@ -319,6 +319,7 @@ impl HandleRegistry {
     }
 
     /// Reserve a live handle ID before performing pre-registration setup.
+    /// All registries in the process allocate from the same sequence.
     ///
     /// Dropping the returned reservation without committing discards the unused ID
     /// without leaking an entry or reusing IDs.
@@ -397,13 +398,12 @@ impl HandleRegistry {
 /// # Errors
 /// Returns HandleExhausted after u64::MAX has been allocated.
 pub fn allocate(next: &AtomicU64) -> Result<u64, OpsError> {
-    // 0 is an exhausted sentinel, reached after allocating u64::MAX once.
     let mut id = next.load(Ordering::Relaxed);
     loop {
-        if id == 0 {
+        if id == EXHAUSTED_ID {
             return Err(OpsError::Protocol(ProtocolError::HandleExhausted));
         }
-        let following = id.checked_add(1).unwrap_or(0);
+        let following = id.checked_add(1).unwrap_or(EXHAUSTED_ID);
         match next.compare_exchange_weak(id, following, Ordering::Relaxed, Ordering::Relaxed) {
             Ok(allocated) => return Ok(allocated),
             Err(current) => id = current,
@@ -450,7 +450,7 @@ pub fn test_exhaust_process_handle_allocator() -> ExhaustionGuard {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if state.active_guards == 0 {
-        state.saved_next_id = NEXT_ID.swap(0, Ordering::SeqCst);
+        state.saved_next_id = NEXT_ID.swap(EXHAUSTED_ID, Ordering::SeqCst);
     }
     state.active_guards += 1;
     ExhaustionGuard { _private: () }

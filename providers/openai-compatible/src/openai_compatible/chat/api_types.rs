@@ -7,7 +7,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-// ── Non-streaming response ──
 #[derive(Debug, Deserialize)]
 pub(crate) struct ChatCompletionResponse {
     #[serde(default)]
@@ -102,8 +101,6 @@ pub(crate) struct CompletionTokensDetails {
     #[serde(default)]
     pub rejected_prediction_tokens: Option<u64>,
 }
-
-// ── Streaming response ──
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct StreamChunk {

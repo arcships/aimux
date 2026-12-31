@@ -86,8 +86,6 @@ fn provider_files(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_
     })
 }
 
-// The wire reader closes the upload data variant without buffering the
-// surrounding request through the schema's flattened options.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct UploadFileWire {
@@ -143,7 +141,6 @@ fn upload(ctx: Ctx, target: Target, params: Params<'_>) -> CallFuture<'_> {
             return Err(invalid_target(&target, HandleKind::Files));
         };
         let mut options = options(params)?;
-        // Dispatch has resolved the optional abort handle with the caller's owner.
         options.abort_signal = ctx.abort;
         let result = model.upload_file(&options).await?;
         serialize(result)

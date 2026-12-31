@@ -155,7 +155,7 @@ impl Emitter for Dart {
         table.push_str(
             "    default:\n      throw FormatException('Unknown DTO type: $type');\n  }\n}\n",
         );
-        out.pop(); // Finish with one newline, without a trailing blank line.
+        out.pop();
         Ok(vec![
             ("bindings/flutter/lib/src/generated/types.dart".into(), out),
             (
@@ -365,7 +365,7 @@ fn encode(ty: &Ty, v: &str) -> String {
     }
 }
 
-// Layout the small set of Dart expressions we emit, using the package's 80-column style.
+/// Wraps Dart expressions at 80 columns where the syntax permits a line break.
 fn expression(out: &mut String, prefix: &str, value: &str, suffix: &str, indent: usize) {
     if prefix.len() + value.len() + suffix.len() <= 80 {
         writeln!(out, "{prefix}{value}{suffix}").unwrap();
@@ -489,6 +489,7 @@ fn top_level(value: &str, token: &str) -> Option<usize> {
     None
 }
 
+/// Only optional fields with the `Presence` codec distinguish a missing key from JSON null.
 fn class(
     out: &mut String,
     name: &str,
@@ -575,7 +576,6 @@ fn class(
         if fields.is_empty() { "();" } else { "(" }
     )
     .unwrap();
-    // Fields are direct casts; only Presence records whether a key exists.
     for f in fields {
         let v = format!("json[{}]", quote(&f.json_name));
         let expr = if !f.required && presence(&f.ty) {

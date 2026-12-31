@@ -316,11 +316,11 @@ async fn sglang_native_decisions_keeps_label_mass_separate_from_confidence() {
         source(&result, "sglang"),
         DecisionProbabilitySource::LogitScoring
     );
-    // Label mass is not confidence: no per-answer metadata.
     assert!(
         result.provider_metadata.as_ref().unwrap()["sglang"]
             .get("answers")
-            .is_none()
+            .is_none(),
+        "Label probabilities do not supply per-answer confidence"
     );
     assert!(matches!(
         &result.answers["team"],
@@ -521,7 +521,6 @@ async fn decision_conversion_errors_use_transport_redaction_without_changing_wir
                 error.response_headers.as_ref().unwrap()["set-cookie"],
                 "[REDACTED]"
             );
-            // Jev's schema failure is already handled by the typed transport parser.
             if failure != "schema" || provider != "jev" {
                 let data = error.data.as_ref().unwrap();
                 assert_eq!(data["metadata"]["api_key"], "[REDACTED]");
@@ -641,7 +640,7 @@ fn local_presets_report_canonical_provider_identity_and_non_decision_presets_opt
         assert_eq!(model.provider(), provider);
         assert_eq!(model.model_id(), "served-alias");
     }
-    // ai@7.0.128 src/decide/decision-provider.ts:7-11: not offered.
+    // ai@7.0.128 src/decide/decision-provider.ts:7-11 omits DeepSeek.
     assert!(
         runtime("deepseek", Some("key"), "http://127.0.0.1:1/v1".into())
             .decision_model("any")
@@ -666,10 +665,10 @@ async fn local_runtime_key_is_read_from_its_optional_variable() {
         .unwrap()
         .unwrap();
     decide(model.as_ref(), options()).await.unwrap();
-    // SAFETY: as above.
+    // SAFETY: This test requires exclusive access to the process environment.
     unsafe { std::env::set_var("VLLM_API_KEY", "from-env") };
     decide(model.as_ref(), options()).await.unwrap();
-    // SAFETY: as above.
+    // SAFETY: This test requires exclusive access to the process environment.
     unsafe { std::env::remove_var("VLLM_API_KEY") };
     let requests = server.received_requests().await.unwrap();
     assert!(requests[0].headers.get("authorization").is_none());
@@ -864,11 +863,12 @@ async fn vllm_0_33_options_limits_structured_score_and_openai_decisions_protocol
     ));
     assert!(server.received_requests().await.unwrap().is_empty());
 
-    // SystemOne supports model-dependent choice caps > 255 (e.g. NemotronForDecision: 256,
-    // Kanana-2-v-decide: 1024+); verify a 256-choice request reaches /v1/systemone.
+    const ABOVE_DECISIONS_CHOICE_LIMIT: usize = 256;
     let mut request = options();
     if let Some(DecisionQuestion::Choice { criteria, .. }) = request.questions.get_mut("team") {
-        *criteria = (0..256).map(|i| (format!("c{i}"), None)).collect();
+        *criteria = (0..ABOVE_DECISIONS_CHOICE_LIMIT)
+            .map(|i| (format!("c{i}"), None))
+            .collect();
     }
     if let Some(DecisionQuestion::Score { criteria, .. }) = request.questions.get_mut("severity") {
         *criteria = vec![
@@ -887,7 +887,7 @@ async fn vllm_0_33_options_limits_structured_score_and_openai_decisions_protocol
             "videos": ["data:video/mp4;base64,AA=="]
         })),
     )]));
-    let choice_probs: serde_json::Map<String, Value> = (0..256)
+    let choice_probs: serde_json::Map<String, Value> = (0..ABOVE_DECISIONS_CHOICE_LIMIT)
         .map(|i| (format!("c{i}"), json!(if i == 0 { 1.0 } else { 0.0 })))
         .collect();
     let response = json!({
@@ -929,7 +929,8 @@ async fn vllm_0_33_options_limits_structured_score_and_openai_decisions_protocol
             .as_object()
             .unwrap()
             .len(),
-        256
+        ABOVE_DECISIONS_CHOICE_LIMIT,
+        "SystemOne accepts model-specific choice counts above the Decisions limit"
     );
     assert_eq!(wire["instructions"], "global guidance");
     assert_eq!(wire["cache_salt"], "salt-42");
@@ -938,12 +939,13 @@ async fn vllm_0_33_options_limits_structured_score_and_openai_decisions_protocol
     assert_eq!(wire["videos"], json!(["data:video/mp4;base64,AA=="]));
 
     let decisions_server = MockServer::start().await;
-    // OpenAI /v1/decisions still enforces its 2..=255 protocol schema cap before HTTP.
     let mut decisions_too_many_choices = options();
     if let Some(DecisionQuestion::Choice { criteria, .. }) =
         decisions_too_many_choices.questions.get_mut("team")
     {
-        *criteria = (0..256).map(|i| (format!("c{i}"), None)).collect();
+        *criteria = (0..ABOVE_DECISIONS_CHOICE_LIMIT)
+            .map(|i| (format!("c{i}"), None))
+            .collect();
     }
     decisions_too_many_choices.provider_options = Some(SharedProviderOptions::from([(
         "vllm".into(),
@@ -962,7 +964,8 @@ async fn vllm_0_33_options_limits_structured_score_and_openai_decisions_protocol
             .received_requests()
             .await
             .unwrap()
-            .is_empty()
+            .is_empty(),
+        "The Decisions 2..=255 choice limit must be enforced before sending a request"
     );
     let openai_fixture: Value = serde_json::from_str(include_str!(
         "../../aimux-providers/tests/fixtures/openai_decisions.json"

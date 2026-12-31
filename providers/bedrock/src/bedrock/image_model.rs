@@ -176,12 +176,10 @@ impl ImageModel for BedrockImageModel {
             .unwrap_or((None, None));
         let has_files = options.files.as_ref().is_some_and(|f| !f.is_empty());
 
-        // Check the namespace against `amazonBedrockImageModelOptionsSchema`
-        // (amazon-bedrock-image-model.ts:97-107); the request reads it as given.
+        // `amazonBedrockImageModelOptionsSchema` (amazon-bedrock-image-model.ts:97-107).
         options::parse::<ImageOptions>(Some(&options.provider_options))?;
         let ab_opts = options::read(Some(&options.provider_options));
 
-        // Build image generation config
         let mut image_gen_config = Map::new();
         if let Some(w) = width {
             image_gen_config.insert("width".into(), json!(w));
@@ -324,7 +322,6 @@ impl ImageModel for BedrockImageModel {
                 }
             }
         } else {
-            // Standard text-to-image
             let mut params = Map::new();
             if let Some(ref p) = options.prompt {
                 params.insert("text".into(), json!(p));
@@ -383,7 +380,6 @@ impl ImageModel for BedrockImageModel {
         let response_body = resp.raw_value.as_ref().map(ToString::to_string);
         let rb = resp.value;
 
-        // Handle moderated/blocked requests
         if let Some(s) = rb.get("status").and_then(|v| v.as_str())
             && s == "Request Moderated"
         {

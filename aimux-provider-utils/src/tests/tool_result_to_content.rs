@@ -15,7 +15,6 @@ fn output(value: Value) -> ToolResultOutput {
     serde_json::from_value(value).expect("valid tool result output")
 }
 
-// Not an upstream case: `text` and `error-text` send the value as is.
 #[test]
 fn sends_text_outputs_as_is() {
     assert_eq!(
@@ -28,7 +27,6 @@ fn sends_text_outputs_as_is() {
     );
 }
 
-// Not an upstream case: `execution-denied` sends the reason or a fixed text.
 #[test]
 fn sends_the_denial_reason_or_the_default_text() {
     assert_eq!(
@@ -43,7 +41,6 @@ fn sends_the_denial_reason_or_the_default_text() {
     );
 }
 
-// Not an upstream case: `json` and `error-json` send `JSON.stringify(value)`.
 #[test]
 fn stringifies_json_outputs() {
     assert_eq!(
@@ -60,8 +57,6 @@ fn stringifies_json_outputs() {
     );
 }
 
-// Not an upstream case: `content` sends `JSON.stringify(value)` of the parts,
-// with camelCase keys and a `Uint8Array` as an object keyed by byte index.
 #[test]
 fn stringifies_content_parts_as_upstream_serializes_them() {
     let content = vec![
@@ -116,8 +111,7 @@ fn stringifies_content_parts_as_upstream_serializes_them() {
     );
 }
 
-// aimux extension (#470): a content output's error flag is not representable
-// here; it is warned about, once per such result, and not sent.
+// #470
 #[test]
 fn warns_once_about_an_error_flag_it_cannot_send() {
     let failed = ToolResultOutput::Content {

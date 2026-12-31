@@ -16,7 +16,10 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 #[derive(Deserialize)]
 struct Reply {
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "the test validates the response shape through deserialization"
+    )]
     ok: bool,
 }
 
@@ -78,7 +81,7 @@ async fn debug_summary_sanitizes_url_and_never_logs_header_values() {
 
 #[tokio::test]
 async fn trace_body_uses_shared_sensitive_key_policy() {
-    // SAFETY: this integration-test process owns this environment variable.
+    // SAFETY: No other thread may access the environment during this call to `set_var`.
     unsafe { std::env::set_var("AIMUX_LOG_BODY", "1") };
     let (captured, _guard) = capture("aimux_provider_utils=trace");
     let server = MockServer::start().await;
@@ -100,6 +103,6 @@ async fn trace_body_uses_shared_sensitive_key_policy() {
     assert!(output.contains("request_body"));
     assert!(output.contains("[REDACTED]"));
     assert!(!output.contains("must-not-appear"));
-    // SAFETY: paired with the set above.
+    // SAFETY: No other thread may access the environment during this call to `remove_var`.
     unsafe { std::env::remove_var("AIMUX_LOG_BODY") };
 }

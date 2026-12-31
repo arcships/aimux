@@ -56,7 +56,6 @@ fn strips_trailing_slash_on_valid_url() {
 
 #[test]
 fn rejects_url_without_host() {
-    // "https://" has no host and fails to parse into a usable URL.
     let err = validate_base_url("https:///").unwrap_err();
     assert!(matches!(err, AiMuxError::InvalidArgument { .. }), "{err:?}");
 }

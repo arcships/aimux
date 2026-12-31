@@ -394,7 +394,6 @@ async fn creation_inspection_and_planning_recompute_replayability_and_map_error_
         method: "languageModel".into(),
         model_id: "gpt-4o".into(),
     }));
-    // Tamper stored replayability to verify inspect/dryRun always recompute it.
     rec_a.replayability = Replayability {
         mock: false,
         live: false,
@@ -477,7 +476,6 @@ async fn offline_replay_executes_jev_live_fixture_and_enforces_composite_and_una
     let inspect = h.call(set_id, "replay.inspect", json!({})).await.unwrap();
     let first_call_id = inspect["recordings"][0]["callId"].as_str().unwrap();
 
-    // Default single-model Exact offline replay through replay.session + replay.offline.
     let run_res = h
         .call(set_id, "replay.session", json!({"callId": first_call_id}))
         .await
@@ -491,7 +489,6 @@ async fn offline_replay_executes_jev_live_fixture_and_enforces_composite_and_una
         "billing"
     );
 
-    // Explicit offlineModel works too.
     let run_res2 = h
         .call(
             set_id,
@@ -517,7 +514,6 @@ async fn offline_replay_executes_jev_live_fixture_and_enforces_composite_and_una
     assert_eq!(offline2["consumed"], 1);
     assert_eq!(offline2["total"], 1);
 
-    // OfflineConstructionUnavailable (code 109) for excluded providers.
     let run_res3 = h
         .call(set_id, "replay.session", json!({"callId": first_call_id}))
         .await
@@ -540,7 +536,6 @@ async fn offline_replay_executes_jev_live_fixture_and_enforces_composite_and_una
         assert_eq!(err.envelope().error["provider"], unavailable);
     }
 
-    // Composite recording (modelCalls with parent) rejects default replay.offline.
     let mut composite = fixture(None);
     composite.model_calls.push(ModelCallRecord {
         seq: 1,
@@ -710,7 +705,6 @@ async fn registry_live_resolves_model_ref_with_namespace_and_rejects_missing_or_
         .unwrap();
     let registry: HandleId = serde_json::from_value(reg_result["handle"].clone()).unwrap();
 
-    // 1. Valid language modelRef resolves via aliased key and matching namespace.
     let rec = fixture(Some(RecordedModelRef {
         namespace: "work".into(),
         key: "alias:with:colon".into(),
@@ -729,7 +723,6 @@ async fn registry_live_resolves_model_ref_with_namespace_and_rejects_missing_or_
     let decoded: aimux_core::generate::GenerateTextResult = serde_json::from_value(actual).unwrap();
     assert_eq!(decoded.text(), "Hello! How can I assist you today?");
 
-    // 2. Valid decision modelRef resolves via decision method.
     let dec = decision_fixture(Some(RecordedModelRef {
         namespace: "work".into(),
         key: "alias:with:colon".into(),
@@ -747,7 +740,6 @@ async fn registry_live_resolves_model_ref_with_namespace_and_rejects_missing_or_
         .unwrap();
     assert_eq!(dec_actual["answers"]["approve"]["probability"], 0.75);
 
-    // 3. Missing modelRef, wrong namespace, and unknown method all return InvalidParams (301).
     for bad_ref in [
         None,
         Some(RecordedModelRef {

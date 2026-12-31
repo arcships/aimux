@@ -17,8 +17,6 @@ use aimux_search::tinyfish::{TinyfishProvider, TinyfishProviderSettings, create_
 
 const API_KEY: &str = "test-tinyfish-key";
 
-// -- helpers -----------------------------------------------------------------
-
 /// A realistic TinyFish success response.
 ///
 /// Includes extra fields (`query`, `total_results`, per-result `position` /
@@ -70,8 +68,6 @@ async fn mount_search_mock(server: &MockServer) {
         .await;
 }
 
-// -- result mapping ----------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_returns_correct_results() {
     let server = MockServer::start().await;
@@ -83,7 +79,6 @@ async fn do_search_returns_correct_results() {
     let result = model.do_search(&opts("rust", Some(10))).await.unwrap();
 
     assert_eq!(result.results.len(), 2);
-    // title preserved; snippet → content; url preserved.
     assert_eq!(
         result.results[0].title.as_deref(),
         Some("Rust Programming Language")
@@ -104,7 +99,6 @@ async fn do_search_returns_correct_results() {
         result.results[1].url.as_deref(),
         Some("https://en.wikipedia.org/wiki/Rust_(programming_language)")
     );
-    // No AI answer from this provider.
     assert!(result.answer.is_none());
 }
 
@@ -125,8 +119,6 @@ async fn do_search_exposes_response_body() {
     assert_eq!(body["total_results"], 2);
 }
 
-// -- URL + query params ------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_hits_correct_url_with_query_params() {
     let server = MockServer::start().await;
@@ -139,7 +131,6 @@ async fn do_search_hits_correct_url_with_query_params() {
 
     let requests = server.received_requests().await.unwrap();
     assert_eq!(requests.len(), 1);
-    // Root path.
     assert_eq!(requests[0].url.path(), "/", "expected root path");
     let query = requests[0].url.query().expect("query string");
     assert!(
@@ -149,13 +140,9 @@ async fn do_search_hits_correct_url_with_query_params() {
     assert!(query.contains("count=10"), "expected `count=10` in {query}");
 }
 
-// -- auth header --------------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_sends_correct_auth_header() {
     let server = MockServer::start().await;
-    // The mock only matches GET / with the correct X-API-Key header, so a
-    // missing/wrong auth header would fail to match.
     Mock::given(method("GET"))
         .and(path("/"))
         .and(header("x-api-key", API_KEY))
@@ -175,8 +162,6 @@ async fn do_search_sends_correct_auth_header() {
         Some(API_KEY)
     );
 }
-
-// -- error mapping -----------------------------------------------------------
 
 #[tokio::test]
 async fn status_401_maps_to_auth_error() {

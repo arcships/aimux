@@ -13,8 +13,10 @@ use aimux_ops::handle::{Entry, HandleId, HandleKind, HandleRegistry, Owner};
 use aimux_provider::AbortSignal;
 use serde_json::Value;
 
-// Errors are opaque pointers: their Rust payload is never passed by value.
-#[allow(improper_ctypes)]
+#[allow(
+    improper_ctypes,
+    reason = "The ABI passes only opaque pointers to Rust error values"
+)]
 unsafe extern "C" {
     fn aimux_abi_version() -> u32;
     fn aimux_manifest_json(out: *mut *mut c_char) -> *mut aimux_error_t;
@@ -180,8 +182,7 @@ fn async_boundary_rejects_invalid_submissions_without_callbacks() {
 type Completion = std::result::Result<Value, Value>;
 
 extern "C" fn complete(result: *mut c_char, error: *mut aimux_error_t, data: *mut c_void) {
-    // Take back the sender the submission handed over, so it outlives `send`: the runtime
-    // thread can still be inside that call after the receiver has woken up.
+    // SAFETY: Only this callback reclaims the boxed sender passed through Box::into_raw.
     let sender = unsafe { Box::from_raw(data.cast::<Sender<Completion>>()) };
     assert_ne!(result.is_null(), error.is_null());
     let completion = if error.is_null() {
@@ -204,7 +205,7 @@ async fn async_calls_fan_out_from_another_runtime_and_own_the_inputs() {
         let submission =
             aimux_call_async(0, op.as_ptr(), params.as_ptr(), 0, Some(complete), context);
         if !submission.is_null() {
-            // A rejected submission never invokes the callback, so reclaim the sender here.
+            // SAFETY: Rejected calls never invoke the callback, so the caller still owns the box.
             drop(unsafe { Box::from_raw(context.cast::<Sender<Completion>>()) });
         }
         assert!(submission.is_null());
@@ -244,7 +245,7 @@ fn accepted_async_calls_report_dispatch_errors_and_abort_once() {
             context,
         );
         if !submission.is_null() {
-            // A rejected submission never invokes the callback, so reclaim the sender here.
+            // SAFETY: Rejected calls never invoke the callback, so the caller still owns the box.
             drop(unsafe { Box::from_raw(context.cast::<Sender<Completion>>()) });
         }
         assert!(submission.is_null());
@@ -394,7 +395,6 @@ fn push_validates_before_reading_and_accepts_null_empty_input() {
             305,
             "ResourceLimit",
         );
-        // NULL+0 reaches handle validation rather than causing NullPointer/UB.
         check_error(
             aimux_operation_push(0, ptr::null(), 0),
             203,

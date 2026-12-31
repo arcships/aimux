@@ -4,8 +4,10 @@
 //! Python bindings call aimux-ops directly. The generated C header lives at
 //! `include/aimux.h`; operation-specific behavior belongs in aimux-ops.
 
-// C callers must supply valid pointers under the ABI ownership contract.
-#![allow(clippy::not_unsafe_ptr_arg_deref)]
+#![allow(
+    clippy::not_unsafe_ptr_arg_deref,
+    reason = "C callers guarantee pointer validity under the ABI ownership rules"
+)]
 
 pub mod abi;
 

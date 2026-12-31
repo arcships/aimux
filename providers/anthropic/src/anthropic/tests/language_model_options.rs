@@ -39,8 +39,6 @@ fn unknown_keys_are_stripped_and_the_input_order_is_kept() {
 
 #[test]
 fn thinking_keeps_the_keys_of_its_variant() {
-    // `adaptive`: `display` and `blockBinding`; `budgetTokens` belongs to
-    // `enabled` and is stripped, as is an unknown key of `blockBinding`.
     assert_eq!(
         parsed(json!({ "thinking": {
             "type": "adaptive",
@@ -54,7 +52,6 @@ fn thinking_keeps_the_keys_of_its_variant() {
             "blockBinding": { "prefixMismatchBehavior": "drop_block" },
         } })
     );
-    // `enabled`: `budgetTokens` only, written back as given.
     let enabled = parsed(json!({ "thinking": {
         "type": "enabled",
         "budgetTokens": 1024,
@@ -76,7 +73,6 @@ fn thinking_keeps_the_keys_of_its_variant() {
             json!({ "thinking": { "type": kind } })
         );
     }
-    // No `type`: the `blockBinding`-only object.
     assert_eq!(
         parsed(json!({ "thinking": {
             "blockBinding": { "prefixMismatchBehavior": "error" },
@@ -162,7 +158,6 @@ fn fallbacks_task_budget_safeguards_and_compaction() {
         parsed(json!({ "fallbacks": "default" })),
         json!({ "fallbacks": "default" })
     );
-    // The records are kept whole; an unknown key of an entry is stripped.
     let fallbacks = parsed(json!({ "fallbacks": [{
         "model": "claude-sonnet-4-5",
         "max_tokens": 100,
@@ -256,7 +251,6 @@ fn context_management_edits_keep_the_keys_of_their_type() {
 #[test]
 fn values_outside_the_schema_are_rejected() {
     for options in [
-        // `.optional()`: `null` fails as a wrong type does.
         json!({ "sendReasoning": null }),
         json!({ "thinking": null }),
         json!({ "structuredOutputMode": "json" }),
@@ -360,7 +354,6 @@ fn each_namespace_is_parsed_on_its_own_and_the_custom_one_wins() {
             .as_object()
             .cloned()
     );
-    // Under the canonical name only `anthropic` is read.
     assert_eq!(
         parse_anthropic_namespaces(Some(&options), "anthropic").unwrap(),
         json!({ "effort": "low", "speed": "fast" })
@@ -376,8 +369,6 @@ fn each_namespace_is_parsed_on_its_own_and_the_custom_one_wins() {
 
 #[test]
 fn an_invalid_namespace_fails_by_its_own_name() {
-    // The custom namespace setting the same key does not save an invalid
-    // `anthropic` value: both are parsed before they are merged.
     for (options, name) in [
         (
             json!({ "anthropic": { "effort": "extreme" }, "proxy": { "effort": "high" } }),
@@ -398,7 +389,7 @@ fn an_invalid_namespace_fails_by_its_own_name() {
             &format!(
                 "Invalid argument for parameter providerOptions: invalid {name} provider options"
             ),
-            "{options}"
+            "each namespace must validate before merging {options}"
         );
         assert!(cause.is_some(), "{options}");
     }

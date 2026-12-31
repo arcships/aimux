@@ -23,10 +23,6 @@ use aimux_provider_utils::provider_support::shared::{EndpointConfig, audio_input
 use super::error::elevenlabs_failed_response_handler;
 use super::options;
 
-// ════════════════════════════════════════════════════════════════════════════
-// Transcription (STT) model
-// ════════════════════════════════════════════════════════════════════════════
-
 /// `elevenLabsTranscriptionModelOptionsSchema`
 /// (elevenlabs-transcription-model-options.ts). Every key is `.nullish()`:
 /// `null` reads as absent, and a key left out takes the schema's default
@@ -333,8 +329,6 @@ impl TranscriptionModel for ElevenLabsTranscriptionModel {
         form.file("file", &filename, &options.media_type, &audio_bytes)?;
         form.text("diarize", "true")?;
 
-        // elevenlabs-transcription-model.ts getArgs: the schema's defaults
-        // apply when the namespace is present.
         if let Some(el) = parse_transcription_options(options.provider_options.as_ref())? {
             if el.streaming.is_some() {
                 warnings.push(Warning::Unsupported {
@@ -424,6 +418,10 @@ impl TranscriptionModel for ElevenLabsTranscriptionModel {
 
     /// The model has a streaming method; the session itself is
     /// `ElevenLabsTranscriptionModel::stream_transcription`.
+    ///
+    /// Connection failures are returned before streaming. The client sends audio
+    /// after `session_started` and commits one empty chunk for empty input. Server
+    /// warnings are available only with `include_raw_chunks`.
     fn do_stream(
         &self,
         options: aimux_provider::transcription_model::TranscriptionStreamOptions,
@@ -463,6 +461,8 @@ impl ElevenLabsTranscriptionModel {
         use aimux_provider_utils::ws::{WebSocketRequest, WsMessage, ws_connect};
         use futures::StreamExt;
 
+        const DEFAULT_COMMIT_TIMEOUT_SECS: u64 = 5;
+
         if !is_realtime_transcription_model_id(&self.model_id) {
             return Err(AiMuxError::UnsupportedFunctionality(format!(
                 "streaming transcription is not supported by `{}` \
@@ -471,8 +471,7 @@ impl ElevenLabsTranscriptionModel {
             )));
         }
 
-        // Parameter surface is deliberately minimal (RFC-0034 D5):
-        // languageCode + includeTimestamps. Anything else waits for a user.
+        // RFC-0034 D5
         let mut language_code: Option<String> = None;
         let mut include_timestamps = false;
         if let Some(el) = options::elevenlabs_options(options.provider_options.as_ref()) {
@@ -487,7 +486,6 @@ impl ElevenLabsTranscriptionModel {
             }
         }
 
-        // Audio format: the realtime endpoint takes pcm_{rate} / ulaw_{rate}.
         let default_rate = if options.input_audio_format.format_type == "audio/pcmu" {
             8_000
         } else {
@@ -513,8 +511,6 @@ impl ElevenLabsTranscriptionModel {
         } else {
             ("wss", base)
         };
-        // Scoped: the serializer is not `Send`; keep it inside this block so
-        // nothing non-Send is alive across the connect await below.
         let ws_url = {
             let mut query = url::form_urlencoded::Serializer::new(String::new());
             query
@@ -535,8 +531,6 @@ impl ElevenLabsTranscriptionModel {
 
         let header_list = exchange.headers();
 
-        // Connect BEFORE the stream so connect failures surface from
-        // do_stream's Result (same contract as the OpenAI realtime path).
         let req = WebSocketRequest {
             url: ws_url.clone(),
             headers: header_list,
@@ -547,15 +541,15 @@ impl ElevenLabsTranscriptionModel {
         };
         let mut ws = ws_connect(&req).await?;
 
-        // Settle window for the post-commit final event: the server does not
-        // close the session (RFC-0034 §3.3), so an empty Finish must be
-        // possible. chunk_ms when configured, otherwise 5s.
+        // ElevenLabs keeps the session open after commit (RFC-0034 §3.3).
         let settle = options
             .timeout
             .as_ref()
             .and_then(|t| t.chunk_ms)
             .map(tokio::time::Duration::from_millis)
-            .unwrap_or(tokio::time::Duration::from_secs(5));
+            .unwrap_or(tokio::time::Duration::from_secs(
+                DEFAULT_COMMIT_TIMEOUT_SECS,
+            ));
 
         let include_raw = options.include_raw_chunks;
         let model_id = self.model_id.clone();
@@ -563,15 +557,9 @@ impl ElevenLabsTranscriptionModel {
         let mut audio = options.audio;
 
         let stream = async_stream::stream! {
-            // One held chunk: the commit flag must ride the LAST real audio
-            // chunk, so each incoming chunk flushes the previous one and the
-            // stream-end flushes the held one with commit=true. An
-            // empty-audio stream commits via a single empty chunk.
             let mut held: Option<String> = None;
             let mut audio_done = false;
             let mut commit_deadline: Option<tokio::time::Instant> = None;
-            // Audio is not sent before the session is established: the
-            // server confirms configuration with session_started first.
             let mut session_started = false;
 
             loop {
@@ -588,11 +576,6 @@ impl ElevenLabsTranscriptionModel {
                     biased;
 
                     chunk = audio_next => {
-                        // Hold-one-chunk pipeline: the commit flag must ride
-                        // the LAST real chunk. A new chunk flushes the
-                        // previously held one (commit=false); the stream end
-                        // flushes the held one with commit=true; an
-                        // empty-audio stream commits a single empty chunk.
                         let (payload, commit) = match chunk {
                             None => {
                                 audio_done = true;
@@ -603,7 +586,6 @@ impl ElevenLabsTranscriptionModel {
                                 let b64 = aimux_provider_utils::convert_uint8_array_to_base64(bytes);
                                 match held.replace(b64) {
                                     Some(previous) => (previous, false),
-                                    // First chunk: hold it, nothing to send yet.
                                     None => continue,
                                 }
                             }
@@ -632,8 +614,7 @@ impl ElevenLabsTranscriptionModel {
                             None => std::future::pending::<()>().await,
                         }
                     } => {
-                        // Server went silent after commit: an empty Finish
-                        // beats hanging (RFC-0034 §3.3.3).
+                        // RFC-0034 §3.3.3
                         yield Ok(TranscriptionStreamPart::Finish {
                             text: String::new(),
                             segments: vec![],
@@ -692,9 +673,7 @@ impl ElevenLabsTranscriptionModel {
                                             provider_metadata: None,
                                         });
                                     }
-                                    // include_timestamps=true swaps the event
-                                    // shape; both carry `text`, the timestamps
-                                    // variant adds `words[]`.
+                                    // ElevenLabs adds words[] when include_timestamps is true.
                                     "committed_transcript"
                                     | "committed_transcript_with_timestamps" => {
                                         let text = value.get("text")
@@ -705,8 +684,6 @@ impl ElevenLabsTranscriptionModel {
                                                 words.iter().filter_map(|w| {
                                                     let word = w.get("text")
                                                         .and_then(|v| v.as_str())?;
-                                                    // Spacing-type entries are
-                                                    // layout, not content.
                                                     if word.trim().is_empty() {
                                                         return None;
                                                     }
@@ -731,9 +708,6 @@ impl ElevenLabsTranscriptionModel {
                                             channel_index: None,
                                             provider_metadata: None,
                                         });
-                                        // Manual strategy commits exactly once
-                                        // (on our final flag): this committed
-                                        // transcript IS the finish.
                                         yield Ok(TranscriptionStreamPart::Finish {
                                             text,
                                             segments,
@@ -744,11 +718,7 @@ impl ElevenLabsTranscriptionModel {
                                         ws.close().await;
                                         break;
                                     }
-                                    "warning" => {
-                                        // No part mapping (StreamStart already
-                                        // went out); visible via Raw when
-                                        // include_raw_chunks is set.
-                                    }
+                                    "warning" => {}
                                     other if matches!(
                                         other,
                                         "error" | "auth_error" | "quota_exceeded"
@@ -764,9 +734,7 @@ impl ElevenLabsTranscriptionModel {
                                         let message = value.get("error")
                                             .and_then(|v| v.as_str())
                                             .unwrap_or("realtime transcription error");
-                                        // Retryable classification (RFC-0034
-                                        // §3.2): three transient names, the
-                                        // rest are terminal verdicts.
+                                        // RFC-0034 §3.2
                                         let is_retryable = matches!(
                                             other,
                                             "rate_limited" | "queue_overflow"

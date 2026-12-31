@@ -35,7 +35,6 @@ mod convert_groq_usage {
     /// upstream: @ai-sdk/groq src/convert-groq-usage.test.ts › convertGroqUsage › should return undefined values when usage is undefined
     #[test]
     fn should_return_undefined_values_when_usage_is_undefined() {
-        // An absent usage object is `None`, the same as `null` above.
         let result = convert_groq_usage(None);
 
         assert_eq!(
@@ -437,7 +436,7 @@ mod convert_groq_usage {
 
         assert_eq!(
             serde_json::to_value(&result.usage).unwrap(),
-            // #478: unreported counts stay unknown (the AI SDK fills 0).
+            // The AI SDK reports zero for missing counts (#478).
             json!({
                 "inputTokens": {},
                 "outputTokens": {},
@@ -448,8 +447,7 @@ mod convert_groq_usage {
 
     #[test]
     fn keeps_unreported_counts_unknown() {
-        // #478 (beyond the AI SDK): a count the provider did not report, absent
-        // or null, stays unknown; a reported zero stays zero.
+        // An unreported token count differs from an explicit zero (#478).
         for (usage, mut expected) in [
             (json!({}), json!({ "inputTokens": {}, "outputTokens": {} })),
             (

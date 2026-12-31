@@ -21,7 +21,6 @@ fn options(audio: Vec<u8>, mt: &str) -> TranscriptionCallOptions {
 }
 
 async fn mock_queue_and_result(server: &MockServer, result_body: &Value, headers: &[(&str, &str)]) {
-    // Submit endpoint
     let mut submit_t = ResponseTemplate::new(200).set_body_json(json!({"request_id": "test-id"}));
     for (k, v) in headers {
         submit_t = submit_t.insert_header(*k, *v);
@@ -32,7 +31,6 @@ async fn mock_queue_and_result(server: &MockServer, result_body: &Value, headers
         .mount(server)
         .await;
 
-    // Poll endpoint — return result on first try
     let mut result_t = ResponseTemplate::new(200).set_body_json(result_body.clone());
     for (k, v) in headers {
         result_t = result_t.insert_header(*k, *v);

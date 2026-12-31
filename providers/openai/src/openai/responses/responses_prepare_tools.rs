@@ -286,7 +286,6 @@ fn prepare_allowed_tools(
     Ok(json!({"type":"allowed_tools", "mode":mode, "tools":entries}))
 }
 
-// Only configured fields are sent: absent optional values are omitted, not null.
 pub(crate) fn map_tool_fields(value: &Value, fields: &[(&str, &str)]) -> Value {
     let mut result = json!({});
     for (name, wire) in fields {

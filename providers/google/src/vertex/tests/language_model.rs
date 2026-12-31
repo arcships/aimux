@@ -21,7 +21,6 @@ async fn should_preserve_local_json_schema_references_in_tool_requests() {
         }],
         "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2},
     }));
-    // The AI SDK test server: `TEST_URL` answers, anything else 404.
     let server = RouteFetch::new(move |seen| {
         if seen.url == TEST_URL {
             response.clone()

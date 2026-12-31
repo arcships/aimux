@@ -261,7 +261,7 @@ fn retry_headers_are_exact_and_only_exponential_delay_is_jittered() {
 
     let nan_then_seconds =
         api_error_with_headers(503, &[("retry-after-ms", "NaN"), ("retry-after", "1")]);
-    // A parsed non-finite preferred value blocks fallback (RFC-0039 §6.2).
+    // RFC-0039 §6.2
     assert_eq!(retry_header_delay(&nan_then_seconds, 2_000), None);
 }
 
@@ -375,7 +375,6 @@ fn retry_error_messages_match_the_ai_sdk() {
         "Failed after 2 attempts with non-retryable error: 'retry'"
     );
 
-    // The status is a field of the error, never part of the message.
     let with_status = RetryError {
         reason: RetryErrorReason::MaxRetriesExceeded,
         errors: vec![api_error_with_headers(429, &[])],

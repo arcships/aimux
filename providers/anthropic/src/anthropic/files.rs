@@ -56,6 +56,8 @@ impl Files for AnthropicFiles {
         &self.config.provider
     }
 
+    /// Makes at most one upload attempt per call. The Files API beta header
+    /// replaces any configured beta header.
     async fn upload_file(
         &self,
         options: &UploadFileCallOptions,
@@ -67,7 +69,6 @@ impl Files for AnthropicFiles {
             .clone()
             .unwrap_or_else(|| "blob".to_string());
 
-        // Build multipart/form-data body manually.
         let (body, content_type) = build_multipart_form(
             &format!("form-data; name=\"file\"; filename=\"{filename}\""),
             &options.media_type,
@@ -79,19 +80,9 @@ impl Files for AnthropicFiles {
         let betas = indexmap::IndexSet::from([FILES_BETA_HEADER.to_string()]);
         let config = self.config.resolved().await?;
         let mut header_list = config.request_headers(None, &betas, &[]).await?;
-        // The Files endpoint replaces the provider beta header with its own.
         header_list.retain(|(name, _)| !name.eq_ignore_ascii_case("anthropic-beta"));
         header_list.push(("anthropic-beta".to_string(), FILES_BETA_HEADER.to_string()));
 
-        // `send()` returns Ok only for 2xx; non-2xx responses are mapped to an
-        // error internally using the shared error structure. The multipart body
-        // and its content-type are carried by `HttpBody::Bytes` — the HTTP layer
-        // sets `Content-Type` from it, so it is intentionally not added to the
-        // header list above.
-        //
-        // One attempt: like the AI SDK's `uploadFile`, an upload is never
-        // replayed implicitly. A caller that wants a retry makes it around
-        // `upload_file`.
         let resp = aimux_provider_utils::post_to_api(
             config.http_request(config.url("/files"), header_list, options),
             HttpBody::Bytes(body, content_type),
@@ -102,7 +93,6 @@ impl Files for AnthropicFiles {
 
         let data: AnthropicFilesResponse = resp.value;
 
-        // Build provider metadata.
         let mut metadata = serde_json::Map::new();
         if let Some(ref filename) = data.filename {
             metadata.insert("filename".to_string(), json!(filename));
@@ -153,7 +143,6 @@ fn build_multipart_form(
     let boundary = generate_boundary();
     let mut body = Vec::new();
 
-    // Text fields.
     for (name, value) in text_fields {
         body.extend_from_slice(b"--");
         body.extend_from_slice(boundary.as_bytes());
@@ -165,7 +154,6 @@ fn build_multipart_form(
         body.extend_from_slice(b"\r\n");
     }
 
-    // Optional extra text field.
     if let Some((name, value)) = extra_text_field {
         body.extend_from_slice(b"--");
         body.extend_from_slice(boundary.as_bytes());
@@ -177,7 +165,6 @@ fn build_multipart_form(
         body.extend_from_slice(b"\r\n");
     }
 
-    // File part.
     body.extend_from_slice(b"--");
     body.extend_from_slice(boundary.as_bytes());
     body.extend_from_slice(b"\r\n");
@@ -188,7 +175,6 @@ fn build_multipart_form(
     body.extend_from_slice(file_bytes);
     body.extend_from_slice(b"\r\n");
 
-    // Closing boundary.
     body.extend_from_slice(b"--");
     body.extend_from_slice(boundary.as_bytes());
     body.extend_from_slice(b"--\r\n");

@@ -16,14 +16,13 @@ use serial_test::serial;
 /// API key the developer might have set.
 const ENV_VAR: &str = "AIMUX_TEST_LOAD_API_KEY_VAR";
 
-// `std::env::set_var` / `remove_var` are `unsafe` as of Rust 1.85 (edition
-// 2024) because mutating the process environment is not thread-safe. These
-// tests are `#[serial]`, so the mutation is safe in practice.
 fn set_env(value: &str) {
+    // SAFETY: All tests in this binary serialize process environment access with `#[serial]`.
     unsafe { std::env::set_var(ENV_VAR, value) }
 }
 
 fn remove_env() {
+    // SAFETY: All tests in this binary serialize process environment access with `#[serial]`.
     unsafe { std::env::remove_var(ENV_VAR) }
 }
 
@@ -34,7 +33,6 @@ fn cleanup() {
 #[test]
 #[serial]
 fn returns_api_key_when_provided() {
-    // TS: `if (typeof apiKey === 'string') return apiKey;`
     cleanup();
     let key = load_api_key(Some("explicit-key"), ENV_VAR, "Test").unwrap();
     assert_eq!(key, "explicit-key");
@@ -43,7 +41,6 @@ fn returns_api_key_when_provided() {
 #[test]
 #[serial]
 fn reads_api_key_from_environment_variable() {
-    // TS: `apiKey = process.env[environmentVariableName]; ... return apiKey;`
     cleanup();
     set_env("env-key");
     let key = load_api_key(None, ENV_VAR, "Test").unwrap();
@@ -54,7 +51,6 @@ fn reads_api_key_from_environment_variable() {
 #[test]
 #[serial]
 fn returns_load_api_key_error_when_neither_provided() {
-    // TS: throws LoadAPIKeyError when apiKey is null and the env var is unset.
     cleanup();
     remove_env();
     let err = load_api_key(None, ENV_VAR, "Test API key").unwrap_err();
@@ -64,7 +60,6 @@ fn returns_load_api_key_error_when_neither_provided() {
 #[test]
 #[serial]
 fn error_carries_description_and_env_var_and_mentions_both() {
-    // The error guides the user to both the parameter and the env var.
     cleanup();
     remove_env();
     let err = load_api_key(None, ENV_VAR, "Test API key").unwrap_err();
@@ -91,8 +86,6 @@ fn error_carries_description_and_env_var_and_mentions_both() {
 #[test]
 #[serial]
 fn empty_string_api_key_is_returned_verbatim_without_env_fallback() {
-    // TS: `typeof apiKey === 'string'` returns the value, even "". An explicit
-    // empty key must never be replaced by a credential from the environment.
     cleanup();
     set_env("env-key");
     let key = load_api_key(Some(""), ENV_VAR, "Test").unwrap();
@@ -112,7 +105,6 @@ fn empty_string_api_key_is_returned_when_env_var_is_unset_too() {
 #[test]
 #[serial]
 fn explicit_api_key_takes_precedence_over_env_var() {
-    // When both are set, the explicit parameter wins (the env var is never read).
     cleanup();
     set_env("env-key");
     let key = load_api_key(Some("explicit-key"), ENV_VAR, "Test").unwrap();
@@ -123,7 +115,6 @@ fn explicit_api_key_takes_precedence_over_env_var() {
 #[test]
 #[serial]
 fn whitespace_only_api_key_is_returned_as_is() {
-    // An explicit value is never trimmed or second-guessed.
     cleanup();
     set_env("env-key");
     let key = load_api_key(Some("   "), ENV_VAR, "Test").unwrap();

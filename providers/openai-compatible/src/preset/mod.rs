@@ -109,10 +109,8 @@ fn assemble(
         ..ChatSettings::default()
     };
 
-    // The Bedrock Mantle transport appends the package part a second time,
-    // after `ai-sdk-provider-utils/<v>` (amazon-bedrock-sigv4-fetch.ts:126-130,
-    // the API-key fetch of bedrock-mantle-provider.ts). The assembly names
-    // the package's provider-utils in that part.
+    // Mantle repeats the package user agent after provider-utils.
+    // @ai-sdk/amazon-bedrock@5.0.100 src/amazon-bedrock-sigv4-fetch.ts:126-130
     let (package, fetch) = match descriptor.user_agent.0 {
         "amazon-bedrock" => {
             let package = pins::AMAZON_BEDROCK;

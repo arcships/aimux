@@ -832,15 +832,6 @@ mod tool_conversion {
     }
 }
 
-// ── Older ports (previously `tests/bedrock_convert_test.rs`) ──
-//
-// Pure-function tests for the Amazon Bedrock provider's conversion layer.
-//
-// Translated from the TS test files:
-// - `convert-to-amazon-bedrock-chat-messages.test.ts` (64 cases)
-// - `amazon-bedrock-prepare-tools.test.ts` (23 cases incl. `it.each`)
-// - `convert-amazon-bedrock-usage.test.ts` (9 cases)
-
 mod bedrock_convert {
     use serde_json::{Value, json};
 
@@ -848,10 +839,6 @@ mod bedrock_convert {
     use aimux_provider::tool::FunctionTool;
 
     use crate::bedrock::prepare_tools::prepare_tools;
-
-    // ════════════════════════════════════════════════════════════════════════════
-    // amazon-bedrock-prepare-tools
-    // ════════════════════════════════════════════════════════════════════════════
 
     const NON_ANTHROPIC_MODEL: &str = "meta.llama3-70b-instruct-v1:0";
 
@@ -959,8 +946,6 @@ mod bedrock_convert {
         }
     }
 }
-
-// ── Older ports (previously `tests/bedrock_upstream_e2e_test.rs`) ──
 
 mod bedrock_upstream_e2e {
     use crate::bedrock::tests::upstream_e2e_support::*;

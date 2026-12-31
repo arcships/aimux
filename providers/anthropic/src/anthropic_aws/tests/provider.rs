@@ -97,8 +97,6 @@ fn lookup_error<T: ?Sized>(result: Result<Arc<T>, AiMuxError>) -> AiMuxError {
     }
 }
 
-// ── The harness of the older settings ports ───────────────────────────────────
-
 const VARIABLES: [&str; 6] = [
     "AWS_REGION",
     "ANTHROPIC_AWS_API_KEY",
@@ -729,7 +727,6 @@ mod anthropic_aws_provider_streaming {
             "no text-delta in {parts:?}"
         );
 
-        // The same workspace and version headers as doGenerate, and the key.
         let request = fetch.seen().remove(0);
         assert_eq!(header(&request, "anthropic-version"), Some("2023-06-01"));
         assert_eq!(

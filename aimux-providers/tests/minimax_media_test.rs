@@ -124,7 +124,6 @@ async fn query_failures_and_mismatches_end_the_poll() {
         }
     }
 
-    // The query must answer for the task that was asked about.
     server.reset().await;
     Mock::given(method("GET"))
         .and(path(format!("/v2/query/video_generation/{TASK_ID}")))
@@ -139,7 +138,6 @@ async fn query_failures_and_mismatches_end_the_poll() {
         "{error:?}"
     );
 
-    // A success needs an http(s) video URL.
     server.reset().await;
     Mock::given(method("GET"))
         .and(path(format!("/v2/query/video_generation/{TASK_ID}")))
@@ -152,7 +150,6 @@ async fn query_failures_and_mismatches_end_the_poll() {
         "{error:?}"
     );
 
-    // The flat response format is read too.
     server.reset().await;
     Mock::given(method("GET"))
         .and(path(format!("/v2/query/video_generation/{TASK_ID}")))
@@ -212,7 +209,7 @@ async fn image_is_generated_and_downloaded_without_the_key() {
         .mount(&server)
         .await;
 
-    // A chat base URL under `/anthropic/v1`: the media path replaces it.
+    // MiniMax media endpoints replace the /anthropic/v1 chat path.
     let model = provider(&format!("{}/anthropic/v1", server.uri())).image("MiniMax-H3-Image");
     let mut options = ImageCallOptions::new("橘猫");
     options.size = Some("2720x1536".parse().unwrap());
@@ -310,7 +307,6 @@ async fn invalid_image_options_send_nothing() {
 #[tokio::test]
 async fn the_image_prompt_limit_excludes_surrounding_whitespace() {
     let server = MockServer::start().await;
-    // An empty `data` fails generation after the request, not validation.
     mount_image(&server, 200, json!({"data": []})).await;
     let prompt = format!(" \n{}\n ", "猫".repeat(32_000));
     let error = provider(&server.uri())
@@ -320,7 +316,7 @@ async fn the_image_prompt_limit_excludes_surrounding_whitespace() {
         .unwrap_err();
     assert!(
         !matches!(error, AiMuxError::InvalidArgument { .. }),
-        "{error:?}"
+        "An empty response must fail after prompt validation, got {error:?}"
     );
     let requests = server.received_requests().await.unwrap();
     assert_eq!(requests.len(), 1);
@@ -379,8 +375,6 @@ async fn named_minimax_presets_keep_chat_and_serve_media_on_the_regional_endpoin
                 &json!({"choices": [{"message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}]}),
             ),
             Canned::json(&json!({"task_id": TASK_ID})),
-            // An empty image response avoids any download: the assertion below
-            // checks that the media generation endpoint was reached.
             Canned::json(&json!({"data": []})),
         ]);
         let provider = aimux_providers::create_provider(
@@ -501,8 +495,6 @@ async fn named_minimax_presets_route_only_h3_ids_to_the_native_media_models() {
         )
         .unwrap();
 
-        // A relay-only image ID keeps the preset's OpenAI-compatible image
-        // model: the old body, and an empty batch is a successful call.
         let relay_image = provider.image_model("relay-image-1").unwrap();
         assert_eq!(relay_image.model_id(), "relay-image-1", "{name}");
         let result = relay_image
@@ -511,21 +503,20 @@ async fn named_minimax_presets_route_only_h3_ids_to_the_native_media_models() {
             .unwrap();
         assert!(
             matches!(result.images, ImageOutputs::Base64(ref images) if images.is_empty()),
-            "{name}"
+            "{name} must accept an empty OpenAI-compatible image batch"
         );
 
-        // The H3 image IDs keep the native body; the native model rejects an
-        // empty `data` array where the OpenAI-compatible model accepts it.
         let native_image = provider.image_model("MiniMax-H3-Image").unwrap();
         assert_eq!(native_image.model_id(), "MiniMax-H3-Image", "{name}");
         let error = native_image
             .do_generate(&ImageCallOptions::new("hi"))
             .await
             .unwrap_err();
-        assert!(error.to_string().contains("no image"), "{name}: {error}");
+        assert!(
+            error.to_string().contains("no image"),
+            "{name} must reject an empty native H3 image batch, got {error}"
+        );
 
-        // Video splits the same way: a relay-only video ID is served by the
-        // preset's compatible gateway, while H3 keeps the native body.
         provider
             .video_model("MiniMax-H3")
             .unwrap()

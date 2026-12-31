@@ -199,7 +199,7 @@ async fn minimax_video_is_created_queried_and_downloaded() {
         .mount(&server)
         .await;
 
-    // A chat base URL with `/v1`: the media paths replace it.
+    // MiniMax media endpoints replace the /v1 chat path.
     let model = minimax_provider(&format!("{}/v1", server.uri())).video("MiniMax-H3");
     let downloads = Arc::new(Mutex::new(Vec::new()));
     let mut options = fast_video_options("一只猫在弹钢琴");

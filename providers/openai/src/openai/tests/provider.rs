@@ -108,8 +108,6 @@ mod create_openai {
             .err()
             .expect("createOpenAI throws");
 
-            // `AI_InvalidArgumentError` with `argument: 'baseURL'`: aimux's
-            // invalid-argument error carries only the message.
             match error {
                 AiMuxError::InvalidArgument { message, .. } => {
                     assert_eq!(message, "baseURL must be a non-empty string.");
@@ -200,21 +198,6 @@ mod create_openai {
     }
 }
 
-// ── Older ports (previously `tests/openai_factory_test.rs`) ──
-//
-// `create_openai` against the recorded AI SDK behavior.
-//
-// `fixtures/aisdk/openai/*.json` hold what `@ai-sdk/openai`'s `createOpenAI`
-// sent over a mocked fetch for a fixed input: URL, headers, body and the
-// model's `provider` string. Each fixture is replayed here through an injected
-// [`Fetch`] (the factory's `fetch` setting), so the test also proves the
-// transport is the one the settings name. The expected request comes from the
-// fixture; the inputs are rebuilt from the fixture's recorded `sdk.input`.
-//
-// The recorded `authorization` is redacted, so the key the case used is
-// substituted back. The user-agent aimux sends is checked against the
-// recorded one (package and provider-utils parts).
-
 mod older_factory {
     use aimux_provider::tool::RawToolCall;
     use std::collections::{BTreeMap, VecDeque};
@@ -245,8 +228,6 @@ mod older_factory {
     use aimux_provider_utils::{
         Fetch, FetchError, FetchFunction, FetchRequest, FetchResponse, HeaderMapOpt,
     };
-
-    // ── injected transport ───────────────────────────────────────────────────────
 
     const KEY: &str = "sk-test-fixture";
 
@@ -391,8 +372,6 @@ mod older_factory {
         }
     }
 
-    // ── fixtures ─────────────────────────────────────────────────────────────────
-
     /// Every fixture under `fixtures/aisdk/openai/`; the directory listing is
     /// compared to this so a new fixture cannot go unreplayed.
     const FIXTURES: [&str; 11] = [
@@ -488,10 +467,6 @@ mod older_factory {
                 .iter()
                 .map(|(k, v)| (k.to_ascii_lowercase(), v.as_str().unwrap().to_string()))
                 .collect();
-            // The user-agent is checked against the recording, not overwritten:
-            // aimux sends `ai-sdk-openai/<v> ai-sdk-provider-utils/<v>`; every
-            // recording carries the same provider-utils part, and a provider-layer
-            // recording (not made through `ai`) starts with the same package part.
             let recorded_ua = expected.remove("user-agent").expect("recorded user-agent");
             let mut sent_headers = seen.headers.clone();
             let sent_ua = sent_headers.remove("user-agent").expect("sent user-agent");
@@ -690,8 +665,6 @@ mod older_factory {
         format!("Bearer {key}")
     }
 
-    // ── the fixtures ─────────────────────────────────────────────────────────────
-
     #[test]
     fn every_fixture_is_replayed() {
         let mut on_disk: Vec<String> = std::fs::read_dir(fixtures_dir())
@@ -794,7 +767,6 @@ mod older_factory {
 
         let result = model.do_generate(&fixture.call_options()).await.unwrap();
 
-        // The name changes identity only, never the URL.
         fixture.assert_request(&mock.seen()[0], &bearer(KEY));
         assert_generate_result(&fixture, &result);
         assert_eq!(
@@ -807,8 +779,7 @@ mod older_factory {
     async fn chat_headers_merge() {
         let fixture = Fixture::load("chat-headers-merge");
         let mock = fixture.mock();
-        // The recording was made with provider headers { "x-a": "1", "X-B": "2" }
-        // (scripts/aisdk-fixtures/cases/openai.mjs).
+        // scripts/aisdk-fixtures/cases/openai.mjs sets `x-a: 1` and `X-B: 2`.
         let headers: HeaderMapOpt = [("x-a", "1"), ("X-B", "2")]
             .into_iter()
             .map(|(k, v)| (k.to_string(), Some(v.to_string())))
@@ -825,8 +796,6 @@ mod older_factory {
         let seen = mock.seen();
         fixture.assert_request(&seen[0], &bearer(KEY));
         assert_generate_result(&fixture, &result);
-        // Case-insensitive override: the call's `x-b` replaced the provider's
-        // `X-B`, and no second `x-b` went out.
         assert_eq!(seen[0].headers["x-b"], "3");
         let sent: Vec<&String> = seen[0]
             .headers
@@ -854,8 +823,6 @@ mod older_factory {
             .collect()
             .await;
 
-        // The recording's user-agent names the provider package; the stream case
-        // is checked like the others.
         assert!(
             fixture.json["request"]["headers"]["user-agent"]
                 .as_str()
@@ -868,10 +835,6 @@ mod older_factory {
         let sent = seen.remove(0);
         fixture.assert_request(&sent, &bearer(KEY));
 
-        // Compare the text parts one by one with the recorded AI SDK
-        // `result.parts`: only text-start/delta/end are kept (which also drops
-        // the ai-layer-only start, start-step and finish-step), compared by id
-        // and text in order; finish is compared by finishReason and usage.
         let expected = &fixture.json["result"]["parts"];
         let expected = expected.as_array().expect("result.parts");
         let expected_text: Vec<(String, String, Option<String>)> = expected
@@ -891,10 +854,8 @@ mod older_factory {
             .iter()
             .filter_map(|part| match part {
                 StreamPart::TextStart { id, .. } => Some(("text-start".into(), id.clone(), None)),
-                // The ai layer drops empty deltas without provider metadata
-                // (ai@7.0.127 stream-text.ts:2881-2891); the provider layer emits
-                // them (openai@4.0.83 openai-chat-language-model.ts:623-633), and
-                // so does aimux for the first `"content":""` chunk.
+                // `ai@7.0.127` drops empty deltas without metadata (stream-text.ts:2881-2891).
+                // `@ai-sdk/openai@4.0.83` emits them (openai-chat-language-model.ts:623-633).
                 StreamPart::TextDelta {
                     id,
                     delta,
@@ -939,9 +900,7 @@ mod older_factory {
             usage.input_tokens.no_cache,
             n(&total["inputTokenDetails"]["noCacheTokens"])
         );
-        // #478: the recording reports no `prompt_tokens_details` or
-        // `completion_tokens_details`, so the cache read and reasoning counts
-        // stay unknown where the AI SDK reports 0.
+        // The recorded usage omits cache and reasoning counts (#478).
         assert_eq!(total["inputTokenDetails"]["cacheReadTokens"], json!(0));
         assert_eq!(usage.input_tokens.cache_read, None);
         assert_eq!(usage.output_tokens.total, n(&total["outputTokens"]));
@@ -1052,7 +1011,6 @@ mod older_factory {
         let _env = EnvVar::set("OPENAI_API_KEY", None);
         let mock = fixture.mock();
 
-        // Creating the provider and a model reads no key.
         let provider = create_openai(OpenAIProviderSettings {
             base_url: Some(DEFAULT_BASE_URL.to_string()),
             fetch: Some(mock.transport()),
@@ -1076,7 +1034,6 @@ mod older_factory {
             }
             other => panic!("expected LoadApiKey, got {other:?}"),
         }
-        // Same text as the SDK's: names the setting and the variable, no value.
         let message = error.to_string();
         assert!(
             message.contains("OpenAI") && message.contains("OPENAI_API_KEY"),
@@ -1094,7 +1051,6 @@ mod older_factory {
     #[tokio::test]
     async fn an_explicit_empty_key_is_sent_as_given() {
         let fixture = Fixture::load("empty-api-key");
-        // The environment holds a key; an explicit "" must not fall back to it.
         let _env = EnvVar::set("OPENAI_API_KEY", Some(ENV_KEY));
         let mock = fixture.mock();
         let provider = create_openai(OpenAIProviderSettings {
@@ -1110,8 +1066,7 @@ mod older_factory {
 
         let seen = mock.seen();
         assert_eq!(seen.len(), 1);
-        // The wire value is exactly `Bearer ` (the SDK's headers object trims the
-        // trailing space, which is what its observation records).
+        // The SDK's Headers object trims the trailing space in `Bearer `.
         fixture.assert_request(&seen[0], "Bearer ");
         assert_eq!(seen[0].headers["authorization"].trim(), "Bearer");
         assert!(!seen[0].headers["authorization"].contains(ENV_KEY));

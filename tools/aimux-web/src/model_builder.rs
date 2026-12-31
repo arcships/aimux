@@ -81,7 +81,6 @@ mod tests {
             "groq",
             Some("https://api.openai.com/v1")
         ));
-        // No known default: every given URL counts as custom.
         assert!(is_custom_base_url(
             "no-such-provider",
             Some("https://x.example")

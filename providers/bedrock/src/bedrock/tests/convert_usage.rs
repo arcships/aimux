@@ -43,7 +43,6 @@ mod convert_amazon_bedrock_usage {
         assert_eq!(
             result,
             json!({
-                // 100 + 80 + 0
                 "inputTokens": { "total": 180, "noCache": 100, "cacheRead": 80, "cacheWrite": 0 },
                 "outputTokens": { "total": 50, "text": 50 },
                 "raw": { "inputTokens": 100, "outputTokens": 50, "cacheReadInputTokens": 80 },
@@ -63,7 +62,6 @@ mod convert_amazon_bedrock_usage {
         assert_eq!(
             result,
             json!({
-                // 100 + 0 + 60
                 "inputTokens": { "total": 160, "noCache": 100, "cacheRead": 0, "cacheWrite": 60 },
                 "outputTokens": { "total": 50, "text": 50 },
                 "raw": { "inputTokens": 100, "outputTokens": 50, "cacheWriteInputTokens": 60 },
@@ -84,7 +82,6 @@ mod convert_amazon_bedrock_usage {
         assert_eq!(
             result,
             json!({
-                // 100 + 80 + 60
                 "inputTokens": { "total": 240, "noCache": 100, "cacheRead": 80, "cacheWrite": 60 },
                 "outputTokens": { "total": 50, "text": 50 },
                 "raw": {
@@ -125,7 +122,6 @@ mod convert_amazon_bedrock_usage {
     /// upstream: @ai-sdk/amazon-bedrock src/convert-amazon-bedrock-usage.test.ts › convertAmazonBedrockUsage › should handle null usage
     #[test]
     fn should_handle_null_usage() {
-        // `null` and `undefined` are both `None` here.
         let result = convert(None);
 
         assert_eq!(result, json!({ "inputTokens": {}, "outputTokens": {} }));
@@ -140,27 +136,11 @@ mod convert_amazon_bedrock_usage {
     }
 }
 
-// ── Older ports (previously `tests/bedrock_convert_test.rs`) ──
-//
-// Pure-function tests for the Amazon Bedrock provider's conversion layer.
-//
-// Translated from the TS test files:
-// - `convert-to-amazon-bedrock-chat-messages.test.ts` (64 cases)
-// - `amazon-bedrock-prepare-tools.test.ts` (23 cases incl. `it.each`)
-// - `convert-amazon-bedrock-usage.test.ts` (9 cases)
-
 mod bedrock_convert {
 
     use crate::bedrock::api_types::BedrockUsage;
 
     use crate::bedrock::convert_usage::convert_usage;
-
-    // ════════════════════════════════════════════════════════════════════════════
-    // convert-amazon-bedrock-usage
-    // ════════════════════════════════════════════════════════════════════════════
-    //
-    // The TS `convertAmazonBedrockUsage` echoes the input as `result.raw`.
-    // The assertions below cover the `inputTokens`/`outputTokens` breakdown.
 
     fn bedrock_usage(
         input: u64,
@@ -262,17 +242,6 @@ mod bedrock_convert {
         assert_eq!(u.output_tokens.text, None);
     }
 }
-
-// ── Older ports (previously `tests/bedrock_remaining_test.rs`) ──
-//
-// Remaining Amazon Bedrock upstream tests, restored from the tool-types branch.
-//
-// Pinned translation sources (`amazon-bedrock/src/`):
-// - `normalize-tool-call-id.test.ts`
-// - `convert-amazon-bedrock-usage.test.ts` (raw echo)
-// - `amazon-bedrock-provider.test.ts` (factory/auth variants)
-// - `convert-to-amazon-bedrock-chat-messages.test.ts` (Mistral IDs)
-// - `amazon-bedrock-chat-language-model.test.ts` (request/response cases)
 
 mod bedrock_remaining {
     use crate::bedrock::tests::remaining_support::*;

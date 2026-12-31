@@ -198,8 +198,6 @@ impl CodexProvider {
             self.fetch.clone(),
             self.transform_request_body.clone(),
         );
-        // Codex speaks the Responses API, so its models take the URLs the
-        // OpenAI Responses model takes.
         config.supported_urls = supported_urls(method);
         config
     }

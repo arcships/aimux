@@ -5,8 +5,6 @@ use serde_json::Value;
 
 use super::convert_usage::UsageResponse;
 
-// ── Non-streaming response ──
-
 #[derive(Debug, Deserialize)]
 pub struct ChatResponse {
     #[serde(default)]
@@ -135,12 +133,7 @@ pub struct FunctionCallResponse {
     pub arguments: String,
 }
 
-// ── Streaming response ──
-//
-// Cohere streams SSE events with a named `event:` field. The JSON payload
-// always has a `type` field matching the event name. We parse as a generic
-// `Value` and dispatch on the `type` field in the model code.
-
+/// Cohere's JSON `type` matches the SSE `event` field.
 #[derive(Debug, Deserialize)]
 pub struct StreamEvent {
     #[serde(rename = "type")]
@@ -218,7 +211,6 @@ impl StreamEvent {
             _ => false,
         };
         if valid {
-            // Strip fields outside the selected upstream event schema before deserialization.
             let mut value = serde_json::json!({ "type": raw["type"] });
             match raw["type"].as_str().unwrap() {
                 "content-start" | "content-delta" => {

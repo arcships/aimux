@@ -49,10 +49,6 @@ use aimux_provider::shared::GeneratedFileData;
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::{FinishReasonUnified, ResponseMetadata};
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Non-streaming response types
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// A complete Chat Completion response (non-streaming).
 ///
 /// Mirrors the OpenAI `chat.completion` object.
@@ -105,10 +101,6 @@ pub struct ChatCompletionFunction {
     pub name: String,
     pub arguments: String,
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Streaming response types
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// A single Chat Completion chunk (streaming).
 ///
@@ -163,10 +155,6 @@ pub struct ChatCompletionChunkFunction {
     pub arguments: Option<String>,
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Usage (shared by streaming and non-streaming)
-// ─────────────────────────────────────────────────────────────────────────────
-
 #[derive(Debug, Clone, Default, Serialize, JsonSchema)]
 pub struct ChatCompletionUsage {
     pub prompt_tokens: u64,
@@ -191,10 +179,6 @@ pub struct CompletionTokensDetails {
     pub reasoning_tokens: Option<u64>,
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Options
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Options for streaming OpenAI-compatible output.
 #[derive(Debug, Clone)]
 pub struct OpenAiStreamOptions {
@@ -214,15 +198,14 @@ impl Default for OpenAiStreamOptions {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Non-streaming conversion: GenerateResult → ChatCompletion
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Convert a [`GenerateResult`] into an OpenAI [`ChatCompletion`].
 ///
 /// `model` is the model ID to place in the response (usually the model the
 /// caller invoked). If `result.response.model_id` is present it takes
 /// precedence.
+/// Raw tool arguments are preserved except that blank input becomes `{}`.
+/// URL citations appear in both annotations and text. Provider tool results
+/// appear as text. With tool calls and no text, `content` is `null`.
 #[must_use]
 pub fn to_chat_completion(result: &GenerateResult, model: &str) -> ChatCompletion {
     let content = result.content.iter().map(|item| match item {
@@ -230,9 +213,6 @@ pub fn to_chat_completion(result: &GenerateResult, model: &str) -> ChatCompletio
         GenerateContent::Reasoning(ReasoningOutput { text, .. }) => {
             CompletionContent::Reasoning(text)
         }
-        // The provider's raw argument text passes through verbatim; OpenAI's
-        // wire format requires a JSON object even when the model emitted no
-        // arguments at all.
         GenerateContent::ToolCall(call) => CompletionContent::ToolCall {
             id: &call.tool_call_id,
             name: &call.tool_name,
@@ -275,6 +255,8 @@ pub fn to_chat_completion(result: &GenerateResult, model: &str) -> ChatCompletio
 /// content of every step, the last step's finish reason, id, model and
 /// logprobs, and the usage summed over the steps. Tool calls carry the
 /// Core-parsed (and possibly repaired) arguments.
+/// Provider-executed tool errors appear as text. Errors from parsing a
+/// client tool call are omitted.
 #[must_use]
 pub(crate) fn text_result_to_chat_completion(
     result: &GenerateTextResult,
@@ -297,9 +279,6 @@ pub(crate) fn text_result_to_chat_completion(
             output: &result.output,
             is_error: false,
         },
-        // A provider's tool error renders as the generated path renders it;
-        // the error of a call that could not be parsed has no Chat
-        // Completions form.
         ContentPart::ToolError(error) if error.provider_executed == Some(true) => {
             CompletionContent::ToolResult {
                 tool_name: &error.tool_name,
@@ -390,7 +369,6 @@ fn build_chat_completion<'a>(
                 });
             }
             CompletionContent::Source(Source::Url { url, title, .. }) => {
-                // Map to OpenAI url_citation annotation.
                 let mut ann = serde_json::json!({
                     "type": "url_citation",
                     "url_citation": {
@@ -401,7 +379,6 @@ fn build_chat_completion<'a>(
                     ann["url_citation"]["title"] = serde_json::Value::String(t.clone());
                 }
                 annotations.push(ann);
-                // Also append URL to content so non-annotation-aware clients see it.
                 if !content_text.is_empty() {
                     content_text.push('\n');
                 }
@@ -419,7 +396,6 @@ fn build_chat_completion<'a>(
                 output,
                 is_error,
             } => {
-                // Degraded mapping: provider-executed tool result as text.
                 if !content_text.is_empty() {
                     content_text.push('\n');
                 }
@@ -434,7 +410,6 @@ fn build_chat_completion<'a>(
         }
     }
 
-    // content: null when there are tool_calls and no text, else the string.
     let content = if content_text.is_empty() && !tool_calls.is_empty() {
         None
     } else {
@@ -461,13 +436,8 @@ fn build_chat_completion<'a>(
         },
     };
 
-    // logprobs from the calling provider's metadata namespace. Upstream
-    // writes them under the provider's own key, not a fixed `openai`: the
-    // Responses model under `providerOptionsName` (`azure` for Azure,
-    // @ai-sdk/openai 4.0.83 src/responses/openai-responses-language-model.ts:324,
-    // :1080), DeepSeek under `deepseek`. One model call carries one
-    // provider's namespace, so the namespace holding `logprobs` is the
-    // caller's.
+    // `logprobs` uses the provider namespace, including `azure` for Azure
+    // (@ai-sdk/openai@4.0.83 src/responses/openai-responses-language-model.ts:324,1080).
     let logprobs = provider_metadata
         .and_then(|pm| {
             pm.values()
@@ -490,10 +460,6 @@ fn build_chat_completion<'a>(
         system_fingerprint: None,
     }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Streaming conversion: Stream<TextStreamPart> → Stream<ChatCompletionChunk>
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// A streaming OpenAI Chat Completions result.
 pub struct ChatCompletionStream {
@@ -519,6 +485,11 @@ impl std::fmt::Debug for ChatCompletionStream {
 ///
 /// Tool-input deltas are forwarded as the provider sends them, as in the AI
 /// SDK; they are never held back. See `stream_text_as_openai`.
+/// If deltas form a prefix of the completed arguments, the final tool call
+/// supplies the remaining text. Tool results and provider-executed tool errors
+/// appear as text. Approval events are omitted. Terminal stream errors produce
+/// an error text delta and a final chunk. EOF without `Finish` also produces
+/// a final chunk.
 #[must_use]
 pub fn to_chat_completion_stream(
     stream: Pin<Box<dyn Stream<Item = Result<TextStreamPart, AiMuxError>> + Send>>,
@@ -558,6 +529,7 @@ impl ResponseIdentity {
 /// call's `Start`, so the role frame waits for the first content, the end of
 /// the stream or an error. Without a report the chunks keep the generated id
 /// and `model`.
+/// The first emitted chunk fixes the ID and model for the rest of the stream.
 #[must_use]
 pub fn to_chat_completion_stream_with_identity(
     stream: Pin<Box<dyn Stream<Item = Result<TextStreamPart, AiMuxError>> + Send>>,
@@ -592,7 +564,6 @@ fn chat_completion_stream(
                     continue;
                 }
                 Err(e) => {
-                    // Emit error as a content delta + finish, then stop.
                     if let Some(chunk) = state.pending_start() {
                         yield Ok(chunk);
                     }
@@ -611,13 +582,11 @@ fn chat_completion_stream(
                 yield Ok(chunk);
             }
 
-            // After Finish, stop (but we already emitted the final chunk).
             if matches!(part, TextStreamPart::Finish { .. }) {
                 return;
             }
         }
 
-        // Stream ended without Finish — emit a final chunk.
         if let Some(chunk) = state.pending_start() {
             yield Ok(chunk);
         }
@@ -652,7 +621,10 @@ struct StreamState {
     start_pending: bool,
 }
 
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "the opening delta already emits the stored tool ID and name"
+)]
 struct ToolCallAccum {
     index: u32,
     id: String,
@@ -749,9 +721,6 @@ impl StreamState {
             }
 
             TextStreamPart::FinishStep { response, .. } => {
-                // Response metadata arrives at step end; emitted chunks keep their identity.
-                // With an identity, only what the provider reported counts
-                // (`ensure_started`), not stream_text's generated response id.
                 if !self.started && self.identity.is_none() {
                     self.id.clone_from(&response.id);
                     self.model.clone_from(&response.model_id);
@@ -806,7 +775,6 @@ impl StreamState {
                 if let Some(c) = self.ensure_started() {
                     chunks.push(c);
                 }
-                // Assign index.
                 let index = if self.tool_calls.contains_key(id) {
                     self.tool_calls[id].index
                 } else {
@@ -847,7 +815,6 @@ impl StreamState {
                 chunks.push(chunk);
             }
             TextStreamPart::ToolInputDelta { id, delta, .. } => {
-                // Ensure started (shouldn't happen without Start, but be safe).
                 if let Some(c) = self.ensure_started() {
                     chunks.push(c);
                 }
@@ -857,7 +824,6 @@ impl StreamState {
                         acc.index
                     }
                     None => {
-                        // Delta without Start — allocate a new index.
                         let idx = self.next_tool_index;
                         self.next_tool_index += 1;
                         self.tool_calls.insert(
@@ -904,10 +870,6 @@ impl StreamState {
                 error,
                 ..
             }) => {
-                // Complete tool call (e.g. from non-streaming-style providers).
-                // A provider may carry all input on its start frame and emit no
-                // deltas. In that case the final call is the first point where
-                // the OpenAI adapter can forward those arguments.
                 if self.tool_call_opened.contains(tool_call_id) {
                     let full_arguments =
                         parsed_tool_call_arguments(input, *invalid, error.as_ref());
@@ -988,7 +950,6 @@ impl StreamState {
             TextStreamPart::ToolResult(TypedToolResult {
                 tool_name, output, ..
             }) => {
-                // Degraded: provider-executed tool result as content.
                 if let Some(c) = self.ensure_started() {
                     chunks.push(c);
                 }
@@ -1012,8 +973,6 @@ impl StreamState {
                 provider_executed: Some(true),
                 ..
             }) => {
-                // Degraded: provider-executed tool error as content, as the
-                // generated path renders it.
                 if let Some(c) = self.ensure_started() {
                     chunks.push(c);
                 }
@@ -1079,7 +1038,6 @@ impl StreamState {
                 if let Some(c) = self.pending_start() {
                     chunks.push(c);
                 }
-                // Emit the final chunk here.
                 if let Some(c) = self.final_chunk_impl(include_usage) {
                     chunks.push(c);
                 }
@@ -1103,7 +1061,7 @@ impl StreamState {
             | TextStreamPart::ToolError(_)
             | TextStreamPart::ToolOutputDenied(_)
             | TextStreamPart::ToolApprovalRequest(_)
-            | TextStreamPart::ToolApprovalResponse(_) => { /* no OpenAI chat equivalent */ }
+            | TextStreamPart::ToolApprovalResponse(_) => {}
         }
 
         chunks
@@ -1213,10 +1171,6 @@ impl LanguageModel for ResponseIdentityTap<'_> {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SSE encoding helpers
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Encode a [`ChatCompletionChunk`] as an SSE `data:` line: `data: {json}\n\n`.
 #[must_use]
 pub fn encode_chunk_sse(chunk: &ChatCompletionChunk) -> String {
@@ -1226,10 +1180,6 @@ pub fn encode_chunk_sse(chunk: &ChatCompletionChunk) -> String {
 
 /// The SSE terminator frame.
 pub const DONE_FRAME: &str = "data: [DONE]\n\n";
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Internal helpers
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// A provider's `logprobs` metadata in the Chat Completions wire shape:
 /// `{ "content": [...], "refusal": null }`.
@@ -1340,14 +1290,13 @@ fn now_unix() -> u64 {
         .unwrap_or(0)
 }
 
-// Rejected repairs retain the original call. Recover its text from the
-// original error, never from the replacement's validation failure.
 /// Render a Core-parsed `TextStreamPart::ToolCall`'s arguments as OpenAI-compatible
 /// wire text: the provider's raw argument text verbatim for an invalid call,
 /// compact JSON of the parsed value otherwise.
 ///
 /// Errors without the original argument text (older errors, or the error
 /// of a rejected repair) fall back to serializing the parsed input as JSON.
+/// Blank raw arguments become `{}`. A parsed JSON `null` remains `null`.
 pub(crate) fn parsed_tool_call_arguments(
     input: &Value,
     invalid: Option<bool>,
@@ -1357,26 +1306,18 @@ pub(crate) fn parsed_tool_call_arguments(
         && let Some(error) = error
         && let Some(raw) = original_tool_call_text(input, error)
     {
-        // Blank text still fails validation against a schema with required
-        // properties, but OpenAI's wire format has no representation for
-        // "no arguments" other than an empty object — same rule as
-        // `to_chat_completion` applies to the unparsed non-streaming path.
         return if raw.trim().is_empty() {
             "{}".to_string()
         } else {
             raw
         };
     }
-    // `Value` Display is compact JSON, the `JSON.stringify` equivalent —
-    // correct for every shape, `null` included.
     input.to_string()
 }
 
 /// Generate a short random ID (24 hex chars, similar to OpenAI's chatcmpl IDs).
+/// The fallback ID combines a timestamp and a process-local counter. It is predictable.
 fn random_id() -> String {
-    // Use a simple counter + timestamp for deterministic-enough uniqueness.
-    // This is not cryptographically random — it only needs to be unique within
-    // a process for response identification.
     use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let count = COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -1459,7 +1400,6 @@ mod tests {
                 provider_metadata: None,
             }),
         ]);
-        // Set finish_reason to ToolCalls.
         let mut result = result;
         result.finish_reason = FinishReason {
             unified: FinishReasonUnified::ToolCalls,
@@ -1504,8 +1444,6 @@ mod tests {
 
     #[test]
     fn blank_invalid_tool_arguments_render_as_an_empty_object() {
-        // Both OpenAI renderers: blank raw text has no wire representation
-        // other than `{}`.
         let error = AiMuxError::InvalidToolInput {
             tool_name: "get_weather".to_string(),
             tool_input: String::new(),
@@ -1536,8 +1474,6 @@ mod tests {
 
     #[test]
     fn parsed_tool_call_arguments_null_is_not_rewritten_to_empty_object() {
-        // A valid call whose parsed input happens to be `null` (no schema
-        // constraint rejected it) must round-trip as `null`, not `{}`.
         let arguments = parsed_tool_call_arguments(&Value::Null, None, None);
         assert_eq!(arguments, "null");
     }
@@ -1554,13 +1490,8 @@ mod tests {
             Err(AiMuxError::other("repair model failed"))
         });
         let cases: [(&str, &str, Option<&crate::parse_tool_call::ToolCallRepair>); 3] = [
-            // Valid JSON string rejected by the schema: the quotes must
-            // survive, or the arguments field stops being JSON at all.
             ("get_weather", r#""hello""#, None),
-            // Unknown tool *and* malformed text: `NoSuchTool` carries no raw
-            // text of its own, so it comes off the unparsable `input`.
             ("unknown_tool", r#"{"a":"#, None),
-            // A failed repair callback wraps the pre-repair error.
             ("get_weather", r#"{"a":"#, Some(&failing_repair)),
         ];
         let tools = [aimux_provider::tool::Tool::Function(
@@ -1626,7 +1557,6 @@ mod tests {
 
     #[test]
     fn test_tool_call_null_content() {
-        // Tool call with no text → content should be null.
         let result = make_result(vec![GenerateContent::ToolCall(RawToolCall {
             tool_call_id: "call_abc".to_string(),
             tool_name: "get_weather".to_string(),
@@ -1763,8 +1693,6 @@ mod tests {
         }
     }
 
-    // ── Streaming tests ──
-
     async fn collect_stream(stream: ChatCompletionStream) -> Vec<ChatCompletionChunk> {
         let mut chunks = Vec::new();
         let mut s = stream.stream;
@@ -1808,21 +1736,18 @@ mod tests {
             to_chat_completion_stream(input_stream, "gpt-4o", OpenAiStreamOptions::default());
         let chunks = collect_stream(result).await;
 
-        // First chunk: role frame.
         assert_eq!(
             chunks[0].choices[0].delta.role.as_deref(),
             Some("assistant")
         );
         assert_eq!(chunks[0].choices[0].delta.content.as_deref(), Some(""));
 
-        // Content deltas.
         assert_eq!(
             chunks[1].choices[0].delta.content.as_deref(),
             Some("Hello ")
         );
         assert_eq!(chunks[2].choices[0].delta.content.as_deref(), Some("world"));
 
-        // Final chunk: finish_reason.
         let last = chunks.last().unwrap();
         assert_eq!(last.choices[0].finish_reason.as_deref(), Some("stop"));
         assert!(last.choices[0].delta.content.is_none());
@@ -1876,7 +1801,6 @@ mod tests {
             to_chat_completion_stream(input_stream, "gpt-4o", OpenAiStreamOptions::default());
         let chunks = collect_stream(result).await;
 
-        // Find the tool_call opening chunk (with id + name).
         let open_chunk = chunks
             .iter()
             .find(|c| {
@@ -1901,7 +1825,6 @@ mod tests {
         assert_eq!(tc.tool_type.as_deref(), Some("function"));
         assert_eq!(tc.function.name.as_deref(), Some("get_weather"));
 
-        // Find argument delta chunks.
         let arg_chunks: Vec<_> = chunks
             .iter()
             .filter(|c| {
@@ -1921,7 +1844,6 @@ mod tests {
             Some("{\"city\":")
         );
 
-        // Final chunk.
         let last = chunks.last().unwrap();
         assert_eq!(last.choices[0].finish_reason.as_deref(), Some("tool_calls"));
     }
@@ -2015,7 +1937,6 @@ mod tests {
             to_chat_completion_stream(input_stream, "gpt-4o", OpenAiStreamOptions::default());
         let chunks = collect_stream(result).await;
 
-        // Find both tool call opening chunks.
         let open_chunks: Vec<_> = chunks
             .iter()
             .filter(|c| {
@@ -2071,7 +1992,6 @@ mod tests {
             to_chat_completion_stream(input_stream, "gpt-4o", OpenAiStreamOptions::default());
         let chunks = collect_stream(result).await;
 
-        // Find reasoning chunk.
         let reasoning_chunk = chunks
             .iter()
             .find(|c| c.choices[0].delta.reasoning_content.is_some())
@@ -2084,7 +2004,6 @@ mod tests {
             Some("Hmm...")
         );
 
-        // Find text chunk.
         let text_chunk = chunks
             .iter()
             .find(|c| {
@@ -2247,7 +2166,6 @@ mod tests {
             to_chat_completion_stream(input_stream, "gpt-4o", OpenAiStreamOptions::default());
         let chunks = collect_stream(result).await;
 
-        // Error should appear as a content delta.
         let error_chunk = chunks
             .iter()
             .find(|c| {
@@ -2268,7 +2186,6 @@ mod tests {
                 .contains("something went wrong")
         );
 
-        // Final chunk should still have finish_reason.
         let last = chunks.last().unwrap();
         assert_eq!(last.choices[0].finish_reason.as_deref(), Some("stop"));
     }
@@ -2317,7 +2234,6 @@ mod tests {
 
     #[tokio::test]
     async fn test_stream_completes_without_finish() {
-        // Stream ends without Finish — should still emit a final chunk.
         let parts: Vec<Result<TextStreamPart, AiMuxError>> = vec![
             Ok(TextStreamPart::Start {}),
             Ok(TextStreamPart::TextDelta {

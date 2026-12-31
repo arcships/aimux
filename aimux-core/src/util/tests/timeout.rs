@@ -102,13 +102,11 @@ fn largest_timeout_durations_never_panic() {
     ];
 
     for configuration in configurations {
-        // `Instant` ranges differ by platform, so this value may be
-        // representable; the contract is either success or a typed error.
         let result = std::panic::catch_unwind(|| OperationTimeout::new(configuration))
             .expect("timeout validation must not panic");
-        assert!(matches!(
-            result,
-            Ok(_) | Err(AiMuxError::InvalidArgument { .. })
-        ));
+        assert!(
+            matches!(result, Ok(_) | Err(AiMuxError::InvalidArgument { .. })),
+            "a platform-specific Instant limit must produce InvalidArgument on overflow"
+        );
     }
 }

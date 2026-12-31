@@ -76,6 +76,7 @@ impl ImageModel for ReplicateImageModel {
         }
     }
 
+    /// Download retries reuse the output URLs from the same prediction.
     async fn do_generate(&self, options: &ImageCallOptions) -> Result<ImageResult, AiMuxError> {
         let mut warnings: Vec<Warning> = Vec::new();
         let (_model_id, version) = self
@@ -88,7 +89,6 @@ impl ImageModel for ReplicateImageModel {
             .and_then(|o| o.get("maxWaitTimeInSeconds"))
             .and_then(serde_json::Value::as_u64);
 
-        // Build image inputs
         let mut image_inputs = Map::new();
         if let Some(ref files) = options.files
             && !files.is_empty()
@@ -127,7 +127,6 @@ impl ImageModel for ReplicateImageModel {
             }
         }
 
-        // Handle mask
         let mask_input = if let Some(ref mask) = options.mask {
             if self.is_flux2() {
                 warnings.push(Warning::Other {
@@ -144,7 +143,6 @@ impl ImageModel for ReplicateImageModel {
             None
         };
 
-        // Build input object
         let mut input = Map::new();
         if let Some(ref p) = options.prompt {
             input.insert("prompt".into(), json!(p));
@@ -166,8 +164,6 @@ impl ImageModel for ReplicateImageModel {
             input.insert("mask".into(), json!(m));
         }
 
-        // Forward replicate provider options (excluding maxWaitTimeInSeconds and
-        // the pacing keys, which are read here, never sent)
         if let Some(ro) = replicate_opts {
             for (k, v) in ro {
                 if k != "maxWaitTimeInSeconds" && !is_poll_control_key(k) {
@@ -193,10 +189,6 @@ impl ImageModel for ReplicateImageModel {
             .headers
             .retain(|(name, _)| !name.eq_ignore_ascii_case("prefer"));
         request.headers.push(("prefer".to_string(), prefer));
-        // This exchange legitimately holds the connection for the whole wait
-        // window; widen the hang guard past it so a slow-but-alive generation
-        // is not misread as a dead transport (retryable -> re-create -> double
-        // billing).
         request.response_timeout = Some(Duration::from_secs(
             max_wait.unwrap_or(DEFAULT_WAIT_SECONDS) + WAIT_TRANSPORT_MARGIN_SECONDS,
         ));
@@ -213,7 +205,6 @@ impl ImageModel for ReplicateImageModel {
         let rh = resp.response_headers;
         let rb: Value = resp.value;
 
-        // Extract output (string or array of strings)
         let urls: Vec<String> = match &rb["output"] {
             Value::Array(arr) => arr
                 .iter()
@@ -223,9 +214,6 @@ impl ImageModel for ReplicateImageModel {
             _ => Vec::new(),
         };
 
-        // Download images; output URLs come from the prediction response
-        // body, so they go through the SSRF download guard. A transient failure
-        // repeats the download, never the prediction.
         let mut downloaded: Vec<Vec<u8>> = Vec::new();
         for url in &urls {
             let ir = retry_download(

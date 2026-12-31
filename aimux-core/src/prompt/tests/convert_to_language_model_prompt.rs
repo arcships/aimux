@@ -70,8 +70,7 @@ fn reference(provider: &str, id: &str) -> FileData {
     }
 }
 
-// `:642-794`: each deprecated item becomes a `file` part, with
-// upstream's warning setting and message.
+// convert-to-language-model-prompt.ts:642-794
 #[test]
 fn deprecated_tool_output_items_become_file_parts() {
     let (parts, warnings) = convert_output(
@@ -154,10 +153,7 @@ fn deprecated_tool_output_items_become_file_parts() {
     );
 }
 
-// `:658-690` and `getMediaTypeFromUrl` (`:821-865`): a `file-url` with no
-// media type gets one from the URL path's extension, or
-// `application/octet-stream`, and the warning says so; a URL that
-// normalizes differently keeps its given spelling as `original_url`.
+// convert-to-language-model-prompt.ts:658-690,821-865
 #[test]
 fn file_url_without_media_type_infers_it_from_the_url() {
     let (parts, warnings) = convert_output(
@@ -209,8 +205,7 @@ fn file_url_without_media_type_infers_it_from_the_url() {
     );
 }
 
-// `convertFileIdToProviderReference` (`:799-818`): a string id needs the
-// provider being called.
+// convert-to-language-model-prompt.ts:799-818
 #[test]
 fn string_file_id_needs_a_provider() {
     let error =
@@ -224,7 +219,7 @@ fn string_file_id_needs_a_provider() {
     );
 }
 
-// Non-deprecated items pass through with no warning (`:632-645`, `:792`).
+// convert-to-language-model-prompt.ts:632-645,792
 #[test]
 fn current_tool_output_items_log_no_warning() {
     let (parts, warnings) = convert_output(
@@ -239,8 +234,7 @@ fn current_tool_output_items_log_no_warning() {
     assert!(warnings.is_empty());
 }
 
-// `933dae31f6`: the deprecated `file-url` / `image-url` items use the
-// downloaded bytes and media type exactly like a `file` item.
+// Commit 933dae31f6.
 #[test]
 fn deprecated_tool_urls_use_downloaded_assets_like_file_parts() {
     let assets = DownloadedAssets::from([
@@ -285,15 +279,13 @@ fn deprecated_tool_urls_use_downloaded_assets_like_file_parts() {
     assert!(
         matches!(&file_part.data, FileData::Data { data: FileBytes::Binary(bytes) } if bytes == &[1, 2, 3])
     );
-    // The downloaded media type replaces the incomplete `image` type.
     assert_eq!(image_part.media_type, "image/png");
     assert!(
         matches!(&image_part.data, FileData::Data { data: FileBytes::Binary(bytes) } if bytes == &[4, 5])
     );
 }
 
-// `:229-238`: a user `image` part becomes a `file` part and logs a
-// deprecation warning.
+// convert-to-language-model-prompt.ts:229-238
 #[test]
 fn user_image_part_logs_a_deprecation_warning() {
     let messages: Vec<ModelMessage> = serde_json::from_value(json!([

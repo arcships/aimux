@@ -19,8 +19,6 @@ use aimux_search::dataforseo::{DataforseoProvider, DataforseoProviderSettings, c
 const LOGIN: &str = "test-login";
 const PASSWORD: &str = "test-password";
 
-// -- helpers -----------------------------------------------------------------
-
 /// A realistic DataForSEO live/advanced success response.
 ///
 /// The organic list is nested under `tasks[].result[].organic[]`; extra fields
@@ -92,8 +90,6 @@ fn expected_basic_auth() -> String {
     format!("Basic {encoded}")
 }
 
-// -- result mapping ----------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_returns_correct_results() {
     let server = MockServer::start().await;
@@ -105,7 +101,6 @@ async fn do_search_returns_correct_results() {
     let result = model.do_search(&opts("rust", Some(10))).await.unwrap();
 
     assert_eq!(result.results.len(), 2);
-    // title / url / description→content, in provider order.
     assert_eq!(
         result.results[0].title.as_deref(),
         Some("Rust Programming Language")
@@ -129,8 +124,6 @@ async fn do_search_returns_correct_results() {
     assert!(result.answer.is_none());
 }
 
-// -- URL + request body ------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_hits_correct_url_with_array_body() {
     let server = MockServer::start().await;
@@ -148,7 +141,6 @@ async fn do_search_hits_correct_url_with_array_body() {
         "/v3/serp/google/organic/live/advanced",
         "expected the live/advanced endpoint path"
     );
-    // The body is a JSON array of one task object.
     let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
     assert!(body.is_array(), "expected an array body, got {body}");
     assert_eq!(body[0]["keyword"], "rust");
@@ -163,13 +155,10 @@ async fn do_search_hits_correct_url_with_array_body() {
     );
 }
 
-// -- auth header (HTTP Basic) ------------------------------------------------
-
 #[tokio::test]
 async fn do_search_sends_correct_basic_auth_header() {
     let server = MockServer::start().await;
     let expected = expected_basic_auth();
-    // The mock only matches the POST with the correct Basic auth header.
     Mock::given(method("POST"))
         .and(path("/v3/serp/google/organic/live/advanced"))
         .and(header("authorization", expected.clone()))
@@ -188,7 +177,6 @@ async fn do_search_sends_correct_basic_auth_header() {
         headers.get("authorization").and_then(|v| v.to_str().ok()),
         Some(expected.as_str())
     );
-    // Credentials must not leak into any other header.
     assert!(
         !headers.iter().any(|(_, v)| v
             .to_str()
@@ -218,16 +206,19 @@ async fn login_comes_from_dataforseo_login_per_request() {
     .unwrap();
     let model = provider.search_model();
 
+    // SAFETY: No other thread may access the process environment during this write.
     unsafe {
         std::env::set_var("DATAFORSEO_LOGIN", LOGIN);
     }
     let found = model.do_search(&opts("rust", Some(10))).await;
 
+    // SAFETY: No other thread may access the process environment during this write.
     unsafe {
         std::env::remove_var("DATAFORSEO_LOGIN");
     }
     let missing = model.do_search(&opts("rust", Some(10))).await;
 
+    // SAFETY: No other thread may access the process environment during this write.
     unsafe {
         if let Some(value) = saved {
             std::env::set_var("DATAFORSEO_LOGIN", value);
@@ -241,12 +232,9 @@ async fn login_comes_from_dataforseo_login_per_request() {
     assert_eq!(server.received_requests().await.unwrap().len(), 1);
 }
 
-// -- error mapping -----------------------------------------------------------
-
 #[tokio::test]
 async fn status_401_maps_to_auth_error() {
     let server = MockServer::start().await;
-    // DataForSEO vendor-specific error shape: { status_code, status_message }.
     Mock::given(method("POST"))
         .and(path("/v3/serp/google/organic/live/advanced"))
         .respond_with(ResponseTemplate::new(401).set_body_json(json!({

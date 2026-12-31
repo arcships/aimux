@@ -44,6 +44,8 @@ const DESCRIPTION_CONSTRAINT_KEYS: &[&str] = &[
 
 /// Sanitize a JSON Schema, removing keywords Anthropic rejects and adding
 /// readable descriptions for stripped constraints.
+/// An explicit `null` is preserved for `default` and `const` and omitted for
+/// `$schema`, `$id`, `title`, `description`, `enum` and `type`.
 #[must_use]
 pub fn sanitize_json_schema(schema: &Value) -> Value {
     sanitize_schema(schema)
@@ -51,7 +53,6 @@ pub fn sanitize_json_schema(schema: &Value) -> Value {
 
 fn sanitize_definition(definition: &Value) -> Value {
     if !definition.is_object() {
-        // Booleans and non-objects pass through unchanged.
         return definition.clone();
     }
     sanitize_schema(definition)
@@ -80,7 +81,6 @@ fn sanitize_schema(schema: &Value) -> Value {
     copy_if_present(&mut result, obj, "enum");
     copy_if_present(&mut result, obj, "type");
 
-    // anyOf, or oneOf converted to anyOf.
     if let Some(any_of) = obj.get("anyOf").and_then(|v| v.as_array()) {
         result.insert(
             "anyOf".to_string(),
@@ -159,10 +159,6 @@ fn sanitize_schema(schema: &Value) -> Value {
 }
 
 fn copy_if_present(result: &mut Map<String, Value>, obj: &Map<String, Value>, key: &str) {
-    // Mirrors the TS `!== undefined` / `!= null` guards. `$schema`, `$id`,
-    // `title`, `description`, `enum`, `type` use `!= null` (skip null); `default`
-    // and `const` use `!== undefined` (copy even null, but JSON has no
-    // undefined so always copy when present).
     if let Some(v) = obj.get(key) {
         if key != "default" && key != "const" && v.is_null() {
             return;
@@ -220,7 +216,6 @@ fn format_constraint_value(value: &Value) -> String {
     if let Some(s) = value.as_str() {
         s.to_string()
     } else {
-        // JSON.stringify the value (numbers/booleans/null).
         match value {
             Value::Bool(b) => b.to_string(),
             Value::Number(n) => n.to_string(),

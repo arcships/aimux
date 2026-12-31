@@ -120,7 +120,6 @@ async fn convert_prompt(
                     }));
                 }
             }
-            // A non-identity `toolNameMapping`, as `{ customName: providerToolName }`.
             "toolNameMapping" => {
                 for (custom_name, provider_name) in
                     value.as_object().expect("toolNameMapping object")
@@ -2539,7 +2538,6 @@ mod convert_to_openai_responses_input {
     }
 }
 
-// ── Older ports (previously the inline tests of `src/openai/responses/convert.rs`) ──
 mod older_responses_convert {
 
     use crate::openai::language_model_capabilities::SystemMessageMode;

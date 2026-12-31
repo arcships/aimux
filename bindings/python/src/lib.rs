@@ -1,5 +1,11 @@
 //! Thin synchronous Python adapter for the shared asynchronous ops dispatcher.
-#![allow(unsafe_op_in_unsafe_fn, unexpected_cfgs, clippy::useless_conversion)]
+//! Operations run without Python references on the shared runtime.
+#![allow(
+    unsafe_op_in_unsafe_fn,
+    unexpected_cfgs,
+    clippy::useless_conversion,
+    reason = "PyO3 macros generate unsafe calls, conditional compilation and result conversions"
+)]
 
 mod bridge;
 mod error;
@@ -23,11 +29,9 @@ use pyo3::prelude::*;
 
 use bridge::{StreamIterator, wait_call};
 
-// Process lifetime: Rust statics are not dropped at interpreter shutdown. Each
-// InterpreterOwner queues release_owner on this still-live runtime; late Python
-// finalizers therefore cannot encounter a runtime that we have already dropped.
 static RUNTIME: OnceLock<Result<tokio::runtime::Runtime, String>> = OnceLock::new();
 
+/// The runtime remains available to finalizers after interpreter shutdown begins.
 fn runtime() -> Result<&'static tokio::runtime::Runtime, OpsError> {
     RUNTIME
         .get_or_init(|| tokio::runtime::Runtime::new().map_err(|error| error.to_string()))
@@ -85,6 +89,8 @@ fn interpreter_id(py: Python<'_>) -> PyResult<i64> {
     Ok(id)
 }
 
+/// All clients in one interpreter share an owner. Dropping the last reference schedules
+/// resource cleanup without waiting for I/O.
 struct InterpreterOwner {
     token: Owner,
 }
@@ -93,8 +99,6 @@ impl Drop for InterpreterOwner {
     fn drop(&mut self) {
         if let Some(Ok(rt)) = RUNTIME.get() {
             let owner = self.token;
-            // Resource destructors may perform I/O. Interpreter teardown only
-            // enqueues cleanup; no registry lock or GIL crosses the join.
             rt.spawn_blocking(move || HandleRegistry::global().release_owner(owner));
         }
     }
@@ -127,7 +131,6 @@ fn check_owner(py: Python<'_>, owner: Owner) -> PyResult<()> {
     Ok(())
 }
 
-// The module keeps the token alive even between Client instances.
 #[pyclass]
 struct OwnerGuard {
     _owner: Arc<InterpreterOwner>,
@@ -208,8 +211,6 @@ impl Client {
         let signal = signal_for(py, self.owner.token, abort)?;
         let params = params_json.to_owned();
         let ctx = context(self.owner.token, signal.clone());
-        // No Python references cross this boundary, including in construction,
-        // discovery, poll and recorder flush operations.
         wait_call(py, signal, async move {
             #[cfg(feature = "contract-tests")]
             if op == "test.teardown" {
@@ -219,8 +220,6 @@ impl Client {
                 };
                 let token = owner.token;
                 let id = native_scenarios::operation(token).await;
-                // Exercise the same Drop implementation as the module guard and
-                // Client, without retiring this test interpreter's live owner.
                 drop(owner);
                 tokio::time::timeout(std::time::Duration::from_secs(3), async {
                     while !native_scenarios::released(token, id) {

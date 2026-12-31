@@ -118,6 +118,7 @@ impl SearchModel for DataforseoSearchModel {
         MODEL_ID
     }
 
+    /// Returns organic results in provider order across all tasks.
     async fn do_search(&self, options: &SearchCallOptions) -> Result<SearchResult, AiMuxError> {
         let depth = resolve_depth(options.max_results);
         let body = build_request_body(&options.query, depth);
@@ -129,7 +130,6 @@ impl SearchModel for DataforseoSearchModel {
             body,
             dataforseo_failed_response_handler(),
             |data: DataforseoResponse| {
-                // Flatten tasks[].result[].organic[] preserving provider order.
                 let results = data
                     .tasks
                     .into_iter()

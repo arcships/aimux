@@ -89,8 +89,6 @@ impl SpeechModel for OpenAISpeechModel {
         )
         .await?;
 
-        // send() returns Ok only for 2xx responses; non-2xx (incl. 408/409/429/5xx
-        // after exhausting retries) is mapped to an AiMuxError internally.
         let response_headers = resp.response_headers;
 
         let audio_bytes = resp.value.to_vec();
@@ -112,8 +110,6 @@ impl SpeechModel for OpenAISpeechModel {
         })
     }
 }
-
-// ── Request body builder ────────────────────────────────────────────────────
 
 /// Build the OpenAI TTS request body and collect any warnings.
 ///
@@ -156,7 +152,7 @@ fn build_request_body_and_warnings(
         });
     }
 
-    // openai-speech-model.ts:62-66, 93-105
+    // @ai-sdk/openai@4.0.83 src/speech/openai-speech-model.ts:62-66,93-105
     let openai_options: OpenAISpeechOptions =
         aimux_provider_utils::parse_provider_options("openai", options.provider_options.as_ref())?
             .unwrap_or_default();

@@ -19,11 +19,10 @@ mod convert_deep_seek_usage {
         let converted =
             serde_json::to_value(convert_deepseek_usage(Some(&usage))).expect("usage serializes");
 
-        // `cacheWrite` is undefined upstream, so it is absent from the JSON.
         assert_eq!(
             converted,
             json!({
-                // #478: an unreported cache read count stays unknown (the AI SDK fills 0).
+                // The cache read count is unknown (#478).
                 "inputTokens": { "total": 951, "noCache": 951 },
                 "outputTokens": { "total": 6000, "text": 0, "reasoning": 6001 },
                 "raw": usage,
@@ -33,8 +32,7 @@ mod convert_deep_seek_usage {
 
     #[test]
     fn keeps_unreported_counts_unknown() {
-        // #478 (beyond the AI SDK): a count the provider did not report, absent
-        // or null, stays unknown; a reported zero stays zero.
+        // An unreported token count differs from an explicit zero (#478).
         for (usage, mut expected) in [
             (json!({}), json!({ "inputTokens": {}, "outputTokens": {} })),
             (

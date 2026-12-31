@@ -11,8 +11,6 @@ use aimux_provider::types::Warning;
 use aimux_provider_utils::{get_top_level_media_type, resolve_full_media_type};
 use serde_json::{Value, json};
 
-// ── Message conversion ──────────────────────────────────────────────────────
-
 /// Convert provider prompt parts using the upstream Mistral message format.
 ///
 /// # Errors

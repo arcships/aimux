@@ -79,6 +79,8 @@ impl CodexModel {
     /// `response.failed` event is terminal too: an error when its
     /// `response.error` is not null, otherwise a result finishing as the
     /// stream does.
+    /// An in-stream provider error includes HTTP status 200 and the failing event.
+    /// If only malformed events arrive, the first parse error is returned.
     async fn subscription_generate(
         &self,
         options: &CallOptions,
@@ -100,31 +102,21 @@ impl CodexModel {
         .map_err(Self::map_subscription_401)?;
         let response_headers = resp.response_headers;
         let mut sse = resp.value;
-        // (parsed response object, raw event payload) of the terminal event.
         let mut completed: Option<(Value, String)> = None;
         let mut failure: Option<AiMuxError> = None;
-        // The terminal event was a `response.failed` with a null error.
         let mut failed_without_error = false;
 
         while let Some(event) = sse.next().await {
             match event {
                 Ok(data) => {
-                    // The endpoint emits `data:`-only SSE frames — the event
-                    // type lives in the JSON payload, not the SSE event field.
+                    // Codex sends only SSE `data:` fields and encodes the event type in JSON.
                     let etype = data.get("type").and_then(|t| t.as_str()).unwrap_or("");
                     match etype {
                         "response.completed" | "response.incomplete" => {
-                            // The completed event nests the full response
-                            // object under `response` — the generate-result
-                            // parser expects the response object itself.
                             let raw = data.to_string();
                             completed = Some((response_object(data), raw));
                             break;
                         }
-                        // A `response.failed` whose `response.error` is
-                        // null is not an error (upstream's `!= null`, which
-                        // the shared stream reducer follows): its response
-                        // object is the terminal one.
                         "response.failed" if data["response"]["error"].is_null() => {
                             let raw = data.to_string();
                             completed = Some((response_object(data), raw));
@@ -139,9 +131,6 @@ impl CodexModel {
                                 .and_then(|e| e.get("message"))
                                 .and_then(|m| m.as_str())
                                 .unwrap_or("subscription response failed");
-                            // Provider-declared in-band failure: keep the
-                            // observed 2xx envelope status (§2.2). The shared
-                            // helper redacts the raw request context.
                             failure = Some(aimux_provider_utils::create_provider_stream_error(
                                 aimux_provider_utils::ProviderStreamError {
                                     message: message.to_owned(),
@@ -164,9 +153,6 @@ impl CodexModel {
                     }
                 }
                 Err(e) if e.is_recoverable_stream_error() => {
-                    // A malformed event does not invalidate later SSE frames.
-                    // Retain the first parse error in case the stream ends
-                    // without a terminal response object.
                     failure.get_or_insert(e);
                 }
                 Err(e) => {
@@ -188,9 +174,6 @@ impl CodexModel {
                     body,
                     response_headers,
                 )?;
-                // As the stream reducer's `response.failed` arm: without an
-                // `incomplete_details` reason, a failed response finishes
-                // with `error`.
                 if failed_without_error && !has_incomplete_reason {
                     result.finish_reason = FinishReason {
                         unified: FinishReasonUnified::Error,
@@ -303,8 +286,6 @@ fn response_object(event: Value) -> Value {
 
 #[cfg(test)]
 mod tests {
-    // The error a subscription `response.failed` event becomes: the observed
-    // 200 status, the event as response body and data.
     #[tokio::test]
     async fn subscription_response_failed_becomes_an_api_call_error() {
         use aimux_provider::error::AiMuxError;
@@ -354,8 +335,6 @@ mod tests {
         assert_eq!(error.response_body, Some(event.to_string()));
     }
 
-    // A subscription `response.failed` event whose `response.error` is null
-    // is not an error, as in the stream: the result finishes with `error`.
     #[tokio::test]
     async fn subscription_response_failed_with_a_null_error_finishes_with_error() {
         use aimux_provider::language_model::LanguageModel;

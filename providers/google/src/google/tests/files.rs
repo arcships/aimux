@@ -136,10 +136,8 @@ fn files_for(server: &MockServer) -> GoogleFiles {
     .files()
 }
 
+/// Uses a dedicated server so an aborted upload cannot reach another test.
 async fn create_mock_files(options: MockFilesOptions) -> MockFiles {
-    // A server of its own, not one from wiremock's pool: the abort tests drop
-    // the client mid-upload, and a late upload byte must not reach the next
-    // test that borrows the same pooled server.
     let server = MockServer::builder().start().await;
     let upload_url = format!("{}{}", server.uri(), options.upload_path);
 
@@ -229,9 +227,6 @@ mod google_files {
         /// upstream: @ai-sdk/google src/google-files.test.ts › GoogleFiles › uploadFile › should send ArrayBuffer-backed data and let fetch derive its content length
         #[tokio::test]
         async fn should_send_array_buffer_backed_data_and_let_fetch_derive_its_content_length() {
-            // Not asserted: that the code passes no `Content-Length` to fetch
-            // (the server sees the wire request, whose length the HTTP client
-            // derives) and the JS buffer types.
             let mock = create_mock_files(MockFilesOptions {
                 upload_path: "/resume-session",
                 ..Default::default()
@@ -373,7 +368,6 @@ mod google_files {
                 .await;
                 let signal = AbortSignal::new();
 
-                // a long interval that only an abort-aware delay can escape
                 let options = UploadFileCallOptions {
                     abort_signal: Some(signal.clone()),
                     ..upload_options(
@@ -392,7 +386,10 @@ mod google_files {
                 let start = Instant::now();
                 let result = mock.files.upload_file(&options).await;
                 assert!(result.is_err());
-                assert!(start.elapsed() < Duration::from_millis(5000));
+                assert!(
+                    start.elapsed() < Duration::from_millis(5000),
+                    "abort must interrupt the 60-second polling delay"
+                );
             }
 
             /// upstream: @ai-sdk/google src/google-files.test.ts › GoogleFiles › uploadFile › polling › should poll until file state becomes ACTIVE
@@ -574,18 +571,6 @@ mod google_files {
     }
 }
 
-// ── Older ports (previously `tests/google_files_test.rs`) ──
-//
-// Rust translations of the Google Files provider tests.
-//
-// Source: `reference/ai/packages/google/src/google-files.test.ts`
-// (16 test cases).
-//
-// Google uses a resumable upload protocol with three phases:
-// 1. POST `/upload/v1beta/files` (init) - returns `x-goog-upload-url` header.
-// 2. POST to the upload URL - returns `{ "file": { ... } }`.
-// 3. GET `/{file.name}` (poll) - returns the file resource with updated state.
-
 mod older_files {
     use serde_json::{Value, json};
     use wiremock::matchers::{method, path};
@@ -595,8 +580,6 @@ mod older_files {
     use aimux_provider::files_model::{UploadFileCallOptions, UploadFileData};
     use aimux_provider::provider::Provider;
     use aimux_provider::shared::FileBytes;
-
-    // -- helpers -----------------------------------------------------------------
 
     fn default_file_resource() -> Value {
         json!({
@@ -639,7 +622,6 @@ mod older_files {
     async fn mount_success_mocks(server: &MockServer) {
         let upload_url = format!("{}/resume", server.uri());
 
-        // Init endpoint.
         Mock::given(method("POST"))
             .and(path("/upload/v1beta/files"))
             .respond_with(
@@ -648,7 +630,6 @@ mod older_files {
             .mount(server)
             .await;
 
-        // Upload endpoint - returns file resource with ACTIVE state.
         Mock::given(method("POST"))
             .and(path("/resume"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -657,8 +638,6 @@ mod older_files {
             .mount(server)
             .await;
     }
-
-    // -- upload data tests -------------------------------------------------------
 
     /// partial: `should send ArrayBuffer-backed data and let fetch derive its content length`; full port in src/google/tests/files.rs.
     #[tokio::test]
@@ -679,7 +658,6 @@ mod older_files {
         files.upload_file(&opts).await.unwrap();
 
         let requests = server.received_requests().await.unwrap();
-        // Second request should be the upload request.
         let upload_req = &requests[1];
         assert_eq!(upload_req.method.as_str(), "POST");
         let headers = &upload_req.headers;
@@ -701,8 +679,6 @@ mod older_files {
         );
         assert_eq!(&upload_req.body, &[10, 20, 30]);
     }
-
-    // -- result tests ------------------------------------------------------------
 
     /// partial: `should return unsupported warning when filename is provided`; full port in src/google/tests/files.rs.
     #[tokio::test]
@@ -784,8 +760,6 @@ mod older_files {
         assert_eq!(requests[1].url.path(), "/resume");
         assert_eq!(requests[1].headers.get("user-agent"), None);
     }
-
-    // -- response metadata tests -------------------------------------------------
 
     /// partial: `should omit optional fields from metadata when not present`; full port in src/google/tests/files.rs.
     #[tokio::test]
@@ -880,7 +854,6 @@ mod older_files {
                 files.upload_file(&opts).await.unwrap();
 
                 let requests = server.received_requests().await.unwrap();
-                // First request should be the init request.
                 let init_req = &requests[0];
                 assert_eq!(init_req.method.as_str(), "POST");
                 let headers = &init_req.headers;
@@ -977,7 +950,6 @@ mod older_files {
                 let provider = provider(&server);
                 let files = Provider::files(&provider).unwrap();
 
-                // "hello" encoded as base64.
                 let opts = UploadFileCallOptions {
                     data: UploadFileData::Data {
                         data: FileBytes::Base64("aGVsbG8=".to_string()),
@@ -988,7 +960,6 @@ mod older_files {
                 let result = files.upload_file(&opts).await.unwrap();
 
                 let requests = server.received_requests().await.unwrap();
-                // The upload request body should be the decoded bytes.
                 assert_eq!(&requests[1].body, b"hello");
 
                 assert!(result.provider_reference.contains_key("google"));
@@ -1009,7 +980,6 @@ mod older_files {
                     files.upload_file(&upload_options()).await.unwrap();
 
                     let requests = server.received_requests().await.unwrap();
-                    // Only 2 requests: init + upload. No poll requests.
                     assert_eq!(requests.len(), 2);
                 }
 
@@ -1069,7 +1039,6 @@ mod older_files {
                         .mount(&server)
                         .await;
 
-                    // Only the message text matters here; skip the retries so it stays fast.
                     let provider = provider(&server);
                     let files = Provider::files(&provider).unwrap();
 
@@ -1089,7 +1058,6 @@ mod older_files {
                 async fn should_throw_when_no_upload_url_returned() {
                     let server = MockServer::start().await;
 
-                    // Return 200 but without the x-goog-upload-url header.
                     Mock::given(method("POST"))
                         .and(path("/upload/v1beta/files"))
                         .respond_with(ResponseTemplate::new(200))
@@ -1130,7 +1098,6 @@ mod older_files {
                         .mount(&server)
                         .await;
 
-                    // Only the message text matters here; skip the retries so it stays fast.
                     let provider = provider(&server);
                     let files = Provider::files(&provider).unwrap();
 

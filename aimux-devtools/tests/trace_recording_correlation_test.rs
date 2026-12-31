@@ -124,8 +124,6 @@ async fn a_traced_call_carries_its_recording_id_and_the_recording_replays() {
             streamed.stream.collect::<Vec<_>>().await;
         })
         .await;
-    // stream_text's pump task, not the consumer, lets go of the provider
-    // stream, and the trace of a stream is written then.
     for _ in 0..100 {
         if store.len() == 2 && ring.completed().len() == 2 {
             break;
@@ -134,17 +132,18 @@ async fn a_traced_call_carries_its_recording_id_and_the_recording_replays() {
     }
     ring.flush();
 
-    // Both calls are traced in the session under the ids the recorder gave
-    // them, not ids the trace layer minted.
     let ids = store
         .session_chain("sess-rec")
         .expect("both calls are traced in the session")
         .record_ids;
-    assert_eq!(ids.len(), 2, "{ids:?}");
+    assert_eq!(
+        ids.len(),
+        2,
+        "the stream trace must be recorded when the provider stream is released: {ids:?}"
+    );
     assert_ne!(ids[0], ids[1]);
     assert!(ids.iter().all(|id| !id.starts_with("trace-")), "{ids:?}");
 
-    // Each trace id names the recording of the call the model saw.
     let calls = echo.calls();
     assert_eq!(calls.len(), 2);
     for (id, (call, call_id)) in ids.iter().zip(&calls) {
@@ -154,7 +153,6 @@ async fn a_traced_call_carries_its_recording_id_and_the_recording_replays() {
             .unwrap_or_else(|| panic!("no recording for the traced call {id}"));
         assert_eq!(recorded.input.as_captured().unwrap().prompt, call.prompt);
 
-        // Request replay sends the recorded call again.
         let replayed = Echo::default();
         replay_with_model(&recorded, &replayed, None).await.unwrap();
         let resent = replayed.calls();
@@ -163,7 +161,6 @@ async fn a_traced_call_carries_its_recording_id_and_the_recording_replays() {
         assert_eq!(resent[0].0.temperature, Some(0.7));
     }
 
-    // ... and with an override.
     let recorded = ring
         .get(&ids[0])
         .expect("the generate_text call is recorded");

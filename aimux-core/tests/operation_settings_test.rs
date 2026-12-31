@@ -177,19 +177,16 @@ async fn the_model_call_gets_no_operation_settings_in_its_options() {
     let options = probe.options.lock().unwrap();
     assert_eq!(options.len(), 2);
     options.iter().for_each(assert_no_operation_settings);
-    // The model runs inside the operation and can read them there.
     assert_eq!(
         *probe.settings.lock().unwrap(),
         vec![Some(settings()), Some(settings())]
     );
-    // A direct call runs in no operation.
     assert_eq!(OperationSettings::current(), None);
 }
 
 #[tokio::test]
 async fn the_operation_retry_count_retries_the_model_call() {
-    // `prepareRetries({ maxRetries })` of the operation
-    // (generate-text.ts:634-637): one retry, then the call fails.
+    // generate-text.ts:634-637
     let probe = Probe::failing(5);
     let error = generate_text(
         &probe,
@@ -218,7 +215,6 @@ fn router(child: Arc<Probe>) -> RouterModel {
 async fn a_router_child_takes_its_retry_count_from_the_operation() {
     let prompt = aimux_provider::language_model_message::LanguageModelPrompt::new();
 
-    // Inside an operation with `max_retries: 0`, the child is called once.
     let child = Arc::new(Probe::failing(1));
     let outcome = OperationSettings {
         max_retries: Some(0),
@@ -229,7 +225,6 @@ async fn a_router_child_takes_its_retry_count_from_the_operation() {
     assert!(outcome.is_err());
     assert_eq!(child.calls.load(Ordering::SeqCst), 1);
 
-    // With `max_retries: 1` the child gets one retry and succeeds.
     let child = Arc::new(Probe::failing(1));
     let outcome = OperationSettings {
         max_retries: Some(1),
@@ -240,8 +235,6 @@ async fn a_router_child_takes_its_retry_count_from_the_operation() {
     assert!(outcome.is_ok());
     assert_eq!(child.calls.load(Ordering::SeqCst), 2);
 
-    // Through `generate_text`, the operation's `max_retries` reaches the
-    // child the same way.
     let child = Arc::new(Probe::failing(1));
     let error = generate_text(
         &router(child.clone()),

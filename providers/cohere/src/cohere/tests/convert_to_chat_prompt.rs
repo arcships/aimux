@@ -402,7 +402,6 @@ mod convert_to_cohere_chat_prompt {
 
             let result = convert_prompt_to_cohere(&prompt, &mut Vec::new()).unwrap();
 
-            // Upstream `content: undefined` is absent from the message here.
             assert_eq!(
                 result.messages,
                 vec![json!({
@@ -523,9 +522,6 @@ mod convert_to_cohere_chat_prompt {
                 provider_options: None,
             }];
 
-            // Upstream's message is "'file parts with provider references'
-            // functionality not supported"; the Rust error carries the
-            // functionality name, which is what is asserted here.
             let Err(err) = convert_prompt_to_cohere(&prompt, &mut Vec::new()) else {
                 panic!("expected an error for a file part with a provider reference");
             };
@@ -535,7 +531,7 @@ mod convert_to_cohere_chat_prompt {
                     AiMuxError::UnsupportedFunctionality(name)
                         if name == "file parts with provider references"
                 ),
-                "unexpected error: {err}"
+                "the error must identify the unsupported file reference, got {err}"
             );
         }
     }

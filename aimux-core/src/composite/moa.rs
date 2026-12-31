@@ -71,8 +71,6 @@ fn default_strip_reference_tools() -> bool {
     true
 }
 
-// Manual `Default`: `strip_reference_tools` must default to `true` (a derived
-// Default would give `false`, contradicting the documented behavior).
 impl Default for MoaConfig {
     fn default() -> Self {
         Self {
@@ -90,6 +88,12 @@ impl Default for MoaConfig {
 /// References fan out in parallel (non-streaming) → outputs are spliced into
 /// the aggregator prompt → the aggregator produces the final result. One
 /// `generate_text` / `stream_text` call, no agent loop.
+///
+/// `do_stream` waits for the references and returns setup failures directly.
+/// The single `StreamStart` reports dropped references. `Finish` includes
+/// reference usage. A terminal error ends the stream without a retry.
+/// `request` and `response` are absent because the aggregator prompt can
+/// contain reference responses (RFC-0022 §3.4, RFC-0015).
 pub struct MoaModel {
     references: Vec<ChildModel>,
     aggregator: ChildModel,
@@ -199,10 +203,8 @@ impl LanguageModel for MoaModel {
     }
 
     async fn do_generate(&self, options: &CallOptions) -> Result<GenerateResult, AiMuxError> {
-        // 1. Fan out references (non-streaming).
         let (texts, ref_usage, warnings) = self.run_references_nonstream(options).await?;
 
-        // 2. Build the aggregator prompt + options.
         let agg_prompt = build_aggregator_prompt(
             &options.prompt,
             self.config.aggregator_instructions.as_deref(),
@@ -211,7 +213,6 @@ impl LanguageModel for MoaModel {
         let mut agg_opts = options.clone();
         agg_opts.prompt = agg_prompt;
 
-        // 3. Run the aggregator.
         let retries = retry::prepare_retries(child_max_retries(), agg_opts.abort_signal.clone());
         let scope = self.aggregator_scope();
         let mut agg = DiagnosticScope::scope(
@@ -220,18 +221,14 @@ impl LanguageModel for MoaModel {
         )
         .await?;
 
-        // 4. Fold reference usage + drop warnings into the aggregator result.
         agg.usage = add_usage(agg.usage, &ref_usage);
         agg.warnings.extend(warnings);
         Ok(agg)
     }
 
     async fn do_stream(&self, options: &CallOptions) -> Result<StreamResult, AiMuxError> {
-        // 1. Fan out references (non-streaming, blocking until done — MoA
-        //    inherent latency). Errors surface as `Err` from `do_stream`.
         let (texts, ref_usage, drop_warnings) = self.run_references_nonstream(options).await?;
 
-        // 2. Aggregator prompt + options.
         let agg_prompt = build_aggregator_prompt(
             &options.prompt,
             self.config.aggregator_instructions.as_deref(),
@@ -240,9 +237,6 @@ impl LanguageModel for MoaModel {
         let mut agg_opts = options.clone();
         agg_opts.prompt = agg_prompt;
 
-        // 3. Aggregator streams; we emit our own StreamStart and add reference
-        //    usage onto its Finish. We swallow the aggregator's StreamStart
-        //    (we've already emitted ours).
         let retries = retry::prepare_retries(child_max_retries(), agg_opts.abort_signal.clone());
         let scope = self.aggregator_scope();
         let winning_scope = Mutex::new(scope.clone());
@@ -267,7 +261,7 @@ impl LanguageModel for MoaModel {
             yield Ok(StreamPart::StreamStart { warnings: drop_warnings });
             while let Some(part) = agg_stream.next().await {
                 match part {
-                    Ok(StreamPart::StreamStart { .. }) => { /* swallow */ }
+                    Ok(StreamPart::StreamStart { .. }) => {}
                     Ok(StreamPart::Finish { finish_reason, usage, provider_metadata }) => {
                         yield Ok(StreamPart::Finish {
                             finish_reason,
@@ -280,9 +274,6 @@ impl LanguageModel for MoaModel {
                         let recoverable = e.is_recoverable_stream_error();
                         yield Err(e);
                         if !recoverable {
-                            // A transport/Core failure is terminal. Retrying or
-                            // replaying the synthesized aggregator request after
-                            // output has escaped would duplicate visible data.
                             break;
                         }
                     }
@@ -290,10 +281,6 @@ impl LanguageModel for MoaModel {
             }
         };
 
-        // RFC-0022 §3.4: return None for request/response. The
-        // aggregator's request body is a synthesized prompt (references
-        // spliced in), not the user's original — exposing it would mislead
-        // cache probing (RFC-0015 fingerprinting).
         Ok(StreamResult {
             stream: Box::pin(stream),
             request: None,

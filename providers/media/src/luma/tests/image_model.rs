@@ -301,9 +301,11 @@ mod luma_image_model {
             let downloads = server.images.received_requests().await.unwrap();
             assert_eq!(downloads.len(), 1);
             assert_eq!(downloads[0].method.as_str(), "GET");
-            // The download goes through the download guard's pinned
-            // transport, so the server sees the path, not the base URL host.
-            assert_eq!(downloads[0].url.path(), IMAGE_PATH);
+            assert_eq!(
+                downloads[0].url.path(),
+                IMAGE_PATH,
+                "the download transport must preserve the image path after host resolution"
+            );
         }
 
         /// upstream: @ai-sdk/luma src/luma-image-model.test.ts › LumaImageModel › doGenerate › should pass headers

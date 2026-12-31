@@ -120,7 +120,6 @@ async fn a_completed_stream_text_call_is_traced_as_completed() {
             include.is_some()
         );
     }
-    // The pump task, not the consumer, lets go of the provider stream.
     for _ in 0..100 {
         if store.len() == 2 {
             break;
@@ -129,7 +128,11 @@ async fn a_completed_stream_text_call_is_traced_as_completed() {
     }
 
     let recs = records(&store);
-    assert_eq!(recs.len(), 2);
+    assert_eq!(
+        recs.len(),
+        2,
+        "both traces must be present after the provider streams are released"
+    );
     assert_eq!(recs[0].fingerprint.body_hash, recs[1].fingerprint.body_hash);
     assert!(recs[0].fingerprint.len_bytes > 8400);
     for rec in &recs {

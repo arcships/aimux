@@ -19,7 +19,6 @@ const nav = [
 
 <template>
   <div class="flex h-screen overflow-hidden">
-    <!-- left nav -->
     <aside class="flex w-44 shrink-0 flex-col border-r bg-card">
       <div class="flex items-center gap-2 border-b px-3 py-3">
         <span class="text-lg font-bold tracking-tight">aimux</span>
@@ -49,7 +48,6 @@ const nav = [
       </div>
     </aside>
 
-    <!-- main -->
     <main class="min-w-0 flex-1 overflow-hidden">
       <RouterView />
     </main>

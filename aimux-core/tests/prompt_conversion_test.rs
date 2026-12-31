@@ -24,9 +24,7 @@ fn convert(value: Value) -> Vec<LanguageModelMessage> {
     convert_to_language_model_prompt(&messages(value), None, None).expect("converts")
 }
 
-// C32: every message role carries `providerOptions`, and the conversion
-// copies it onto the provider message (`:211-216`, `:219-245`, `:252-258`,
-// `:362`, `:405`).
+// convert-to-language-model-prompt.ts:211-216,219-245,252-258,362,405
 #[test]
 fn message_provider_options_reach_the_provider_prompt() {
     let options = json!({ "anthropic": { "cacheControl": { "type": "ephemeral" } } });
@@ -63,7 +61,6 @@ fn message_provider_options_reach_the_provider_prompt() {
         };
         assert_eq!(provider_options.as_ref(), Some(&expected), "{message:?}");
     }
-    // The option survives a JSON round trip of the message.
     let message =
         &messages(json!([{ "role": "user", "content": "hi", "providerOptions": options }]))[0];
     assert_eq!(
@@ -72,24 +69,18 @@ fn message_provider_options_reach_the_provider_prompt() {
     );
 }
 
-// C31: content parts are a union per role (`UserContent`,
-// `user-model-message.ts:22`; `AssistantContent`,
-// `assistant-model-message.ts:32`; `ToolContent`, `tool-model-message.ts:23`).
+// user-model-message.ts:22, assistant-model-message.ts:32, tool-model-message.ts:23
 #[test]
 fn content_parts_are_checked_by_role() {
     let rejected = [
-        // A tool call is not user content.
         json!({ "role": "user", "content": [
             { "type": "tool-call", "toolCallId": "c1", "toolName": "t", "input": {} }
         ] }),
-        // An image part is user content only.
         json!({ "role": "assistant", "content": [
             { "type": "image", "image": "AQ==", "mediaType": "image/png" }
         ] }),
-        // A tool message holds tool results and approval responses only.
         json!({ "role": "tool", "content": [{ "type": "text", "text": "x" }] }),
         json!({ "role": "tool", "content": "x" }),
-        // System content is a string.
         json!({ "role": "system", "content": [{ "type": "text", "text": "x" }] }),
     ];
     for message in rejected {
@@ -110,9 +101,7 @@ fn content_parts_are_checked_by_role() {
     ));
 }
 
-// Empty text parts: a user message drops every one (`:242-243`); an
-// assistant message drops one only when it has no provider options
-// (`:263-269`). String content is never filtered (`:220-225`, `:253-258`).
+// convert-to-language-model-prompt.ts:220-225,242-243,253-258,263-269
 #[test]
 fn empty_text_parts_are_dropped_as_upstream_drops_them() {
     let options = json!({ "openai": { "x": 1 } });
@@ -144,10 +133,7 @@ fn empty_text_parts_are_dropped_as_upstream_drops_them() {
     assert!(matches!(&content[..], [UserPart::Text(v4::TextPart { text, .. })] if text.is_empty()));
 }
 
-// C36: a tool approval request stays out of the provider prompt
-// (`:270-281`); a tool approval response reaches the provider only for a
-// provider-executed tool, without `providerExecuted` (`:374-378`,
-// `:395-402`); a tool message left empty is dropped (`:177-183`).
+// convert-to-language-model-prompt.ts:177-183,270-281,374-378,395-402
 #[test]
 fn tool_approvals_reach_the_provider_only_for_provider_executed_tools() {
     let prompt = convert(json!([
@@ -197,9 +183,7 @@ fn tool_approvals_reach_the_provider_only_for_provider_executed_tools() {
     );
 }
 
-// The upstream `ToolResultPart` carries a typed `output`
-// (`content-part.ts:218-247`), which the conversion hands to the provider
-// unchanged (`mapToolResultOutput`, `:610-626`).
+// content-part.ts:218-247, convert-to-language-model-prompt.ts:610-626
 #[test]
 fn typed_tool_result_output_reaches_the_provider() {
     let prompt = convert(json!([
@@ -226,10 +210,7 @@ fn typed_tool_result_output_reaches_the_provider() {
     );
 }
 
-// A tool result is the upstream `ToolResultPart`
-// (`@ai-sdk/provider-utils@5.0.53` `types/content-part.ts:218-242`): a typed
-// `output` (`:247-300`), read and written as is. The earlier `result` form
-// and a bare `output` value are not `ToolResultOutput`s and are rejected.
+// @ai-sdk/provider-utils@5.0.53 types/content-part.ts:218-242,247-300
 #[test]
 fn tool_result_json_is_the_ai_sdks() {
     let text = |value: &str| ToolResultOutput::Text {
@@ -293,7 +274,6 @@ fn tool_result_json_is_the_ai_sdks() {
     }
 }
 
-// A provider-executed tool result replays in the assistant message.
 #[test]
 fn assistant_tool_result_converts_like_a_tool_message_result() {
     let call = match AssistantContentPart::tool_call("c1", "web_search", json!({})) {
@@ -334,10 +314,7 @@ fn assistant_tool_result_converts_like_a_tool_message_result() {
     assert_eq!(result.tool_name, "web_search");
 }
 
-// C38: consecutive tool messages become one tool message (`:104-130`). The
-// earlier message's `providerOptions` merge into its last part with
-// `mergeObjects`, the part's own options winning, and the combined message
-// takes the later message's `providerOptions`.
+// convert-to-language-model-prompt.ts:104-130
 #[test]
 fn consecutive_tool_messages_are_combined() {
     let prompt = convert(json!([
@@ -382,9 +359,7 @@ fn consecutive_tool_messages_are_combined() {
     assert_eq!(two.provider_options, None);
 }
 
-// C38: a tool call the provider did not execute needs a tool result, or a
-// tool approval response (approved or denied), before the next user or
-// system message and by the end of the prompt (`:57-87`, `:132-175`).
+// convert-to-language-model-prompt.ts:57-87,132-175
 #[test]
 fn tool_calls_without_results_are_rejected() {
     let error = |value: Value| {
@@ -419,8 +394,6 @@ fn tool_calls_without_results_are_rejected() {
         "Tool results are missing for tool calls c1, c2."
     );
 
-    // A provider-executed call needs no result; an approval response counts
-    // whether it approves or denies.
     convert(json!([
         { "role": "user", "content": "go" },
         { "role": "assistant", "content": [

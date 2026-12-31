@@ -75,7 +75,6 @@ pub fn transport_user_agent(
         .find(|part| part.starts_with("ai-sdk-provider-utils/"));
     match (provider_utils, last_utils) {
         (Some(version), Some(part)) => *part = format!("ai-sdk-provider-utils/{version}"),
-        // Nothing to rename or append: the header stays exactly as it is.
         _ if suffix.is_none() => return,
         _ => {}
     }

@@ -17,8 +17,6 @@ use aimux_search::linkup::{LinkupProvider, LinkupProviderSettings, create_linkup
 
 const API_KEY: &str = "test-linkup-key";
 
-// -- helpers -----------------------------------------------------------------
-
 /// A realistic Linkup `/v1/search` (outputType=searchResults) success response.
 fn search_results_body() -> Value {
     json!({
@@ -71,8 +69,6 @@ async fn mount_search_mock(server: &MockServer) {
         .mount(server)
         .await;
 }
-
-// -- result mapping ----------------------------------------------------------
 
 #[tokio::test]
 async fn do_search_returns_correct_results() {
@@ -129,8 +125,6 @@ async fn do_search_sourced_answer_maps_answer_and_sources() {
     );
 }
 
-// -- URL + auth header -------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_hits_correct_url_with_auth_header() {
     let server = MockServer::start().await;
@@ -165,8 +159,6 @@ async fn do_search_hits_correct_url_with_auth_header() {
     );
 }
 
-// -- request body ------------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_sends_correct_request_body() {
     let server = MockServer::start().await;
@@ -188,8 +180,6 @@ async fn do_search_sends_correct_request_body() {
     assert_eq!(body["includeDomains"], json!(["rust-lang.org"]));
     assert_eq!(body["excludeDomains"], json!(["example.com"]));
 }
-
-// -- error mapping -----------------------------------------------------------
 
 #[tokio::test]
 async fn status_401_maps_to_auth_error() {

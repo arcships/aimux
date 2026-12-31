@@ -237,7 +237,7 @@ fn kind<'a>(name: &str, model: &'a Model) -> Result<&'a Kind> {
         .ok_or_else(|| format!("{name} #/$ref: unresolved type"))
 }
 
-// Secondary discriminators select flattened variants that share the outer tag.
+/// Returns the secondary discriminators for flattened variants with the same outer tag.
 fn literals(fields: &[Field]) -> BTreeMap<&str, &str> {
     fields
         .iter()

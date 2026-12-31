@@ -149,9 +149,6 @@ fn profile_for(provider: &str) -> RuntimeDecisionProfile {
         "vllm" => RuntimeDecisionProfile {
             supported_question_types: DecisionQuestionType::LANGUAGE_MODEL,
             limits: Limits::new(None, None, 2, None, None),
-            // SystemOne max choices is model/server-dependent (e.g. NemotronForDecision: 256,
-            // Kanana-2-v-decide: 1024+); defer choice cap to the server while /v1/decisions
-            // retains its 2..=255 protocol schema validation in openai_decisions.rs.
             systemone_limits: Some(Limits::new(None, Some(64), 2, None, Some(10))),
             systemone_options: &[
                 "instructions",
@@ -191,6 +188,8 @@ fn profile_for(provider: &str) -> RuntimeDecisionProfile {
 }
 
 /// Decisions over an OpenAI-compatible runtime or gateway endpoint.
+/// For `vllm`, the server sets the maximum number of choices for `SystemOne`.
+/// The `/v1/decisions` protocol requires 2 to 255 choices.
 pub struct RuntimeDecisionModel {
     pub(crate) provider: String,
     pub(crate) config: DecisionConfig,

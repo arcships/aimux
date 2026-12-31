@@ -274,8 +274,6 @@ mod google_vertex_anthropic_provider_edge {
             headers(&[("authorization", "Bearer custom-token")])
         );
         assert_eq!(calls.load(Ordering::SeqCst), 1);
-        // The default generator made no token request: the model request is
-        // the only one.
         assert_eq!(seen.len(), 1);
     }
 

@@ -400,8 +400,6 @@ fn hello_input() -> Value {
     }])
 }
 
-// ── The harness of the older end-to-end ports ─────────────────────────────────
-
 fn e2e_provider(fetch: &Arc<MockFetch>) -> AzureOpenAIProvider {
     create_azure(AzureOpenAIProviderSettings {
         resource_name: Some("test-resource".into()),
@@ -804,7 +802,6 @@ mod chat {
         /// upstream: @ai-sdk/azure src/azure-openai-provider.test.ts › chat › doGenerate › should use $name baseURL correctly
         #[tokio::test]
         async fn should_use_name_base_url_correctly() {
-            // (name, baseURL, the URL the request must go to)
             let cases = [
                 (
                     "complete Azure OpenAI v1",
@@ -1938,7 +1935,7 @@ mod responses {
                     .do_stream(&test_prompt())
                     .await
                     .unwrap();
-                // #468: tool-input-start carries the item id in this snapshot.
+                // `tool-input-start` includes the item ID (#468).
                 let expected: Value =
                     serde_json::from_str(include_str!("snapshots/tool_call_stream.json")).unwrap();
                 assert_eq!(stream_json(result).await, expected);
@@ -1979,7 +1976,6 @@ mod responses {
                 r#"{"type":"response.output_item.done","output_index":0,"item":{"id":"msg_456","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"Answer for the specified years....","annotations":[{"type":"file_citation","file_id":"assistant-YRcoCqn3Fo2K4JgraG","filename":"resource1.json","index":145},{"type":"file_citation","file_id":"assistant-YRcoCqn3Fo2K4JgraG","filename":"resource1.json","index":192}]}]}}"#,
                 r#"{"type":"response.completed","response":{"id":"resp_456","object":"response","created_at":1234567890,"status":"completed","error":null,"incomplete_details":null,"instructions":null,"max_output_tokens":null,"model":"test-deployment","output":[{"id":"msg_456","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"Answer for the specified years....","annotations":[{"type":"file_citation","file_id":"assistant-YRcoCqn3Fo2K4JgraG","filename":"resource1.json","index":145},{"type":"file_citation","file_id":"assistant-YRcoCqn3Fo2K4JgraG","filename":"resource1.json","index":192}]}]}],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"store":true,"temperature":0,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[],"top_p":1,"truncation":"disabled","usage":{"input_tokens":50,"input_tokens_details":{"cached_tokens":0},"output_tokens":25,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":75},"user":null,"metadata":{}}}"#,
             ];
-            // Each event is `data:` followed by the JSON, as the upstream chunks are written.
             let mut body = String::new();
             for event in events {
                 body.push_str("data:");
@@ -2095,7 +2091,7 @@ mod responses {
                 })
                 .await
                 .unwrap();
-            // #468: tool-input-start carries the item id in this snapshot.
+            // `tool-input-start` includes the item ID (#468).
             let expected: Value =
                 serde_json::from_str(include_str!("snapshots/reasoning_stream.json")).unwrap();
             assert_eq!(stream_json(result).await, expected);
@@ -2308,12 +2304,6 @@ mod resource_name_validation {
         );
     }
 }
-
-// Not ported (listed in the report): `describe('deepseek')`, 4 cases (Azure-hosted
-// DeepSeek chat models are not in aimux); `describe('completion')`, 2 cases (the
-// legacy completion model is not on the Azure provider); `describe('embedding')`
-// › 'should expose the aggregate token limit' (no aggregate input-bytes limit on
-// the embedding model).
 
 /// partial: `should use the baseURL correctly`; full port in
 /// src/azure/tests/openai_provider.rs.

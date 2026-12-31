@@ -21,6 +21,8 @@ fn is_multipart(media_type: &str) -> bool {
 /// *inserted*, so a later entry for the same (case-insensitive) name replaces
 /// an earlier one — a request never goes out with duplicate `Authorization`
 /// headers.
+/// Caller `Content-Type` takes precedence except for multipart requests,
+/// whose generated boundary must match the body.
 pub(crate) fn build_fetch_request(request: &PreparedRequest) -> Result<FetchRequest, AiMuxError> {
     let url = request
         .parsed_url
@@ -96,10 +98,6 @@ pub(crate) fn build_fetch_request(request: &PreparedRequest) -> Result<FetchRequ
                     cause: Some(ErrorCause::source(&error)),
                 }
             })?;
-            // A caller's `content-type` wins, as for JSON bodies above and as
-            // the AI SDK's `postToApi` leaves the caller's headers alone. A
-            // multipart body is the exception: its boundary is generated with
-            // the body, so only the body's own media type describes the bytes.
             if is_multipart(content_type) || !headers.contains_key(http::header::CONTENT_TYPE) {
                 headers.insert(http::header::CONTENT_TYPE, value);
             }

@@ -150,8 +150,8 @@ pub(crate) fn decode_handle(raw: &RawValue) -> Result<crate::HandleId, OpsError>
     })
 }
 
-// Capture just the values at declared handle paths, in manifest order. Raw
-// leaves borrow the input so a malformed handle cannot allocate a JSON tree.
+/// Returns borrowed handle values in manifest order. Object wildcards preserve insertion
+/// order and use the last value for each repeated key.
 pub(crate) fn probe<'de>(
     wire: WireParams<'de>,
     fields: &[HandleField],
@@ -212,7 +212,6 @@ where
         if *head != key {
             return None;
         }
-        // A later occurrence of this key replaces the entire earlier subtree.
         found.clear();
         Some((tail, found))
     });
@@ -278,8 +277,6 @@ impl<'de> Visitor<'de> for Branch<'_, 'de> {
         };
         let (segment, path) = path.split_first().expect("nonempty probe path");
         if *segment == "*" {
-            // Wildcards also traverse JSON objects. Preserve insertion order
-            // and the last value for repeated keys, like preserve_order Value.
             let mut indices = HashMap::new();
             let mut entries = Vec::<Vec<&RawValue>>::new();
             while let Some(key) = map.next_key::<Key>()? {

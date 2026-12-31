@@ -40,8 +40,6 @@ use crate::xai::options::NAMESPACE;
 use crate::xai::{XAIProviderSettings, XaiVideoModel, create_xai};
 use aimux_provider_utils::test_support::mock_fetch::{Canned, MockFetch, Seen};
 
-// ---------------------------------------------------------------- helpers
-
 const BASE_URL: &str = "https://api.example.com";
 const PROMPT: &str = "A chicken flying into the sunset";
 const SRC: &str = "https://example.com/source-video.mp4";
@@ -240,10 +238,6 @@ fn names_feature(warnings: &[Warning], feature: &str) -> bool {
         )
     })
 }
-
-// ── The wiremock harness of the older ports ──────────────────────────────────
-
-// ---------------------------------------------------------------- helpers
 
 fn done_status() -> Value {
     json!({
@@ -504,9 +498,6 @@ mod xai_video_model {
         /// upstream: @ai-sdk/xai src/xai-video-model.test.ts › XaiVideoModel › doStart › should include response metadata
         #[tokio::test]
         async fn should_include_response_metadata() {
-            // Upstream injects `currentDate` and expects `timestamp: testDate`.
-            // The clock is read inside the model here, so the timestamp is
-            // checked to lie between two reads.
             let before = Timestamp::now();
             let (result, _) = start(V1, &default_options()).await;
             let after = Timestamp::now();
@@ -676,7 +667,6 @@ mod xai_video_model {
             let mut options = default_options();
             options.image = Some(VideoFile::File {
                 media_type: "image/png".into(),
-                // PNG magic bytes.
                 data: VideoFileData::Binary(vec![137, 80, 78, 71]),
             });
             let (_, request) = start(V1, &options).await;
@@ -1343,7 +1333,6 @@ mod xai_video_model {
         /// upstream: @ai-sdk/xai src/xai-video-model.test.ts › XaiVideoModel › doStatus › should encode the request ID as a single URL path segment
         #[tokio::test]
         async fn should_encode_the_request_id_as_a_single_url_path_segment() {
-            // `encodeURIComponent('abc/../../internal')`.
             let (_, requests) =
                 do_status_answered("abc/../../internal", Canned::json(&done_status_response()))
                     .await;
@@ -1356,14 +1345,13 @@ mod xai_video_model {
         /// upstream: @ai-sdk/xai src/xai-video-model.test.ts › XaiVideoModel › doStatus › should preserve the $requestId request ID as a URL path segment
         #[tokio::test]
         async fn should_preserve_the_request_id_as_a_url_path_segment() {
-            // The dot segments are sent encoded twice, so URL parsing keeps them.
             for (request_id, encoded_request_id) in [(".", "%252E"), ("..", "%252E%252E")] {
                 let (_, requests) =
                     do_status_answered(request_id, Canned::json(&done_status_response())).await;
                 assert_eq!(
                     requests[0].url,
                     format!("{BASE_URL}/videos/{encoded_request_id}"),
-                    "requestId {request_id:?}"
+                    "double encoding must preserve the dot segment {request_id:?}"
                 );
             }
         }
@@ -1473,9 +1461,6 @@ mod xai_video_model {
         /// upstream: @ai-sdk/xai src/xai-video-model.test.ts › XaiVideoModel › doStatus › should include response metadata
         #[tokio::test]
         async fn should_include_response_metadata() {
-            // Upstream injects `currentDate` and expects `timestamp: testDate`.
-            // The clock is read inside the model here, so the timestamp is
-            // checked to lie between two reads.
             let before = Timestamp::now();
             let (result, _) =
                 do_status_answered("req-123", Canned::json(&done_status_response())).await;
@@ -1539,7 +1524,6 @@ mod xai_video_model {
         async fn do_status_returns_pending() {
             for template in [
                 json_response(json!({"status": "pending"})),
-                // xAI answers 202 while running, sometimes with an empty body.
                 ResponseTemplate::new(202),
                 ResponseTemplate::new(202)
                     .set_body_json(json!({"status": "pending", "progress": 40})),
@@ -2058,8 +2042,6 @@ mod provider_options_schema {
             json!({ "storageOptions": { "filename": "" } }),
             json!({ "storageOptions": { "filename": "a.mp4", "publicUrl": { "expiresAfter": 60 } } }),
             json!({ "pollIntervalMs": -1 }),
-            // `storageOptionsSchema.optional()` and `publicUrl:
-            // z.union([...]).optional()` reject an explicit `null`.
             json!({ "storageOptions": null }),
             json!({ "storageOptions": { "filename": "a.mp4", "publicUrl": null } }),
         ] {

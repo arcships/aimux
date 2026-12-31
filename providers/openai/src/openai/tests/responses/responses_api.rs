@@ -116,7 +116,6 @@ mod openai_responses_chunk_schema {
     /// upstream: @ai-sdk/openai src/responses/openai-responses-api.test.ts › openaiResponsesChunkSchema › keeps future item types forward compatible for %s
     #[tokio::test]
     async fn keeps_future_item_types_forward_compatible_for() {
-        // Upstream maps the chunk to `unknown_chunk`, which `doStream` skips.
         for event_type in ITEM_EVENTS {
             let parts = stream_parts(json!({
                 "type": event_type,
@@ -250,9 +249,6 @@ mod open_ai_responses_usage_schemas {
     /// upstream: @ai-sdk/openai src/responses/openai-responses-api.test.ts › OpenAI Responses usage schemas › preserves complete usage for $name
     #[test]
     fn preserves_complete_usage_for_name() {
-        // Both the generate parser and the stream reducer read usage with
-        // `parse_usage` and report the wire object through
-        // `convert_responses_usage`.
         let usage = usage();
         for (name, value) in usage_cases(&usage) {
             let raw = get_usage(&value);

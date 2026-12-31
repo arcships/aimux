@@ -179,7 +179,6 @@ async fn weighted_router_picks_max() {
 
 #[tokio::test]
 async fn fallback_on_error_walks_remaining() {
-    // Primary fails, second fails, third succeeds.
     let router = RouterModel::new(
         vec![
             child("a", "from-a", true),
@@ -220,8 +219,6 @@ async fn all_fail_returns_last_error() {
 
 #[tokio::test]
 async fn stream_routes_without_fallback() {
-    // Primary is selected by RuleRouter; even though it would fail, stream
-    // does not fall back. Use a healthy primary to confirm the happy path.
     let router = RouterModel::new(
         vec![child("a", "from-a", false), child("b", "from-b", false)],
         Box::new(RuleRouter),
@@ -242,8 +239,6 @@ async fn stream_routes_without_fallback() {
 
 #[tokio::test]
 async fn single_child_failure_preserves_real_error() {
-    // B1 regression guard: a single failing child must surface its real
-    // error, not a generic "all models failed".
     let router = RouterModel::new(
         vec![child("solo", "solo-out", true)],
         Box::new(RuleRouter),
@@ -271,8 +266,6 @@ async fn single_child_success_works() {
 
 #[tokio::test]
 async fn out_of_bounds_router_index_is_invalid_argument() {
-    // A buggy/hostile Router returning an OOB index must not panic; it
-    // surfaces as InvalidArgument.
     struct OobRouter;
     impl Router for OobRouter {
         fn route(
@@ -300,7 +293,6 @@ async fn out_of_bounds_router_index_is_invalid_argument() {
 
 #[tokio::test]
 async fn weighted_router_ties_pick_earliest() {
-    // S2 regression guard: equal weights resolve to the lowest index.
     let router = RouterModel::new(
         vec![child("a", "from-a", false), child("b", "from-b", false)],
         Box::new(WeightedRouter::new(vec![1.0, 1.0])),
@@ -325,16 +317,13 @@ async fn empty_models_is_error() {
 
 #[tokio::test]
 async fn stream_does_not_fallback_when_routed_child_fails() {
-    // G3: the key streaming invariant — even with FallbackPolicy::OnError,
-    // a failing primary is NOT retried via the backup during do_stream.
-    // (StreamStart is already emitted by the time a retry would matter.)
     let router = RouterModel::new(
         vec![
             child("primary", "primary-out", true),
             child("backup", "backup-out", false),
         ],
         Box::new(RuleRouter),
-        FallbackPolicy::OnError, // would fall back in do_generate, must NOT here
+        FallbackPolicy::OnError,
         RouterConfig::default(),
     );
     let err = router.do_stream(&opts()).await.unwrap_err();
@@ -346,8 +335,6 @@ async fn stream_does_not_fallback_when_routed_child_fails() {
 
 #[tokio::test]
 async fn usable_as_dyn_language_model_via_generate_text() {
-    // G7: the RFCs' headline claim — composite models drop into the
-    // generate_text free function unchanged via &dyn LanguageModel.
     let router = RouterModel::new(
         vec![child("a", "works through trait object", false)],
         Box::new(RuleRouter),

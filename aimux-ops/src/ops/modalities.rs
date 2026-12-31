@@ -137,8 +137,7 @@ pub(crate) fn register(r: &mut Vec<(&'static OpDescriptor, Handler)>) {
     ]);
 }
 
-// Feed the canonical options DTO directly from the map, lifting the runtime
-// control out as we read it. Nested controls must be JSON objects (or null).
+/// Nested controls must be JSON objects or null.
 fn options<T: DeserializeOwned>(params: Params<'_>, fields: &[&str]) -> Result<T, OpsError> {
     struct Options<'a, T> {
         fields: &'a [&'a str],
@@ -303,8 +302,6 @@ macro_rules! model_call {
                         },
                     })),
                 };
-                // Dispatch has resolved this control through the owner-aware
-                // resolver and put its signal in Ctx. Core DTOs stay handle-free.
                 let mut options: $module::$options = options(params, &[
                     $($field,)* "maxRetries", "timeout", "providerOptions", "headers",
                 ])?;
@@ -474,8 +471,6 @@ mod tests {
         };
     }
 
-    // Spell out async-trait's boxed future signature so tests need no extra
-    // dependencies beyond the ops crate's contracted dependencies.
     macro_rules! mock_method {
         ($method:ident, $module:ident, $options:ident, $result:ident) => {
             fn $method<'life0, 'life1, 'async_trait>(

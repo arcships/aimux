@@ -64,8 +64,6 @@ const SNAPSHOT_DO_STREAM_TEXT: &str = include_str!("snapshots/do_stream_text.jso
 const SNAPSHOT_DO_STREAM_TOOL_CALL: &str = include_str!("snapshots/do_stream_tool_call.json");
 const SNAPSHOT_DO_STREAM_REASONING: &str = include_str!("snapshots/do_stream_reasoning.json");
 
-// ── helpers ─────────────────────────────────────────────────────────────────
-
 fn json_value(source: &str) -> Value {
     serde_json::from_str(source).expect("fixture or snapshot is JSON")
 }
@@ -256,8 +254,6 @@ async fn stream_parts(result: StreamResult) -> Vec<Value> {
         .collect()
         .await
 }
-
-// ── doGenerate ──────────────────────────────────────────────────────────────
 
 mod do_generate {
     use super::*;
@@ -838,7 +834,7 @@ mod do_generate {
 
         assert_eq!(
             serde_json::to_value(&result.usage).unwrap(),
-            // #478: unreported counts stay unknown (the AI SDK fills 0).
+            // The AI SDK reports zero for missing counts (#478).
             json!({
                 "inputTokens": { "total": 20, "noCache": 20 },
                 "outputTokens": {},
@@ -1265,8 +1261,6 @@ mod do_generate {
     }
 }
 
-// ── doStream ────────────────────────────────────────────────────────────────
-
 mod do_stream {
     use super::*;
 
@@ -1643,7 +1637,6 @@ mod do_stream {
                 .unwrap();
             let parts = collect_stream(result).await;
 
-            // Should have stream-start, response-metadata, text-start, text-delta x2, text-end, finish
             let text_deltas: Vec<String> = parts
                 .iter()
                 .filter_map(|p| match p {
@@ -1653,7 +1646,6 @@ mod do_stream {
                 .collect();
             assert_eq!(text_deltas, vec!["Hello", " world"]);
 
-            // Check finish reason
             let finish = parts.iter().find_map(|p| match p {
                 StreamPart::Finish { finish_reason, .. } => Some(finish_reason),
                 _ => None,
@@ -1733,7 +1725,6 @@ mod do_stream {
         let result = model.do_stream(&options).await.unwrap();
         let parts = collect_stream(result).await;
 
-        // Should have a ToolCall part
         let tool_call = parts.iter().find_map(|p| match p {
             StreamPart::ToolCall(RawToolCall {
                 tool_call_id,
@@ -1748,7 +1739,6 @@ mod do_stream {
         assert_eq!(name, "test-tool");
         assert_eq!(input, Value::String(r#"{"value":"Sparkle Day"}"#.into()));
 
-        // Should have tool-calls finish reason
         let finish = parts.iter().find_map(|p| match p {
             StreamPart::Finish { finish_reason, .. } => Some(finish_reason),
             _ => None,
@@ -1997,9 +1987,6 @@ mod do_stream_with_raw_chunks {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Tests without an upstream case
-// ════════════════════════════════════════════════════════════════════════════
 /// `groqFailedResponseHandler` (groq@4.0.52 `groq-error.ts:4-16`): the
 /// message is `error.message`, and `error.type` is the provider code.
 #[tokio::test]
@@ -2184,8 +2171,7 @@ async fn streams_usage_from_x_groq() {
     let usage = finish.expect("should have finish");
     assert_eq!(usage.input_tokens.total, Some(10));
     assert_eq!(usage.output_tokens.total, Some(5));
-    // RFC-0016 M10: the raw object from the x_groq.usage sub-path is
-    // preserved verbatim (vendor fields included).
+    // RFC-0016 M10 requires `usage.raw` from `x_groq.usage`.
     let raw = usage.raw.as_ref().expect("usage.raw must be populated");
     assert_eq!(raw["prompt_tokens"], json!(10));
     assert_eq!(raw["total_tokens"], json!(15));
@@ -2268,7 +2254,6 @@ async fn only_the_groq_namespace_is_read() {
     assert_eq!(body["reasoning_format"], "parsed");
     assert_eq!(body["service_tier"], "flex");
     assert_eq!(body["parallel_tool_calls"], json!(false));
-    // upstream: parseProviderOptions({ provider: 'groq' }) reads that namespace only
     assert!(body.get("reasoning_effort").is_none());
 }
 
@@ -2316,7 +2301,6 @@ async fn streaming_asks_for_no_stream_options_and_reports_x_groq_usage() {
     assert_eq!(usage.input_tokens.cache_read, Some(4));
     assert_eq!(usage.input_tokens.no_cache, Some(6));
     assert_eq!(usage.output_tokens.total, Some(5));
-    // upstream: the finish part carries no providerMetadata
     assert!(metadata.is_none());
 }
 
@@ -2330,7 +2314,6 @@ async fn the_token_limit_is_max_tokens() {
     options.top_k = Some(40.0);
     let result = model.do_generate(&options).await.unwrap();
     let body = result.request.and_then(|r| r.body).unwrap();
-    // upstream: getArgs sends `max_tokens: maxOutputTokens`
     assert_eq!(body["max_tokens"], 64);
     assert!(body.get("max_completion_tokens").is_none());
     assert!(body.get("top_k").is_none(), "Groq has no top_k");

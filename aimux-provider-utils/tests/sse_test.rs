@@ -33,8 +33,6 @@ use futures::stream::{self, StreamExt};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-// ── harness ──────────────────────────────────────────────────────────────
-
 type Item = Result<SseEvent, SseError>;
 type Triple<'a> = (Option<&'a str>, Option<&'a str>, &'a str);
 
@@ -70,8 +68,6 @@ fn triples(events: &[SseEvent]) -> Vec<Triple<'_>> {
         .map(|e| (e.id.as_deref(), e.event.as_deref(), e.data.as_str()))
         .collect()
 }
-
-// ── `eventsource-encoder` (used by upstream's fixtures) ──────────────────
 
 #[derive(Default)]
 struct Msg<'a> {
@@ -132,8 +128,6 @@ fn data_only(data: &str) -> String {
     })
 }
 
-// ── fixtures (`test/fixtures.ts`) ────────────────────────────────────────
-
 struct Multibyte {
     lines: Vec<String>,
     emojis: Vec<String>,
@@ -192,7 +186,6 @@ fn multibyte_chunks(mb: &Multibyte) -> Vec<String> {
         let line = format!("{line} {}", mb.emojis[start..end].join(" "));
         chunks.push(format!("id: {i}\n"));
         if i % 2 == 0 {
-            // Even lines are split into two `data:` lines.
             let (head, tail) = split_utf16(&line, 5);
             chunks.push(format!("data:{head}\n"));
             chunks.push(format!("data:{tail}\n\n"));
@@ -217,8 +210,6 @@ fn is_iso_timestamp(value: &str) -> bool {
             other => b == *other,
         })
 }
-
-// ── parse.test.ts ────────────────────────────────────────────────────────
 
 #[tokio::test]
 async fn basic_unnamed_events_stream() {
@@ -270,8 +261,6 @@ async fn stream_of_time_event_names_unbalanced_chunks() {
             data: Some(&iso_timestamp(i)),
             ..Msg::default()
         });
-        // Upstream splits at a random offset; the offset is varied
-        // deterministically here (the message is ASCII).
         let split = (i * 11 + 3) % message.len();
         chunks.push(message[..split].to_string());
         chunks.push(message[split..].to_string());
@@ -406,8 +395,6 @@ async fn stream_containing_byte_order_mark_multiple_places() {
         done(),
     ])
     .await;
-    // Only the BOM at the start of the stream is stripped; the second one
-    // turns the field name into an unknown field, so that event has no data.
     assert_eq!(
         triples(&got),
         vec![
@@ -529,7 +516,6 @@ async fn stream_with_even_more_odd_uses_of_comments() {
         "data:5".to_string(),
     ];
     let got = events(chunks).await;
-    // No newline after the last message, thus not emitted.
     assert_eq!(
         triples(&got),
         vec![
@@ -580,7 +566,6 @@ async fn stream_with_empty_retry_field() {
             (Some("3"), None, "✅"),
         ]
     );
-    // The empty `retry` is ignored; `retry: 500` belongs to the first event.
     assert_eq!(
         got.iter().map(|e| e.retry).collect::<Vec<_>>(),
         vec![Some(500), None, None]
@@ -594,8 +579,6 @@ async fn stream_with_oddly_shaped_data_field() {
         done(),
     ])
     .await;
-    // `data:\n\n` dispatches an event with empty data; `data\ndata\n\n` is two
-    // empty data lines, joined by a newline.
     assert_eq!(
         triples(&got),
         vec![
@@ -609,9 +592,7 @@ async fn stream_with_oddly_shaped_data_field() {
 
 #[tokio::test]
 async fn stream_with_cr_separating_chunks_of_same_event() {
-    // A CR at the end of a chunk may be half of a CRLF, so it must not end
-    // the line yet: otherwise `A\nB` and `C` would be two events.
-    // https://github.com/rexxars/eventsource-parser/issues/17
+    // Split CRLF is one line break (https://github.com/rexxars/eventsource-parser/issues/17).
     let got = events(s(&["data: A\r\n", "data: B\r", "\n", "data: C\r\n", "\n"])).await;
     assert_eq!(triples(&got), vec![(None, None, "A\nB\nC")]);
 }
@@ -619,14 +600,12 @@ async fn stream_with_cr_separating_chunks_of_same_event() {
 #[tokio::test]
 async fn stream_with_partially_incorrect_retry_fields() {
     let got = events(s(&["retry:1000\nretry:2000x\ndata:x\n\n"])).await;
-    // `2000x` is not all ASCII digits and is ignored; `1000` is kept.
     assert_eq!(triples(&got), vec![(None, None, "x")]);
     assert_eq!(got[0].retry, Some(1000));
 }
 
 #[tokio::test]
 async fn stream_with_id_field_containing_a_null_character() {
-    // An `id` containing U+0000 is ignored, so the earlier `123` survives.
     let got = events(s(&["id: 123\nid: bad\0id\ndata: hello\n\n"])).await;
     assert_eq!(triples(&got), vec![(Some("123"), None, "hello")]);
 }
@@ -660,6 +639,7 @@ async fn stream_with_unknown_fields_in_the_stream() {
 #[tokio::test]
 async fn stream_with_huge_data_chunks() {
     const TEN_MEGABYTES: usize = 1024 * 1024 * 10;
+    const EXPECTED_JS_UTF16_LENGTH: usize = 4_808_512;
     const EXPECTED_SHA256: &str =
         "e094a44a2436226ea9feb04e413a28de012b406012ec0eb6b37ad0a19d403660";
 
@@ -686,8 +666,7 @@ async fn stream_with_huge_data_chunks() {
 
     let got: Vec<SseEvent> = run(chunks).await.into_iter().map(Result::unwrap).collect();
     assert_eq!(got.len(), 2);
-    // JS `String.length` counts UTF-16 code units.
-    assert_eq!(got[0].data.encode_utf16().count(), 4_808_512);
+    assert_eq!(got[0].data.encode_utf16().count(), EXPECTED_JS_UTF16_LENGTH);
     assert_eq!(
         format!("{:x}", Sha256::digest(got[0].data.as_bytes())),
         got[1].data
@@ -696,11 +675,8 @@ async fn stream_with_huge_data_chunks() {
 
 #[tokio::test]
 async fn large_input_without_a_terminator_is_not_an_error() {
-    // Unbounded, as upstream: a partial block is simply never dispatched.
     assert!(run(vec!["x".repeat(4 * 1024 * 1024)]).await.is_empty());
 }
-
-// ── stream.test.ts ───────────────────────────────────────────────────────
 
 #[tokio::test]
 async fn can_use_event_source_parser_stream() {
@@ -721,28 +697,25 @@ async fn can_use_event_source_parser_stream() {
     assert_eq!(triples(&got)[9], (Some("evt-9"), Some("foo"), "Hello 9"));
 }
 
-// ── aimux-specific behaviour (not covered upstream) ──────────────────────
-
 mod aimux {
     use super::*;
 
     #[tokio::test]
     async fn invalid_utf8_is_a_terminal_error() {
-        // Upstream decodes lossily (`TextDecoder`); SseStream decodes strictly
-        // and, like every decoder error, ends the stream after reporting it.
-        // `E4 BD` is the start of `你` without its last byte.
         let mut bytes = b"data: ".to_vec();
         bytes.extend_from_slice(&[0xE4, 0xBD]);
         bytes.extend_from_slice(b"\ndata: tail\n\ndata: next\n\n");
         let results = run_bytes(vec![bytes]).await;
-        assert_eq!(results.len(), 1);
+        assert_eq!(
+            results.len(),
+            1,
+            "the incomplete UTF-8 sequence must end the stream before later events"
+        );
         assert!(matches!(results[0], Err(SseError::Utf8(_))));
     }
 
     #[tokio::test]
     async fn multibyte_fixture_split_at_arbitrary_byte_sizes() {
-        // Chunks can end inside a code point or inside the BOM; the parser
-        // works on bytes, so the result must not depend on where they end.
         let mb = multibyte();
         let mut stream_bytes = "\u{FEFF}".as_bytes().to_vec();
         stream_bytes.extend(multibyte_chunks(&mb).concat().into_bytes());
@@ -797,7 +770,6 @@ mod aimux {
         let results = SseStream::new(stream::iter(items))
             .collect::<Vec<_>>()
             .await;
-        // The transport error is terminal: nothing after it is read.
         assert_eq!(results.len(), 2);
         assert_eq!(results[0].as_ref().unwrap().data, "a");
         assert!(matches!(&results[1], Err(SseError::Stream(e)) if e.to_string() == "boom"));

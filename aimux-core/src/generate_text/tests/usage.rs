@@ -39,7 +39,6 @@ fn provider_usage_converts_as_the_ai_sdk() {
     assert_eq!(usage.total_tokens, Some(15));
     assert_eq!(usage.raw, provider_usage().raw);
 
-    // `addTokenCounts(undefined, 5)` is 5: one known side is a total.
     let output_only = as_language_model_usage(&Usage {
         output_tokens: OutputTokenUsage {
             total: Some(5),
@@ -83,7 +82,6 @@ fn usages_add_as_the_ai_sdk() {
             "raw": { "prompt_tokens": 10 },
         })
     );
-    // An unknown usage keeps its detail objects, empty.
     assert_eq!(
         serde_json::to_value(LanguageModelUsage::default()).unwrap(),
         serde_json::json!({ "inputTokenDetails": {}, "outputTokenDetails": {} })

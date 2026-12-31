@@ -6,8 +6,6 @@ use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-// ── Non-streaming response ──
-
 #[derive(Debug, Deserialize)]
 pub struct ChatCompletionResponse {
     pub id: Option<String>,
@@ -120,8 +118,6 @@ pub struct CompletionTokensDetails {
     #[serde(default)]
     pub rejected_prediction_tokens: Option<u64>,
 }
-
-// ── Streaming response ──
 
 #[derive(Debug, Deserialize)]
 pub struct StreamChunk<'a> {

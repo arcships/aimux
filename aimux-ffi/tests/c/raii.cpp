@@ -49,8 +49,6 @@ int main() {
         caught = e.code() == 300 && e.json().find("\"InvalidOp\"") != std::string::npos;
     }
     assert(caught);
-    // The cause chain is in the envelope JSON: the serde error under
-    // InvalidWireJson is `error.cause`, an underlying `{message}`.
     caught = false;
     try { aimux::check(aimux_call(0, "abort.create", "{", 0, &raw)); }
     catch (const aimux::NativeError &e) {

@@ -14,7 +14,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct FailingChild(Arc<AtomicUsize>, bool);
 
-// Spell out async-trait's return type to avoid an ops-only macro dependency.
 impl LanguageModel for FailingChild {
     fn provider(&self) -> &str {
         "mock"
@@ -362,8 +361,11 @@ async fn every_secondary_slot_hides_foreign_handles_and_rejects_wrong_kinds() {
     }
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     assert_eq!(foreign_calls.load(Ordering::SeqCst), 0);
-    // Failed construction never inserts a new handle or removes dependencies.
-    assert_eq!(registry.release_owner(owner), 2);
+    assert_eq!(
+        registry.release_owner(owner),
+        2,
+        "Failed construction must preserve both dependencies and add no handle"
+    );
     assert_eq!(registry.release_owner(foreign), 1);
 }
 

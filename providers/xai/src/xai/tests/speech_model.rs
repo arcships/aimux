@@ -56,8 +56,6 @@ fn audio_answer(headers: &[(&str, &str)]) -> Canned {
     }
 }
 
-// ── The wiremock harness of the older ports ──────────────────────────────────
-
 fn wiremock_speech_model(
     server: &MockServer,
     headers: Option<HashMap<String, Option<String>>>,
@@ -478,7 +476,6 @@ mod do_generate {
             .unwrap();
         let after = jiff::Timestamp::now().as_millisecond();
 
-        // A `Date`: millisecond precision.
         let timestamp = result.response.timestamp.unwrap().unix_millis();
         assert!(before <= timestamp && timestamp <= after);
         assert_eq!(result.response.model_id.as_deref(), Some(""));

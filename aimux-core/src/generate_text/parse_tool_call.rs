@@ -290,7 +290,6 @@ pub(super) fn parse_and_validate_tool_call(
                 .into(),
             )
         })?;
-    // The cause is the AI SDK's `TypeValidationError`.
     validator.validate(&input).map_err(|error| {
         invalid(
             type_validation_error(&input, &error.to_string(), Some(validator_error(&error))).into(),
@@ -340,7 +339,6 @@ pub fn parse_json_input(tool_call: &RawToolCall) -> Result<Value, AiMuxError> {
     if tool_call.input.trim().is_empty() {
         return Ok(Value::Object(serde_json::Map::new()));
     }
-    // The cause is the AI SDK's `JSONParseError`.
     let invalid = |parse_error: AiMuxError| AiMuxError::InvalidToolInput {
         tool_name: tool_call.tool_name.clone(),
         tool_input: tool_call.input.clone(),
@@ -418,11 +416,7 @@ pub(super) fn js_integer(number: &serde_json::Number) -> Option<serde_json::Numb
         .ok()
 }
 
-// Port of the AI SDK's secure JSON parse (fastify/secure-json-parse): a
-// `__proto__` key, or a `constructor` object carrying a `prototype` key,
-// anywhere in the tree marks the input invalid. Rust has no prototype
-// pollution, but the parsed value crosses the FFI into JS and Python, and
-// the valid/invalid classification must match upstream.
+// fastify/secure-json-parse rejects `__proto__` and `constructor.prototype` at any depth.
 pub(crate) fn contains_forbidden_prototype(value: &Value) -> bool {
     match value {
         Value::Object(map) => {
@@ -454,14 +448,6 @@ fn parsed_tool_call(tool_call: RawToolCall, input: Value, dynamic: Option<bool>)
 }
 
 fn invalid_tool_call(tool_call: RawToolCall, error: AiMuxError) -> ToolCall {
-    // Best effort, for every failure including `NoSuchTool`, exactly as the
-    // AI SDK's `parseToolCall` catch-all does (`parse-tool-call.ts:115-117`,
-    // `safeParseJSON`): the parsed value when the text is valid JSON without
-    // forbidden prototype keys, the verbatim text otherwise. Callers
-    // replaying an invalid call rely on this — `response_messages` only
-    // carries a structured input into the next turn's transcript, so an
-    // unknown tool called with perfectly good arguments must still parse
-    // here.
     let input = back_filled_input(&tool_call.input);
     ToolCall {
         invalid: Some(true),
@@ -471,6 +457,9 @@ fn invalid_tool_call(tool_call: RawToolCall, error: AiMuxError) -> ToolCall {
 }
 
 /// The `input` an invalid call carries for its argument text.
+/// Even for `NoSuchTool`, valid JSON is preserved for replay. Malformed JSON
+/// and values with forbidden prototype keys retain the original argument text
+/// (`parse-tool-call.ts:115-117`, `safeParseJSON`).
 pub(super) fn back_filled_input(text: &str) -> Value {
     parse_input_text(text)
         .ok()

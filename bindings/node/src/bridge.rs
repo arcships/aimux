@@ -2,6 +2,8 @@
 //! The producer reserves an item before polling upstream. It may additionally
 //! hold up to 1 MiB of encoded JSON while waiting for byte admission. Terminal
 //! information has its own slot.
+//! The next batch request releases the item and byte reservations for the previous batch.
+//! Iterator `return()` signals cancellation synchronously, even during a pending read.
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -99,7 +101,6 @@ impl FrameIterator {
             ))));
         }
         let _reading = Reading(bridge.clone());
-        // The facade asks again only after draining the previous batch.
         bridge.host_batch().clear();
         if bridge.closed.load(Ordering::Acquire) {
             return WireResult(Ok(Vec::new()));
@@ -116,7 +117,6 @@ impl FrameIterator {
         if bridge.closed.load(Ordering::Acquire) {
             return WireResult(Ok(Vec::new()));
         }
-        // Keep both reservations while the batch is buffered in JS.
         permits.push(first.admission);
         let mut frames = vec![first.json];
         while frames.len() < ITEMS {
@@ -179,7 +179,6 @@ impl AsyncGenerator for FrameIterator {
         &mut self,
         _: Option<()>,
     ) -> impl Future<Output = napi::Result<Option<Self::Yield>>> + Send + 'static {
-        // Signal synchronously, before the future runs or any receiver lock is acquired.
         self.close();
         async { Ok(None) }
     }
@@ -203,6 +202,7 @@ fn end(
     WireFrame::encode_end(seq, outcome, error).map_err(envelope)
 }
 
+/// Requires an active Tokio runtime.
 pub(super) fn start<S>(stream: S, request: Request) -> FrameIterator
 where
     S: Stream<Item = WireFrame> + Send + 'static,
@@ -217,7 +217,6 @@ where
         reading: AtomicBool::new(false),
         closed: AtomicBool::new(false),
     });
-    // napi async methods enter the documented napi Tokio runtime before calling start.
     tokio::spawn(produce(stream, sender, terminal, request));
     FrameIterator { bridge }
 }
@@ -231,14 +230,11 @@ async fn produce<S>(
     S: Stream<Item = WireFrame> + Send + 'static,
 {
     futures::pin_mut!(stream);
-    // Only this producer sends frames, and every queued frame owns a permit.
-    // The semaphore covers the channel and JS batch, including after dequeue.
     let items = Arc::new(Semaphore::new(ITEMS));
     let bytes = Arc::new(Semaphore::new(BYTES));
     let signal = &request.signal;
     let mut next_seq = 0_u64;
     let result = loop {
-        // Reserve an item slot before polling upstream: a full bridge pulls no extra event.
         let slot = tokio::select! {
             biased;
             _ = sender.closed() => { signal.abort(); break end(next_seq.to_string(), Outcome::Cancelled, None); }
@@ -295,7 +291,6 @@ async fn produce<S>(
     *terminal
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(result);
-    // Dropping the sender wakes the consumer after it drains all accepted data.
 }
 
 #[cfg(test)]
@@ -430,8 +425,8 @@ mod tests {
     }
     #[tokio::test]
     async fn unread_host_batch_holds_the_same_limits_as_native_queue() {
-        // A 16th half-MiB payload would exceed the byte budget with JSON overhead.
-        for (payload_bytes, capacity) in [(1, ITEMS), (SINGLE / 2, 15)] {
+        const HALF_MIB_FRAMES_WITH_JSON: usize = 15;
+        for (payload_bytes, capacity) in [(1, ITEMS), (SINGLE / 2, HALF_MIB_FRAMES_WITH_JSON)] {
             let end_seq = capacity * 2 + 1;
             let events = futures::stream::iter((1..end_seq).map(move |seq| StreamFrame::Event {
                 seq: seq.to_string(),

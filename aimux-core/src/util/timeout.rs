@@ -56,6 +56,8 @@ impl TimeoutDeadline {
 }
 
 impl OperationTimeout {
+    /// Checks all durations before provider I/O, starting only the total and
+    /// step deadlines. First-chunk and idle deadlines are set separately.
     pub(crate) fn new(configuration: TimeoutConfiguration) -> Result<Self, AiMuxError> {
         let now = Instant::now();
         let total = configuration
@@ -67,9 +69,6 @@ impl OperationTimeout {
             .map(|duration_ms| TimeoutDeadline::after(now, "Step", duration_ms))
             .transpose()?;
 
-        // Validate streaming-only durations here as well, before a provider
-        // operation starts. Their actual deadlines begin at stream-specific
-        // points and are constructed again with the same checked helper.
         if let Some(duration_ms) = configuration.first_chunk_ms {
             TimeoutDeadline::after(now, "First chunk", duration_ms)?;
         }

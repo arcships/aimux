@@ -23,6 +23,9 @@ const SYSTEM_PROMPT: &str = "Decide every answer against the shared state using 
 
 /// Adapts structured language-model output to Choice, Score and Boolean
 /// decisions.
+/// Checks all questions before calling the model. The schema uses generated keys so
+/// question IDs and case-sensitive choice labels need not be valid schema keys.
+/// Model exchanges retain the decision's recording call ID.
 pub struct DecisionLanguageModel {
     model: Arc<dyn LanguageModel>,
     provider: String,
@@ -105,7 +108,6 @@ impl DecisionModel for DecisionLanguageModel {
                     .to_string(),
             ));
         }
-        // Preflight the entire map before building a schema or invoking the model.
         for (id, question) in &entries {
             match question {
                 DecisionQuestion::Choice { criteria, .. } if criteria.is_empty() => {
@@ -118,7 +120,6 @@ impl DecisionModel for DecisionLanguageModel {
             }
         }
 
-        // Internal keys avoid schema restrictions on caller ids and case-sensitive labels.
         let mut properties = Map::new();
         let mut rubrics = Map::new();
         for (index, (id, question)) in entries.iter().enumerate() {
@@ -163,7 +164,6 @@ impl DecisionModel for DecisionLanguageModel {
                         ),
                         _ => "Estimated probability that the answer is true, from 0 to 1 inclusive. 0 means certainly false and 1 means certainly true.".to_string(),
                     };
-                    // `{ id, ...question }`
                     let mut rubric = Map::from_iter([("id".to_string(), json!(id))]);
                     if let Value::Object(fields) = serde_json::to_value(question)? {
                         rubric.extend(fields);
@@ -232,8 +232,6 @@ impl DecisionModel for DecisionLanguageModel {
         call.headers.clone_from(&options.headers);
         call.provider_options.clone_from(&options.provider_options);
 
-        // The language-model exchanges run in the decision's recording scope,
-        // so they carry its call id.
         let result = self.model.do_generate(&call).await?;
         check_abort()?;
         if result.finish_reason.unified != FinishReasonUnified::Stop {

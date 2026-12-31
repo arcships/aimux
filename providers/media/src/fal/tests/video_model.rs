@@ -310,8 +310,6 @@ mod fal_video_model {
         #[tokio::test]
         async fn should_pass_headers() {
             let server = default_server().await;
-            // Upstream's model sends no `api-key` at all for this case; the
-            // credential header is removed here instead.
             let model_with_headers = create_fal(FalProviderSettings {
                 api_key: Some(Resolvable::Value("test-key".to_string())),
                 base_url: Some(server.uri()),
@@ -347,8 +345,6 @@ mod fal_video_model {
                 .iter()
                 .find(|request| request.method.as_str() == "POST")
                 .unwrap();
-            // The test server reports neither the user agent nor the headers
-            // the HTTP client adds on its own.
             let headers: serde_json::Map<String, Value> = post
                 .headers
                 .iter()
@@ -707,8 +703,7 @@ mod fal_video_model {
     }
 }
 
-// ── Status poll origins (#441; not upstream: no fetchStatus test checks them) ──
-
+// #441
 /// The `Key` credential is gated on the submit origin, so a `response_url` on
 /// another origin is polled without it. The mock server cannot show this: the
 /// SSRF guard rejects an untrusted loopback target before it connects. The

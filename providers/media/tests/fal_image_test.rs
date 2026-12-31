@@ -384,7 +384,6 @@ async fn should_rewrite_the_options_like_the_upstream_transform() {
     mock_fal(&server, fal_response(&server.uri())).await;
     let model = flux_schnell(&server.uri());
 
-    // "should convert camelCase provider options to snake_case for API"
     let result = model
         .do_generate(&with_fal(json!({
             "imageUrl": "https://example.com/image.png",
@@ -407,7 +406,6 @@ async fn should_rewrite_the_options_like_the_upstream_transform() {
     );
     assert!(result.warnings.is_empty(), "{:?}", result.warnings);
 
-    // "should accept deprecated snake_case provider options with warning"
     let result = model
         .do_generate(&with_fal(json!({
             "image_url": "https://example.com/image.png",
@@ -443,7 +441,6 @@ async fn should_rewrite_the_options_like_the_upstream_transform() {
         "{message}"
     );
 
-    // A null known key is not sent; a null unknown key is.
     model
         .do_generate(&with_fal(json!({ "guidanceScale": null, "extra": null })))
         .await
@@ -453,7 +450,6 @@ async fn should_rewrite_the_options_like_the_upstream_transform() {
         json!({ "prompt": PROMPT, "num_images": 1, "extra": null })
     );
 
-    // The snake_case value wins over its camelCase twin.
     model
         .do_generate(&with_fal(
             json!({ "guidanceScale": 7.5, "guidance_scale": 12 }),
@@ -574,7 +570,6 @@ async fn should_merge_the_nsfw_flags_into_the_image_metadata() {
         })
     );
 
-    // The other flag, without `has_nsfw_concepts`, and null metadata kept.
     let server = MockServer::start().await;
     mock_fal(
         &server,

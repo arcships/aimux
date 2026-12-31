@@ -266,6 +266,7 @@ fn jtype(ty: &Ty) -> String {
     java_type(ty, false)
 }
 
+/// Use `qualified` when a nested variant can have the same name as a payload or collection type.
 fn java_type(ty: &Ty, qualified: bool) -> String {
     match ty {
         Ty::Ref(n) if qualified => format!("ai.arcships.aimux.types.{}", name(n)),
@@ -330,6 +331,7 @@ fn field_type(f: &Field) -> String {
     }
 }
 
+/// `GenerateTextResult` exposes its computed getters as JavaBean properties for Kotlin.
 fn object(
     out: &mut String,
     n: &str,
@@ -449,7 +451,6 @@ fn object(
         }
     }
     if n == "GenerateTextResult" {
-        // Kotlin's DTOs use these same JavaBean properties.
         out.push_str(include_str!("text_result/java.inc"));
     }
     writeln!(out, "\n{i}public static final class Builder {{").unwrap();
@@ -498,7 +499,6 @@ fn wrapper(out: &mut String, n: &str, ty: &Ty, parent: Option<&str>) {
         || format!("public final class {n}"),
         |parent| format!("public static final class {n} extends {parent}"),
     );
-    // Nested branch names can shadow their payload types and java.util collections.
     let t = java_type(ty, parent.is_some());
     if parent.is_some() {
         out.push('\n');

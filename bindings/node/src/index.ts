@@ -54,14 +54,13 @@ function jsonData(_key: string, item: unknown): unknown {
   return item
 }
 
+/** Serialization errors retain the original exception in `cause` and its message in the payload. */
 function json(value: unknown): string {
   try {
     const serialized = JSON.stringify(value, jsonData)
     if (serialized === undefined) throw new TypeError('Parameters must be JSON data')
     return serialized
   } catch (error) {
-    // The payload carries the serializer's error as the native decoder does;
-    // `Error.cause` is that error itself, with its stack.
     const wire = new AimuxError({ kind: 'binding', code: 202, message: `params: ${String(error)}`, error: { name: 'InvalidWireJson', argument: 'params', message: String(error), cause: { message: String(error) } } })
     Object.defineProperty(wire, 'cause', { value: error, writable: true, configurable: true })
     throw wire
@@ -127,11 +126,11 @@ export class Client {
   async moa(params: unknown): Promise<LanguageModel> { return new LanguageModel(this, handleRef(await this.call('0', ops.OP_COMPOSITE_MOA, params), 'Language')) }
 }
 
-// Finalization is a fallback. Explicit close/flush remains the normal protocol.
 const finalizer = new FinalizationRegistry<{ client: Client; handle: string }>(held => {
-  try { held.client.raw.drop(held.handle) } catch { /* Env cleanup owns remaining resources. */ }
+  try { held.client.raw.drop(held.handle) } catch {}
 })
 
+/** Close resources explicitly. Finalization and environment cleanup release remaining handles. */
 export class Resource {
   readonly client: Client
   readonly kind: HandleKind

@@ -186,14 +186,12 @@ pub(super) fn authenticated(
         user: user_headers,
     };
     let credentials_auth = auth;
-    // `ai-sdk-anthropic-aws/<v>` after the helper's `ai-sdk-provider-utils/<v>`
-    // and before any signing, on the API-key and SigV4 paths alike
-    // (anthropic-aws-fetch.ts:42-46, :126-130); then the request is signed
-    // unless it carries `x-api-key`.
+    // The Anthropic AWS user agent follows provider-utils before signing
+    // (anthropic-aws-fetch.ts:42-46,126-130).
     let package = ANTHROPIC_AWS;
     let fetch: FetchFunction = std::sync::Arc::new(
         SigV4AuthFetch::new(
-            // aws4fetch, like anthropic-aws-fetch.ts:73-83.
+            // @ai-sdk/anthropic-aws@2.0.63 src/anthropic-aws-fetch.ts:73-83
             SigV4Fetch::new(
                 inner.clone(),
                 Resolvable::from_async_fn(move || {

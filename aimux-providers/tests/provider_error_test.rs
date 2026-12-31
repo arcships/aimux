@@ -45,8 +45,6 @@ fn provider_with(api_key: &str, base_url: impl Into<String>) -> OpenAIProvider {
     .expect("settings are valid")
 }
 
-// ── helpers ─────────────────────────────────────────────────────────────────
-
 /// The TS `TEST_PROMPT`: a single user text message "Hello".
 fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("Hello")]
@@ -73,11 +71,6 @@ async fn collect_stream(stream: aimux_provider::result::StreamResult) -> Vec<Str
     }
     parts
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// OpenAI — do_generate error mapping
-// (response-handler.test.ts status mapping + openai-error.test.ts structure)
-// ════════════════════════════════════════════════════════════════════════════
 
 mod openai_generate_errors {
     use super::*;
@@ -203,18 +196,12 @@ mod openai_generate_errors {
             .await;
 
         let result = model(&server).do_generate(&options()).await;
-        // The provider message is retained inside the ApiCall detail.
         assert!(
             matches!(result, Err(AiMuxError::ApiCall(ref e)) if e.status_code == Some(429) && e.message == nested),
             "expected ApiCall for OpenRouter 429, got {result:?}"
         );
     }
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// OpenAI — do_stream error scenarios
-// (openai-chat-language-model.test.ts doStream error cases)
-// ════════════════════════════════════════════════════════════════════════════
 
 mod openai_stream_errors {
     use super::*;
@@ -308,7 +295,6 @@ mod openai_stream_errors {
         let stream = model(&server).do_stream(&options()).await.unwrap();
         let parts = collect_stream(stream).await;
 
-        // The text delta must have been emitted before the error.
         let saw_text = parts.iter().any(|p| {
             matches!(p,
             StreamPart::TextDelta { delta, .. } if delta == "Hello")
@@ -399,12 +385,6 @@ mod openai_stream_errors {
         );
     }
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Anthropic — do_generate error mapping
-// (anthropic-language-model.test.ts 529 + response-handler status mapping +
-//  anthropic-error.test.ts structure)
-// ════════════════════════════════════════════════════════════════════════════
 
 mod anthropic_generate_errors {
     use super::*;
@@ -534,11 +514,6 @@ mod anthropic_generate_errors {
         );
     }
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Anthropic — do_stream error scenarios
-// (anthropic-language-model.test.ts doStream error cases)
-// ════════════════════════════════════════════════════════════════════════════
 
 mod anthropic_stream_errors {
     use super::*;

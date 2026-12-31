@@ -116,9 +116,12 @@ fn default_providers_serve_packages_and_registry_rows_through_one_registry() {
     let model = registry.language_model("abacus:some/model:v1").unwrap();
     assert_eq!(model.provider(), "abacus.chat");
     assert_eq!(model.model_id(), "some/model:v1");
-    // A vendor package wins over the registry row of the same name.
     let model = registry.language_model("groq:m").unwrap();
-    assert_eq!(model.provider(), "groq.chat");
+    assert_eq!(
+        model.provider(),
+        "groq.chat",
+        "The vendor package takes precedence over a registry entry with the same ID"
+    );
 
     let error = registry.language_model("nope:m").err().unwrap();
     assert!(

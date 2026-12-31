@@ -112,6 +112,9 @@ impl ImageModel for BlackForestLabsImageModel {
         Some(1)
     }
 
+    /// Poll and download retries never resubmit the generation. Both requests
+    /// send provider headers only to the API origin or to HTTPS URLs on `bfl.ai`
+    /// and its subdomains.
     async fn do_generate(&self, options: &ImageCallOptions) -> Result<ImageResult, AiMuxError> {
         let mut warnings: Vec<Warning> = Vec::new();
 
@@ -138,7 +141,6 @@ impl ImageModel for BlackForestLabsImageModel {
             .map(|s| (s.width().to_string(), s.height().to_string()))
             .unwrap_or((String::new(), String::new()));
 
-        // Build input images
         let input_images: Vec<String> = if let Some(ref files) = options.files {
             files
                 .iter()
@@ -185,7 +187,6 @@ impl ImageModel for BlackForestLabsImageModel {
         if let Some(ref ar) = final_aspect_ratio {
             body.insert("aspect_ratio".into(), json!(ar));
         }
-        // width/height from provider options or size
         let width = bfl_opts.and_then(|o| o.get("width")).cloned().or_else(|| {
             if options.size.is_some() {
                 Some(json!(width_str))
@@ -207,7 +208,6 @@ impl ImageModel for BlackForestLabsImageModel {
             body.insert("height".into(), h);
         }
 
-        // Forward BFL provider options
         if let Some(bfl) = bfl_opts {
             let map: &[(&str, &str)] = &[
                 ("steps", "steps"),
@@ -242,8 +242,6 @@ impl ImageModel for BlackForestLabsImageModel {
 
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
 
-        // Submit. This is the only request that creates a generation: nothing
-        // below sends it again.
         let resp = aimux_provider_utils::post_json_to_api(
             exchange
                 .request(exchange.url(&format!("/{}", self.model_id)), options)
@@ -286,11 +284,8 @@ impl ImageModel for BlackForestLabsImageModel {
         }
         let poll_url = poll_url_with_id.to_string();
 
-        // AI SDK gates headers per URL via isTrustedUrl; response-supplied
-        // targets outside the BFL allowlist get none.
         let gated_request = |url: &str| -> HttpRequest {
             let mut request = exchange.request(url.to_string(), options);
-            // Headers are gated per URL here, not by the credentialed origin.
             request.credentialed_origin = None;
             if !bfl_trusted_url(url, exchange.base_url()) {
                 request.headers = Vec::new();
@@ -300,9 +295,6 @@ impl ImageModel for BlackForestLabsImageModel {
             request
         };
 
-        // Poll for the result. AI SDK polls polling_url with validateUrl: true
-        // and gates the headers itself via isTrustedUrl (base_url origin or
-        // HTTPS *.bfl.ai).
         let ready = poll_until(
             &format!("blackForestLabs task {request_id}"),
             options.abort_signal.as_ref(),
@@ -360,9 +352,6 @@ impl ImageModel for BlackForestLabsImageModel {
         let result_end_time = ready.end_time;
         let result_duration = ready.duration;
 
-        // Download image; result.sample is a URL from the poll response body.
-        // AI SDK sends its headers to trusted BFL hosts on the download too,
-        // gated by the same allowlist.
         let ir = retry_download(options.abort_signal.as_ref(), poll_interval, || {
             aimux_provider_utils::get_from_api(
                 gated_request(&image_url),
@@ -374,7 +363,6 @@ impl ImageModel for BlackForestLabsImageModel {
         let image_bytes = ir.value.to_vec();
         let download_headers: HashMap<String, String> = HashMap::new();
 
-        // Build provider metadata
         let mut metadata = aimux_provider::shared::NamespaceMap::new();
         let mut bfl_meta = Map::new();
         let mut img_meta = Map::new();

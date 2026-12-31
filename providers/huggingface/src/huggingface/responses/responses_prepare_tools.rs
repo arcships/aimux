@@ -10,6 +10,7 @@ use aimux_provider::types::Warning;
 ///
 /// Returns `(tools, tool_choice, warnings)`. Only function tools are supported;
 /// provider-defined tools produce a warning.
+/// An explicit `LanguageModelV4ToolChoice::None` omits `tool_choice`.
 #[must_use]
 pub fn prepare_responses_tools(
     tools: &Option<Vec<Tool>>,
@@ -54,7 +55,7 @@ pub(super) fn prepare_responses_tools_slice(
     let mapped_tool_choice = match tool_choice {
         Some(LanguageModelV4ToolChoice::Auto) => Some(json!("auto")),
         Some(LanguageModelV4ToolChoice::Required) => Some(json!("required")),
-        None | Some(LanguageModelV4ToolChoice::None) => None, // not supported, ignore
+        None | Some(LanguageModelV4ToolChoice::None) => None,
         Some(LanguageModelV4ToolChoice::Tool { tool_name }) => Some(json!({
             "type": "function",
             "function": { "name": tool_name }

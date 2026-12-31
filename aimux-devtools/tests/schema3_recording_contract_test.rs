@@ -148,7 +148,6 @@ fn load_value(value: &Value) -> Result<ReplaySet, ReplayError> {
 #[test]
 fn non_schema3_recordings_return_unsupported_recording_schema_before_field_validation() {
     assert_eq!(RECORDING_SCHEMA, 3);
-    // Inline Schema 2 recording (replaces deleted master_*_recordings.jsonl fixtures).
     let schema2_line = r#"{"schema":2,"call_id":"legacy-call","recorded_at":"2026-10-13T00:00:00Z","input":{"prompt":[],"options":{}},"provider":{"provider":"openai","model_id":"gpt-4o"},"exchanges":[],"outcome":{"status":"success"},"complete":true,"transport_closed":true}"#;
     let err = ReplaySet::load(schema2_line, ReplayLimits::default()).unwrap_err();
     assert!(matches!(
@@ -172,7 +171,6 @@ fn strict_schema3_validation_rejects_unknown_fields_bad_base64_and_broken_invari
     let base = serde_json::to_value(valid_schema3_recording("c1", "hello")).unwrap();
     assert!(load_value(&base).is_ok());
 
-    // Unknown top-level field & snake_case alias rejected.
     let mut unknown = base.clone();
     unknown["extraField"] = json!(true);
     assert!(matches!(
@@ -187,7 +185,6 @@ fn strict_schema3_validation_rejects_unknown_fields_bad_base64_and_broken_invari
         Err(ReplayError::InvalidFixture { line: 1, .. })
     ));
 
-    // Empty callId and duplicate callId rejected.
     let mut empty_id = base.clone();
     empty_id["callId"] = json!("");
     assert!(matches!(
@@ -200,7 +197,6 @@ fn strict_schema3_validation_rejects_unknown_fields_bad_base64_and_broken_invari
         Err(ReplayError::InvalidFixture { line: 2, .. })
     ));
 
-    // Invalid strict base64 (missing padding / invalid chars) rejected.
     let mut bad_b64 = base.clone();
     bad_b64["exchanges"][0]["request"]["body"] = json!({"type": "captured", "value": "abc"});
     assert!(matches!(
@@ -208,7 +204,6 @@ fn strict_schema3_validation_rejects_unknown_fields_bad_base64_and_broken_invari
         Err(ReplayError::InvalidFixture { line: 1, .. })
     ));
 
-    // Duplicate (seq, attempt), dangling parent, cyclic parent rejected.
     let mut dup_mc = base.clone();
     dup_mc["modelCalls"]
         .as_array_mut()
@@ -236,7 +231,6 @@ fn strict_schema3_validation_rejects_unknown_fields_bad_base64_and_broken_invari
         Err(ReplayError::InvalidFixture { .. })
     ));
 
-    // Bad exchangeId and non-monotonic exchangeIndex rejected.
     let mut bad_ex_id = base.clone();
     bad_ex_id["exchanges"][0]["exchangeId"] = json!("0.1.2");
     assert!(matches!(
@@ -244,7 +238,6 @@ fn strict_schema3_validation_rejects_unknown_fields_bad_base64_and_broken_invari
         Err(ReplayError::InvalidFixture { .. })
     ));
 
-    // Timestamp ordering violations rejected.
     let mut bad_ts = base.clone();
     bad_ts["exchanges"][0]["timing"]["responseHeadOffsetUs"] = json!(2000);
     assert!(matches!(
@@ -252,7 +245,6 @@ fn strict_schema3_validation_rejects_unknown_fields_bad_base64_and_broken_invari
         Err(ReplayError::InvalidFixture { .. })
     ));
 
-    // complete: true requires transportClosed: true and terminal on every exchange.
     let mut open_complete = base.clone();
     open_complete["transportClosed"] = json!(false);
     assert!(matches!(
@@ -260,7 +252,6 @@ fn strict_schema3_validation_rejects_unknown_fields_bad_base64_and_broken_invari
         Err(ReplayError::InvalidFixture { .. })
     ));
 
-    // complete: false MAY have unfinished exchange (no terminal / terminalOffsetUs).
     let mut unfinished = base.clone();
     unfinished["complete"] = json!(false);
     unfinished["exchanges"][0]
@@ -279,7 +270,6 @@ fn strict_schema3_validation_rejects_unknown_fields_bad_base64_and_broken_invari
     assert!(!rep.mock);
     assert!(rep.reasons.iter().any(|r| r == "unfinished:0.1.1"));
 
-    // complete: true with OutcomeStatus::Incomplete is valid and mock-replayable.
     let mut incomplete_status = base.clone();
     incomplete_status["outcome"]["status"] = json!("incomplete");
     let set = load_value(&incomplete_status).unwrap();
@@ -287,9 +277,11 @@ fn strict_schema3_validation_rejects_unknown_fields_bad_base64_and_broken_invari
         .get("c1")
         .unwrap()
         .replayability(baseline_exchange_policy);
-    assert!(rep.mock);
+    assert!(
+        rep.mock,
+        "a fully recorded exchange can replay even when the operation outcome is incomplete"
+    );
 
-    // No-response terminated exchange MUST be terminal: error (not eof / abandoned).
     let mut no_resp_abandoned = base.clone();
     no_resp_abandoned["exchanges"][0]
         .as_object_mut()
@@ -308,7 +300,6 @@ fn strict_schema3_validation_rejects_unknown_fields_bad_base64_and_broken_invari
     no_resp_abandoned["exchanges"][0]["terminal"] = json!({"type": "error", "kind": "aborted"});
     assert!(load_value(&no_resp_abandoned).is_ok());
 
-    // Invalid not-applicable placements rejected.
     let mut na_input = base.clone();
     na_input["input"] = json!({"type": "not-applicable"});
     assert!(matches!(
@@ -330,7 +321,6 @@ fn strict_schema3_validation_rejects_unknown_fields_bad_base64_and_broken_invari
         Err(ReplayError::InvalidFixture { .. })
     ));
 
-    // Line / total resource limits return ReplayResourceLimit.
     let limits = ReplayLimits {
         max_line_bytes: 32,
         max_total_bytes: 1024,
@@ -344,12 +334,10 @@ fn strict_schema3_validation_rejects_unknown_fields_bad_base64_and_broken_invari
 #[test]
 fn replayability_recomputes_ignoring_file_values_and_distinguishes_exact_vs_sequential() {
     let mut rec = valid_schema3_recording("c-exact", "hello");
-    // Add an unregistered header (value: None) and an auth header (value: None).
     rec.exchanges[0].request.headers.push(RecordedHeader {
         name: "x-trace".to_owned(),
         value: None,
     });
-    // Spoof file replayability to claim everything is fine.
     rec.replayability = Replayability {
         mock: true,
         live: true,
@@ -368,7 +356,6 @@ fn replayability_recomputes_ignoring_file_values_and_distinguishes_exact_vs_sequ
     );
     assert!(!rep.reasons.iter().any(|r| r.contains("authorization")));
 
-    // Forbidding input blocks live and adds operation:input:*, but leaves mock true.
     rec.input = Captured::Forbidden {
         reason: ForbiddenReason::SensitiveField,
     };
@@ -397,14 +384,13 @@ fn replay_set_select_supports_score_and_prefix_with_deterministic_tie_break() {
         .join("\n");
     let set = ReplaySet::load(&jsonl, ReplayLimits::default()).unwrap();
 
-    // Tie between a-call and b-call picks lexicographically smallest callId.
     let q_exact = vec![LanguageModelMessage::user_text("hello world")];
     assert_eq!(
         set.select(&q_exact, Similarity::Score).unwrap().call_id,
-        "a-call"
+        "a-call",
+        "equal scores select the lexicographically first call ID"
     );
 
-    // Prefix match: query extends recorded prompt.
     let q_extended = vec![
         LanguageModelMessage::user_text("hello"),
         LanguageModelMessage::user_text("follow-up"),
@@ -414,7 +400,6 @@ fn replay_set_select_supports_score_and_prefix_with_deterministic_tie_break() {
         "c-short"
     );
 
-    // Unrelated query returns ReplayMiss.
     let q_other = vec![LanguageModelMessage::user_text("zzzzz")];
     assert!(matches!(
         set.select(&q_other, Similarity::Score),
@@ -447,7 +432,6 @@ impl Fetch for ChunkedFetch {
 
 #[tokio::test]
 async fn sse_chunk_boundary_canary_and_metadata_policy_never_leak_secrets() {
-    // Split a sensitive JSON key across SSE chunk boundaries.
     let sse_chunks = vec![
         Bytes::from_static(b": keepalive comment\nevent: message\nid: 1\nretry: 1000\n\n"),
         Bytes::from_static(b"data: {\"delta\":\"hi\",\"api_"),
@@ -550,11 +534,8 @@ async fn sse_chunk_boundary_canary_and_metadata_policy_never_leak_secrets() {
             reason: ForbiddenReason::SensitiveField
         }
     );
-    // Strict reader accepts the emitted recording verbatim.
     ReplaySet::load(&serialized, ReplayLimits::default()).unwrap();
 
-    // Metadata policy produces complete recording with capture-policy reasons
-    // and preserves not-applicable on empty request body.
     let meta_recorder = Arc::new(RingRecorder::with_options(
         16,
         CapturePolicy::Metadata,
@@ -694,7 +675,6 @@ fn oversized_recording_line_downgrades_to_size_limit_and_remains_readable() {
     let _ = std::fs::remove_dir_all(&dir);
     let recorder = JsonlRecorder::try_new(&dir).unwrap();
 
-    // Prompt larger than RECORDING_LINE_LIMIT (8 MiB) triggers line-limit fallback.
     let huge = "a".repeat(RECORDING_LINE_LIMIT + 1024);
     recorder.record_input(
         "call-huge",
@@ -1016,7 +996,6 @@ async fn terminal_classification_implements_rfc_0051_matrix() {
         exchange_index: 1,
     };
 
-    // 1. Reader accepts completed{by: eof|protocol-marker|redirect} and rejects completed without response.
     for by in ["eof", "protocol-marker", "redirect"] {
         let mut v = serde_json::to_value(valid_schema3_recording("c-term", "hi")).unwrap();
         v["exchanges"][0]["terminal"] = serde_json::json!({ "type": "completed", "by": by });
@@ -1036,7 +1015,6 @@ async fn terminal_classification_implements_rfc_0051_matrix() {
         Err(ReplayError::InvalidFixture { .. })
     ));
 
-    // 2. Protocol-marker completion works across providers and under CapturePolicy::Metadata.
     let marker_streams = [
         ("done", "data: {\"delta\":\"hi\"}\n\ndata: [DONE]\n\n"),
         ("anthropic", "data: {\"type\":\"message_stop\"}\n\n"),
@@ -1112,7 +1090,7 @@ async fn terminal_classification_implements_rfc_0051_matrix() {
         );
     }
 
-    // 3. Synthetic pre-response Eof normalizes to Error { kind: Other } (RFC-0051 §7.1 note).
+    // RFC-0051 §7.1
     let recorder = Arc::new(RingRecorder::new());
     let obs = RecorderFetchObserver::new(recorder.clone());
     let meta = make_meta("call-pre-eof");

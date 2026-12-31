@@ -68,8 +68,6 @@ mod amazon_bedrock_failed_response_handler {
     }
 }
 
-// ── Older ports (previously `tests/bedrock_upstream_e2e_test.rs`) ──
-
 mod bedrock_upstream_e2e {
     use crate::bedrock::tests::upstream_e2e_support::*;
     use aimux_provider::AiMuxError;

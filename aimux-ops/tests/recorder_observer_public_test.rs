@@ -39,7 +39,10 @@ use tokio::net::{TcpListener, TcpStream};
 
 #[derive(Deserialize)]
 struct Reply {
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "Deserialization requires ok even when only the exchange is inspected"
+    )]
     ok: bool,
 }
 
@@ -187,7 +190,6 @@ struct MockModel {
     base_url: String,
 }
 
-// Spell out the trait's boxed future to avoid an async-trait dependency here.
 impl LanguageModel for MockModel {
     fn provider(&self) -> &str {
         "mock"
@@ -290,8 +292,6 @@ async fn for_call_records_only_its_call_id() {
 
     let (recorder, directory) = recorder("for-call");
 
-    // The scope is call-b, but this observer only accepts call-a: the request
-    // must not be recorded under call-b (or anywhere else).
     let wrong: Arc<dyn FetchObserver> =
         Arc::new(RecorderFetchObserver::for_call("call-a", recorder.clone()));
     DiagnosticScope::scope(
@@ -622,8 +622,6 @@ async fn scope_over_do_stream_records_one_complete_streaming_call() {
 
     recorder.record_input(call_id, &options, model.provider(), model.model_id());
 
-    // The scope wraps the future that starts the exchange; the response body
-    // is consumed afterwards, outside the scope.
     let mut stream = DiagnosticScope::scope(Some(scope), model.do_stream(&options))
         .await
         .unwrap()
@@ -648,7 +646,10 @@ async fn scope_over_do_stream_records_one_complete_streaming_call() {
     let recordings = read_recordings(&directory, 1);
     let recorded = &recordings[0];
     assert_eq!(recorded.call_id, call_id);
-    assert!(recorded.complete);
+    assert!(
+        recorded.complete,
+        "The recorder must capture the response body after the request scope ends"
+    );
     assert!(recorded.transport_closed);
     assert_eq!(recorded.input.as_captured().unwrap().prompt.len(), 1);
     assert_eq!(recorded.outcome.status, OutcomeStatus::Success);
@@ -692,8 +693,6 @@ async fn scope_stream_records_a_request_started_while_the_stream_is_polled() {
         base_url: server.uri.clone(),
     };
 
-    // Without scope_stream the request starts during a poll, outside the
-    // scope: the observer is not active, so the exchange is not recorded.
     let unwrapped = "call-poll-unwrapped";
     let observer: Arc<dyn FetchObserver> =
         Arc::new(RecorderFetchObserver::for_call(unwrapped, recorder.clone()));
@@ -712,8 +711,6 @@ async fn scope_stream_records_a_request_started_while_the_stream_is_polled() {
     recorder.record_transport_closed(unwrapped);
     recorder.flush();
 
-    // With scope_stream every poll runs under the scope, so the request and
-    // the whole response body are observed.
     let wrapped = "call-poll-wrapped";
     let observer: Arc<dyn FetchObserver> =
         Arc::new(RecorderFetchObserver::for_call(wrapped, recorder.clone()));
@@ -744,7 +741,11 @@ async fn scope_stream_records_a_request_started_while_the_stream_is_polled() {
     assert!(recorded.complete);
     assert!(recorded.transport_closed);
     assert_eq!(recorded.outcome.status, OutcomeStatus::Success);
-    assert_eq!(recorded.exchanges.len(), 1);
+    assert_eq!(
+        recorded.exchanges.len(),
+        1,
+        "The request starts during polling and requires the stream scope"
+    );
     assert!(matches!(
         recorded.exchanges[0].terminal,
         Some(ExchangeTerminal::Completed {

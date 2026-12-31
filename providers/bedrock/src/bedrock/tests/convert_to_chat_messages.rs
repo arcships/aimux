@@ -311,9 +311,6 @@ mod user_messages {
         );
     }
 
-    // Not an upstream case: `sanitizeDocumentName` cuts at the first dot
-    // (provider-utils `stripFileExtension`), so a multi-dot filename loses
-    // every extension segment.
     #[test]
     fn strips_every_extension_segment_of_a_multi_dot_filename() {
         let result = convert(json!([{
@@ -328,8 +325,8 @@ mod user_messages {
         .unwrap();
 
         assert_eq!(
-            result["messages"][0]["content"][0]["document"]["name"],
-            "report"
+            result["messages"][0]["content"][0]["document"]["name"], "report",
+            "stripFileExtension removes everything from the first dot"
         );
     }
 
@@ -1747,7 +1744,6 @@ mod assistant_messages {
                 "type": "tool-call",
                 "toolCallId": "call-1",
                 "toolName": "cityAttractions",
-                // malformed JSON the model produced, kept as a raw string
                 "input": "{ \"city\": \"San Francisco\", }",
             }],
         }]))
@@ -2486,7 +2482,6 @@ mod top_level_only_media_type_resolution {
     /// upstream: @ai-sdk/amazon-bedrock src/convert-to-amazon-bedrock-chat-messages.test.ts › top-level-only mediaType resolution › should throw UnsupportedFunctionalityError when top-level-only bytes cannot be detected
     #[test]
     fn should_throw_unsupported_functionality_error_when_top_level_only_bytes_cannot_be_detected() {
-        // base64 of `[0x00, 0x01, 0x02]`.
         let error = convert(single_file(
             json!({ "type": "data", "data": "AAEC" }),
             "image",
@@ -2503,15 +2498,6 @@ mod top_level_only_media_type_resolution {
     }
 }
 
-// ── Older ports (previously `tests/bedrock_convert_test.rs`) ──
-//
-// Pure-function tests for the Amazon Bedrock provider's conversion layer.
-//
-// Translated from the TS test files:
-// - `convert-to-amazon-bedrock-chat-messages.test.ts` (64 cases)
-// - `amazon-bedrock-prepare-tools.test.ts` (23 cases incl. `it.each`)
-// - `convert-amazon-bedrock-usage.test.ts` (9 cases)
-
 mod bedrock_convert {
     use aimux_provider::language_model_message::{
         AssistantPart, FilePart, LanguageModelMessage, ReasoningPart, TextPart, ToolCallPart,
@@ -2521,8 +2507,6 @@ mod bedrock_convert {
     use serde_json::{Value, json};
 
     use crate::bedrock::convert_to_chat_messages::convert_prompt_to_bedrock;
-
-    // ── prompt builders ─────────────────────────────────────────────────────────
 
     fn user(content: Vec<UserPart>) -> LanguageModelMessage {
         LanguageModelMessage::User {
@@ -2624,12 +2608,6 @@ mod bedrock_convert {
             provider_options: None,
         })
     }
-
-    // ════════════════════════════════════════════════════════════════════════════
-    // convert-to-amazon-bedrock-chat-messages
-    // ════════════════════════════════════════════════════════════════════════════
-
-    // ── system messages ─────────────────────────────────────────────────────────
 
     mod system_messages {
         use super::*;
@@ -2932,8 +2910,6 @@ mod bedrock_convert {
         }
     }
 
-    // ── user messages ───────────────────────────────────────────────────────────
-
     /// partial: `should convert messages with document parts`; full port in src/bedrock/tests/convert_to_chat_messages.rs.
     #[test]
     fn user_convert_document_parts() {
@@ -2985,8 +2961,6 @@ mod bedrock_convert {
             json!({ "document": { "format": "pdf", "name": "custom-filename", "source": { "bytes": "AAECAw==" } } })
         );
     }
-
-    // ── assistant messages ──────────────────────────────────────────────────────
 
     /// partial: `should remove trailing whitespace from last assistant message when there is no further user message`; full port in src/bedrock/tests/convert_to_chat_messages.rs.
     #[test]
@@ -3370,8 +3344,6 @@ mod bedrock_convert {
         );
     }
 
-    // ── tool messages ───────────────────────────────────────────────────────────
-
     /// partial: `should convert tool result with content array containing image`; full port in src/bedrock/tests/convert_to_chat_messages.rs.
     #[test]
     fn tool_result_content_image() {
@@ -3434,10 +3406,6 @@ mod bedrock_convert {
         );
     }
 
-    // NOT PORTED (TS: "should throw error for unsupported image format in tool result
-    // content" and "should throw error for unsupported mime type in tool result
-    // file content").
-
     /// partial: `should fallback to stringified result when content is undefined`; full port in src/bedrock/tests/convert_to_chat_messages.rs.
     /// (json output)
     #[test]
@@ -3461,10 +3429,6 @@ mod bedrock_convert {
             })
         );
     }
-
-    // ── citations ───────────────────────────────────────────────────────────────
-
-    // ── additional file format tests ────────────────────────────────────────────
 
     /// partial: `should handle xlsx files correctly`; full port in src/bedrock/tests/convert_to_chat_messages.rs.
     #[test]
@@ -3498,8 +3462,6 @@ mod bedrock_convert {
             json!({ "document": { "format": "docx", "name": "document-1", "source": { "bytes": "base64data" } } })
         );
     }
-
-    // ── Mistral tool call ID normalization ──────────────────────────────────────
 
     /// partial: `should not normalize tool call IDs when isMistral is false`; full port in src/bedrock/tests/convert_to_chat_messages.rs.
     #[test]
@@ -3537,8 +3499,6 @@ mod bedrock_convert {
         );
     }
 
-    // ── top-level-only mediaType resolution ─────────────────────────────────────
-
     /// partial: `should route to document slot for non-image top-level type via getTopLevelMediaType`; full port in src/bedrock/tests/convert_to_chat_messages.rs.
     #[test]
     fn media_type_route_to_document_text_plain() {
@@ -3555,17 +3515,6 @@ mod bedrock_convert {
         );
     }
 }
-
-// ── Older ports (previously `tests/bedrock_remaining_test.rs`) ──
-//
-// Remaining Amazon Bedrock upstream tests, restored from the tool-types branch.
-//
-// Pinned translation sources (`amazon-bedrock/src/`):
-// - `normalize-tool-call-id.test.ts`
-// - `convert-amazon-bedrock-usage.test.ts` (raw echo)
-// - `amazon-bedrock-provider.test.ts` (factory/auth variants)
-// - `convert-to-amazon-bedrock-chat-messages.test.ts` (Mistral IDs)
-// - `amazon-bedrock-chat-language-model.test.ts` (request/response cases)
 
 mod bedrock_remaining {
     use crate::bedrock::tests::remaining_support::*;

@@ -171,9 +171,7 @@ async fn generate_fans_out_and_aggregates() {
     let moa = MoaModel::new(refs, agg, MoaConfig::default());
 
     let r = moa.do_generate(&opts_with_prompt()).await.unwrap();
-    // Aggregator text wins as the content.
     assert_eq!(extract_text(&r.content), "aggregated answer");
-    // usage = references(10 + 20) + aggregator(5) = 35 on each side.
     assert_eq!(r.usage.input_tokens.total, Some(35));
     assert_eq!(r.usage.output_tokens.total, Some(35));
 }
@@ -186,7 +184,6 @@ async fn best_effort_drops_failed_reference_and_warns() {
 
     let r = moa.do_generate(&opts_with_prompt()).await.unwrap();
     assert_eq!(extract_text(&r.content), "final");
-    // Failed reference still contributed its (zero) usage; only ref-a (10) + agg (1).
     assert_eq!(r.usage.input_tokens.total, Some(11));
     assert!(r.warnings.iter().any(|w| matches!(
         w,
@@ -221,7 +218,6 @@ async fn all_references_fail_is_error() {
 
 #[tokio::test]
 async fn no_references_degrades_to_aggregator() {
-    // With 0 references, aggregator runs the original prompt directly.
     let agg = mk("aggregator", "solo answer", false, 3);
     let moa = MoaModel::new(vec![], agg, MoaConfig::default());
     let r = moa.do_generate(&opts_with_prompt()).await.unwrap();
@@ -250,7 +246,6 @@ async fn stream_runs_references_then_streams_aggregator() {
     }
     assert!(saw_start);
     assert_eq!(text, "streamed");
-    // references(7 + 8) + aggregator(2) = 17 on each side.
     assert_eq!(finish_usage.unwrap().input_tokens.total, Some(17));
 }
 
@@ -307,7 +302,6 @@ async fn stream_best_effort_emits_drop_warning_in_start() {
 
     let result = moa.do_stream(&opts_with_prompt()).await.unwrap();
     let mut s = result.stream;
-    // First item is our StreamStart, which should carry the drop warning.
     match s.next().await.unwrap().unwrap() {
         StreamPart::StreamStart { warnings } => {
             assert!(warnings
@@ -320,7 +314,6 @@ async fn stream_best_effort_emits_drop_warning_in_start() {
 
 #[tokio::test]
 async fn strip_reference_tools_default_clears_tools() {
-    // Verify the helper clears tools/tool_choice when configured (default).
     let agg = mk("agg", "x", false, 0);
     let moa = MoaModel::new(vec![], agg, MoaConfig::default());
     let opts = CallOptions {
@@ -332,19 +325,14 @@ async fn strip_reference_tools_default_clears_tools() {
     let ref_opts = moa.reference_options(&opts);
     assert!(ref_opts.tools.is_none());
     assert_eq!(ref_opts.tool_choice, None);
-    // The original options are untouched (clone, not mutate).
     assert_eq!(opts.tool_choice, Some(LanguageModelV4ToolChoice::Required));
 }
 
 #[tokio::test]
 async fn no_references_does_not_inject_empty_heading() {
-    // S4 regression guard: with 0 references the aggregator prompt is the
-    // original prompt verbatim — no "# Reference model responses" heading.
     let prompt = vec![LanguageModelMessage::user_text("hello")];
     let built = build_aggregator_prompt(&prompt, None, &[]);
-    // Still just the single original message; nothing appended.
     assert_eq!(built.len(), 1);
-    // Heading must NOT appear.
     let LanguageModelMessage::User { content, .. } = &built[0] else {
         panic!("expected the original user message");
     };
@@ -377,9 +365,7 @@ impl LanguageModel for MidStreamErrorAggregator {
                 delta: "partial".into(),
                 provider_metadata: None,
             }),
-            // A transport error mid-stream.
             Err(AiMuxError::other("aggregator transport blew up")),
-            // A misbehaving aggregator that keeps going after the Err.
             Ok(StreamPart::TextDelta {
                 id: "t2".into(),
                 delta: "should-not-see".into(),
@@ -396,8 +382,6 @@ impl LanguageModel for MidStreamErrorAggregator {
 
 #[tokio::test]
 async fn stream_relays_aggregator_transport_error_and_stops() {
-    // N3 regression guard: a mid-stream transport Err from the aggregator
-    // is relayed and the stream terminates — no subsequent parts forwarded.
     let refs = vec![mk("ref-a", "A", false, 5)];
     let agg = Arc::new(MidStreamErrorAggregator);
     let moa = MoaModel::new(refs, agg, MoaConfig::default());
@@ -528,9 +512,6 @@ fn mk_full(
 
 #[tokio::test]
 async fn generate_accumulates_per_field_usage() {
-    // G4: add_usage must sum cache_read/cache_write/text/reasoning, not
-    // just total. ref-a: cache_read=5,cache_write=2,text=3,reasoning=1;
-    // ref-b: cache_read=7,cache_write=4,text=6,reasoning=2; agg totals=1.
     let refs = vec![
         mk_full("ref-a", "A", 10, 5, 2, 3, 1),
         mk_full("ref-b", "B", 20, 7, 4, 6, 2),
@@ -538,17 +519,14 @@ async fn generate_accumulates_per_field_usage() {
     let agg = mk_full("aggregator", "out", 1, 0, 0, 1, 0);
     let moa = MoaModel::new(refs, agg, MoaConfig::default());
     let r = moa.do_generate(&opts_with_prompt()).await.unwrap();
-    // input: cache_read 5+7+0=12, cache_write 2+4+0=6
     assert_eq!(r.usage.input_tokens.cache_read, Some(12));
     assert_eq!(r.usage.input_tokens.cache_write, Some(6));
-    // output: text 3+6+1=10, reasoning 1+2+0=3
     assert_eq!(r.usage.output_tokens.text, Some(10));
     assert_eq!(r.usage.output_tokens.reasoning, Some(3));
 }
 
 #[tokio::test]
 async fn strip_reference_tools_false_preserves_tools() {
-    // G5: strip_reference_tools=false keeps tools/tool_choice on references.
     let agg = mk("agg", "x", false, 0);
     let moa = MoaModel::new(
         vec![],
@@ -574,8 +552,6 @@ async fn strip_reference_tools_false_preserves_tools() {
 
 #[tokio::test]
 async fn aggregator_failure_on_generate_propagates() {
-    // G11: if the aggregator's do_generate fails, the error surfaces
-    // (references already ran successfully).
     let refs = vec![mk("ref-a", "A", false, 5)];
     let agg = mk("aggregator", "out", true, 1);
     let moa = MoaModel::new(refs, agg, MoaConfig::default());
@@ -639,8 +615,6 @@ impl LanguageModel for RichStreamAggregator {
 
 #[tokio::test]
 async fn stream_forwards_non_text_parts() {
-    // G10: ToolCall/Source deltas from the aggregator must pass through
-    // (not just TextDelta).
     let refs = vec![mk("ref-a", "A", false, 5)];
     let agg = Arc::new(RichStreamAggregator);
     let moa = MoaModel::new(refs, agg, MoaConfig::default());
@@ -668,10 +642,7 @@ async fn stream_forwards_non_text_parts() {
 
 #[tokio::test]
 async fn nested_router_as_moa_reference() {
-    // G8: composability — a RouterModel can be used as a MoaModel reference
-    // (both are Arc<dyn LanguageModel>). RFC-0022 §6.2 explicitly says this
-    // is supported and "needs testing". The router's fallback should run
-    // inside the MoA fanout, and its output feeds the aggregator.
+    // RFC-0022 §6.2
     let router = crate::router::RouterModel::new(
         vec![
             mk("router-primary", "router picked primary", true, 0),
@@ -687,8 +658,10 @@ async fn nested_router_as_moa_reference() {
     let moa = MoaModel::new(vec![router_child, plain_ref], agg, MoaConfig::default());
 
     let r = moa.do_generate(&opts_with_prompt()).await.unwrap();
-    // Aggregator output wins as content.
     assert_eq!(extract_text(&r.content), "aggregated");
-    // Usage: router(fell back to backup=4) + plain_ref(3) + aggregator(1) = 8.
-    assert_eq!(r.usage.input_tokens.total, Some(8));
+    assert_eq!(
+        r.usage.input_tokens.total,
+        Some(8),
+        "usage includes the router fallback, the other reference and the aggregator"
+    );
 }

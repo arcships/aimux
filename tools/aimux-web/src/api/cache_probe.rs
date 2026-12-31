@@ -50,6 +50,8 @@ const PROBE_SESSION: &str = "cache-probe";
 
 /// `POST /api/cache-probe` — run a cache probe and return per-round results,
 /// aggregated stats and the raw trace records.
+/// Dry runs require no API key. Statistics include only this run and use the provider ID
+/// reported by the model.
 pub async fn run(State(state): State<AppState>, Json(req): Json<ProbeRequest>) -> Response {
     match run_inner(state, req).await {
         Ok(resp) => resp,
@@ -62,7 +64,6 @@ async fn run_inner(state: AppState, req: ProbeRequest) -> Result<Response, AiMux
         return Err(AiMuxError::invalid_argument("max_requests must be >= 1"));
     }
 
-    // Dry-run must not require an API key — it only reports the plan.
     if req.dry_run {
         return Ok(Json(json!({
             "dry_run": true,
@@ -85,8 +86,6 @@ async fn run_inner(state: AppState, req: ProbeRequest) -> Result<Response, AiMux
     let model =
         model_builder::build_model(&req.provider, key, &req.model, req.base_url.as_deref())?;
 
-    // Fresh sink per probe run (like the CLI): a shared ring would let prior
-    // runs' history pollute round-1 lookups.
     let sink = Arc::new(WebTraceSink::new());
     let mw = state.devtools.trace_middleware(TraceOptions {
         store: sink.clone(),
@@ -146,8 +145,6 @@ async fn run_inner(state: AppState, req: ProbeRequest) -> Result<Response, AiMux
         }
     }
 
-    // Traces carry the model's own provider string (`openai.chat`, `groq`, ...),
-    // which is not the name the request used.
     let stats = sink.inner().aggregate(&TraceFilter {
         provider: Some(model.provider().to_string()),
         model: None,

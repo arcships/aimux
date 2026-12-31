@@ -20,8 +20,6 @@ use aimux_provider_utils::test_support::mock_fetch::{Canned, MockFetch};
 /// The TS `createModel()` default model id.
 const DEFAULT_MODEL_ID: &str = "grok-4-fast-non-reasoning";
 
-// ── helpers ─────────────────────────────────────────────────────────────────
-
 /// The TS `TEST_PROMPT`: one user text message "hello".
 fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("hello")]
@@ -160,8 +158,6 @@ fn create_response(usage: Value) -> Value {
         "usage": usage
     })
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 mod xai_responses_language_model_raw_usage {
     use super::*;

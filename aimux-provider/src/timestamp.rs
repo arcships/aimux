@@ -7,7 +7,6 @@ use std::str::FromStr;
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-// `0000-01-01T00:00:00.000Z ..= 9999-12-30T22:00:00.999Z` (`jiff::Timestamp::MAX` floored to ms).
 const MIN_UNIX_MILLIS: i64 = -62_167_219_200_000;
 const MAX_UNIX_MILLIS: i64 = 253_402_207_200_999;
 
@@ -72,7 +71,10 @@ impl Timestamp {
     /// value that is not finite (an invalid `Date` upstream) or is outside
     /// `0000-01-01T00:00:00.000Z..=9999-12-30T22:00:00.999Z` is `None`.
     #[must_use]
-    #[allow(clippy::cast_possible_truncation)]
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "milliseconds are truncated and range-checked before conversion"
+    )]
     pub fn from_unix_seconds(seconds: f64) -> Option<Self> {
         let millis = (seconds * 1000.0).trunc();
         if !millis.is_finite() || millis.abs() > 8.64e15 {
@@ -101,6 +103,8 @@ impl Timestamp {
     }
 
     /// Read an RFC 3339 date-time.
+    /// Accepts a space in place of `T` and any number of fractional digits
+    /// (RFC 3339 §5.6). A leap second (`:60`) maps to the following second.
     ///
     /// # Errors
     ///
@@ -332,7 +336,6 @@ mod tests {
 
     #[test]
     fn writes_to_iso_string() {
-        // `new Date(0).toISOString()`, `new Date(1741269019123).toISOString()`.
         assert_eq!(
             Timestamp::from_unix_millis(0).unwrap().to_string(),
             "1970-01-01T00:00:00.000Z"
@@ -343,7 +346,6 @@ mod tests {
                 .to_string(),
             "2025-03-06T13:50:19.123Z"
         );
-        // `new Date(-1).toISOString()`.
         assert_eq!(
             Timestamp::from_unix_millis(-1).unwrap().to_string(),
             "1969-12-31T23:59:59.999Z"
@@ -352,7 +354,7 @@ mod tests {
 
     #[test]
     fn unix_seconds_are_read_as_new_date_seconds_times_1000() {
-        // `new Date(1741269019.9999 * 1000)` keeps whole milliseconds.
+        const YEAR_10000_UNIX_SECONDS: f64 = 253_402_300_800.0;
         assert_eq!(
             Timestamp::from_unix_seconds(1_741_269_019.999_9)
                 .unwrap()
@@ -361,8 +363,7 @@ mod tests {
         );
         assert_eq!(Timestamp::from_unix_seconds(f64::NAN), None);
         assert_eq!(Timestamp::from_unix_seconds(f64::INFINITY), None);
-        // Year 10000 does not fit `toISOString`'s four digits.
-        assert_eq!(Timestamp::from_unix_seconds(253_402_300_800.0), None);
+        assert_eq!(Timestamp::from_unix_seconds(YEAR_10000_UNIX_SECONDS), None);
     }
 
     #[test]
@@ -432,7 +433,6 @@ mod tests {
         assert_eq!(Timestamp::try_from(jiff_ts).unwrap(), ts);
         assert_eq!(jiff::Timestamp::from(ts), ts.to_timestamp());
 
-        // Sub-millisecond pre-1970 instants must truncate toward -inf, not 0.
         let pre_epoch: jiff::Timestamp = "1969-12-31T23:59:59.999999Z".parse().unwrap();
         let truncated = Timestamp::from_timestamp(pre_epoch).unwrap();
         assert_eq!(truncated.unix_millis(), -1);
@@ -451,7 +451,6 @@ mod tests {
         assert_eq!(min.unix_millis(), MIN_UNIX_MILLIS);
         assert_eq!(min.to_string(), "0000-01-01T00:00:00.000Z");
 
-        // `jiff::Timestamp::MAX` is `9999-12-30T22:00:00.999999999Z`.
         assert_eq!(
             MAX_UNIX_MILLIS,
             i64::try_from(jiff::Timestamp::MAX.as_nanosecond().div_euclid(1_000_000)).unwrap()
@@ -486,7 +485,6 @@ mod tests {
 
     #[test]
     fn parses_long_fractions_and_leap_seconds() {
-        // RFC 3339 allows any number of fractional digits (`"." 1*DIGIT`).
         assert_eq!(
             Timestamp::parse("2025-03-06T13:50:19.123456789123Z")
                 .unwrap()
@@ -500,7 +498,6 @@ mod tests {
             "2025-03-06T15:20:19.123Z"
         );
 
-        // Leap second `:60` maps to the following second, matching `chrono` `timestamp_millis()`.
         assert_eq!(
             Timestamp::parse("2016-12-31T23:59:60Z")
                 .unwrap()
@@ -537,7 +534,6 @@ mod tests {
 
     #[test]
     fn rejects_non_rfc3339_iso_extensions() {
-        // RFC 3339 §5.6 permits a space date-time separator when an offset is present.
         let space_sep: Timestamp = serde_json::from_str("\"2025-03-06 13:50:19Z\"").unwrap();
         assert_eq!(space_sep.to_string(), "2025-03-06T13:50:19.000Z");
 

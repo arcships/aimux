@@ -121,7 +121,6 @@ impl LanguageModel for BedrockModel {
 
         let data: BedrockConverseResponse = resp.value;
 
-        // Extract content from response.output.message.content
         let mut content = Vec::new();
         let mut extractor = uses_json_instruction.then(JsonObjectTextExtractor::default);
         let mut is_json_response_from_tool = false;
@@ -226,8 +225,7 @@ impl LanguageModel for BedrockModel {
             .get("x-amzn-requestid")
             .cloned()
             .or_else(|| response_headers.get("x-amzn-request-id").cloned());
-        // Same source as the non-stream path: the response `Date` header
-        // (RFC1123). Keeps stream/non-stream timestamps consistent.
+        // Bedrock supplies the response timestamp in the HTTP `Date` header (RFC 1123).
         let response_timestamp = response_headers
             .get("date")
             .and_then(|date| aimux_provider::Timestamp::from_http_date(date));
@@ -304,7 +302,6 @@ impl AmazonBedrockChatStream {
             .unwrap_or(self.block_counter as u64) as usize;
         self.open_blocks.insert(idx);
 
-        // Check if this is a tool use block.
         if let Some(start) = payload.get("start") {
             if let Some(tool_use) = start.get("toolUse") {
                 let name = tool_use
@@ -330,14 +327,12 @@ impl AmazonBedrockChatStream {
                 }
                 self.tool_blocks.insert(idx, (id, name, String::new()));
             } else {
-                // Text block.
                 self.block_counter = idx + 1;
                 let id = idx.to_string();
                 self.text_blocks.insert(idx);
                 controller.text_start(id);
             }
         } else {
-            // Default: text block.
             let id = idx.to_string();
             self.text_blocks.insert(idx);
             controller.text_start(id);
@@ -354,10 +349,7 @@ impl AmazonBedrockChatStream {
             return;
         };
         self.open_blocks.insert(idx);
-        // #476: a delta needs a known member, as in the AI SDK's chunk
-        // schema; unlike its runtime, the tool block is closed without a call
-        // so that none completes with input the model never sent, and the
-        // stream finishes here instead of waiting for the body to close.
+        // An unknown delta invalidates the pending call (#476).
         let Some(parsed) = parse_delta(delta) else {
             if let Some((id, name, _)) = self.tool_blocks.remove(&idx)
                 && !(self.uses_json_tool && name == "json")
@@ -390,7 +382,7 @@ impl AmazonBedrockChatStream {
             }
             Delta::Citation => {}
             Delta::ToolUseInput(partial_str) => {
-                // #475: in strict mode only a `toolUse` start opens a tool block.
+                // Strict mode requires a `toolUse` start before input (#475).
                 if self.ctx.strict && !self.tool_blocks.contains_key(&idx) {
                     controller.error(strict_error(format!(
                         "toolUse delta for content block {idx} without a toolUse start"
@@ -471,8 +463,6 @@ impl AmazonBedrockChatStream {
                 controller.text_end(id);
             } else {
                 controller.tool_input_end(id.clone());
-                // Empty input normalizes to "{}" per the upstream
-                // provider.
                 let input = if acc.is_empty() {
                     "{}".to_string()
                 } else {
@@ -500,8 +490,7 @@ impl AmazonBedrockChatStream {
 
     fn message_stop(&mut self, payload: &serde_json::Value, controller: &mut Controller) {
         let stop_reason = payload.get("stopReason").and_then(|v| v.as_str());
-        // #475: in strict mode every block is stopped first, and a tool call
-        // needs a `tool_use` stop reason.
+        // Strict mode requires closed blocks and a `tool_use` stop after tool calls (#475).
         if self.ctx.strict {
             let problem = if let Some(idx) = self.open_blocks.iter().min() {
                 Some(format!("messageStop while content block {idx} is open"))
@@ -532,8 +521,7 @@ impl AmazonBedrockChatStream {
             }
             self.final_finish_reason = Some(finish_reason);
         }
-        // #26: surface which stop sequence sentinel fired
-        // (additionalModelResponseFields.delta.stop_sequence), if any.
+        // The matched stop sequence is part of finish metadata (#26).
         if let Some(seq) = payload
             .get("additionalModelResponseFields")
             .and_then(|f| f.get("delta"))
@@ -565,9 +553,7 @@ impl AmazonBedrockChatStream {
                 self.finish_meta.insert("usage".into(), cache_usage);
             }
         }
-        // #27: surface guardrails trace, performanceConfig, and
-        // serviceTier into the Finish chunk's provider_metadata
-        // (mirrors TS `doStream` metadata handling).
+        // Finish metadata includes trace, performance configuration and service tier (#27).
         if let Some(trace) = payload.get("trace") {
             self.finish_meta.insert("trace".to_string(), trace.clone());
         }
@@ -579,9 +565,7 @@ impl AmazonBedrockChatStream {
             self.finish_meta
                 .insert("serviceTier".to_string(), st.clone());
         }
-        // #477: `metadata` is the last event of a Converse stream, so the turn
-        // finishes here instead of waiting for the body to close, which can
-        // hang behind keep-alives and proxies.
+        // Converse ends at `metadata` even if the connection stays open (#477).
         if self
             .final_finish_reason
             .as_ref()
@@ -595,9 +579,6 @@ impl AmazonBedrockChatStream {
     /// Emit `Finish`, at `metadata` after a `messageStop` or at the end of
     /// the body.
     fn finish(&mut self, controller: &mut Controller) {
-        // #26: merge the stop sentinel into the metadata payload, then build
-        // the Finish provider_metadata under `amazonBedrock` (mirrors the
-        // TS `doStream` flush handler).
         if self.is_json_response_from_tool {
             self.finish_meta
                 .insert("isJsonResponseFromTool".into(), json!(true));
@@ -616,8 +597,7 @@ impl AmazonBedrockChatStream {
         };
 
         controller.enqueue(StreamPart::Finish {
-            // A clean end without the provider's completion signal is
-            // interrupted (amazon-bedrock-chat-language-model.ts:921).
+            // EOF before completion means interruption (amazon-bedrock-chat-language-model.ts:921).
             finish_reason: self.final_finish_reason.take().unwrap_or(FinishReason {
                 unified: FinishReasonUnified::Interrupted,
                 raw: None,
@@ -702,9 +682,7 @@ impl Transformer for AmazonBedrockChatStream {
             return;
         }
         match msg.event_type.as_str() {
-            "messageStart" => {
-                // Nothing to emit; response metadata already sent.
-            }
+            "messageStart" => {}
             "contentBlockStart" => self.content_block_start(&payload, controller),
             "contentBlockDelta" => self.content_block_delta(&payload, controller),
             "contentBlockStop" => self.content_block_stop(&payload, controller),
@@ -989,11 +967,6 @@ impl JsonObjectTextExtractor {
     }
 }
 
-// ── Request body ────────────────────────────────────────────────────────────
-
-// The request capabilities come from Anthropic's getModelCapabilities, not
-// Bedrock's separate strict-tool support list. Unknown newer model IDs assume
-// adaptive thinking and reject sampling; legacy IDs retain their defaults.
 /// `amazonBedrockReasoningEffortMap` of amazon-bedrock-chat-language-model.ts.
 const AMAZON_BEDROCK_REASONING_EFFORT_MAP: &[(aimux_provider::types::ReasoningEffort, &str)] = &[
     (aimux_provider::types::ReasoningEffort::Minimal, "low"),
@@ -1004,6 +977,10 @@ const AMAZON_BEDROCK_REASONING_EFFORT_MAP: &[(aimux_provider::types::ReasoningEf
 ];
 
 /// Build a checked Converse request, preserving upstream warnings.
+/// Claude reasoning and sampling use Anthropic model capabilities. When disabled
+/// thinking falls back to adaptive thinking, explicit `maxReasoningEffort` takes
+/// precedence over raw effort. On Anthropic models that support forced tool use,
+/// a named choice keeps all function tools and disables parallel calls by default.
 ///
 /// # Errors
 ///
@@ -1030,8 +1007,6 @@ pub fn build_request_body_checked(
         .and_then(|b| b.get("reasoningConfig"))
         .cloned()
         .unwrap_or(json!({}));
-    // The typed effort before portable reasoning resolves (and may clear) the
-    // config: the disabled-thinking fallback preserves it over raw effort.
     let explicit_reasoning_effort = reasoning
         .get("maxReasoningEffort")
         .and_then(Value::as_str)
@@ -1107,10 +1082,8 @@ pub fn build_request_body_checked(
                 .remove("maxReasoningEffort");
         }
     }
-    // Three-way disabled-thinking handling (amazon-bedrock-chat-language-model.ts
-    // `thinkingType`): Claude 3.5 and earlier omit the field, models that
-    // reject `disabled` fall back to `between_tools` / `adaptive`, and the
-    // rest send `{ type: 'disabled' }`.
+    // Claude 3.5 and earlier reject even disabled thinking. Some newer models require
+    // `between_tools` or `adaptive` (amazon-bedrock-chat-language-model.ts `thinkingType`).
     let mut thinking_type = reasoning
         .get("type")
         .and_then(Value::as_str)
@@ -1121,8 +1094,6 @@ pub fn build_request_body_checked(
         .map(str::to_owned);
     if anthropic && thinking_type.as_deref() == Some("disabled") {
         if !caps.thinking_field {
-            // Claude 3.5 and earlier do not accept a thinking field, even
-            // disabled.
             thinking_type = None;
         } else if caps.rejects_thinking_disabled {
             thinking_type = Some(
@@ -1216,7 +1187,7 @@ pub fn build_request_body_checked(
     }
     let (mut temperature, mut top_p, mut top_k) = (call.temperature, call.top_p, call.top_k);
     if caps.rejects_sampling_parameters {
-        // amazon-bedrock-chat-language-model.ts:204-230: temperature, topK, topP.
+        // @ai-sdk/amazon-bedrock@5.0.100 src/amazon-bedrock-chat-language-model.ts:204-230
         for (feature, given) in [
             ("temperature", temperature.take().is_some()),
             ("topK", top_k.take().is_some()),
@@ -1491,10 +1462,6 @@ pub fn build_request_body_checked(
     let disable_parallel_option = anthropic_options
         .and_then(|p| p.get("disableParallelToolUse"))
         .and_then(Value::as_bool);
-    // A named tool choice keeps every function tool on Anthropic models that
-    // accept forced tool use, so parallel tool use is disabled by default to
-    // keep the response to the named tool. `disableParallelToolUse: false`
-    // opts out.
     let disable_parallel = disable_parallel_option.unwrap_or(
         anthropic
             && matches!(tool_choice, Some(LanguageModelV4ToolChoice::Tool { .. }))
@@ -1656,7 +1623,7 @@ pub fn build_request_body_checked(
         }
     }
     if uses_json_instruction {
-        // @ai-sdk/amazon-bedrock@5.0.100 amazon-bedrock-chat-language-model.ts:614-621
+        // @ai-sdk/amazon-bedrock@5.0.100 src/amazon-bedrock-chat-language-model.ts:614-621
         prompt = inject_json_instruction_into_messages(
             &prompt,
             schema,

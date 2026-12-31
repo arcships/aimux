@@ -297,12 +297,12 @@ impl Fetch for ProcessDefaultFetch {
     }
 }
 
+/// Acquiring the transport and disabling startup proxy configuration are atomic
+/// with respect to concurrent configuration changes.
 pub(crate) fn default_transport() -> Arc<ReqwestFetch> {
     let slot = default_transport_slot()
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // Publish the freeze before releasing the read lock. Configuration
-    // takes the write lock, so it cannot interleave with this acquisition.
     slot.frozen.store(true, Ordering::Relaxed);
     slot.transport.clone()
 }

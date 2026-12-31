@@ -73,7 +73,6 @@ mod uint8_array_files {
     /// upstream: @ai-sdk/provider-utils src/convert-image-model-file-to-data-uri.test.ts › convertImageModelFileToDataUri() › Uint8Array files › should convert Uint8Array to base64 and return a data URI
     #[test]
     fn should_convert_uint8_array_to_base64_and_return_a_data_uri() {
-        // "Hello" in bytes
         let result = convert_image_model_file_to_data_uri(&file(
             "image/png",
             ImageFileData::Binary(vec![72, 101, 108, 108, 111]),

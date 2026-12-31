@@ -40,8 +40,6 @@ fn codex_provider(
     .expect("valid settings")
 }
 
-// helpers
-
 fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("Hello")]
 }
@@ -163,8 +161,6 @@ fn subscription_completed_event() -> String {
     )
 }
 
-// Path A: API-key mode
-
 #[tokio::test]
 async fn api_key_generates_text() {
     let server = MockServer::start().await;
@@ -191,8 +187,6 @@ async fn api_key_generates_text() {
     assert_eq!(model.provider(), "codex.responses");
     assert_eq!(model.model_id(), "gpt-5.2-codex");
 
-    // Request shape: Responses endpoint, bearer auth, non-streaming body
-    // (the `stream` key is absent for non-streaming requests).
     let (body, headers) = first_request(&server).await;
     assert_eq!(body["model"], "gpt-5.2-codex");
     assert_ne!(body["stream"], json!(true));
@@ -243,8 +237,6 @@ async fn api_key_streams_text() {
 #[tokio::test]
 async fn subscription_generate_forces_stream_and_assembles_result() {
     let server = MockServer::start().await;
-    // The subscription endpoint only streams: text deltas + a final
-    // response.completed carrying the full response object.
     let events: Vec<String> = TEXT_STREAM_EVENTS[..5]
         .iter()
         .map(|e| sse_event(e))
@@ -274,7 +266,6 @@ async fn subscription_generate_forces_stream_and_assembles_result() {
         other => panic!("expected Text, got {other:?}"),
     }
 
-    // The request must be a *streaming* request with store disabled.
     let (body, headers) = first_request(&server).await;
     assert_eq!(
         body["stream"], true,
@@ -285,7 +276,6 @@ async fn subscription_generate_forces_stream_and_assembles_result() {
         "subscription channel must never store"
     );
 
-    // Channel headers: bearer account token + originator + account id.
     assert_eq!(
         headers.get("authorization").map(|v| v.to_str().unwrap()),
         Some("Bearer account-token")
@@ -491,8 +481,6 @@ async fn subscription_401_maps_to_token_expired() {
     );
 }
 
-// codex_refresh (stateless OAuth helper)
-
 #[tokio::test]
 async fn codex_refresh_exchanges_token() {
     let server = MockServer::start().await;
@@ -519,22 +507,18 @@ async fn codex_refresh_exchanges_token() {
     assert_eq!(tokens.refresh_token.as_deref(), Some("new-refresh"));
     assert_eq!(tokens.expires_in_secs, Some(3600));
 
-    // Wire format: the refresh grant must carry the old refresh token.
     let requests = server.received_requests().await.expect("request received");
     let sent: Value = serde_json::from_slice(&requests[0].body).unwrap();
     assert_eq!(sent["grant_type"], "refresh_token");
     assert_eq!(sent["refresh_token"], "old-refresh");
     assert_eq!(sent["client_id"], "test-client");
 
-    // The production helper targets the official endpoint.
     assert_eq!(CODEX_OAUTH_TOKEN_URL, "https://auth.openai.com/oauth/token");
 }
 
 #[tokio::test]
 async fn codex_refresh_never_retries() {
-    // Refresh tokens rotate on first use: a retry of a lost response would
-    // burn the rotation (`refresh_token_reused`). Exactly one request even on
-    // a retryable-looking status.
+    // Codex rotates refresh tokens on first use. A retry can fail with `refresh_token_reused`.
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/oauth/token"))
@@ -572,7 +556,6 @@ async fn codex_refresh_rejects_bad_grant() {
     )
     .await
     .expect_err("400 must fail");
-    // The endpoint-specific failed-response handler keeps this 4xx non-retryable.
     assert!(matches!(err, AiMuxError::ApiCall(_)));
     assert!(!err.is_retryable());
 }

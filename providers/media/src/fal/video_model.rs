@@ -129,6 +129,8 @@ impl VideoModel for FalVideoModel {
         Some(1)
     }
 
+    /// Omits a zero duration and accepts a zero seed. Extra options with the same
+    /// wire name as a renamed option override its value.
     async fn do_start(
         &self,
         options: &VideoCallOptions,
@@ -152,8 +154,6 @@ impl VideoModel for FalVideoModel {
         if let Some(ar) = options.aspect_ratio {
             body.insert("aspect_ratio".to_string(), json!(ar.to_string()));
         }
-        // Upstream tests `if (options.duration)` and `if (options.seed != null)`:
-        // a 0 duration is not sent, a 0 seed is.
         if let Some(duration) = options.duration.filter(|&duration| duration != 0) {
             body.insert("duration".to_string(), json!(format!("{duration}s")));
         }
@@ -162,8 +162,6 @@ impl VideoModel for FalVideoModel {
         }
 
         if let Some(fal) = options::fal_options(Some(&options.provider_options)) {
-            // The schema keys first, a non-null value renamed; then every
-            // other key as given, so an unknown key wins over a renamed one.
             for (key, wire_key) in FAL_VIDEO_OPTION_KEYS {
                 if let Some(value) = fal.get(key).filter(|value| !value.is_null()) {
                     body.insert(wire_key.to_string(), value.clone());
@@ -179,7 +177,6 @@ impl VideoModel for FalVideoModel {
 
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
 
-        // Submit.
         let submit_url = exchange.url(&self.submit_path());
         let resp = aimux_provider_utils::post_json_to_api(
             exchange.request(submit_url.clone(), options),
@@ -189,8 +186,7 @@ impl VideoModel for FalVideoModel {
         )
         .await?;
 
-        // fal-video-model.ts submitToQueue: `if (!responseUrl)`, so an empty
-        // URL fails like a missing one.
+        // @ai-sdk/fal@3.0.54 src/fal-video-model.ts submitToQueue
         let job: FalVideoJobResponse = resp.value;
         let response_url = job
             .response_url
@@ -206,8 +202,7 @@ impl VideoModel for FalVideoModel {
             response: VideoResponse {
                 timestamp: Some(aimux_provider::Timestamp::now()),
                 model_id: Some(self.model_id.clone()),
-                // fal-video-model.ts doStart reports `headers: undefined`:
-                // the submission's headers are not carried.
+                // @ai-sdk/fal@3.0.54 src/fal-video-model.ts doStart
                 headers: None,
             },
         })
@@ -256,8 +251,7 @@ impl VideoModel for FalVideoModel {
         let response_headers = resp.response_headers;
         let raw_body = resp.value;
 
-        // fal-video-model.ts buildResult reads `response.video.url` only: an
-        // empty string counts as missing, and there is no top-level fallback.
+        // @ai-sdk/fal@3.0.54 src/fal-video-model.ts buildResult
         let video_url = raw_body
             .get("video")
             .and_then(|video| video.get("url"))
@@ -269,7 +263,6 @@ impl VideoModel for FalVideoModel {
             ));
         };
 
-        // `mediaType` is the response's `content_type`, else `video/mp4`.
         let media_type = video
             .get("content_type")
             .and_then(Value::as_str)

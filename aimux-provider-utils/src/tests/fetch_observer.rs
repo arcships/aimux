@@ -157,7 +157,6 @@ async fn observed_fetch_sits_after_sigv4_and_user_agent_decorators_and_never_dou
         provider_utils: Some("5.0.88"),
         suffix: Some("extra-agent/1.0".into()),
     });
-    // Wrapping an already-observed decorator chain must be a no-op.
     let wrapped = observe_fetch(decorated);
     assert!(wrapped.is_observed());
 
@@ -309,7 +308,6 @@ async fn streaming_response_is_detached_from_poll_time_task_local_scope() {
     .await
     .unwrap();
 
-    // Poll the response body on a different spawned task inside an unrelated scope.
     let unrelated_scope = DiagnosticScope::new(
         "call-unrelated",
         vec![unrelated_observer.clone() as Arc<dyn FetchObserver>],
@@ -427,7 +425,6 @@ async fn redirect_hops_increment_exchange_index_independently() {
 
 #[tokio::test]
 async fn early_drop_stream_error_and_in_flight_cancel_each_finish_exactly_once() {
-    // 1. Early drop after first chunk -> Abandoned once.
     struct TwoChunkLeaf;
     #[async_trait]
     impl Fetch for TwoChunkLeaf {
@@ -476,7 +473,6 @@ async fn early_drop_stream_error_and_in_flight_cancel_each_finish_exactly_once()
         }]
     );
 
-    // 2. Stream mid-body error -> Error(Io) once, even after drop.
     struct FailingStreamLeaf;
     #[async_trait]
     impl Fetch for FailingStreamLeaf {
@@ -527,7 +523,6 @@ async fn early_drop_stream_error_and_in_flight_cancel_each_finish_exactly_once()
         }
     ));
 
-    // 3. Connect failure before response head -> Started + Finished(Connect), no Head.
     struct ConnectFailLeaf;
     #[async_trait]
     impl Fetch for ConnectFailLeaf {
@@ -562,7 +557,6 @@ async fn early_drop_stream_error_and_in_flight_cancel_each_finish_exactly_once()
         }
     ));
 
-    // 4. In-flight future dropped via AbortSignal -> Error(Aborted) once.
     struct HangingLeaf;
     #[async_trait]
     impl Fetch for HangingLeaf {
@@ -606,7 +600,6 @@ async fn early_drop_stream_error_and_in_flight_cancel_each_finish_exactly_once()
         }
     ));
 
-    // 5. Response body stream dropped after AbortSignal fired -> Error(Aborted), not Abandoned.
     let obs_body_abort = Arc::new(RecordingObserver::default());
     let scope = DiagnosticScope::new("c5", vec![obs_body_abort.clone() as Arc<dyn FetchObserver>]);
     let body_signal = AbortSignal::new();
@@ -634,7 +627,11 @@ async fn early_drop_stream_error_and_in_flight_cancel_each_finish_exactly_once()
         .into_iter()
         .filter(|e| matches!(e, Event::Finished { .. }))
         .collect();
-    assert_eq!(finished.len(), 1);
+    assert_eq!(
+        finished.len(),
+        1,
+        "dropping an aborted body must not report a second finish"
+    );
     assert!(matches!(
         &finished[0],
         Event::Finished {
@@ -738,7 +735,6 @@ async fn with_on_close_fires_strictly_after_exchange_finished_across_all_termina
         }
     }
 
-    // 1. EOF fires on_close before body stream is dropped when scope already dropped.
     let log = Arc::new(Mutex::new(Vec::<String>::new()));
     let obs: Arc<dyn FetchObserver> = Arc::new(LogObserver {
         log: log.clone(),
@@ -770,7 +766,6 @@ async fn with_on_close_fires_strictly_after_exchange_finished_across_all_termina
     );
     drop(body);
 
-    // 2. Connect error.
     let log = Arc::new(Mutex::new(Vec::<String>::new()));
     let obs: Arc<dyn FetchObserver> = Arc::new(LogObserver {
         log: log.clone(),
@@ -793,7 +788,6 @@ async fn with_on_close_fires_strictly_after_exchange_finished_across_all_termina
         vec!["finished:0.1.1:connect", "closed:connect"]
     );
 
-    // 3. Mid-body Io error.
     let log = Arc::new(Mutex::new(Vec::<String>::new()));
     let obs: Arc<dyn FetchObserver> = Arc::new(LogObserver {
         log: log.clone(),
@@ -816,7 +810,6 @@ async fn with_on_close_fires_strictly_after_exchange_finished_across_all_termina
     assert!(body.next().await.unwrap().is_err());
     assert_eq!(*log.lock().unwrap(), vec!["finished:0.1.1:io", "closed:io"]);
 
-    // 4. In-flight select! cancellation.
     let log = Arc::new(Mutex::new(Vec::<String>::new()));
     let obs: Arc<dyn FetchObserver> = Arc::new(LogObserver {
         log: log.clone(),
@@ -846,7 +839,6 @@ async fn with_on_close_fires_strictly_after_exchange_finished_across_all_termina
         vec!["finished:0.1.1:aborted", "closed:cancel"]
     );
 
-    // 5. Early body drop.
     let log = Arc::new(Mutex::new(Vec::<String>::new()));
     let obs: Arc<dyn FetchObserver> = Arc::new(LogObserver {
         log: log.clone(),
@@ -874,7 +866,6 @@ async fn with_on_close_fires_strictly_after_exchange_finished_across_all_termina
         vec!["finished:0.1.1:abandoned", "closed:drop"]
     );
 
-    // 6. Panic in on_response_head still unwinds guard -> on_exchange_finished -> on_close.
     let log = Arc::new(Mutex::new(Vec::<String>::new()));
     let obs: Arc<dyn FetchObserver> = Arc::new(LogObserver {
         log: log.clone(),
@@ -902,6 +893,7 @@ async fn with_on_close_fires_strictly_after_exchange_finished_across_all_termina
     assert!(join.is_err());
     assert_eq!(
         *log.lock().unwrap(),
-        vec!["finished:0.1.1:abandoned", "closed:panic"]
+        vec!["finished:0.1.1:abandoned", "closed:panic"],
+        "a response observer panic must finish the exchange before closing its scope"
     );
 }

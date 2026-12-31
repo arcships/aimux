@@ -129,7 +129,6 @@ mod tests {
         let keys = KeyStore::from_path(Some(dir.path().join("keys.json")));
         let app = app("127.0.0.1", keys);
 
-        // PUT (remember) → stored + remembered.
         let resp = app
             .clone()
             .oneshot(
@@ -146,7 +145,6 @@ mod tests {
         let b = body(resp).await;
         assert!(b.contains("\"remembered\":true"), "body: {b}");
 
-        // GET → masked hint, plaintext never leaks.
         let resp = app
             .clone()
             .oneshot(
@@ -162,7 +160,6 @@ mod tests {
         assert!(b.contains("…abcd"), "masked hint missing: {b}");
         assert!(!b.contains("sk-secret-abcd"), "plaintext leaked: {b}");
 
-        // DELETE → removed, listing empty.
         let resp = app
             .clone()
             .oneshot(
@@ -219,7 +216,6 @@ mod tests {
             .unwrap();
         assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 
-        // GET still works: masked + plaintext_entry:false.
         let resp = app
             .oneshot(
                 axum::http::Request::get("/api/settings/keys")

@@ -67,7 +67,6 @@ impl VertexAnthropicLabelsModel {
             return Ok(options.clone());
         };
 
-        // Explicit headers take precedence, regardless of their casing.
         if options.headers.as_ref().is_some_and(|headers| {
             headers
                 .keys()

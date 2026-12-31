@@ -93,7 +93,6 @@ async fn replay_openai_compat(cassette_dir: &str, model_id: &str, base_path: &st
     let model = chat_model(kind, base_url, model_id);
     let options = hello_options();
 
-    // ── Non-streaming: hard assert ──
     let result = model
         .do_generate(&options)
         .await
@@ -103,7 +102,6 @@ async fn replay_openai_compat(cassette_dir: &str, model_id: &str, base_path: &st
         "{cassette_dir}: expected non-empty response"
     );
 
-    // ── Streaming: hard assert ──
     let result = model
         .do_stream(&options)
         .await
@@ -123,10 +121,6 @@ async fn replay_openai_compat(cassette_dir: &str, model_id: &str, base_path: &st
         "{cassette_dir}: expected StreamStart or Finish in stream"
     );
 }
-
-// ═════════════════════════════════════════════════════════════════════════════
-// OpenAI-compatible providers with /v1/chat/completions path
-// ═════════════════════════════════════════════════════════════════════════════
 
 #[tokio::test]
 async fn replay_openai() {
@@ -356,10 +350,6 @@ async fn replay_bytedance() {
     .await;
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// Providers with non-standard paths — ignored with reason
-// ═════════════════════════════════════════════════════════════════════════════
-
 /// xAI cassettes only have /v1/responses and /v1/images/generations — no
 /// /v1/chat/completions. The OpenAI chat provider can't match these paths.
 #[tokio::test]
@@ -382,10 +372,6 @@ async fn replay_openrouter() {}
 #[tokio::test]
 #[ignore = "ChatGPT uses non-standard /backend-api/codex/responses protocol"]
 async fn replay_chatgpt() {}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// Anthropic (path = /v1/messages)
-// ═════════════════════════════════════════════════════════════════════════════
 
 #[tokio::test]
 async fn replay_anthropic() {
@@ -430,10 +416,6 @@ async fn replay_anthropic() {
     assert!(got_parts, "anthropic: expected stream parts");
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// Gemini (path = /v1beta/models/{model}:generateContent)
-// ═════════════════════════════════════════════════════════════════════════════
-
 /// Gemini has both native generateContent and OpenAI-compatible endpoints.
 /// The native generateContent path puts the model in the URL (not the body),
 /// so the replay system can't score by model — it falls back to the first
@@ -447,8 +429,6 @@ async fn replay_gemini() {
     let n = replay::mount_cassettes(&server, "tests/cassettes/gemini").await;
     assert!(n > 0);
 
-    // Use the OpenAI-compatible endpoint — model is in the body,
-    // so replay can score and match correctly.
     let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
         name: "google".to_string(),
         base_url: format!("{}/v1beta/openai", server.uri()),
@@ -467,10 +447,6 @@ async fn replay_gemini() {
         "gemini: expected non-empty response (text or tool_calls)"
     );
 }
-
-// ═════════════════════════════════════════════════════════════════════════════
-// Cohere (path = /v2/chat)
-// ═════════════════════════════════════════════════════════════════════════════
 
 #[tokio::test]
 async fn replay_cohere() {
@@ -497,10 +473,6 @@ async fn replay_cohere() {
         "cohere: expected non-empty text"
     );
 }
-
-// ═════════════════════════════════════════════════════════════════════════════
-// Bedrock (path = /model/{model_id}/converse)
-// ═════════════════════════════════════════════════════════════════════════════
 
 #[tokio::test]
 async fn replay_bedrock() {

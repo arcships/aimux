@@ -71,9 +71,7 @@ fn assert_recorded_failure(recording: Recording, expected_error_name: &str, secr
             .map(|error| error.name.as_str()),
         Some(expected_error_name)
     );
-    // Synthesized refusal/skipped-question messages do not appear verbatim in
-    // the captured HTTP body, so RFC-0048 §3 records errorDetail as
-    // forbidden: unverified-text while preserving the full response chunks.
+    // RFC-0048 §3 excludes synthesized error text absent from the captured response.
     assert_eq!(
         recording.outcome.error_detail,
         Captured::Forbidden {

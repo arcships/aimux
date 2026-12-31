@@ -21,10 +21,6 @@ pub use aimux_web::{
     WireTool,
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Conversions
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Wire tool result → user-facing tool result part.
 fn to_tool_result(
     tool_call_id: &str,
@@ -135,13 +131,12 @@ fn to_function_tool(t: &WireTool) -> Tool {
 }
 
 /// Wire options → `GenerateTextOptions` (session id + tools included).
+/// Text uses the default output. JSON with a schema selects `Output::Object` and JSON
+/// without a schema selects `Output::Json`.
 pub fn to_generate_options(
     o: &WireOptions,
     session_id: Option<&str>,
 ) -> Result<GenerateTextOptions, AiMuxError> {
-    // The console's `responseFormat` selects the core output: `{"type":"text"}`
-    // (the default format) is unset, a JSON format with a schema is an object
-    // output, one without is the JSON output.
     let output = match &o.response_format {
         None => None,
         Some(v) => match serde_json::from_value::<ResponseFormat>(v.clone()) {
@@ -188,6 +183,7 @@ pub fn to_generate_options(
 }
 
 /// Validate and resolve the wire `apiKey` field for one call (RFC-0029 §5.5).
+/// An empty or whitespace-only key has the same effect as an omitted key.
 ///
 /// Priority:
 /// 1. **explicit request spec** — `Some("env:VAR")` reads the environment
@@ -240,8 +236,6 @@ pub fn resolve_api_key(
     }
     match spec {
         None => Ok(store.get(provider)),
-        // An empty/whitespace-only field is "unset", not an empty key — fall
-        // through to the stored key / provider's registered env var.
         Some(s) if s.trim().is_empty() => Ok(store.get(provider)),
         Some(s) if s.starts_with("env:") => {
             let var = &s[4..];
@@ -250,9 +244,6 @@ pub fn resolve_api_key(
                     "empty env: reference (use env:VAR_NAME)",
                 ));
             }
-            // Only the provider's own key variable: any other name would let a
-            // caller read an arbitrary server environment variable (and send
-            // it wherever the request points).
             match registered_key_env(provider) {
                 Some(allowed) if allowed == var => {}
                 Some(allowed) => {
@@ -319,7 +310,7 @@ mod tests {
 
     impl Drop for KeyVar {
         fn drop(&mut self) {
-            // SAFETY: as in `set`.
+            // SAFETY: Restoring the variable requires exclusive access to the environment.
             unsafe {
                 match &self.1 {
                     Some(value) => std::env::set_var(self.0, value),
@@ -331,8 +322,6 @@ mod tests {
 
     #[test]
     fn empty_spec_resolves_as_unset() {
-        // Empty/whitespace spec behaves exactly like None: fall through to
-        // the stored key, then the provider's registered env var.
         let store = KeyStore::from_path(None);
         store.set("openai", "sk-from-store", false).unwrap();
         assert_eq!(
@@ -366,18 +355,15 @@ mod tests {
     #[test]
     fn resolve_key_falls_back_to_store_then_none() {
         let store = KeyStore::from_path(None);
-        // Tier 3: empty store → provider's registered env var.
         assert_eq!(
             resolve_api_key(None, "openai", &store, false, false).unwrap(),
             None
         );
-        // Tier 2: stored key used when no explicit spec.
         store.set("openai", "sk-from-store", false).unwrap();
         assert_eq!(
             resolve_api_key(None, "openai", &store, false, false).unwrap(),
             Some("sk-from-store".to_string())
         );
-        // Store lookup is per-provider.
         assert_eq!(
             resolve_api_key(None, "anthropic", &store, false, false).unwrap(),
             None
@@ -389,15 +375,12 @@ mod tests {
         let store = KeyStore::from_path(None);
         store.set("openai", "sk-from-store", false).unwrap();
 
-        // Loopback: explicit plaintext wins (one-shot use, not saved).
         assert_eq!(
             resolve_api_key(Some("sk-literal"), "openai", &store, true, false).unwrap(),
             Some("sk-literal".to_string())
         );
-        // Non-loopback: plaintext rejected, even over a stored key.
         let err = resolve_api_key(Some("sk-literal"), "openai", &store, false, false).unwrap_err();
         assert!(err.to_string().contains("loopback"), "err: {err}");
-        // env: references still work on non-loopback.
         let _var = KeyVar::set("the_grid_ai", Some("k-lan"));
         assert_eq!(
             resolve_api_key(
@@ -415,14 +398,12 @@ mod tests {
     #[test]
     fn env_reference_is_limited_to_the_providers_key_variable() {
         let store = KeyStore::from_path(None);
-        // Any other server variable is refused before it is read.
         for spec in ["env:HOME", "env:PATH", "env:ANTHROPIC_API_KEY"] {
             let err = resolve_api_key(Some(spec), "openai", &store, true, false).unwrap_err();
             assert!(err.to_string().contains("not allowed"), "{spec}: {err}");
             assert!(err.to_string().contains("env:OPENAI_API_KEY"), "{err}");
         }
         assert!(resolve_api_key(Some("env:HOME"), "groq", &store, false, false).is_err());
-        // A provider without a registered variable accepts no env: reference.
         let err =
             resolve_api_key(Some("env:HOME"), "no-such-provider", &store, true, false).unwrap_err();
         assert!(
@@ -442,26 +423,20 @@ mod tests {
     fn custom_base_url_only_takes_a_key_from_the_request() {
         let store = KeyStore::from_path(None);
         store.set("openai", "sk-from-store", false).unwrap();
-        // No key in the request: no stored key, and Some("") so the provider
-        // does not read its env var either.
         for spec in [None, Some(""), Some("  ")] {
             assert_eq!(
                 resolve_api_key(spec, "openai", &store, true, true).unwrap(),
                 Some(String::new())
             );
         }
-        // env: references stay on the server.
         let err =
             resolve_api_key(Some("env:OPENAI_API_KEY"), "openai", &store, true, true).unwrap_err();
         assert!(err.to_string().contains("custom base_url"), "{err}");
-        // A key in the request: on loopback only, as everywhere else.
         assert_eq!(
             resolve_api_key(Some("sk-literal"), "openai", &store, true, true).unwrap(),
             Some("sk-literal".to_string())
         );
         assert!(resolve_api_key(Some("sk-literal"), "openai", &store, false, true).is_err());
-        // A provider that also reads other credentials from the environment
-        // is not called at a custom base_url at all.
         for provider in ["amazon_bedrock", "google_vertex", "codex"] {
             let err = resolve_api_key(Some("k"), provider, &store, true, true).unwrap_err();
             assert!(err.to_string().contains("server environment"), "{err}");
@@ -473,7 +448,6 @@ mod tests {
     fn resolve_key_rejects_plaintext_and_missing_env() {
         let store = KeyStore::from_path(None);
         assert!(resolve_api_key(Some("sk-literal"), "openai", &store, false, false).is_err());
-        // The provider's own variable, unset.
         let _var = KeyVar::set("siliconflow", None);
         let err = resolve_api_key(
             Some("env:SILICONFLOW_API_KEY"),

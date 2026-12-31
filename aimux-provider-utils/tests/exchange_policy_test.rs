@@ -17,8 +17,6 @@ const TEST_POLICY: ExchangePolicy = ExchangePolicy {
 
 #[test]
 fn header_classification_enforces_authentication_precedence_and_baselines() {
-    // Authentication wins even when listed in semantic or nonsemantic arrays,
-    // and `is_sensitive_key` always forces Authentication.
     for auth in [
         "Authorization",
         "authorization",
@@ -42,7 +40,6 @@ fn header_classification_enforces_authentication_precedence_and_baselines() {
         assert!(!TEST_POLICY.stores_header_value(auth), "{auth}");
     }
 
-    // Baseline + policy semantic headers store values.
     for semantic in [
         "Content-Type",
         "Accept",
@@ -59,7 +56,6 @@ fn header_classification_enforces_authentication_precedence_and_baselines() {
         assert!(TEST_POLICY.stores_header_value(semantic), "{semantic}");
     }
 
-    // Baseline + policy proven-nonsemantic headers store values.
     for nonsemantic in [
         "User-Agent",
         "Content-Length",
@@ -79,7 +75,6 @@ fn header_classification_enforces_authentication_precedence_and_baselines() {
         );
     }
 
-    // Unknown headers default to Unregistered and never store values.
     for unknown in ["X-Trace-Id", "cf-ray", "x-typesafe-request-id", "server"] {
         assert_eq!(
             TEST_POLICY.classify_header(unknown),
@@ -113,7 +108,6 @@ fn sanitize_url_strips_credentials_and_auth_query_while_preserving_semantic_quer
         "https://api.example.test/v1/chat"
     );
 
-    // Unparseable URLs fail closed by stripping query, fragment, and userinfo.
     assert_eq!(
         TEST_POLICY.sanitize_url_str("https://user:pw@bad host/path?alt=sse&key=s#frag"),
         "https://bad host/path"

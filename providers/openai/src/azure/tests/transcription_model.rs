@@ -534,8 +534,6 @@ mod speech_requests {
             .do_generate(&input())
             .await
             .unwrap_err();
-        // The AI SDK's error also names `argument: 'resourceName'`; aimux's
-        // InvalidArgument carries only a message, so the variant is checked.
         assert!(
             matches!(error, AiMuxError::InvalidArgument { .. }),
             "{error:?}"
@@ -602,12 +600,13 @@ mod speech_requests {
             "https://eastus.api.cognitive.microsoft.com/speechtotext/transcriptions:transcribe?api-version=2025-10-15"
         );
         assert_eq!(request.headers["x-custom"], "call");
-        // The TS `request().signal` is the caller's `controller.signal`: the
-        // transport's signal shares its cancellation with the caller's.
         let signal = harness.last_signal();
         assert!(!signal.is_aborted());
         controller.abort();
-        assert!(signal.is_aborted());
+        assert!(
+            signal.is_aborted(),
+            "caller cancellation must reach the transport"
+        );
     }
 
     /// upstream: @ai-sdk/azure src/azure-transcription-model.test.ts › Speech requests › does not require resourceName when speechBaseURL is set
@@ -724,7 +723,6 @@ mod speech_responses {
     /// upstream: @ai-sdk/azure src/azure-transcription-model.test.ts › Speech responses › accepts missing or null timestamps (%s)
     #[tokio::test]
     async fn accepts_missing_or_null_timestamps_s() {
-        // `None` is `undefined` (the key is absent); `Some(null)` is `null`.
         for missing in [None, Some(Value::Null)] {
             let mut body = Map::new();
             body.insert(

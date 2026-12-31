@@ -27,9 +27,6 @@ use crate::video_model::VideoModel;
 
 /// Language-model API variant exposed on a [`Provider`] alongside the default
 /// [`Provider::language_model`] constructor.
-// `#[non_exhaustive]`: more APIs (e.g. `Interactions`) may be added later, so
-// `match` outside this crate requires a wildcard arm. (Kept out of the doc
-// comment, which becomes part of the codegen manifest schema.)
 #[non_exhaustive]
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,

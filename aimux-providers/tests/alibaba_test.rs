@@ -45,8 +45,6 @@ use aimux_provider::types::FinishReasonUnified;
 
 use aimux_providers::{PresetSettings, create_provider};
 
-// ── shared helpers ───────────────────────────────────────────────────────────
-
 /// TS `TEST_PROMPT`: a single user text message "Hello".
 fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("Hello")]
@@ -110,10 +108,6 @@ fn make_provider(server: &MockServer) -> Arc<dyn LanguageModel> {
     .language_model("qwen-plus")
     .expect("alibaba provider should build")
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Provider configuration (alibaba-provider.test.ts)
-// ════════════════════════════════════════════════════════════════════════════
 
 /// TS: `createAlibaba()` produces a provider whose name is "alibaba".
 #[test]
@@ -272,10 +266,6 @@ async fn from_env_fails_without_env_var() {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Request body & message conversion (alibaba-chat-language-model.test.ts)
-// ════════════════════════════════════════════════════════════════════════════
-
 /// TS: "should send correct request body" �?the body carries the model id and
 /// a single user message.
 #[tokio::test]
@@ -342,21 +332,15 @@ async fn converts_tool_call_and_tool_result_messages() {
 
     let requests = server.received_requests().await.expect("requests recorded");
     let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
-    // Assistant tool-call message.
     assert_eq!(body["messages"][0]["role"], "assistant");
     assert_eq!(body["messages"][0]["tool_calls"][0]["id"], "call-1");
     assert_eq!(
         body["messages"][0]["tool_calls"][0]["function"]["name"],
         "get_weather"
     );
-    // Tool result message.
     assert_eq!(body["messages"][1]["role"], "tool");
     assert_eq!(body["messages"][1]["tool_call_id"], "call-1");
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Usage conversion (convert-alibaba-usage.test.ts + chat model usage tests)
-// ════════════════════════════════════════════════════════════════════════════
 
 #[tokio::test]
 async fn extracts_usage_with_cache_tokens() {
@@ -443,14 +427,6 @@ async fn extracts_usage_with_reasoning_tokens() {
     assert_eq!(result.usage.output_tokens.reasoning, Some(1353));
     assert_eq!(result.usage.output_tokens.text, Some(315));
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Reasoning (top-level reasoning �?reasoning_effort, shared OpenAI behaviour)
-// ════════════════════════════════════════════════════════════════════════════
-
-// ════════════════════════════════════════════════════════════════════════════
-// doGenerate / doStream / errors
-// ════════════════════════════════════════════════════════════════════════════
 
 /// TS (alibaba-text fixture): do_generate returns text content.
 #[tokio::test]

@@ -107,7 +107,6 @@ function statusBadge(status: string): BadgeVariant {
 
 <template>
   <div class="flex h-full min-w-0">
-    <!-- conversation -->
     <div class="flex min-w-0 flex-1 flex-col">
       <div class="flex items-center gap-2 border-b px-4 py-2">
         <span class="text-sm font-semibold">Agent · {{ agentDef.name }}</span>
@@ -158,7 +157,6 @@ function statusBadge(status: string): BadgeVariant {
       </div>
     </div>
 
-    <!-- agent definition + timeline -->
     <aside class="flex w-80 shrink-0 flex-col overflow-auto border-l">
       <div class="space-y-4 p-4">
         <div>

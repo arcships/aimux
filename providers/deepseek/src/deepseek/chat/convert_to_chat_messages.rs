@@ -109,6 +109,8 @@ pub(crate) struct ConvertedMessages {
 }
 
 /// The `messages` of the request body.
+/// JSON requests include a system instruction. Supplying a schema adds it to
+/// that instruction and produces a compatibility warning.
 ///
 /// # Errors
 ///
@@ -126,8 +128,6 @@ pub(crate) fn convert_to_deepseek_chat_messages(
     let mut messages = Vec::new();
     let mut warnings = Vec::new();
 
-    // Inject a system message if the response format is JSON. The DeepSeek
-    // package never supports structured outputs, so a schema is injected too.
     if let Some(ResponseFormat::Json { schema, .. }) = response_format {
         match schema {
             None => messages.push(json!({ "role": "system", "content": "Return JSON." })),
@@ -254,7 +254,7 @@ pub(crate) fn convert_to_deepseek_chat_messages(
                     match part {
                         AssistantPart::Text(TextPart { text: t, .. }) => text.push_str(t),
                         AssistantPart::Reasoning(ReasoningPart { text: t, .. }) => {
-                            // R1 must not receive prior reasoning; V4 requires it.
+                            // DeepSeek R1 rejects reasoning from before the last user message.
                             if last_user_message_index.is_some_and(|last| index <= last)
                                 && !is_deepseek_v4
                             {
@@ -286,8 +286,7 @@ pub(crate) fn convert_to_deepseek_chat_messages(
                 if options.prefix == Some(true) {
                     wire.insert("prefix".into(), json!(true));
                 }
-                // V4 demands the field on every assistant turn: back-fill an
-                // empty string when the message had no reasoning part at all.
+                // DeepSeek V4 requires `reasoning_content` even when empty.
                 if let Some(reasoning) = reasoning.or_else(|| is_deepseek_v4.then(String::new)) {
                     wire.insert("reasoning_content".into(), json!(reasoning));
                 }

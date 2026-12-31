@@ -21,7 +21,6 @@ mod map_open_responses_finish_reason {
     /// upstream: @ai-sdk/open-responses src/responses/map-open-responses-finish-reason.test.ts › mapOpenResponsesFinishReason › should return tool-calls when hasToolCalls is true and finishReason is null
     #[test]
     fn tool_calls_when_has_tool_calls_and_finish_reason_null() {
-        // In Rust, null and undefined are both represented as None.
         assert_eq!(
             map_open_responses_finish_reason(None, true),
             FinishReasonUnified::ToolCalls

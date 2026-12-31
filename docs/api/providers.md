@@ -10,21 +10,11 @@
 | category | count |
 |----------|-------|
 | Registry-backed OpenAI-compatible (`provider.create` + `provider.model`) | 285 |
-| Non-registry: Native protocol providers | 14 |
-| Non-registry: Speech-only providers (TTS) | 4 |
-| Non-registry: Transcription-only providers (STT) | 5 |
-| Non-registry: Image-only providers | 4 |
-| Non-registry: Native image and video protocols | 1 |
-| Non-registry: Video-only providers | 1 |
-| Non-registry: Image and video media providers (text models stay on the registry rows) | 1 |
+| Non-registry: Native protocol providers | 12 |
 | Non-registry: Generic Responses API wrapper | 1 |
-| Non-registry: Modality-specific providers (non-language, e.g. rerank-only) | 1 |
-| Non-registry: AWS Polly speech (TTS) provider — SigV4 authenticated, speech modality only | 1 |
-| Non-registry: Recraft image provider (OpenAI Images-compatible + Recraft extension fields) | 1 |
-| Non-registry: Stability image provider (image modality only) | 1 |
-| Non-registry: Video-only provider (runwayml) | 1 |
-| Non-registry: Search and decision provider (parallel_ai) | 1 |
-| Non-registry: Search-only providers (web search modality) | 10 |
+| Non-registry: Audio providers (speech and transcription) | 9 |
+| Non-registry: Media providers (image and video) | 11 |
+| Non-registry: Search, reranking, embedding, and decision providers | 14 |
 | **Total providers** | **332** |
 
 **285 registry-backed OpenAI-compatible providers** (create presets by name via `provider.create` + `provider.model`) + **47 non-registry providers** (construct via the typed factories listed below).
@@ -323,7 +313,7 @@
 
 These providers are **not** name-addressable: `provider("anthropic", ...)` fails with `NoSuchProvider`. Use the typed entry points below (Rust type names; per-binding constructors: see [reference.md](reference.md)).
 
-### Native protocol providers — 14
+### Native protocol providers — 12
 
 | module | typed entry points |
 |--------|--------------------|
@@ -331,62 +321,14 @@ These providers are **not** name-addressable: `provider("anthropic", ...)` fails
 | `anthropic_aws` | `AnthropicAwsProvider` / `AnthropicAwsProviderSettings` / `create_anthropic_aws` |
 | `azure` | `AzureOpenAIProvider` / `AzureOpenAIProviderSettings` / `create_azure` |
 | `bedrock` | `AmazonBedrockProvider` / `AmazonBedrockProviderSettings` / `create_amazon_bedrock` |
+| `codex` | `CodexProvider` / `CodexProviderSettings` / `create_codex` |
 | `cohere` | `CohereProvider` / `CohereProviderSettings` / `create_cohere` |
 | `google` | `GoogleProvider` / `GoogleProviderSettings` / `create_google` |
-| `jev` | `JevConfig` / `JevProvider` / `TypeSafeAiProvider` / `TypeSafeAiProviderSettings` / `create_typesafe_ai` |
+| `huggingface` | `HuggingFaceProvider` / `HuggingFaceProviderSettings` / `create_huggingface` |
 | `mistral` | `MistralProvider` / `MistralProviderSettings` / `create_mistral` |
 | `openai` | `OpenAIProvider` / `OpenAIProviderSettings` / `create_openai` |
 | `vertex` | `VertexAnthropicProvider` / `VertexAnthropicProviderSettings` / `VertexMaasProviderSettings` / `VertexPartnerProviderSettings` / `VertexProvider` / `VertexProviderSettings` / `VertexXaiProvider` / `VertexXaiProviderSettings` / `create_google_vertex` / `create_google_vertex_anthropic` / `create_google_vertex_maas` / `create_google_vertex_xai` |
-| `voyage` | `VoyageProvider` / `VoyageProviderSettings` / `create_voyage` |
-| `codex` | `CodexProvider` / `CodexProviderSettings` / `create_codex` |
 | `xai` | `XAIProvider` / `XAIProviderSettings` / `create_xai` |
-| `huggingface` | `HuggingFaceProvider` / `HuggingFaceProviderSettings` / `create_huggingface` |
-
-### Speech-only providers (TTS) — 4
-
-| module | typed entry points |
-|--------|--------------------|
-| `cartesia` | `CartesiaProvider` / `CartesiaProviderSettings` / `create_cartesia` |
-| `elevenlabs` | `ElevenLabsProvider` / `ElevenLabsProviderSettings` / `create_elevenlabs` |
-| `hume` | `HumeProvider` / `HumeProviderSettings` / `create_hume` |
-| `lmnt` | `LMNTProvider` / `LMNTProviderSettings` / `create_lmnt` |
-
-### Transcription-only providers (STT) — 5
-
-| module | typed entry points |
-|--------|--------------------|
-| `assemblyai` | `AssemblyAIProvider` / `AssemblyAIProviderSettings` / `create_assemblyai` |
-| `deepgram` | `DeepgramProvider` / `DeepgramProviderSettings` / `create_deepgram` |
-| `fal` | `FalProvider` / `FalProviderSettings` / `create_fal` |
-| `gladia` | `GladiaProvider` / `GladiaProviderSettings` / `create_gladia` |
-| `revai` | `RevaiProvider` / `RevaiProviderSettings` / `create_revai` |
-
-### Image-only providers — 4
-
-| module | typed entry points |
-|--------|--------------------|
-| `black_forest_labs` | `BlackForestLabsProvider` / `BlackForestLabsProviderSettings` / `create_black_forest_labs` |
-| `luma` | `LumaProvider` / `LumaProviderSettings` / `create_luma` |
-| `prodia` | `ProdiaProvider` / `ProdiaProviderSettings` / `create_prodia` |
-| `replicate` | `ReplicateProvider` / `ReplicateProviderSettings` / `create_replicate` |
-
-### Native image and video protocols — 1
-
-| module | typed entry points |
-|--------|--------------------|
-| `bytedance` | `ByteDanceProvider` / `ByteDanceProviderSettings` / `create_bytedance` |
-
-### Video-only providers — 1
-
-| module | typed entry points |
-|--------|--------------------|
-| `klingai` | `KlingAIProvider` / `KlingAIProviderSettings` / `create_klingai` |
-
-### Image and video media providers (text models stay on the registry rows) — 1
-
-| module | typed entry points |
-|--------|--------------------|
-| `minimax` | `MiniMaxProvider` / `MiniMaxProviderSettings` / `create_minimax` |
 
 ### Generic Responses API wrapper — 1
 
@@ -394,43 +336,37 @@ These providers are **not** name-addressable: `provider("anthropic", ...)` fails
 |--------|--------------------|
 | `open_responses` | `OpenResponsesProvider` / `OpenResponsesProviderSettings` / `create_open_responses` |
 
-### Modality-specific providers (non-language, e.g. rerank-only) — 1
+### Audio providers (speech and transcription) — 9
 
 | module | typed entry points |
 |--------|--------------------|
-| `jina_ai` | `JinaAiProvider` / `JinaAiProviderSettings` / `create_jina_ai` |
-
-### AWS Polly speech (TTS) provider — SigV4 authenticated, speech modality only — 1
-
-| module | typed entry points |
-|--------|--------------------|
+| `assemblyai` | `AssemblyAIProvider` / `AssemblyAIProviderSettings` / `create_assemblyai` |
 | `aws_polly` | `AwsPollyProvider` / `AwsPollyProviderSettings` / `create_aws_polly` |
+| `cartesia` | `CartesiaProvider` / `CartesiaProviderSettings` / `create_cartesia` |
+| `deepgram` | `DeepgramProvider` / `DeepgramProviderSettings` / `create_deepgram` |
+| `elevenlabs` | `ElevenLabsProvider` / `ElevenLabsProviderSettings` / `create_elevenlabs` |
+| `gladia` | `GladiaProvider` / `GladiaProviderSettings` / `create_gladia` |
+| `hume` | `HumeProvider` / `HumeProviderSettings` / `create_hume` |
+| `lmnt` | `LMNTProvider` / `LMNTProviderSettings` / `create_lmnt` |
+| `revai` | `RevaiProvider` / `RevaiProviderSettings` / `create_revai` |
 
-### Recraft image provider (OpenAI Images-compatible + Recraft extension fields) — 1
+### Media providers (image and video) — 11
 
 | module | typed entry points |
 |--------|--------------------|
+| `black_forest_labs` | `BlackForestLabsProvider` / `BlackForestLabsProviderSettings` / `create_black_forest_labs` |
+| `bytedance` | `ByteDanceProvider` / `ByteDanceProviderSettings` / `create_bytedance` |
+| `fal` | `FalProvider` / `FalProviderSettings` / `create_fal` |
+| `klingai` | `KlingAIProvider` / `KlingAIProviderSettings` / `create_klingai` |
+| `luma` | `LumaProvider` / `LumaProviderSettings` / `create_luma` |
+| `minimax` | `MiniMaxProvider` / `MiniMaxProviderSettings` / `create_minimax` |
+| `prodia` | `ProdiaProvider` / `ProdiaProviderSettings` / `create_prodia` |
 | `recraft` | `RecraftProvider` / `RecraftProviderSettings` / `create_recraft` |
-
-### Stability image provider (image modality only) — 1
-
-| module | typed entry points |
-|--------|--------------------|
+| `replicate` | `ReplicateProvider` / `ReplicateProviderSettings` / `create_replicate` |
+| `runwayml` | `RunwaymlProvider` / `RunwaymlProviderSettings` / `create_runwayml` |
 | `stability` | `StabilityProvider` / `StabilityProviderSettings` / `create_stability` |
 
-### Video-only provider (runwayml) — 1
-
-| module | typed entry points |
-|--------|--------------------|
-| `runwayml` | `RunwaymlProvider` / `RunwaymlProviderSettings` / `create_runwayml` |
-
-### Search and decision provider (parallel_ai) — 1
-
-| module | typed entry points |
-|--------|--------------------|
-| `parallel_ai` | `ParallelAiProvider` / `ParallelAiProviderSettings` / `create_parallel_ai` |
-
-### Search-only providers (web search modality) — 10
+### Search, reranking, embedding, and decision providers — 14
 
 | module | typed entry points |
 |--------|--------------------|
@@ -438,10 +374,14 @@ These providers are **not** name-addressable: `provider("anthropic", ...)` fails
 | `exa_ai` | `ExaAiProvider` / `ExaAiProviderSettings` / `create_exa_ai` |
 | `firecrawl` | `FirecrawlProvider` / `FirecrawlProviderSettings` / `create_firecrawl` |
 | `google_pse` | `GooglePseProvider` / `GooglePseProviderSettings` / `create_google_pse` |
+| `jev` | `JevConfig` / `JevProvider` / `TypeSafeAiProvider` / `TypeSafeAiProviderSettings` / `create_typesafe_ai` |
+| `jina_ai` | `JinaAiProvider` / `JinaAiProviderSettings` / `create_jina_ai` |
 | `linkup` | `LinkupProvider` / `LinkupProviderSettings` / `create_linkup` |
+| `parallel_ai` | `ParallelAiProvider` / `ParallelAiProviderSettings` / `create_parallel_ai` |
 | `searxng` | `SearxngProvider` / `SearxngProviderSettings` / `create_searxng` |
 | `serper` | `SerperProvider` / `SerperProviderSettings` / `create_serper` |
 | `tavily` | `TavilyProvider` / `TavilyProviderSettings` / `create_tavily` |
 | `tinyfish` | `TinyfishProvider` / `TinyfishProviderSettings` / `create_tinyfish` |
+| `voyage` | `VoyageProvider` / `VoyageProviderSettings` / `create_voyage` |
 | `you_com` | `YouComProvider` / `YouComProviderSettings` / `create_you_com` |
 

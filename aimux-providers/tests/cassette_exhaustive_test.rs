@@ -24,12 +24,12 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 use aimux_provider::language_model::LanguageModel;
 use aimux_provider::language_model_message::LanguageModelMessage;
 use aimux_provider::options::CallOptions;
-use aimux_provider::result::GenerateContent;
 use aimux_providers::openai_compatible::{
     OpenAICompatibleProviderSettings, create_openai_compatible,
 };
 
 const CASSETTE_DIR: &str = "tests/cassettes";
+const EXPECTED_ERROR_CODES: [&str; 5] = ["404", "400", "401", "429", "500"];
 
 /// A single cassette loaded from disk.
 struct Cassette {
@@ -109,7 +109,6 @@ fn load_all_cassettes() -> Vec<Cassette> {
 
 /// Extract the model from a cassette's request body (if present).
 fn extract_model(cass: &Cassette) -> Option<String> {
-    // Some providers put model in the body, some in the URL path
     cass.req_body
         .get("model")
         .and_then(|v| v.as_str())
@@ -139,7 +138,6 @@ fn extract_prompt(cass: &Cassette) -> String {
             }
         }
     }
-    // Anthropic uses "content" at top level, Gemini uses "contents"
     "Hello".to_string()
 }
 
@@ -148,7 +146,6 @@ fn extract_prompt(cass: &Cassette) -> String {
 ///      "/chat/completions" → base_url = "{server}"
 ///      "/openai/v1/chat/completions" → base_url = "{server}/openai/v1"
 fn base_path_from(req_path: &str) -> &str {
-    // Find the last occurrence of "/chat/completions" or "/messages" etc
     if let Some(idx) = req_path.rfind("/chat/completions") {
         &req_path[..idx]
     } else if let Some(idx) = req_path.rfind("/messages") {
@@ -163,14 +160,13 @@ fn base_path_from(req_path: &str) -> &str {
 }
 
 /// Run a single cassette: mount it alone, send a request, assert response.
+/// A successful response may contain only reasoning or metadata.
 async fn replay_single_cassette(cass: &Cassette) -> Result<(), String> {
     let server = MockServer::start().await;
 
-    // Mount ONLY this one cassette — exact path match, returns its response.
     let resp_status = cass.resp_status;
     let resp_body = cass.resp_body.clone();
 
-    // Build headers for the mock
     let req_path = cass.req_path.clone();
     let resp_headers: Vec<(String, String)> = cass
         .resp_headers
@@ -188,7 +184,6 @@ async fn replay_single_cassette(cass: &Cassette) -> Result<(), String> {
         });
     mock.mount(&server).await;
 
-    // Construct provider
     let base_path = base_path_from(&cass.req_path);
     let base_url = if base_path.is_empty() {
         server.uri()
@@ -198,12 +193,8 @@ async fn replay_single_cassette(cass: &Cassette) -> Result<(), String> {
 
     let model_id = extract_model(cass).unwrap_or_else(|| "gpt-4o".to_string());
 
-    // Only test OpenAI-compatible providers via the OpenAI-compatible package.
-    // Anthropic, Gemini, Cohere, Bedrock have their own providers but
-    // most cassettes use /chat/completions path.
     let is_chat_completions = cass.req_path.ends_with("/chat/completions");
     if !is_chat_completions {
-        // Skip non-chat endpoints (embeddings, files, models, images, etc)
         return Ok(());
     }
 
@@ -236,47 +227,16 @@ async fn replay_single_cassette(cass: &Cassette) -> Result<(), String> {
                 }
             }
             Err(e) => {
-                // Some cassettes are error responses (4xx) — acceptable if the
-                // error is a proper AiMuxError, not a panic.
                 let msg = format!("{e}");
-                if msg.contains("404")
-                    || msg.contains("400")
-                    || msg.contains("401")
-                    || msg.contains("429")
-                    || msg.contains("500")
-                {
-                    // Expected for error cassettes
-                } else {
+                if !EXPECTED_ERROR_CODES.iter().any(|code| msg.contains(*code)) {
                     return Err(format!("do_stream unexpected error: {e}"));
                 }
             }
         }
-    } else {
-        let result = model.do_generate(&options).await;
-        match result {
-            Ok(r) => {
-                // Got a valid response — verify it has some content
-                let has_content = r.content.iter().any(|part| {
-                    matches!(part, GenerateContent::Text { text, .. } if !text.is_empty())
-                        || matches!(part, GenerateContent::ToolCall(_))
-                });
-                if !has_content {
-                    // Some cassettes return only reasoning or metadata — OK
-                }
-            }
-            Err(e) => {
-                let msg = format!("{e}");
-                if msg.contains("404")
-                    || msg.contains("400")
-                    || msg.contains("401")
-                    || msg.contains("429")
-                    || msg.contains("500")
-                {
-                    // Expected for error cassettes
-                } else {
-                    return Err(format!("do_generate unexpected error: {e}"));
-                }
-            }
+    } else if let Err(e) = model.do_generate(&options).await {
+        let msg = format!("{e}");
+        if !EXPECTED_ERROR_CODES.iter().any(|code| msg.contains(*code)) {
+            return Err(format!("do_generate unexpected error: {e}"));
         }
     }
 
@@ -289,7 +249,6 @@ async fn replay_all_cassettes_exhaustive() {
     let total = cassettes.len();
     assert!(total > 2000, "expected 2000+ cassettes, got {total}");
 
-    // Filter to chat-completions cassettes (the only ones the compatible chat model handles)
     let chat_cassettes: Vec<&Cassette> = cassettes
         .iter()
         .filter(|c| c.req_path.ends_with("/chat/completions"))
@@ -331,10 +290,10 @@ async fn replay_all_cassettes_exhaustive() {
         }
     }
 
-    // Allow some failures (error cassettes, edge cases) but require >90% pass
+    const MIN_CHAT_PASS_RATE: f64 = 0.9;
     let pass_rate = passed as f64 / chat_cassettes.len() as f64;
     assert!(
-        pass_rate > 0.9,
+        pass_rate > MIN_CHAT_PASS_RATE,
         "pass rate {pass_rate:.1}% too low: {passed} passed / {} chat cassettes, {failed} failed",
         chat_cassettes.len()
     );

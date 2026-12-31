@@ -242,10 +242,6 @@ mod do_embed {
         );
     }
 
-    // Not ported (sub-feature): "should return NaN usage for Cohere models
-    // when the token count header is absent". `EmbeddingUsage::tokens` is a
-    // `u32`, which has no NaN (or other "unknown") value; aimux reports 0.
-
     /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-embedding-model.test.ts › doEmbed › should support Cohere models behind cross-region inference profile ids
     #[tokio::test]
     async fn should_support_cohere_models_behind_cross_region_inference_profile_ids() {
@@ -506,16 +502,6 @@ mod should_support_nova_embeddings {
         );
     }
 }
-
-// ── Older ports (previously `tests/bedrock_embedding_test.rs`) ──
-//
-// Rust translations of the AI SDK Amazon Bedrock embedding model tests.
-//
-// Source: `reference/ai/packages/amazon-bedrock/src/amazon-bedrock-embedding-model.test.ts`
-// (536 lines, 12 cases).
-//
-// Uses Bearer token auth to avoid SigV4 signing complexity in tests (the TS
-// tests use a `fakeFetchWithAuth` that injects auth headers).
 
 mod bedrock_embedding {
     use crate::bedrock::{
@@ -824,8 +810,6 @@ mod bedrock_embedding {
         }
     }
 }
-
-// ── Older ports (previously `tests/bedrock_upstream_e2e_test.rs`) ──
 
 mod bedrock_upstream_e2e {
     use crate::bedrock::tests::upstream_e2e_support::*;

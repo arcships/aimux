@@ -422,7 +422,6 @@ impl StreamMetadataExtractor for TestStreamMetadataExtractor {
     }
 
     fn build_metadata(&self) -> Option<ProviderMetadata> {
-        // `accumulatedValue ? { ... } : undefined`
         let value = self
             .accumulated_value
             .as_ref()
@@ -803,7 +802,7 @@ mod do_generate {
 
         assert_eq!(
             result_json(&result)["usage"],
-            // #478: unreported counts stay unknown (the AI SDK fills 0).
+            // Partial usage omits unknown counts where the AI SDK uses zero (#478).
             json!({
                 "inputTokens": {
                     "noCache": 20,
@@ -876,7 +875,6 @@ mod do_generate {
                 ],
             }],
         }));
-        // `data: new Uint8Array([0, 1, 2, 3])`
         if let LanguageModelMessage::User { content, .. } = &mut options.prompt[0]
             && let UserPart::File(file) = &mut content[1]
         {
@@ -1840,7 +1838,6 @@ mod do_generate {
 
             model
                 .do_generate(&call_options(json!({
-                    // The explicit null wins over the top-level option.
                     "reasoning": "medium",
                     "providerOptions": { "test-provider": { "reasoningEffort": null } },
                 })))
@@ -2153,12 +2150,15 @@ mod do_generate {
             .await
             .unwrap();
 
-        // Upstream's `request.body` is the JSON string; aimux keeps the value.
         let mut expected = json!({
             "body": "{\"model\":\"grok-3\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}"
         });
         expected["body"] = serde_json::from_str(expected["body"].as_str().unwrap()).unwrap();
-        assert_eq!(result_json(&result)["request"], expected);
+        assert_eq!(
+            result_json(&result)["request"],
+            expected,
+            "The request body must expose the JSON value encoded in the AI SDK body string"
+        );
     }
 
     mod usage_details {
@@ -2373,6 +2373,7 @@ mod do_generate {
     }
 }
 
+// Stream usage omits unknown counts where the AI SDK uses zero (#478).
 mod do_stream {
     use super::*;
 
@@ -2670,7 +2671,6 @@ mod do_stream {
                     "type": "finish",
                     "usage": {
                         "inputTokens": {
-                            // #478: unreported counts stay unknown (the AI SDK fills 0).
                             "noCache": 18,
                             "total": 18
                         },
@@ -2795,7 +2795,6 @@ mod do_stream {
                     "type": "finish",
                     "usage": {
                         "inputTokens": {
-                            // #478: unreported counts stay unknown (the AI SDK fills 0).
                             "noCache": 18,
                             "total": 18
                         },
@@ -2877,7 +2876,6 @@ mod do_stream {
                     "type": "finish",
                     "usage": {
                         "inputTokens": {
-                            // #478: unreported counts stay unknown (the AI SDK fills 0).
                             "noCache": 18,
                             "total": 18
                         },
@@ -2986,7 +2984,6 @@ mod do_stream {
                     "type": "finish",
                     "usage": {
                         "inputTokens": {
-                            // #478: unreported counts stay unknown (the AI SDK fills 0).
                             "noCache": 18,
                             "total": 18
                         },
@@ -3014,9 +3011,7 @@ mod do_stream {
     async fn should_stream_tool_deltas_when_function_name_arrives_in_a_later_chunk() {
         let fetch = stream_mock(&[
             r#"{"id":"chatcmpl-late-name","object":"chat.completion.chunk","created":1711357598,"model":"grok-3","choices":[{"index":0,"delta":{"role":"assistant","content":null},"finish_reason":null}]}"#,
-            // First tool_calls delta carries id and (empty) arguments but no function.name
             r#"{"id":"chatcmpl-late-name","object":"chat.completion.chunk","created":1711357598,"model":"grok-3","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_late","type":"function","function":{"arguments":""}}]},"finish_reason":null}]}"#,
-            // function.name arrives in the next chunk together with the start of the arguments
             r#"{"id":"chatcmpl-late-name","object":"chat.completion.chunk","created":1711357598,"model":"grok-3","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_late","type":"function","function":{"name":"test-tool","arguments":"{\""}}]},"finish_reason":null}]}"#,
             r#"{"id":"chatcmpl-late-name","object":"chat.completion.chunk","created":1711357598,"model":"grok-3","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"value"}}]},"finish_reason":null}]}"#,
             r#"{"id":"chatcmpl-late-name","object":"chat.completion.chunk","created":1711357598,"model":"grok-3","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\":\"hi\"}"}}]},"finish_reason":null}]}"#,
@@ -3079,7 +3074,6 @@ mod do_stream {
                     "type": "finish",
                     "usage": {
                         "inputTokens": {
-                            // #478: unreported counts stay unknown (the AI SDK fills 0).
                             "noCache": 18,
                             "total": 18
                         },
@@ -3200,7 +3194,6 @@ mod do_stream {
             .unwrap();
         let error = convert_stream_to_array(result).await.unwrap_err();
 
-        // `[AI_InvalidResponseDataError: Expected 'function.name' to be a string.]`
         assert_eq!(
             error_json(&error),
             json!({
@@ -3214,9 +3207,7 @@ mod do_stream {
     #[tokio::test]
     async fn should_stream_tool_call_with_thought_signature_from_extra_content() {
         let fetch = stream_mock(&[
-            // First chunk with tool call start and thought signature in extra_content
             r#"{"id":"chatcmpl-gemini-thought","object":"chat.completion.chunk","created":1711357598,"model":"gemini-3-pro","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"function-call-1","type":"function","function":{"name":"check_flight","arguments":""},"extra_content":{"google":{"thought_signature":"<Signature A>"}}}]},"finish_reason":null}]}"#,
-            // Subsequent chunks with arguments
             r#"{"id":"chatcmpl-gemini-thought","object":"chat.completion.chunk","created":1711357598,"model":"gemini-3-pro","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"flight\":"}}]},"finish_reason":null}]}"#,
             r#"{"id":"chatcmpl-gemini-thought","object":"chat.completion.chunk","created":1711357598,"model":"gemini-3-pro","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"AA100\"}"}}]},"finish_reason":null}]}"#,
             r#"{"id":"chatcmpl-gemini-thought","object":"chat.completion.chunk","created":1711357598,"model":"gemini-3-pro","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":10,"completion_tokens":20,"total_tokens":30}}"#,
@@ -3252,11 +3243,8 @@ mod do_stream {
     #[tokio::test]
     async fn should_stream_parallel_tool_calls_with_signature_only_on_first_call() {
         let fetch = stream_mock(&[
-            // First chunk with two tool calls - only first has thought signature
             r#"{"id":"chatcmpl-gemini-parallel","object":"chat.completion.chunk","created":1711357598,"model":"gemini-3-pro","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call-paris","type":"function","function":{"name":"get_weather","arguments":""},"extra_content":{"google":{"thought_signature":"<Signature A>"}}},{"index":1,"id":"call-london","type":"function","function":{"name":"get_weather","arguments":""}}]},"finish_reason":null}]}"#,
-            // Arguments for first call
             r#"{"id":"chatcmpl-gemini-parallel","object":"chat.completion.chunk","created":1711357598,"model":"gemini-3-pro","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"location\":\"Paris\"}"}}]},"finish_reason":null}]}"#,
-            // Arguments for second call
             r#"{"id":"chatcmpl-gemini-parallel","object":"chat.completion.chunk","created":1711357598,"model":"gemini-3-pro","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"arguments":"{\"location\":\"London\"}"}}]},"finish_reason":null}]}"#,
             r#"{"id":"chatcmpl-gemini-parallel","object":"chat.completion.chunk","created":1711357598,"model":"gemini-3-pro","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":10,"completion_tokens":20,"total_tokens":30}}"#,
         ]);
@@ -3277,7 +3265,6 @@ mod do_stream {
         let tool_call_events = of_type(&result, "tool-call");
 
         assert_eq!(tool_call_events.len(), 2);
-        // First tool call should have thought signature
         assert_match_object(
             tool_call_events[0],
             &json!({
@@ -3287,7 +3274,6 @@ mod do_stream {
                 "providerMetadata": { "test-provider": { "thoughtSignature": "<Signature A>" } },
             }),
         );
-        // Second tool call should NOT have thought signature
         assert_match_object(
             tool_call_events[1],
             &json!({
@@ -3396,7 +3382,6 @@ mod do_stream {
                     "type": "finish",
                     "usage": {
                         "inputTokens": {
-                            // #478: unreported counts stay unknown (the AI SDK fills 0).
                             "noCache": 18,
                             "total": 18
                         },
@@ -3430,7 +3415,6 @@ mod do_stream {
             r#"{"id":"chat-2267f7e2910a4254bac0650ba74cfc1c","object":"chat.completion.chunk","created":1733162241,"model":"meta/llama-3.1-8b-instruct:fp8","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":" news"}}]},"logprobs":null,"finish_reason":null}],"usage":{"prompt_tokens":226,"total_tokens":243,"completion_tokens":17}}"#,
             r#"{"id":"chat-2267f7e2910a4254bac0650ba74cfc1c","object":"chat.completion.chunk","created":1733162241,"model":"meta/llama-3.1-8b-instruct:fp8","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":" on"}}]},"logprobs":null,"finish_reason":null}],"usage":{"prompt_tokens":226,"total_tokens":244,"completion_tokens":18}}"#,
             r#"{"id":"chat-2267f7e2910a4254bac0650ba74cfc1c","object":"chat.completion.chunk","created":1733162241,"model":"meta/llama-3.1-8b-instruct:fp8","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":" ai\"}"}}]},"logprobs":null,"finish_reason":null}],"usage":{"prompt_tokens":226,"total_tokens":245,"completion_tokens":19}}"#,
-            // empty arguments chunk after the tool call has already been finished:
             r#"{"id":"chat-2267f7e2910a4254bac0650ba74cfc1c","object":"chat.completion.chunk","created":1733162241,"model":"meta/llama-3.1-8b-instruct:fp8","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":""}}]},"logprobs":null,"finish_reason":"tool_calls","stop_reason":128008}],"usage":{"prompt_tokens":226,"total_tokens":246,"completion_tokens":20}}"#,
             r#"{"id":"chat-2267f7e2910a4254bac0650ba74cfc1c","object":"chat.completion.chunk","created":1733162241,"model":"meta/llama-3.1-8b-instruct:fp8","choices":[],"usage":{"prompt_tokens":226,"total_tokens":246,"completion_tokens":20}}"#,
         ]);
@@ -3517,7 +3501,6 @@ mod do_stream {
                     "type": "finish",
                     "usage": {
                         "inputTokens": {
-                            // #478: unreported counts stay unknown (the AI SDK fills 0).
                             "noCache": 226,
                             "total": 226
                         },
@@ -3590,7 +3573,6 @@ mod do_stream {
                     "type": "finish",
                     "usage": {
                         "inputTokens": {
-                            // #478: unreported counts stay unknown (the AI SDK fills 0).
                             "noCache": 18,
                             "total": 18
                         },
@@ -3672,7 +3654,6 @@ mod do_stream {
                     "type": "finish",
                     "usage": {
                         "inputTokens": {
-                            // #478: unreported counts stay unknown (the AI SDK fills 0).
                             "noCache": 18,
                             "total": 18
                         },
@@ -3808,8 +3789,6 @@ mod do_stream {
                 }
             }
         ]);
-        // The `SyntaxError` text after "Error message: " is the JS runtime's
-        // `JSON.parse` message; only the part before it is compared.
         let runtime_specific = |parts: &mut Vec<Value>| {
             let message = parts[1]["error"]["message"].take();
             let message = message.as_str().unwrap_or_default();
@@ -3820,7 +3799,10 @@ mod do_stream {
         let message = runtime_specific(&mut parts);
         let expected_message = runtime_specific(expected.as_array_mut().unwrap());
         assert_eq!(Value::Array(parts), expected);
-        assert_eq!(message, expected_message);
+        assert_eq!(
+            message, expected_message,
+            "Only the error prefix is independent of the JavaScript JSON parser"
+        );
     }
 
     /// upstream: @ai-sdk/openai-compatible src/chat/openai-compatible-chat-language-model.test.ts › doStream › should pass the messages and the model
@@ -4334,7 +4316,6 @@ mod do_stream {
                 "type": "response-metadata",
                 "id": "chatcmpl-123",
                 "modelId": "actual-model-name",
-                // `new Date(1700000000 * 1000)`
                 "timestamp": "2023-11-14T22:13:20.000Z",
             })
         );
@@ -4582,7 +4563,6 @@ mod transform_request_body {
 
         model.do_generate(&call_options(json!({}))).await.unwrap();
 
-        // Verify transform was called
         let calls = calls.lock().unwrap();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0]["model"], "grok-3");
@@ -4590,7 +4570,6 @@ mod transform_request_body {
             calls[0]["messages"],
             json!([{ "role": "user", "content": "Hello" }])
         );
-        // Verify transformed body was sent
         assert_match_object(
             &request_body(&fetch),
             &json!({ "custom_field": "added-by-transform" }),
@@ -4605,10 +4584,8 @@ mod transform_request_body {
         let model = transform_model(&fetch, Some(transform));
 
         let result = model.do_stream(&call_options(json!({}))).await.unwrap();
-        // Consume the stream
         stream_parts(result).await;
 
-        // Verify transform was called
         let calls = calls.lock().unwrap();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0]["model"], "grok-3");
@@ -4617,7 +4594,6 @@ mod transform_request_body {
             json!([{ "role": "user", "content": "Hello" }])
         );
         assert_eq!(calls[0]["stream"], true);
-        // Verify transformed body was sent
         assert_match_object(
             &request_body(&fetch),
             &json!({ "custom_field": "added-by-transform" }),
@@ -4637,8 +4613,6 @@ mod transform_request_body {
         assert_eq!(request_body.get("custom_field"), None);
     }
 }
-
-// ── Older aimux tests (previously the unit tests of `openai_compatible/config.rs`) ──
 
 mod chat_settings {
     use crate::openai_compatible::ChatSettings;
@@ -4681,8 +4655,6 @@ mod chat_settings {
         assert!(settings.for_model("any").supports_structured_outputs);
     }
 }
-
-// ── Older aimux tests (previously the unit tests of `openai_compatible/chat.rs`) ──
 
 mod error_structure_and_base_url {
     use std::sync::Arc;
@@ -4794,18 +4766,14 @@ mod error_structure_and_base_url {
             matches!(error, AiMuxError::InvalidArgument { .. }),
             "{error:?}"
         );
-        // SAFETY: as above.
+        // SAFETY: This test requires exclusive access to the process environment.
         unsafe { std::env::set_var(VAR, server.uri()) };
         let result = model.do_generate(&hello()).await;
-        // SAFETY: as above.
+        // SAFETY: This test requires exclusive access to the process environment.
         unsafe { std::env::remove_var(VAR) };
         result.expect("resolved on the next request");
     }
 }
-
-// ── Older ports (previously `tests/openai_compatible_upstream_e2e_test.rs`) ──
-//
-// End-to-end subset of the pinned openai-compatible upstream tests.
 
 mod upstream_e2e {
     use std::sync::Arc;
@@ -4950,7 +4918,7 @@ mod upstream_e2e {
         assert_eq!(finish_reason.unified, FinishReasonUnified::Stop);
         assert_eq!(usage.input_tokens.total, Some(18));
         assert_eq!(usage.input_tokens.no_cache, Some(18));
-        // #478: unreported counts stay unknown (the AI SDK fills 0).
+        // Unreported cache reads remain unknown where the AI SDK uses zero (#478).
         assert_eq!(usage.input_tokens.cache_read, None);
         assert_eq!(usage.output_tokens.total, Some(439));
         assert_eq!(usage.output_tokens.text, Some(439));

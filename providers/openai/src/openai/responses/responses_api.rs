@@ -14,8 +14,6 @@
 
 use serde::{Deserialize, Serialize};
 
-// ── Usage ────────────────────────────────────────────────────────────────────
-
 /// Token usage returned by the Responses API.
 ///
 /// Mirrors the TS `OpenAIResponsesUsage`. Field names are snake_case to match

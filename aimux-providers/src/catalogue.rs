@@ -69,10 +69,6 @@ impl Catalogue {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// get_model_specs — thin fetch + parse
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Fetch the community model catalogue and return it as a [`Catalogue`].
 ///
 /// This is a **thin function**: fetch `all.json` from the source URL, parse it
@@ -153,6 +149,7 @@ pub fn parse_anya2a_all_owned(mut json: Value) -> Result<Catalogue, AiMuxError> 
 }
 
 /// Parse anya2a `dist/all.json` into a [`Catalogue`].
+/// If both an alias and its canonical ID are listed, the alias remains in `unmapped`.
 ///
 /// # Errors
 ///
@@ -173,8 +170,6 @@ pub fn parse_anya2a_all(json: &Value) -> Result<Catalogue, AiMuxError> {
         updated_at,
         ..Catalogue::default()
     };
-    // Names the catalogue lists under their own id; an alias to one of them
-    // goes to `unmapped` instead of overwriting it.
     let listed: std::collections::HashSet<&'static str> = providers
         .keys()
         .filter_map(|id| provider_name_exact(id))
@@ -202,10 +197,6 @@ pub fn parse_anya2a_all(json: &Value) -> Result<Catalogue, AiMuxError> {
     }
     Ok(catalogue)
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// anya2a → ModelSpec conversion
-// ─────────────────────────────────────────────────────────────────────────────
 
 fn convert_anya2a_model(m: &Value) -> ModelSpec {
     let mut spec = convert_anya2a_model_without_raw(m);

@@ -218,13 +218,10 @@ pub fn create_aws_polly(
             async move { auth.credentials().await }
         }),
         SERVICE_NAME,
-        // No AI SDK counterpart: botocore-style, locked by
-        // tests/sigv4_signed_headers_test.rs.
         SigV4Signing::AllHeaders,
     ));
     Ok(AwsPollyProvider {
         name: settings.name.unwrap_or_else(|| DEFAULT_NAME.to_string()),
-        // SigV4 signs in the transport; the provider headers carry no credential.
         endpoint: PollyEndpoint {
             auth,
             base_url,

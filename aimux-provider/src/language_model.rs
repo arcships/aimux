@@ -139,7 +139,6 @@ mod tests {
         let supported = urls(&[("application/pdf", r"^https://")]);
         assert!(supported.is_supported("https://a.test/x.pdf", "application/pdf"));
         assert!(!supported.is_supported("https://a.test/x.pdf", "application/pdfx"));
-        // A top-level type cannot say which subtype it is.
         assert!(!supported.is_supported("https://a.test/x.pdf", "application"));
     }
 

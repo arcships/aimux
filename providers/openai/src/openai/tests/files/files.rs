@@ -293,7 +293,6 @@ mod openai_files_upload_file {
             .files()
             .upload_file(&UploadFileCallOptions {
                 data: UploadFileData::Data {
-                    // btoa('hello world')
                     data: FileBytes::Base64("aGVsbG8gd29ybGQ=".into()),
                 },
                 ..upload_options(Some(json!({ "openai": { "purpose": "assistants" } })))
@@ -316,18 +315,6 @@ mod openai_files_upload_file {
         assert_eq!(files.provider(), "openai.files");
     }
 }
-
-// Not ported (sub-feature):
-// - OpenAI Files - uploadFile (stream data) › all three cases, and
-//   OpenAI Files - uploadFile (pre-request rejection) › should cancel stream
-//   data when provider options are invalid: `UploadFileData` has no stream
-//   variant.
-// - OpenAI Files - uploadFile (result fields) › should expose
-//   byteSize/createdAt/expiresAt from the upload response: `UploadFileResult`
-//   has no `byte_size` / `created_at` / `expires_at`.
-// - OpenAI Files - getFileMetadata, downloadFile, deleteFile › all cases: the
-//   `Files` trait has only `upload_file` (no `get_file_metadata`,
-//   `download_file`, `delete_file`).
 
 /// aimux's own: `providerOptions.openai` is parsed against
 /// `openaiFilesOptionsSchema` (openai-files.ts:94-98). A value outside the

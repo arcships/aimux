@@ -782,7 +782,7 @@ async fn normalizes_multimodal_state_parts_and_empty_array() {
         ]
     );
 
-    // `decide.test.ts:813-817`: empty array is an empty list of state parts.
+    // decide.test.ts:813-817
     decide(
         &model,
         DecideOptions::new(DecisionState::Parts(Vec::new()), questions()),
@@ -791,7 +791,6 @@ async fn normalizes_multimodal_state_parts_and_empty_array() {
     .unwrap();
     assert_eq!(model.seen.lock().unwrap()[1].state, Vec::new());
 
-    // Text and object shorthands normalize to single text/json parts.
     decide(
         &model,
         DecideOptions::new("Inspect this package.", questions()),
@@ -837,7 +836,6 @@ async fn downloads_remote_file_urls_only_when_download_hook_is_provided() {
         )
     };
 
-    // Without `download`, fails before model I/O with exact upstream message.
     let error = decide(&model, url_opts()).await.unwrap_err();
     assert!(
         matches!(&error, AiMuxError::Other { message, .. }
@@ -846,7 +844,6 @@ async fn downloads_remote_file_urls_only_when_download_hook_is_provided() {
     );
     assert_eq!(model.calls(), 0);
 
-    // With `download`, downloads the URL and forwards bytes + resolved mediaType.
     let png_bytes = vec![0x89, 0x50, 0x4e, 0x47];
     let seen_planned = std::sync::Arc::new(Mutex::new(Vec::<PlannedDownload>::new()));
     let seen_clone = seen_planned.clone();
@@ -887,7 +884,6 @@ async fn downloads_remote_file_urls_only_when_download_hook_is_provided() {
         })]
     );
 
-    // When `download` fails, stops before provider I/O.
     let model = TestModel::new(|_| Ok(valid()));
     let mut failing = url_opts();
     failing.download = Some(DownloadFunction::new(|_| async {

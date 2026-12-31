@@ -68,16 +68,14 @@ const POLL_INTERVAL_MS: u64 = 500;
 /// How many times a generation is polled before the call gives up
 /// (`providerOptions.luma.maxPollAttempts` overrides it for one call).
 const MAX_POLL_ATTEMPTS: u32 = 120;
+const DEFAULT_IMAGE_WEIGHT: f64 = 0.85;
+const MAX_IMAGES_PER_IDENTITY: usize = 4;
 
 /// The polls of upstream's `for (let i = 0; i < maxPollAttempts; i++)`:
 /// none for a count of 0 or less, else the count rounded up.
+/// Counts above `u32::MAX` are capped at that value.
 fn poll_attempts(count: f64) -> u32 {
-    if count > 0.0 {
-        // `as` saturates a count above `u32::MAX`.
-        count.ceil() as u32
-    } else {
-        0
-    }
+    if count > 0.0 { count.ceil() as u32 } else { 0 }
 }
 
 /// A Luma image generation model.
@@ -113,6 +111,8 @@ impl ImageModel for LumaImageModel {
         (self.supports_file_inputs() == Some(true)).then_some(false)
     }
 
+    /// Character references are grouped by identity and omit weights. Polling
+    /// and download retries never resubmit the generation.
     async fn do_generate(&self, options: &ImageCallOptions) -> Result<ImageResult, AiMuxError> {
         let mut warnings: Vec<Warning> = Vec::new();
 
@@ -135,13 +135,12 @@ impl ImageModel for LumaImageModel {
         options::validate(Some(&options.provider_options))?;
         let luma_opts = options::luma_options(Some(&options.provider_options));
 
-        // Extract non-request options
         let poll_interval = Duration::from_millis(poll_interval_ms(
             luma_opts,
             POLL_INTERVAL_MILLIS_KEY,
             POLL_INTERVAL_MS,
         ));
-        // luma-image-model.ts:183-191: `maxPollAttempts` bounds the polls.
+        // @ai-sdk/luma@3.0.54 src/luma-image-model.ts:183-191
         let max_poll_attempts = luma_opts
             .and_then(|o| o.get("maxPollAttempts"))
             .and_then(Value::as_f64)
@@ -155,8 +154,7 @@ impl ImageModel for LumaImageModel {
             .and_then(|v| v.as_array())
             .cloned();
 
-        // Build editing options from files (luma-image-model.ts
-        // getEditingOptions): the mask is refused first, files or not.
+        // @ai-sdk/luma@3.0.54 src/luma-image-model.ts getEditingOptions
         if options.mask.is_some() {
             return Err(AiMuxError::invalid_argument(
                 "Luma AI does not support mask-based image editing. Use the prompt to describe the changes you want to make, along with `prompt.images` containing the source image URL.",
@@ -166,7 +164,6 @@ impl ImageModel for LumaImageModel {
         if let Some(ref files) = options.files
             && !files.is_empty()
         {
-            // Validate all files are URL-based
             for file in files {
                 if !matches!(file, ImageFile::Url { .. }) {
                     return Err(AiMuxError::invalid_argument(
@@ -178,7 +175,7 @@ impl ImageModel for LumaImageModel {
             let default_weight = match reference_type {
                 "style" => 0.8,
                 "modify_image" => 1.0,
-                _ => 0.85, // image; character sends no weight
+                _ => DEFAULT_IMAGE_WEIGHT,
             };
 
             match reference_type {
@@ -204,8 +201,6 @@ impl ImageModel for LumaImageModel {
                     editing_opts.insert("style".into(), json!(arr));
                 }
                 "character" => {
-                    // luma-image-model.ts getEditingOptions: the images grouped by
-                    // `images[i].id` (default `identity0`), at most 4 per identity.
                     let mut identities: Map<String, Value> = Map::new();
                     for (i, f) in files.iter().enumerate() {
                         let url = if let ImageFile::Url { url } = f {
@@ -228,7 +223,7 @@ impl ImageModel for LumaImageModel {
                     }
                     for (identity, images) in &identities {
                         let count = images["images"].as_array().map_or(0, Vec::len);
-                        if count > 4 {
+                        if count > MAX_IMAGES_PER_IDENTITY {
                             return Err(AiMuxError::invalid_argument(format!(
                                 "Luma AI character supports up to 4 images per identity. Identity '{identity}' has {count} images."
                             )));
@@ -260,7 +255,6 @@ impl ImageModel for LumaImageModel {
                     );
                 }
                 _ => {
-                    // image (default)
                     if files.len() > 4 {
                         return Err(AiMuxError::invalid_argument(format!(
                             "Luma AI image supports up to 4 reference images. You provided {} images.",
@@ -290,7 +284,6 @@ impl ImageModel for LumaImageModel {
             }
         }
 
-        // Build request body
         let mut body = Map::new();
         if let Some(ref p) = options.prompt {
             body.insert("prompt".into(), json!(p));
@@ -303,7 +296,6 @@ impl ImageModel for LumaImageModel {
             body.insert(k.clone(), v.clone());
         }
 
-        // Forward luma provider options (excluding non-request options)
         if let Some(luma) = luma_opts {
             for (k, v) in luma {
                 if is_poll_control_key(k) || matches!(k.as_str(), "referenceType" | "images") {
@@ -319,8 +311,6 @@ impl ImageModel for LumaImageModel {
             None => exchange.url("/dream-machine/v1/generations/image"),
         };
 
-        // Submit. This is the only request that creates a generation: nothing
-        // below sends it again.
         let resp = aimux_provider_utils::post_json_to_api(
             exchange
                 .request(generations_url(None), options)
@@ -333,7 +323,6 @@ impl ImageModel for LumaImageModel {
         let rh = resp.response_headers;
         let generation_id = resp.value.id;
 
-        // Poll for completion.
         let poll_url = generations_url(Some(&generation_id));
         let image_url = poll_until(
             &format!("luma generation {generation_id}"),
@@ -347,7 +336,7 @@ impl ImageModel for LumaImageModel {
                     luma_failed_response_handler(),
                 )
                 .await?;
-                // luma-image-model.ts pollForImageUrl
+                // @ai-sdk/luma@3.0.54 src/luma-image-model.ts pollForImageUrl
                 match pr.value.state {
                     GenerationState::Completed => {
                         return pr
@@ -372,8 +361,6 @@ impl ImageModel for LumaImageModel {
         )
         .await?;
 
-        // Download image; assets.image is a URL from the poll response body,
-        // so it goes through the SSRF download guard.
         let ir = retry_download(options.abort_signal.as_ref(), poll_interval, || {
             aimux_provider_utils::get_from_api(
                 HttpRequest {

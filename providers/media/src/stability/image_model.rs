@@ -127,12 +127,14 @@ impl ImageModel for StabilityImageModel {
         Some(1)
     }
 
+    /// Explicit aspect ratio and seed override provider options. Size determines
+    /// the ratio only when neither source specifies one. Extra multipart fields
+    /// accept strings, numbers and booleans.
     async fn do_generate(&self, options: &ImageCallOptions) -> Result<ImageResult, AiMuxError> {
         let mut warnings: Vec<Warning> = Vec::new();
 
         let stability_opts = namespaced_options(Some(&options.provider_options), NAMESPACE);
 
-        // Resolve aspect ratio: explicit option > provider option > derived from size.
         let aspect_ratio: Option<String> = if let Some(ar) = options.aspect_ratio {
             Some(ar.to_string())
         } else if let Some(ar) = stability_opts
@@ -156,20 +158,17 @@ impl ImageModel for StabilityImageModel {
             None
         };
 
-        // Resolve seed: standard option > provider option.
         let seed = options.seed.or_else(|| {
             stability_opts
                 .and_then(|o| o.get("seed"))
                 .and_then(serde_json::Value::as_u64)
         });
 
-        // Resolve output format (defaults to png).
         let output_format = stability_opts
             .and_then(|o| o.get("output_format"))
             .and_then(|v| v.as_str())
             .unwrap_or("png");
 
-        // Build the multipart/form-data body.
         let mut form = MultipartForm::new();
         if let Some(ref p) = options.prompt {
             form.text("prompt", p)?;
@@ -188,7 +187,6 @@ impl ImageModel for StabilityImageModel {
         }
         form.text("output_format", output_format)?;
 
-        // Forward remaining stability provider options as scalar form fields.
         if let Some(stab) = stability_opts {
             for (k, v) in stab {
                 if matches!(
@@ -200,7 +198,6 @@ impl ImageModel for StabilityImageModel {
                 let text = match v {
                     Value::String(s) => s.clone(),
                     Value::Number(_) | Value::Bool(_) => v.to_string(),
-                    // Skip complex values; multipart scalar fields only.
                     _ => continue,
                 };
                 form.text(k, &text)?;

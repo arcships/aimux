@@ -268,10 +268,6 @@ async fn rejects_a_refusal_instead_of_returning_partial_answers() {
     assert!(matches!(error, AiMuxError::ApiCall(_)), "{error:?}");
 }
 
-// ── Older ports (previously `tests/openai_decision_test.rs`) ──
-//
-// Official-contract tests against a local HTTP server; no live API access.
-
 mod older_decision {
     use std::collections::HashMap;
     use std::sync::Arc;
@@ -542,7 +538,6 @@ mod older_decision {
         let mut values = fixture()["options"].clone();
         values["providerOptions"] = json!({"openai":{"choiceValues":{"urgent":{"yes":true}}}});
         cases.push(values);
-        // aimux's own options are camelCase; the snake_case names are unknown.
         for snake in [
             json!({"safety_identifier":"opaque-user"}),
             json!({"choice_values":{"team":{"billing":true}}}),

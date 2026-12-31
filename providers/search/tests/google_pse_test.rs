@@ -18,8 +18,6 @@ use aimux_search::google_pse::{GooglePseProvider, GooglePseProviderSettings, cre
 const API_KEY: &str = "test-google-key";
 const CX: &str = "test-cx-id";
 
-// -- helpers -----------------------------------------------------------------
-
 /// A realistic Google Custom Search success response.
 fn search_body() -> Value {
     json!({
@@ -60,8 +58,6 @@ async fn mount_search_mock(server: &MockServer) {
         .await;
 }
 
-// -- result mapping ----------------------------------------------------------
-
 #[tokio::test]
 async fn do_search_returns_correct_results() {
     let server = MockServer::start().await;
@@ -92,13 +88,9 @@ async fn do_search_returns_correct_results() {
     assert!(result.answer.is_none());
 }
 
-// -- URL + auth query params -------------------------------------------------
-
 #[tokio::test]
 async fn do_search_hits_correct_url_with_auth_query_params() {
     let server = MockServer::start().await;
-    // The mock matches GET /customsearch/v1 with the key, cx, and q params, so
-    // a wrong URL or missing auth would fail to match.
     Mock::given(method("GET"))
         .and(path("/customsearch/v1"))
         .and(query_param("key", API_KEY))
@@ -124,14 +116,11 @@ async fn do_search_hits_correct_url_with_auth_query_params() {
         "query: {query}"
     );
 
-    // Google PSE authenticates via query params — no Authorization header.
     assert!(
         requests[0].headers.get("authorization").is_none(),
         "google_pse must not send an Authorization header"
     );
 }
-
-// -- num (max_results) -------------------------------------------------------
 
 #[tokio::test]
 async fn do_search_forwards_max_results_as_num() {
@@ -155,12 +144,9 @@ async fn do_search_forwards_max_results_as_num() {
     assert!(query.contains("num=5"), "query: {query}");
 }
 
-// -- cx from provider_options ------------------------------------------------
-
 #[tokio::test]
 async fn missing_cx_returns_invalid_argument_error() {
     let server = MockServer::start().await;
-    // Config without cx; no provider_options either.
     let config = GooglePseProviderSettings {
         api_key: Some(Resolvable::Value(API_KEY.to_string())),
         base_url: Some(format!("{}/customsearch/v1", server.uri()).to_string()),
@@ -175,12 +161,9 @@ async fn missing_cx_returns_invalid_argument_error() {
         "expected InvalidArgument error mentioning cx, got {result:?}"
     );
 
-    // No request should have been issued.
     let requests = server.received_requests().await.unwrap();
     assert!(requests.is_empty());
 }
-
-// -- error mapping -----------------------------------------------------------
 
 #[tokio::test]
 async fn status_401_maps_to_auth_error() {

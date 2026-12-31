@@ -327,7 +327,6 @@ async fn trace_ownership_and_drop_use_real_dispatch_without_disclosure() {
     }
     let error = trace.call("trace.export", json!({})).await.unwrap_err();
     assert_eq!(error.code(), 203);
-    // The retained Arc survives handle removal; no registry lock is needed.
     assert_eq!(trace.store.len(), 1);
     HandleRegistry::global().release_owner(foreign);
 }

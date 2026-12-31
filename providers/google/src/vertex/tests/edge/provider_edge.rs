@@ -131,10 +131,6 @@ mod google_vertex_provider_edge {
     #[serial]
     async fn passes_google_credentials_to_generate_auth_token() {
         let _env = clean_environment();
-        // `googleCredentials: { clientEmail, privateKey }` is a
-        // service-account credential JSON in aimux. The credential resolver
-        // is built with the provider, so no headers call is needed (and
-        // 'test-key' is no RSA key).
         let credentials = json!({
             "client_email": "test@example.com",
             "private_key": "test-key",
@@ -170,7 +166,6 @@ mod google_vertex_provider_edge {
             provider.resolver.express_key().await.unwrap().as_deref(),
             Some("test-api-key")
         );
-        // No auth-token headers: only the Express-mode key.
         let headers = provider_headers(&provider).await;
         assert!(
             !headers

@@ -465,6 +465,7 @@ impl CompatModelConfig {
 
     /// The full URL of an endpoint path (with the query parameters) and the
     /// origin credentialed headers may be sent to.
+    /// Configured query parameters replace any existing query, even when the set is empty.
     pub(crate) fn url(&self, path: &str) -> Result<(String, String), AiMuxError> {
         let base = self.base_url.resolve()?;
         let mut url =
@@ -473,8 +474,6 @@ impl CompatModelConfig {
                 cause: Some(ErrorCause::source(&e)),
             })?;
         if let Some(params) = &self.query_params {
-            // As the AI SDK does: the configured parameters replace whatever
-            // query the base URL carried.
             url.set_query(None);
             if !params.is_empty() {
                 url.query_pairs_mut()

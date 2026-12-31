@@ -277,7 +277,7 @@ impl ResponseMessageBuilder {
                     kind: kind.clone(),
                     provider_options: provider_metadata.clone(),
                 },
-                // `to-response-messages.ts:69-84`: `data` is the file's base64.
+                // to-response-messages.ts:69-84
                 ContentPart::File {
                     file,
                     provider_metadata,
@@ -299,8 +299,7 @@ impl ResponseMessageBuilder {
                         reason: approval.reason.clone(),
                         is_automatic: approval.is_automatic,
                         signature: approval.signature.clone(),
-                        // Written only when it differs from the call's input
-                        // (`to-response-messages.ts:133-146`).
+                        // to-response-messages.ts:133-146
                         input_schema_input: approval
                             .input_schema_input
                             .as_ref()
@@ -321,9 +320,7 @@ impl ResponseMessageBuilder {
                         provider_options: call.provider_metadata.clone(),
                     }
                 }
-                // A provider-executed result replays as upstream's
-                // `createToolModelOutput` builds it: `errorMode: 'none'` for
-                // a result, `'json'` for an error (`:99-131`).
+                // to-response-messages.ts:99-131
                 ContentPart::ToolResult(result) if result.provider_executed == Some(true) => {
                     AssistantContentPart::ToolResult(ToolResultPart {
                         tool_call_id: result.tool_call_id.clone(),

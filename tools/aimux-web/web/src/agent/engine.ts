@@ -1,10 +1,4 @@
-// Agent loop engine — the loop runs in the browser (RFC-0029 §6, decision D1).
-//
-// Each model call goes through `POST /api/calls` (streaming SSE). The engine
-// collects text + tool calls, executes tools via `/api/tools/:name`, appends
-// the assistant/tool messages, and repeats until the model stops calling
-// tools or `max_steps` is reached. Every call carries the same `session_id`
-// so the Traces page groups the whole run into a waterfall.
+// RFC-0029 §6 (D1) assigns the agent loop to the browser.
 
 import { api, callStream, parseStreamPart } from '../api/client'
 import type { WireCallRequest } from '@/types/generated/WireCallRequest'
@@ -137,13 +131,11 @@ export async function runAgent(
       view.latencyMs = Date.now() - started
       view.status = 'done'
 
-      // No tool calls → the agent is done.
       if (!view.toolCalls.length) {
         run.status = 'done'
         return
       }
 
-      // Execute tools and feed results back for the next step.
       const assistantParts: any[] = []
       if (view.text.trim()) assistantParts.push({ type: 'text', text: view.text })
       for (const tc of view.toolCalls) {
@@ -198,18 +190,14 @@ function applyPart(view: AgentStepView, part: TextStreamPart): void {
   } else if (part.type === 'tool-call') {
     view.toolCalls.push({ id: part.toolCallId, name: part.toolName, input: part.input })
   } else if (part.type === 'tool-input-start') {
-    // Streamed tool input — collect into a pending call (rare path).
     view.toolCalls.push({ id: part.id, name: part.toolName, input: '' })
   } else if (part.type === 'tool-input-delta') {
     const pending = view.toolCalls.find((t) => t.id === part.id)
     if (pending && typeof pending.input === 'string') {
       pending.input += part.delta
-      // Best-effort parse of accumulated JSON arguments.
       try {
         pending.input = JSON.parse(pending.input)
-      } catch {
-        /* keep accumulating */
-      }
+      } catch {}
     }
   } else if (part.type === 'finish') {
     view.usage = part.totalUsage

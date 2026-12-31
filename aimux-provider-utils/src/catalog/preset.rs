@@ -196,7 +196,7 @@ struct RegistryDerive {
     otherwise: String,
 }
 
-// Missing optional fields are allowed; explicit null is not a valid value.
+/// Optional registry fields may be omitted. An explicit `null` fails deserialization.
 fn registry_optional<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     d: D,
 ) -> Result<Option<T>, D::Error> {
@@ -260,8 +260,7 @@ fn parse_registry(json: &str) -> Vec<PresetDescriptor> {
             row.base_url_env.as_ref().is_none_or(|var| env_name(var)),
             "invalid base_url_env name",
         );
-        // bedrock-mantle-provider.ts:236-240 (getHeaders) names the
-        // amazon-bedrock package, not openai-compatible.
+        // Bedrock Mantle sends `amazon-bedrock` (bedrock-mantle-provider.ts:236-240).
         let package = match row.profile.user_agent.as_deref() {
             None => pins::OPENAI_COMPATIBLE,
             Some("amazon-bedrock") => pins::AMAZON_BEDROCK,

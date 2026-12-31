@@ -40,7 +40,6 @@ pub fn fix_json(input: &str) -> String {
     let mut chars = input.char_indices();
     let mut repair = Repair::default();
 
-    // Upstream `ROOT`: characters before the first value start are skipped.
     if let Some((i, c, frame)) = chars
         .by_ref()
         .find_map(|(i, c)| Frame::opened_by(c).map(|frame| (i, c, frame)))
@@ -48,10 +47,6 @@ pub fn fix_json(input: &str) -> String {
         repair.open_value(i, c, frame);
     }
     'scan: for (i, c) in chars {
-        // Upstream reads one UTF-16 code unit at a time, so a character
-        // outside the BMP takes two steps. Neither half is a JSON token, and
-        // neither is `c`, so stepping `c` twice is stepping its two halves;
-        // a mark on either keeps the whole character.
         for _ in 0..c.len_utf16() {
             if repair.step(i, c).is_break() {
                 break 'scan;
@@ -223,8 +218,6 @@ impl Repair {
                         *top = Frame::Array(ArrayPos::AfterValue);
                         self.open_value(i, c, value);
                     }
-                    // Upstream marks every character here, even one that
-                    // starts no value.
                     self.mark(i, c);
                 }
                 (ArrayPos::AfterValue, ',') => *top = Frame::Array(ArrayPos::AfterComma),
@@ -276,8 +269,6 @@ impl Repair {
     fn finish(self, input: &str) -> String {
         let closing: usize = self.open.iter().map(|frame| frame.closing().len()).sum();
         let mut out = String::with_capacity(self.valid_len + closing);
-        // `valid_len` only ever ends a character from `char_indices`, so it
-        // is a char boundary.
         out.push_str(&input[..self.valid_len]);
         for frame in self.open.iter().rev() {
             out.push_str(frame.closing());

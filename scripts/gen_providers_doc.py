@@ -43,60 +43,37 @@ def load_registry():
         return json.load(f)
 
 
-def parse_lib_rs():
-    """Return [(section_title, [module, ...]), ...] from lib.rs.
+SECTION_ORDER = (
+    ("native", "Native protocol providers"),
+    ("open-responses", "Generic Responses API wrapper"),
+    ("audio", "Audio providers (speech and transcription)"),
+    ("media", "Media providers (image and video)"),
+    ("search", "Search, reranking, embedding, and decision providers"),
+)
 
-    A section header is a run of `//` comment lines (not `//!`) directly
-    followed by public module declarations or re-exports. The leading group without a header gets
-    the default title "Native protocol providers".
-    """
+
+def section_key_for_module(mod: str) -> str:
+    crate_dir = VENDOR_DIRS[mod].parents[1].name
+    if crate_dir in ("audio", "media", "search", "open-responses"):
+        return crate_dir
+    return "native"
+
+
+def parse_lib_rs():
+    """Return [(section_title, [module, ...]), ...] from lib.rs grouped by domain crate."""
     text = LIB_RS.read_text(encoding="utf-8")
     lines = re.sub(r"^#\[cfg\([^\]]+\)\]\n", "", text, flags=re.M).splitlines()
     module = re.compile(r"^pub (?:mod |use aimux_\w+::)(\w+)(?:;| \{)$")
-    sections = []
-    current = None
-    pending = []
-    i = 0
-    while i < len(lines):
-        s = lines[i].strip()
-        if s == "" or s.startswith("//!"):
-            i += 1
-            continue
-        if s.startswith("//"):
-            # collect the whole comment block
-            j = i
-            block = []
-            while j < len(lines) and lines[j].strip().startswith("//") and not lines[j].strip().startswith("//!"):
-                block.append(lines[j].strip().lstrip("/").strip())
-                j += 1
-            # A section begins at the next provider module.
-            k = j
-            while k < len(lines) and lines[k].strip() == "":
-                k += 1
-            if k < len(lines) and (match := module.match(lines[k])):
-                # registry machinery (provider) has its own doc comment
-                # block — never treat it as a section header
-                first_mod = match.group(1)
-                if first_mod == "provider":
-                    i = j
-                    continue
-                if pending:
-                    sections.append((current or "Native protocol providers", pending))
-                    pending = []
-                current = " ".join(block).rstrip(".")
-                i = k
-                continue
-            i = j
-            continue
+    seen = set()
+    grouped = {key: [] for key, _ in SECTION_ORDER}
+    for raw in lines:
+        s = raw.strip()
         m = module.match(s)
-        if m and m.group(1) in VENDOR_DIRS:
-            pending.append(m.group(1))
-            i += 1
-            continue
-        i += 1
-    if pending:
-        sections.append((current or "Native protocol providers", pending))
-    return sections
+        if m and m.group(1) in VENDOR_DIRS and m.group(1) not in seen:
+            mod = m.group(1)
+            seen.add(mod)
+            grouped[section_key_for_module(mod)].append(mod)
+    return [(title, sorted(grouped[key])) for key, title in SECTION_ORDER if grouped[key]]
 
 
 def module_exports(module):

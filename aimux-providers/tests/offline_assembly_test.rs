@@ -76,8 +76,8 @@ impl Drop for EnvGuard {
     }
 }
 
+/// These packages need special authentication, extra URL parameters or an explicit endpoint.
 const EXCLUDED_PROVIDERS: &[&str] = &[
-    // 10 excluded packages (SigV4 / ADC / Azure token / Basic / cx / no default URL)
     "amazon_bedrock",
     "anthropic_aws",
     "aws_polly",
@@ -88,7 +88,6 @@ const EXCLUDED_PROVIDERS: &[&str] = &[
     "open_responses",
     "openai_compatible",
     "searxng",
-    // 12 path-parameterized presets
     "cloudflare",
     "cloudflare_workers_ai",
     "vertex_ai_ai21_models",
@@ -222,7 +221,6 @@ async fn offline_providers_never_read_poisoned_env_vars_and_route_only_through_i
         }
     }
 
-    // JevConfig::with_fetch + offline jev provider route strictly through injected fetch.
     let jev_capture = CaptureFetch::new(
         br#"{"model":"jev-1","answers":{},"usage":{"input_tokens":1,"output_tokens":1}}"#,
     );
@@ -248,7 +246,6 @@ async fn offline_providers_never_read_poisoned_env_vars_and_route_only_through_i
         format!("Bearer {OFFLINE_API_KEY}")
     );
 
-    // Offline typesafe provider also routes strictly through injected fetch via default_providers.
     let ts_capture = CaptureFetch::new(
         br#"{"model":"jev-1","answers":{},"usage":{"input_tokens":1,"output_tokens":1}}"#,
     );
@@ -268,7 +265,6 @@ async fn offline_providers_never_read_poisoned_env_vars_and_route_only_through_i
         format!("Bearer {OFFLINE_API_KEY}")
     );
 
-    // Direct JevConfig::with_fetch builder also works independently.
     let direct_capture = CaptureFetch::new(b"{}");
     let direct = JevProvider::new(JevConfig::new("direct-key").with_fetch(direct_capture.clone()));
     let direct_model = direct.decision_model("jev-latest").unwrap().unwrap();
@@ -468,7 +464,6 @@ async fn custom_path_prefixed_base_urls_keep_explicit_search_and_decision_routes
     );
     assert_eq!(decision_seen[0].headers["x-api-key"], "proxy-decision-key");
 
-    // Offline provider assembly preserves canonical default endpoints for both modalities.
     let offline_mock = MockFetch::new(vec![
         Canned::json(&response),
         Canned::json(&json!({ "results": [] })),

@@ -62,7 +62,6 @@ impl RerankingModel for BedrockRerankingModel {
             self.model_id
         );
 
-        // Build sources array.
         let sources: Vec<Value> = match &options.documents {
             RerankingDocuments::Text { values } => values
                 .iter()
@@ -134,7 +133,6 @@ impl RerankingModel for BedrockRerankingModel {
         )
         .await?;
 
-        // Capture response headers.
         let response_headers = resp.response_headers;
 
         let raw_body = resp.raw_value.unwrap_or(Value::Null);

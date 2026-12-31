@@ -103,7 +103,6 @@ async fn gpt_image_2_server_error_is_not_replayed() {
     let model = subscription(server.uri())
         .image_model("gpt-image-2")
         .unwrap();
-    // `generate_image` retries retryable errors twice by default.
     let error = generate_image(model.as_ref(), ImageCallOptions::new("x"))
         .await
         .expect_err("500");
@@ -115,7 +114,7 @@ async fn gpt_image_2_server_error_is_not_replayed() {
     assert_eq!(
         requests(&server).await.len(),
         1,
-        "a 500 must not be replayed"
+        "HTTP 500 must produce one request even with two default retries"
     );
 }
 
@@ -231,12 +230,8 @@ async fn gpt_image_2_5_failure_events_are_errors_and_not_replayed() {
     }
 }
 
-// A terminal failure event can carry output items with image payloads. The
-// diagnostic keeps the allowlisted summary only: neither the raw body nor the
-// parsed data may retain the bytes.
 #[tokio::test]
 async fn gpt_image_2_5_failure_event_keeps_image_payload_out_of_the_error() {
-    // Shaped like a base64 image result; distinct from `PNG_B64`.
     let payload = LEAK_CANARY;
     let image_item = || {
         json!({
@@ -356,7 +351,6 @@ async fn malformed_image_payloads_are_rejected_without_replay() {
 #[tokio::test]
 async fn malformed_sse_frame_is_not_hidden_by_completed_or_replayed() {
     let server = MockServer::start().await;
-    // A truncated frame can be an item carrying image bytes.
     let body = format!(
         "data: {{\"type\":\"response.output_item.done\",\"item\":{{\"result\":\"{LEAK_CANARY}\"\n\n{}",
         sse(&[image_call_done(PNG_B64), completed(json!([]))])

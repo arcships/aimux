@@ -17,8 +17,6 @@ use aimux_provider_utils::{Credential, ProviderHeaders};
 
 use super::responses::OpenResponsesModel;
 
-// == Settings ==
-
 /// Settings of [`create_open_responses`].
 ///
 /// Everything but `api_key` and `headers` is fixed when the provider is
@@ -115,8 +113,8 @@ pub fn create_open_responses(
         None => Credential::None,
     };
     let provider = ProviderHeaders::bearer(credential, Vec::new(), None);
-    // open-responses-provider.ts:114-127: the key and the user headers, then
-    // `withUserAgentSuffix(…, userAgentSuffix ?? ai-sdk-open-responses/VERSION)`.
+    // The user-agent suffix follows the user headers.
+    // @ai-sdk/open-responses@2.0.58 src/open-responses-provider.ts:114-127
     let package = OPEN_RESPONSES;
     let suffix: Arc<str> = settings
         .user_agent_suffix
@@ -135,8 +133,6 @@ pub fn create_open_responses(
         transform_request_body: settings.transform_request_body,
     })
 }
-
-// == Provider ==
 
 /// Open Responses provider - creates [`OpenResponsesModel`] instances.
 pub struct OpenResponsesProvider {

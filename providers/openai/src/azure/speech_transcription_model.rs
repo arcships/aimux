@@ -55,6 +55,7 @@ struct Word {
 /// One call to the Azure Speech API (the AI SDK's
 /// `AzureSpeechTranscriptionModel.doGenerate`), with the already parsed
 /// `providerOptions.azure`.
+/// Phrase metadata omits unknown fields and preserves explicit `null` values.
 pub(super) async fn do_generate(
     model_id: &str,
     speech: &OpenAIModelConfig,
@@ -136,7 +137,6 @@ pub(super) async fn do_generate(
         })
         .collect();
     let raw_body = response.raw_value.unwrap_or(Value::Null);
-    // Schema parsing strips unknown keys but retains absent versus null fields.
     let mut metadata_phrases = raw_body
         .get("phrases")
         .and_then(Value::as_array)

@@ -417,9 +417,6 @@ mod google_vertex_embedding_model {
     #[tokio::test]
     async fn should_pass_headers_correctly() {
         let server = fixture_server(&[]);
-        // aimux has one entry point, and it authenticates: an access token
-        // stands in for upstream's credential-less base provider, and its
-        // `authorization` header is left out of the comparison.
         let provider = create_google_vertex(VertexProviderSettings {
             project: Some("test-project".into()),
             location: Some("us-central1".into()),
@@ -470,8 +467,6 @@ mod google_vertex_embedding_model {
             ))
             .await
             .unwrap_err();
-        // aimux reports `TooManyEmbeddingValuesForCallError` as an invalid
-        // argument with the same meaning.
         assert!(
             matches!(&error, AiMuxError::InvalidArgument { message, .. }
                 if message.starts_with("Too many embedding values")),

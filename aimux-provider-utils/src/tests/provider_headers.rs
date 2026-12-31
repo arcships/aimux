@@ -12,8 +12,6 @@ fn key(value: &str) -> Credential {
     Credential::Explicit(Resolvable::Value(value.to_owned()))
 }
 
-// Not an upstream case: the credential goes on the wire by its scheme, before
-// the fixed headers.
 #[tokio::test]
 async fn puts_the_credential_on_the_wire_by_its_scheme() {
     let fixed = vec![("OpenAI-Organization".to_owned(), "org".to_owned())];
@@ -43,8 +41,6 @@ async fn puts_the_credential_on_the_wire_by_its_scheme() {
     assert!(none.is_empty());
 }
 
-// Not an upstream case: the user's headers override or remove any of them,
-// case-insensitively, and the user-agent suffix comes last.
 #[tokio::test]
 async fn lets_user_headers_override_and_appends_the_user_agent_suffix() {
     let user = HeaderMapOpt::from([
@@ -70,8 +66,6 @@ async fn lets_user_headers_override_and_appends_the_user_agent_suffix() {
     );
 }
 
-// Not an upstream case: an unset environment variable fails the request for
-// `Env` and sends no credential for `OptionalEnv`.
 #[tokio::test]
 async fn reads_environment_credentials_per_request() {
     let var = "AIMUX_PROVIDER_HEADERS_TEST_UNSET_KEY";
@@ -89,8 +83,6 @@ async fn reads_environment_credentials_per_request() {
     );
 }
 
-// Not an upstream case: the last `ai-sdk-provider-utils/<v>` part is renamed
-// and the suffix appended; with neither, the header is left as it is.
 #[test]
 fn rewrites_the_provider_utils_part_and_appends_the_suffix() {
     let mut headers = HeaderMap::new();

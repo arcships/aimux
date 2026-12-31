@@ -33,7 +33,10 @@ pub enum ToolChoice {
 /// The string form of a user's tool choice.
 #[derive(JsonSchema)]
 #[schemars(rename_all = "lowercase")]
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "schemars uses these variants to describe the string form of ToolChoice"
+)]
 pub enum ToolChoiceMode {
     Auto,
     None,

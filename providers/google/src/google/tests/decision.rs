@@ -555,7 +555,6 @@ async fn accepts_absent_optional_response_metadata() {
 async fn rejects_rubric_constraints_box_empty_questions_and_abort_before_http() {
     let (model, _, mock) = setup(&fixture(), 200);
 
-    // Empty questions
     let mut empty = call_options(options_json());
     empty.questions.clear();
     assert!(matches!(
@@ -563,7 +562,6 @@ async fn rejects_rubric_constraints_box_empty_questions_and_abort_before_http() 
         Err(AiMuxError::InvalidArgument { .. })
     ));
 
-    // Box question
     let box_opts = call_options(json!({
         "state": [{ "type": "text", "text": "photo" }],
         "questions": { "box": { "type": "box", "instructions": "Find a box" } }
@@ -573,7 +571,6 @@ async fn rejects_rubric_constraints_box_empty_questions_and_abort_before_http() 
         Err(AiMuxError::UnsupportedFunctionality(_))
     ));
 
-    // Rubric limits & missing instructions
     let too_many_choices: serde_json::Map<String, Value> =
         (0..256).map(|i| (format!("c{i}"), Value::Null)).collect();
     let too_many_scores: Vec<Value> = (0..256).map(|_| json!("Level")).collect();
@@ -600,7 +597,6 @@ async fn rejects_rubric_constraints_box_empty_questions_and_abort_before_http() 
         );
     }
 
-    // Pre-aborted signal
     let signal = AbortSignal::new();
     signal.abort();
     let mut aborted = call_options(options_json());

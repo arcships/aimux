@@ -56,6 +56,7 @@ cargo run -p aimux-codegen -- --check         # generated DTOs, schemas, constan
 python3 scripts/check_dto_vectors.py          # language DTO round-trips
 python3 scripts/check_crate_deps.py
 python3 scripts/check_provider_pruning.py
+python3 scripts/check_comment_links.py
 bash scripts/check_provider_boundaries.sh     # factory-shape rules for provider packages
 ```
 
@@ -112,6 +113,14 @@ All bindings share the same Rust core via two paths:
   opaque handle + JSON boundary + push callback.
 
 See `rfc/0001-multilang-bindings.md` and `bindings/README.md`.
+
+## Comments
+
+- Prefer code that needs no comment. Use a comment only for what code cannot carry: a stable external reference (`#588`, `RFC-0036 §14`, `@ai-sdk/openai@4.0.143 ...`), a tool or compiler directive (`/// upstream: ...`, `/// partial: ...`), a `// SAFETY:` precondition, a generated-file marker, or a license header.
+- Pin behavior with names, types, tests and assertion messages; put design rationale in commit messages and RFCs (`rfc/`), and external context in issues and specifications.
+- Do not narrate code or tests, label sections, restate what a test asserts, or leave a TODO without an issue. Update or remove a comment when the fact it carries changes.
+- Every `#[allow(...)]` or `#[expect(...)]` attribute must carry `reason = "..."` (`clippy::allow_attributes_without_reason`).
+- `///` and `//!` document caller-visible contracts: behavior, preconditions, errors, panics, and examples where useful, not internal implementation.
 
 ## Commit messages
 

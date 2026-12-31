@@ -813,10 +813,6 @@ mod convert_to_open_responses_input {
     mod provider_reference {
         use super::*;
 
-        // The Rust conversion returns no `Result`; `do_generate` checks the
-        // prompt's files before sending. The transport has no canned
-        // response, so a call that gets past the check fails with a
-        // transport error instead.
         /// upstream: @ai-sdk/open-responses src/responses/convert-to-open-responses-input.test.ts › convertToOpenResponsesInput › provider reference › should throw for file parts with provider references
         #[tokio::test]
         async fn should_throw_for_file_parts_with_provider_references() {
@@ -842,13 +838,11 @@ mod convert_to_open_responses_input {
                 }]))))
                 .await;
 
-            // `UnsupportedFunctionalityError({ functionality })` is
-            // `AiMuxError::UnsupportedFunctionality(functionality)`.
             match result {
                 Err(aimux_provider::error::AiMuxError::UnsupportedFunctionality(functionality)) => {
                     assert_eq!(functionality, "file parts with provider references");
                 }
-                Err(error) => panic!("unexpected error: {error:?}"),
+                Err(error) => panic!("expected UnsupportedFunctionality, got {error:?}"),
                 Ok(_) => panic!("expected the conversion to throw"),
             }
         }
@@ -1195,8 +1189,6 @@ mod convert_to_open_responses_input {
 mod convert_tests {
     use super::*;
 
-    // -- System messages --
-
     /// partial: `should join multiple system messages with newlines`; full port in src/open_responses/tests/responses/convert_to_input.rs.
     #[test]
     fn convert_multiple_system_messages_joined_with_newlines() {
@@ -1216,8 +1208,6 @@ mod convert_tests {
             Some("You are a helpful assistant.\nAlways be concise.".to_string())
         );
     }
-
-    // -- User messages --
 
     /// partial: `should convert image file parts with base64 data to input_image`; full port in src/open_responses/tests/responses/convert_to_input.rs.
     #[test]
@@ -1270,8 +1260,6 @@ mod convert_tests {
             }])
         );
     }
-
-    // -- Tool messages --
 
     /// partial: `should convert tool message with text output`; full port in src/open_responses/tests/responses/convert_to_input.rs.
     #[test]
@@ -1424,8 +1412,6 @@ mod convert_tests {
         );
     }
 
-    // -- Provider reference (warning, not error in Rust) --
-
     /// partial: `should throw for file parts with provider references`; full port in src/open_responses/tests/responses/convert_to_input.rs.
     #[test]
     fn convert_file_reference_produces_warning() {
@@ -1443,7 +1429,6 @@ mod convert_tests {
             provider_options: None,
         }];
         let (input, _, warnings) = convert_to_open_responses_input(&prompt);
-        // The reference part is skipped, so user content is empty array.
         assert_eq!(
             input,
             json!([{

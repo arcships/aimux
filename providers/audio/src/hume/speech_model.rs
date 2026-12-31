@@ -50,8 +50,6 @@ fn hume_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMux
     aimux_provider_utils::create_json_error_response_handler(hume_error_parts)
 }
 
-// ── Speech model ─────────────────────────────────────────────────────────────
-
 /// A Hume speech (TTS) model.
 pub struct HumeSpeechModel {
     /// Hume does not use model IDs for TTS; this is always an empty string.
@@ -112,8 +110,6 @@ impl SpeechModel for HumeSpeechModel {
     }
 }
 
-// ── Request builder ──────────────────────────────────────────────────────────
-
 /// Build the Hume TTS request body and collect warnings.
 ///
 /// Mirrors the TS `HumeSpeechModel.getArgs`:
@@ -132,7 +128,6 @@ fn build_request(
     let voice = options.voice.as_deref().unwrap_or(DEFAULT_VOICE_ID);
     let output_format = options.output_format.as_deref().unwrap_or("mp3");
 
-    // Build the utterance.
     let mut utterance = Map::new();
     utterance.insert("text".to_string(), json!(options.text));
     if let Some(speed) = options.speed {
@@ -149,7 +144,6 @@ fn build_request(
     let mut body = Map::new();
     body.insert("utterances".to_string(), json!([Value::Object(utterance)]));
 
-    // Format.
     let mut format = Map::new();
     format.insert("type".to_string(), json!("mp3"));
     if SUPPORTED_OUTPUT_FORMATS.contains(&output_format) {
@@ -162,7 +156,6 @@ fn build_request(
     }
     body.insert("format".to_string(), Value::Object(format));
 
-    // Add provider-specific options (context).
     let hume_options = parse_hume_provider_options(options.provider_options.as_ref());
     if let Some(ref opts) = hume_options
         && let Some(ref context) = opts.context
@@ -182,8 +175,6 @@ fn build_request(
     Ok((body, warnings))
 }
 
-// ── Provider options parsing ─────────────────────────────────────────────────
-
 /// Parsed `hume` speech provider options.
 #[derive(Debug, Default)]
 struct HumeSpeechProviderOptions {
@@ -200,8 +191,6 @@ fn parse_hume_provider_options(
     let opts = namespaced_options(options, NAMESPACE)?;
     let context = opts.get("context").and_then(|c| c.as_object())?;
 
-    // The context can be either { generationId: "..." } or { utterances: [...] }.
-    // We map it to the API shape: { generation_id: "..." } or { utterances: [...] }.
     let resolved_context =
         if let Some(gen_id) = context.get("generationId").and_then(|v| v.as_str()) {
             json!({ "generation_id": gen_id })

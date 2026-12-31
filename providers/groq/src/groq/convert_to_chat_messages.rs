@@ -65,7 +65,6 @@ fn convert_assistant_message(content: &[AssistantPart]) -> Value {
     let mut tool_calls = Vec::new();
     for part in content {
         match part {
-            // Groq supports reasoning for tool-calls in multi-turn conversations.
             AssistantPart::Text(TextPart {
                 text: part_text, ..
             }) => text.push_str(part_text),
@@ -100,10 +99,12 @@ fn convert_assistant_message(content: &[AssistantPart]) -> Value {
 }
 
 /// The `messages` of the request body.
+/// Assistant messages retain reasoning across tool calls.
 ///
 /// # Errors
 ///
 /// `UnsupportedFunctionality` for a non-image file or an undetectable image subtype.
+/// File parts with provider references also return `UnsupportedFunctionality`.
 pub(crate) fn convert_to_groq_chat_messages(
     prompt: &LanguageModelPrompt,
     warnings: &mut Vec<Warning>,

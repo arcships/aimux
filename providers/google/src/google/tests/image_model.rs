@@ -275,8 +275,6 @@ mod google_image_model {
         #[tokio::test]
         async fn should_send_response_modalities_aspect_ratio_seed_and_headers() {
             let mock = MockFetch::new(vec![prepare_json_response(JsonResponse::default())]);
-            // The config headers are only `Custom-Provider-Header`: the key
-            // header is removed.
             let model_with_headers = create_google(GoogleProviderSettings {
                 api_key: Some("test-api-key".into()),
                 base_url: Some(BASE_URL.into()),
@@ -312,7 +310,6 @@ mod google_image_model {
             model_with_headers.do_generate(&options).await.unwrap();
 
             let seen = &mock.seen()[0];
-            // The test server reports the user agent separately.
             let mut headers = seen.headers.clone();
             headers.remove("user-agent");
             assert_eq!(
@@ -344,7 +341,6 @@ mod google_image_model {
                 headers: vec![("request-id".into(), "test-request-id".into())],
                 ..Default::default()
             })]);
-            // No `currentDate` hook in Rust: the timestamp is the real time.
             let before = aimux_provider::Timestamp::now();
             let result = model(&mock)
                 .do_generate(&call_options("A beautiful sunset"))
@@ -506,12 +502,6 @@ mod google_image_model {
     }
 }
 
-// ── Older ports (previously `tests/google_image_test.rs`) ──
-//
-// Rust translation of the Google image model tests.
-//
-// Source: `reference/ai/packages/google/src/google-image-model.test.ts`
-
 mod older_image {
     use std::collections::HashMap;
 
@@ -526,8 +516,6 @@ mod older_image {
     use aimux_provider::provider::Provider;
     use aimux_provider::shared::{AspectRatio, Size};
     use aimux_provider::types::Warning;
-
-    // ── helpers ─────────────────────────────────────────────────────────────────
 
     const PROMPT: &str = "A cute baby sea otter";
 
@@ -583,10 +571,6 @@ mod older_image {
             data: ImageFileData::Base64(b64.to_string()),
         }
     }
-
-    // ════════════════════════════════════════════════════════════════════════════
-    // Image model tests
-    // ════════════════════════════════════════════════════════════════════════════
 
     /// partial: `should send response modalities, aspect ratio, seed, and headers`; full port in src/google/tests/image_model.rs.
     #[tokio::test]
@@ -841,10 +825,6 @@ mod older_image {
         let err = result.unwrap_err().to_string();
         assert!(err.contains("do not support mask-based image editing"));
     }
-
-    // ════════════════════════════════════════════════════════════════════════════
-    // Gemini tests
-    // ════════════════════════════════════════════════════════════════════════════
 
     /// TS: "should return 10 for Gemini image models by default"
     #[tokio::test]

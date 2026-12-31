@@ -47,21 +47,23 @@ fn png(data: &[u8]) -> Option<(u32, u32)> {
 /// Walk the marker segments to the first start-of-frame (SOF0–SOF15, except
 /// DHT, JPG and DAC), whose payload holds height then width.
 fn jpeg(data: &[u8]) -> Option<(u32, u32)> {
+    const MARKER_PREFIX: u8 = 0xFF;
+    const TEM_MARKER: u8 = 0x01;
+    const RESTART_MARKERS: std::ops::RangeInclusive<u8> = 0xD0..=0xD7;
+
     if !data.starts_with(&[0xFF, 0xD8]) {
         return None;
     }
     let mut at = 2;
     loop {
-        // Fill bytes before a marker are allowed.
-        while *data.get(at)? == 0xFF && *data.get(at + 1)? == 0xFF {
+        while *data.get(at)? == MARKER_PREFIX && *data.get(at + 1)? == MARKER_PREFIX {
             at += 1;
         }
-        if *data.get(at)? != 0xFF {
+        if *data.get(at)? != MARKER_PREFIX {
             return None;
         }
         let marker = *data.get(at + 1)?;
-        // Standalone markers carry no length.
-        if marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+        if marker == TEM_MARKER || RESTART_MARKERS.contains(&marker) {
             at += 2;
             continue;
         }
@@ -87,23 +89,31 @@ fn gif(data: &[u8]) -> Option<(u32, u32)> {
 /// `RIFF....WEBP` and its first chunk: lossy `VP8 `, lossless `VP8L` or
 /// extended `VP8X`.
 fn webp(data: &[u8]) -> Option<(u32, u32)> {
+    const VP8_START_CODE: [u8; 3] = [0x9D, 0x01, 0x2A];
+    const DIMENSION_MASK: u32 = 0x3FFF;
+
     if data.get(0..4)? != b"RIFF" || data.get(8..12)? != b"WEBP" {
         return None;
     }
     match data.get(12..16)? {
         b"VP8 " => {
-            // Frame tag (3 bytes), start code 9d 01 2a, then 14-bit sizes.
-            if data.get(23..26)? != [0x9D, 0x01, 0x2A] {
+            if data.get(23..26)? != VP8_START_CODE {
                 return None;
             }
-            Some((le_u16(data, 26)? & 0x3FFF, le_u16(data, 28)? & 0x3FFF))
+            Some((
+                le_u16(data, 26)? & DIMENSION_MASK,
+                le_u16(data, 28)? & DIMENSION_MASK,
+            ))
         }
         b"VP8L" => {
             if *data.get(20)? != 0x2F {
                 return None;
             }
             let bits = u32::from_le_bytes(data.get(21..25)?.try_into().ok()?);
-            Some(((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1))
+            Some((
+                (bits & DIMENSION_MASK) + 1,
+                ((bits >> 14) & DIMENSION_MASK) + 1,
+            ))
         }
         b"VP8X" => Some((le_u24(data, 24)? + 1, le_u24(data, 27)? + 1)),
         _ => None,
@@ -129,15 +139,19 @@ mod tests {
 
     #[test]
     fn reads_a_jpeg_start_of_frame_after_other_segments() {
+        const APP0: u8 = 0xE0;
+        const DHT: u8 = 0xC4;
+        const SOF2: u8 = 0xC2;
         let mut data = vec![0xFF, 0xD8];
-        // APP0 with a 16-byte payload.
-        data.extend_from_slice(&[0xFF, 0xE0, 0x00, 0x10]);
+        data.extend_from_slice(&[0xFF, APP0, 0x00, 0x10]);
         data.extend_from_slice(&[0; 14]);
-        // DHT is not a frame header even though it is in the C0..CF range.
-        data.extend_from_slice(&[0xFF, 0xC4, 0x00, 0x04, 0x00, 0x00]);
-        // SOF2: length, precision, height 600, width 800.
-        data.extend_from_slice(&[0xFF, 0xC2, 0x00, 0x11, 0x08, 0x02, 0x58, 0x03, 0x20]);
-        assert_eq!(image_dimensions(&data), Some((800, 600)));
+        data.extend_from_slice(&[0xFF, DHT, 0x00, 0x04, 0x00, 0x00]);
+        data.extend_from_slice(&[0xFF, SOF2, 0x00, 0x11, 0x08, 0x02, 0x58, 0x03, 0x20]);
+        assert_eq!(
+            image_dimensions(&data),
+            Some((800, 600)),
+            "DHT must be skipped even though its marker is in the SOF range"
+        );
     }
 
     #[test]

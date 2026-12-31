@@ -489,7 +489,6 @@ fn settings_errors_redact_secret_canary() {
         return;
     }
 
-    // Separate processes avoid mutating the environment of parallel tests.
     let run = |value: Option<std::ffi::OsString>| {
         let mut command = std::process::Command::new(std::env::current_exe().unwrap());
         command

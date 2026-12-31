@@ -6,8 +6,6 @@ use aimux_provider::options::LanguageModelV4ToolChoice;
 use aimux_provider::tool::Tool;
 use aimux_provider::types::Warning;
 
-// ── Prepared tools ──────────────────────────────────────────────────────────
-
 /// The result of preparing tools for a Cohere request body.
 #[derive(Debug, Clone)]
 pub struct PreparedTools {
@@ -52,7 +50,6 @@ pub fn prepare_tools(
                         cohere_tools.push(json!({ "type": "function", "function": func }));
                     }
                     Tool::Provider(pt) => {
-                        // Provider-defined tools are not supported by Cohere.
                         tool_warnings.push(Warning::Unsupported {
                             feature: format!("provider-defined tool {}", pt.id),
                             details: None,
@@ -64,7 +61,6 @@ pub fn prepare_tools(
         }
     };
 
-    // Handle LanguageModelV4ToolChoice::Tool which filters tools.
     if let (Some(tools), Some(LanguageModelV4ToolChoice::Tool { tool_name })) =
         (&tools_opt, tool_choice)
     {

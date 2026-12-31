@@ -47,13 +47,13 @@ pub(crate) mod de {
 
     /// A JavaScript integer (`z.number().int()`): `2.0` is one.
     fn integer<E: serde::de::Error>(number: &Number) -> Result<i64, E> {
+        const JS_MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
         number
             .as_i64()
             .or_else(|| {
                 number
                     .as_f64()
-                    .filter(|value| value.fract() == 0.0 && value.abs() <= 9_007_199_254_740_991.0)
-                    // The filter keeps the value within the safe-integer range.
+                    .filter(|value| value.fract() == 0.0 && value.abs() <= JS_MAX_SAFE_INTEGER)
                     .map(|value| value as i64)
             })
             .ok_or_else(|| E::custom("expected int, received number"))

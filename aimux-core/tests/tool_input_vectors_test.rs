@@ -85,7 +85,6 @@ fn json_eq(a: &Value, b: &Value) -> bool {
 async fn check(vector: &Vector) {
     let label = format!("row {} {:?}", vector.row, vector.provider_input);
 
-    // Provider DTO: byte-identical argument text across the binding wire.
     let wire = serde_json::to_string(&raw(&vector.provider_input)).unwrap();
     let back: RawToolCall = serde_json::from_str(&wire).unwrap();
     assert_eq!(
@@ -94,7 +93,6 @@ async fn check(vector: &Vector) {
         "{label}: provider text"
     );
 
-    // Core parsing.
     let call = parse_tool_call(back, None, None, &[], None).await;
     if vector.valid {
         assert_eq!(call.invalid, None, "{label}: expected a valid call");
@@ -122,12 +120,10 @@ async fn check(vector: &Vector) {
         );
     }
 
-    // Core DTO: JSON-semantic equality across the binding wire. A bare JSON
-    // string stays a string (no second JSON.parse).
     let core_back: ToolCall = serde_json::from_str(&serde_json::to_string(&call).unwrap()).unwrap();
     assert!(
         json_eq(&core_back.input, &call.input),
-        "{label}: core value"
+        "{label}: the binding must preserve the JSON value without parsing strings again"
     );
     assert_eq!(
         core_back.invalid, call.invalid,

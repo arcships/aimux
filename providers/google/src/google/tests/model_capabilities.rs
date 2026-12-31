@@ -18,6 +18,7 @@ mod get_google_model_capabilities {
     /// upstream: @ai-sdk/google src/google-model-capabilities.test.ts › getGoogleModelCapabilities › classifies $modelId without falling back to legacy behavior
     #[test]
     fn classifies_model_id_without_falling_back_to_legacy_behavior() {
+        const UNKNOWN_GEMINI_GENERATION: &str = "gemini-99-pro-preview";
         let cases = [
             (
                 "gemini-pro",
@@ -48,9 +49,7 @@ mod get_google_model_capabilities {
                 json!({ "supportsGemini2Tools": true, "supportsFileSearch": true, "usesGemini3Features": true }),
             ),
             (
-                // Use a deliberately distant generation so this remains an unknown
-                // future-model fixture as new Gemini generations are released.
-                "gemini-99-pro-preview",
+                UNKNOWN_GEMINI_GENERATION,
                 json!({ "supportsGemini2Tools": true, "supportsFileSearch": true, "usesGemini3Features": true }),
             ),
             (

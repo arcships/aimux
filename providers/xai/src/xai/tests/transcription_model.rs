@@ -132,8 +132,6 @@ fn assert_user_agent_names_the_package(seen: &Seen) {
     );
 }
 
-// ── The wiremock harness of the older ports ──────────────────────────────────
-
 type Headers = HashMap<String, Option<String>>;
 
 fn model(base_url: &str, headers: Option<Headers>) -> XaiTranscriptionModel {
@@ -150,8 +148,6 @@ fn model(base_url: &str, headers: Option<Headers>) -> XaiTranscriptionModel {
 fn wiremock_xai_options(value: Value) -> SharedProviderOptions {
     SharedProviderOptions::from([("xai".to_string(), value.as_object().unwrap().clone())])
 }
-
-// ── doGenerate helpers ──────────────────────────────────────────────────────
 
 fn call(provider_options: Option<Value>, media_type: &str) -> TranscriptionCallOptions {
     let mut options =
@@ -246,8 +242,6 @@ fn full_options() -> Value {
     })
 }
 
-// ── doStream helpers ────────────────────────────────────────────────────────
-
 #[derive(Default, Clone)]
 struct Capture {
     uri: String,
@@ -275,7 +269,6 @@ async fn serve(listener: TcpListener, cap: Arc<Mutex<Capture>>, events: Vec<Valu
         .await
         .expect("ws handshake");
 
-    // The client holds audio until `transcript.created`.
     if let Ok(Some(Ok(_))) = tokio::time::timeout(Duration::from_millis(100), ws.next()).await {
         cap.lock().unwrap().early_frames += 1;
     }
@@ -301,7 +294,6 @@ async fn serve(listener: TcpListener, cap: Arc<Mutex<Capture>>, events: Vec<Valu
     for event in events {
         ws.send(Message::Text(event.to_string())).await.unwrap();
     }
-    // Wait for the client to close.
     let _ = tokio::time::timeout(Duration::from_secs(2), async {
         while let Some(Ok(message)) = ws.next().await {
             if message.is_close() {
@@ -1052,7 +1044,6 @@ mod do_stream {
         let connector = MockConnector::with_socket(socket);
         let (audio, _) = Audio::new(vec![vec![1, 2, 3]], true);
 
-        // Upstream's `argument: 'providerOptions'` is not in aimux's error.
         let error = transcription_model_with(Arc::clone(&connector), None)
             .do_stream(stream_options(audio, Some(json!({ "multichannel": true }))))
             .expect("the model has do_stream")
@@ -1177,8 +1168,6 @@ mod do_stream {
             ]
         );
 
-        // Upstream's `{ timestamp: testDate, modelId: '' }`, with the stamp
-        // checked to fall within the call.
         let timestamp = response
             .timestamp
             .expect("the response has a timestamp")
@@ -1196,8 +1185,6 @@ mod do_stream {
     async fn should_strip_undefined_header_values_before_the_web_socket_constructor() {
         let (_handle, socket) = new_socket();
         let connector = MockConnector::with_socket(socket);
-        // `'X-Unset': undefined` is given at provider level: a per-call header
-        // cannot hold an undefined value.
         let model = transcription_model_with(
             Arc::clone(&connector),
             Some(HashMap::from([("X-Unset".to_string(), None)])),
@@ -1360,8 +1347,6 @@ mod do_stream {
             "{first:?}"
         );
 
-        // Upstream `result.stream.cancel()`: the stream is dropped; its
-        // `await flush()`: the close frame goes out on its own task.
         drop(stream);
         settle(|| handle.frames().contains(&Frame::Close)).await;
 
@@ -1430,8 +1415,11 @@ mod do_stream {
                 "endSecond": 1.0
             })]
         );
-        // the speech_final:false re-send surfaces as a partial
-        assert_eq!(of_kind(&parts, "transcript-partial").len(), 2);
+        assert_eq!(
+            of_kind(&parts, "transcript-partial").len(),
+            2,
+            "is_final without speech_final is still a partial result"
+        );
         assert_eq!(
             parts.last().unwrap(),
             &finish("Hello world.", Value::Null, Some(1.0))
@@ -1584,7 +1572,6 @@ async fn should_require_channels_when_streaming_multichannel_audio() {
         )),
         "got {error:?}"
     );
-    // Nothing connected.
     assert!(
         tokio::time::timeout(Duration::from_millis(100), listener.accept())
             .await
@@ -1614,7 +1601,6 @@ async fn should_stream_xai_stt_over_websocket() {
         "/stt?sample_rate=16000&encoding=pcm&language=en&diarize=true&interim_results=true&endpointing=500&smart_turn=0.7&smart_turn_timeout=3000&keyterm=AI+SDK&keyterm=Grok"
     );
     assert_eq!(run.cap.headers["authorization"], "Bearer test-api-key");
-    // Audio waits for `transcript.created`, then the frames and `audio.done` follow.
     assert_eq!(run.cap.early_frames, 0);
     assert_eq!(run.cap.binary, vec![vec![1u8, 2, 3]]);
     assert_eq!(run.cap.texts.len(), 1);

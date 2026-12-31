@@ -24,10 +24,6 @@ use serde::{Deserialize, Serialize};
 
 use aimux_provider::language_model_message::LanguageModelPrompt;
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Data model
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Where a session id came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum SessionSource {
@@ -62,10 +58,6 @@ pub struct SessionView {
     /// Ordered calls (by step).
     pub calls: Vec<SessionCall>,
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// SessionStore — in-memory bounded LRU session index
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// Default number of sessions retained (RFC-0024 §9: 256 sessions).
 pub const DEFAULT_MAX_SESSIONS: usize = 256;
@@ -118,6 +110,8 @@ impl SessionStore {
     }
 
     /// Record a call in the session. Returns the index entry for the call.
+    /// Steps start at zero, increase independently of call eviction and saturate
+    /// at `u32::MAX` (RFC-0024). At capacity, the oldest call is discarded.
     ///
     /// Called from the `generate_text` / `stream_text` entry points (before
     /// the call is dispatched), so failures are still part of the session.
@@ -135,7 +129,6 @@ impl SessionStore {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.touch(session_id);
         if !inner.sessions.contains_key(session_id) {
-            // Bounded sessions: evict the least-recently-used session first.
             if inner.sessions.len() >= self.max_sessions
                 && let Some(oldest) = inner.lru.pop_front()
             {
@@ -158,10 +151,6 @@ impl SessionStore {
             None
         };
         let entry = inner.sessions.get_mut(session_id).unwrap();
-        // `step` is monotonic per session and independent of call retention:
-        // evicting the oldest call must NOT reuse its step (RFC-0024 "0 起").
-        // Counter is u64; the wire field is u32, so saturate at u32::MAX
-        // (needs ~4.3B calls in one session to be reachable).
         let step = u32::try_from(entry.next_step).unwrap_or(u32::MAX);
         entry.next_step += 1;
         let call = SessionCall {
@@ -171,7 +160,6 @@ impl SessionStore {
             step,
             recorded_at: rfc3339_now(),
         };
-        // Bounded calls per session: drop the oldest call.
         if entry.calls.len() >= self.max_calls_per_session {
             entry.calls.pop_front();
         }
@@ -180,13 +168,13 @@ impl SessionStore {
     }
 
     /// All calls of a session, ordered by step. Empty if unknown.
+    /// Looking up a known session marks it as recently used.
+    /// An unknown ID leaves eviction order unchanged.
     pub fn session_calls(&self, session_id: &str) -> Vec<SessionCall> {
         let mut inner = self
             .inner
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        // Touch only known sessions — touching unknown ids would let a
-        // query pollute the LRU and break the session capacity bound.
         if inner.sessions.contains_key(session_id) {
             inner.touch(session_id);
         }
@@ -240,10 +228,6 @@ impl Inner {
         self.lru.push_back(id.to_string());
     }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// SessionInferer — opt-in prompt-prefix continuation
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// Default number of recent calls remembered for prefix matching.
 pub const DEFAULT_INFERER_CAPACITY: usize = 64;
@@ -335,10 +319,6 @@ impl SessionInferer {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Per-instance scoped id: `{prefix}-{unix_nanos}-{seq}`.
 fn format_scoped_id(prefix: &str, seq: u64) -> String {
     let ns = SystemTime::now()
@@ -381,10 +361,6 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Tests
-// ─────────────────────────────────────────────────────────────────────────────
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -413,12 +389,10 @@ mod tests {
         assert_eq!(calls[0].step, 0);
         assert_eq!(calls[1].step, 1);
         assert_eq!(calls[2].step, 2);
-        // trace ids are unique
         let mut ids: Vec<_> = calls.iter().map(|c| c.call_id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), 3);
-        // recorded_at is RFC 3339 UTC
         for c in &calls {
             assert!(
                 is_rfc3339(&c.recorded_at),
@@ -451,7 +425,6 @@ mod tests {
         let store = SessionStore::with_capacity(2, 8);
         store.append("a", None, SessionSource::Explicit);
         store.append("b", None, SessionSource::Explicit);
-        // Touching "a" makes it the most recently used.
         store.session_calls("a");
         store.append("c", None, SessionSource::Explicit);
 
@@ -478,8 +451,6 @@ mod tests {
 
     #[test]
     fn steps_are_monotonic_across_call_eviction() {
-        // Regression: step must be monotonic per session even when the oldest
-        // call is evicted — eviction must not reuse a step.
         let store = SessionStore::with_capacity(8, 2);
         for _ in 0..4 {
             store.append("s1", None, SessionSource::Explicit);
@@ -492,13 +463,10 @@ mod tests {
 
     #[test]
     fn querying_unknown_sessions_does_not_break_session_capacity() {
-        // Regression: touching unknown ids must not pollute the LRU, which
-        // would let sessions exceed max_sessions (and let the LRU grow).
         let store = SessionStore::with_capacity(2, 8);
         store.append("a", None, SessionSource::Explicit);
         store.append("b", None, SessionSource::Explicit);
 
-        // Repeatedly query unknown ids — before the fix these polluted the LRU.
         for i in 0..16 {
             assert!(store.session_calls(&format!("unknown-{i}")).is_empty());
         }
@@ -522,8 +490,6 @@ mod tests {
         store.clear();
         assert!(store.list_sessions().is_empty());
     }
-
-    // ── helpers ─────────────────────────────────────────────────────────────
 
     #[test]
     fn rfc3339_now_is_well_formed() {

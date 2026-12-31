@@ -774,7 +774,6 @@ async fn cleanup_is_capped_at_five_seconds_and_failure_is_recorded() {
     .await;
     let elapsed = started.elapsed();
     let failure = operation.status().cleanup_failure;
-    // Always release the deliberately blocked destructor before assertions.
     drop(release);
     assert!(joined.is_ok());
     assert!(elapsed >= Duration::from_secs(5));

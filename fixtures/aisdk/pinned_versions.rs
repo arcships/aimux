@@ -46,7 +46,10 @@ pub fn pinned(package: &str) -> String {
 /// from the recorder's `scripts/aisdk-fixtures/package-lock.json` (the
 /// published package.json `dependencies`; npm installs that exact version
 /// for it). The lock's copy of `package` must be the pinned version.
-#[allow(dead_code)] // not every crate that includes this file reads it
+#[allow(
+    dead_code,
+    reason = "shared #[path] test helper is not fully consumed by every crate"
+)]
 pub fn pinned_dependency(package: &str, dependency: &str) -> String {
     let packages = recorder_lock_packages();
     let entry = &packages[format!("node_modules/{package}")];
@@ -65,7 +68,10 @@ pub fn pinned_dependency(package: &str, dependency: &str) -> String {
 /// depends on for `dependency`: `parent`'s own copy of `nested` when npm nests
 /// one, else the top-level copy. Either way it must be the version `parent`
 /// pins.
-#[allow(dead_code)] // not every crate that includes this file reads it
+#[allow(
+    dead_code,
+    reason = "shared #[path] test helper is not fully consumed by every crate"
+)]
 pub fn nested_dependency(parent: &str, nested: &str, dependency: &str) -> String {
     let packages = recorder_lock_packages();
     let own = &packages[format!("node_modules/{parent}/node_modules/{nested}")];
@@ -86,7 +92,10 @@ pub fn nested_dependency(parent: &str, nested: &str, dependency: &str) -> String
 }
 
 /// The `packages` map of the recorder's `scripts/aisdk-fixtures/package-lock.json`.
-#[allow(dead_code)] // not every crate that includes this file reads it
+#[allow(
+    dead_code,
+    reason = "shared #[path] test helper is not fully consumed by every crate"
+)]
 fn recorder_lock_packages() -> serde_json::Value {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),

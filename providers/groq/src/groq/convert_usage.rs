@@ -8,13 +8,12 @@ use super::api_types::GroqUsage;
 
 /// Convert Groq usage to the core `Usage`. A missing object is the null usage
 /// (every count unknown).
+/// Individual missing counts stay `None`. Reported zeros stay `Some(0)`.
 pub(crate) fn convert_groq_usage(usage: Option<&GroqUsage>) -> Usage {
     let Some(usage) = usage else {
         return Usage::default();
     };
 
-    // A count the provider did not report stays unknown; a reported zero is
-    // reported as zero.
     let prompt_tokens = usage.prompt_tokens;
     let cache_read_tokens = usage
         .prompt_tokens_details

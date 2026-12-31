@@ -91,6 +91,7 @@ pub struct HttpRequest {
     /// provider API key) are sent only while the target is same-origin with
     /// this value — from the first request and on every redirect hop. `None`
     /// means the caller gates its own headers (e.g. BFL's host allowlist).
+    /// This restriction applies even when `validate_url` is disabled.
     pub credentialed_origin: Option<String>,
     /// Transport for this exchange. `None` resolves [`crate::default_fetch`] when the
     /// request is sent. Ignored when `validate_url` is set: downloads of
@@ -245,9 +246,6 @@ impl PreparedRequest {
 
 impl HttpRequest {
     pub(crate) fn prepare(self, method: HttpMethod, body: HttpBody) -> PreparedRequest {
-        // AI SDK gates credentialed headers independently of validateUrl:
-        // when the target is off the credentialed origin they never leave,
-        // whichever transport the exchange takes.
         let mut headers = self.headers;
         let mut credentials = RequestCredentials::Include;
         if let Some(origin) = self.credentialed_origin.as_deref()
@@ -348,8 +346,6 @@ fn map_provider_redirect_error(request: &PreparedRequest, error: RedirectLoopErr
     match error {
         RedirectLoopError::InvalidTarget(error) | RedirectLoopError::Aborted(error) => error,
         RedirectLoopError::Transport(error) => {
-            // A refused connection never reached the server; a transport timeout
-            // or a connection that broke while sending may have.
             let reached_server = !matches!(error, FetchError::Connect(_));
             let error = fetch_error_to_ai_mux_error(
                 error,

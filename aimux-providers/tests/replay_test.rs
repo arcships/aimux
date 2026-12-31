@@ -37,8 +37,10 @@ async fn post_json(uri: &str, body: &Value) -> reqwest::Response {
 async fn mounts_all_fixtures_and_returns_count() {
     let server = MockServer::start().await;
     let n = replay::mount_cassettes(&server, FIXTURES).await;
-    // 01_text, 02_stream, 03_opus share /v1/messages; 04_models is /v1/models.
-    assert_eq!(n, 4);
+    assert_eq!(
+        n, 4,
+        "Three /v1/messages recordings and one /v1/models recording must load"
+    );
 }
 
 /// One `Mock` is registered per `(method, path)` group; GET /v1/models hits the
@@ -207,8 +209,6 @@ async fn unmatched_path_returns_404() {
 async fn returns_recorded_error_status() {
     use std::fs;
 
-    // Build a throwaway cassette directory with a single 429 cassette so this
-    // test is self-contained and doesn't depend on the shared fixtures.
     let dir = std::env::temp_dir().join("aimux_replay_test_429");
     fs::create_dir_all(&dir).expect("create temp dir");
     let cas = serde_json::json!({

@@ -17,6 +17,8 @@ use super::{Fetch, FetchError, FetchRequest, FetchResponse, ProxyConfig};
 /// The real network leaf: reqwest over rustls, routed by its own
 /// [`ProxyConfig`], with its own connection pool per tokio runtime (clones
 /// share the pool).
+/// Connections depend on tasks in the runtime that opened them. A different
+/// runtime gets a separate pool even after the original runtime shuts down.
 ///
 /// The pool has a connect timeout but no client-wide response timeout: it
 /// also serves streaming exchanges, so the non-streaming response bound lives
@@ -63,14 +65,6 @@ impl ReqwestFetch {
         &self.proxy
     }
 
-    // One client (and so one connection pool) PER RUNTIME, not per
-    // transport: pooled connections are driven by tasks spawned onto the
-    // runtime that made the request, so when that runtime shuts down its
-    // pooled connections become unusable while staying checked in — and the
-    // OS can recycle their ports to fresh servers, handing later requests a
-    // dead connection. Production processes run a single runtime and still
-    // get exactly one client. Runtimes leave no drop signal, so dead entries
-    // are undetectable; the map is instead bounded by `CLIENTS_PER_TRANSPORT`.
     fn client(&self) -> Result<Client, FetchError> {
         let key = tokio::runtime::Handle::try_current().ok().map(|h| h.id());
         let mut clients = self

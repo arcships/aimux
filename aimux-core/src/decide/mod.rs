@@ -118,6 +118,7 @@ fn check_abort(signal: Option<&AbortSignal>) -> Result<(), AiMuxError> {
 /// after the retries, so invalid answers are not retried. The response
 /// timestamp defaults to now and its model id to the model's. With a
 /// recorder installed, the call is recorded with its options and result.
+/// Nested model calls inherit these operation settings, including `max_retries`.
 ///
 /// The operation's telemetry callbacks and tracing are not part of this
 /// port.
@@ -131,9 +132,6 @@ pub async fn decide(
     model: &dyn DecisionModel,
     options: DecideOptions,
 ) -> Result<DecideResult, AiMuxError> {
-    // The operation settings a model below the decision reads, as in
-    // `generate_text` (a language model under `DecisionLanguageModel` may be
-    // a router whose children take the retry count from them).
     let settings = OperationSettings {
         max_retries: options.max_retries,
         timeout: options.timeout,

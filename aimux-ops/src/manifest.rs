@@ -293,7 +293,7 @@ fn digest(value: Value) -> String {
     canonical_digest(value)
 }
 
-// Slot 4 remains retired; protocol codes occupy a separate range.
+// RFC-0039 §6.1 reserves code 4 and assigns protocol errors a separate range.
 #[cfg(feature = "runtime-manifest")]
 const ERROR_CODES: &[(&str, &[(i32, &str)])] = &[
     (
@@ -382,6 +382,8 @@ fn aliases(code: i32) -> &'static [&'static str] {
     }
 }
 
+/// Includes named definitions for inline operation types. Output also includes the
+/// standalone types used by bindings outside operation results.
 #[cfg(feature = "runtime-manifest")]
 fn type_contract(serialize: bool) -> (Vec<Value>, Value) {
     use schemars::generate::{Contract, SchemaSettings};
@@ -412,13 +414,11 @@ fn type_contract(serialize: bool) -> (Vec<Value>, Value) {
         }
     }
     if serialize {
-        // Bindings also use these standalone DTOs outside operation results.
         use crate::op::TypeRef;
         for ty in [
             TypeRef::of::<crate::ErrorEnvelope>(),
             TypeRef::of::<aimux_devtools::recording::Recording>(),
             TypeRef::of::<aimux_devtools::trace::TraceRecord>(),
-            // These content projections were previously reachable from the text snapshot.
             TypeRef::of::<aimux_core::generate_text::ReasoningPart>(),
             TypeRef::of::<aimux_core::generate_text::TaggedToolResult>(),
             TypeRef::of::<aimux_core::generate_text::TypedSource>(),
@@ -429,7 +429,6 @@ fn type_contract(serialize: bool) -> (Vec<Value>, Value) {
     let mut types = Vec::new();
     for (id, ty) in roots {
         let schema = (ty.schema)(&mut generator).to_value();
-        // Inline primitives still need a named definition for op references.
         let name = if let Some(reference) = schema["$ref"].as_str() {
             reference.rsplit('/').next().unwrap().to_owned()
         } else {

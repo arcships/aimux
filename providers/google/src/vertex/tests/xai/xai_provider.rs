@@ -143,7 +143,6 @@ mod google_vertex_xai_provider {
         let model = provider.call("xai/grok-4.1-fast-reasoning");
         assert_eq!(model.provider(), "googleVertex.xai.chat");
 
-        // supportsStructuredOutputs: a JSON schema goes out as `json_schema`.
         let mut options = prompt();
         options.response_format = Some(ResponseFormat::Json {
             schema: Some(json!({"type": "object", "properties": {"a": {"type": "string"}}})),
@@ -151,7 +150,6 @@ mod google_vertex_xai_provider {
             description: None,
         });
         model.do_generate(&options).await.unwrap();
-        // includeUsage: streams ask for usage.
         let _stream = model.do_stream(&prompt()).await.unwrap();
 
         let seen = fetch.seen();

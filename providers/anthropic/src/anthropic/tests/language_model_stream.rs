@@ -66,7 +66,6 @@ fn interleaved_text_and_tool_blocks_then_message_stop_finish_the_stream() {
             "usage": { "output_tokens": 9 }
         })),
         event(json!({ "type": "message_stop" })),
-        // Still read: a later message may follow `message_stop`.
         event(json!({
             "type": "content_block_start", "index": 2,
             "content_block": { "type": "text", "text": "" }
@@ -87,7 +86,8 @@ fn interleaved_text_and_tool_blocks_then_message_stop_finish_the_stream() {
             "tool-call toolu_1 weather {\"city\":\"Paris\"}",
             "finish ToolCalls",
             "text-start 2",
-        ]
+        ],
+        "message_stop allows subsequent messages on the same stream"
     );
 }
 

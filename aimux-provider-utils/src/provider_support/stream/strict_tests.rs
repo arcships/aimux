@@ -113,7 +113,6 @@ async fn a_delta_outside_a_started_block_fails() {
         run(parts.clone(), true).await,
         ["failed: Strict stream: text-delta for text block `0` that was not started"]
     );
-    // Off: the AI SDK's lenient behavior.
     assert_eq!(run(parts, false).await, ["text-delta", "finish"]);
 }
 

@@ -77,10 +77,10 @@ use serde_json::Value;
 use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
-// ─── public API ─────────────────────────────────────────────────────────────
-
 /// Load every `*.json` cassette in `dir` (non-recursive) and mount them on
 /// `server`. Returns the number of cassettes mounted.
+/// Paths are percent-decoded before matching, including `%3A` in Bedrock model
+/// IDs. The response keeps the recorded `Content-Type`.
 ///
 /// Cassettes are grouped by `(method, path)`; one `Mock` is registered per
 /// group with a dynamic responder that selects the best-matching cassette per
@@ -102,8 +102,6 @@ pub async fn start(dir: impl AsRef<Path>) -> (MockServer, usize) {
     (server, n)
 }
 
-// ─── internals ──────────────────────────────────────────────────────────────
-
 /// A single recorded exchange, pre-processed for mounting.
 struct Cassette {
     method: String,
@@ -117,20 +115,16 @@ struct Cassette {
 
 /// A dynamic [`Respond`] that holds every cassette sharing one `(method, path)`
 /// and picks the best match for each incoming request.
+/// Each group must contain at least one cassette.
 struct CassetteRespond {
     entries: Vec<Cassette>,
 }
 
 impl Respond for CassetteRespond {
     fn respond(&self, request: &Request) -> ResponseTemplate {
-        // Parse the incoming body once; non-JSON bodies simply score 0 across
-        // the board and fall back to the first cassette.
         let req_body: Option<Value> = serde_json::from_slice(&request.body).ok();
         let req_obj = req_body.as_ref().and_then(|v| v.as_object());
 
-        // Pick the highest-scoring cassette; ties keep the first (file order).
-        // `entries` is non-empty — a group is only created when ≥1 cassette
-        // shares its (method, path).
         let mut best_idx = 0usize;
         let mut best_score = score(&self.entries[0].req_body, req_obj);
         for (i, c) in self.entries.iter().enumerate().skip(1) {
@@ -158,8 +152,6 @@ fn score(cassette_body: &Value, req_obj: Option<&serde_json::Map<String, Value>>
 
     let mut total = 0u32;
     for (key, cas_val) in cas_obj {
-        // Only compare stable scalar fields; arrays/objects (messages, tools,
-        // response_format, ...) are skipped — they carry unstable data.
         if !is_scalar(cas_val) {
             continue;
         }
@@ -257,12 +249,6 @@ fn load_cassettes(dir: &Path) -> Vec<Cassette> {
             .get("path")
             .and_then(|p| p.as_str())
             .unwrap_or_else(|| panic!("replay: {label} missing `request.path`"))
-            // Percent-decode the recorded path so it matches the path the HTTP
-            // client actually sends. Cassettes sourced from rig record paths
-            // verbatim from the wire, where characters like `:` in Bedrock model
-            // IDs arrive percent-encoded (`amazon.nova-lite-v1%3A0`). reqwest
-            // sends these characters unencoded, so without decoding the
-            // wiremock `path()` matcher misses and every request 404s.
             .to_string();
         let req_path = percent_decode(&req_path);
         let status = resp
@@ -286,14 +272,10 @@ fn load_cassettes(dir: &Path) -> Vec<Cassette> {
             }
         };
 
-        // `set_body_bytes` sets the body without forcing a content-type, so the
-        // recorded headers (including content-type) are returned verbatim.
         let mut template = ResponseTemplate::new(status);
         if let Some(headers) = resp.get("headers").and_then(|h| h.as_object()) {
             for (name, val) in headers {
                 if let Some(s) = val.as_str() {
-                    // append (not insert) so multi-valued headers such as
-                    // Set-Cookie survive if a cassette ever carries them.
                     template = template.append_header(name.as_str(), s);
                 }
             }
@@ -343,9 +325,7 @@ mod tests {
 
     #[test]
     fn score_is_zero_when_either_body_is_not_an_object() {
-        // No incoming body to score against.
         assert_eq!(score(&json!({"model": "x"}), None), 0);
-        // Cassette body not an object.
         let req = json!({"model": "x"});
         assert_eq!(
             score(&json!("not an object"), Some(req.as_object().unwrap())),
@@ -364,7 +344,6 @@ mod tests {
         });
         let req_obj = req.as_object().unwrap();
 
-        // model + stream + max_tokens all match → 10 + 5 + 1 = 16
         let exact = json!({
             "model": "claude-3-haiku-20240307",
             "stream": true,
@@ -372,14 +351,12 @@ mod tests {
         });
         assert_eq!(score(&exact, Some(req_obj)), 16);
 
-        // model matches, stream differs → 10
         let wrong_stream = json!({
             "model": "claude-3-haiku-20240307",
             "stream": false
         });
         assert_eq!(score(&wrong_stream, Some(req_obj)), 10);
 
-        // nothing matches → 0
         let wrong_model = json!({ "model": "claude-3-opus-20240229" });
         assert_eq!(score(&wrong_model, Some(req_obj)), 0);
     }
@@ -388,7 +365,6 @@ mod tests {
     fn score_ignores_non_scalar_fields() {
         let req = json!({ "model": "x", "messages": [{ "role": "user" }] });
         let req_obj = req.as_object().unwrap();
-        // `messages` is an array — ignored even if it differs.
         let cas = json!({ "model": "x", "messages": [{ "role": "system" }] });
         assert_eq!(score(&cas, Some(req_obj)), 10);
     }

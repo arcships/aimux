@@ -36,7 +36,6 @@ fn huggingface_successful_response_handler() -> aimux_provider_utils::ResponseHa
     aimux_provider_utils::ResponseHandler::new_with_source(|input, body_source| async move {
         let status = input.response.status().as_u16();
         let url = input.url.clone();
-        // Parsed once: nothing reads a second `raw_value` copy of the body.
         let output = aimux_provider_utils::create_json_bytes_response_handler::<Value>()
             .handle_with_source(input, Some(body_source.clone()))
             .await?;
@@ -140,11 +139,9 @@ impl<'a> HuggingFaceStreamError<'a> {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Model
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// A Hugging Face Responses API language model.
+/// Unknown events are ignored. Error events end the stream immediately.
+/// A clean end without a terminal event reports `Interrupted` unless strict mode is enabled.
 ///
 /// Created via [`crate::huggingface::HuggingFaceProvider::responses`].
 pub struct HuggingFaceResponsesModel {
@@ -330,8 +327,6 @@ impl Transformer for HuggingFaceResponsesStream {
         }
         self.transform_event(event, controller);
         if self.finished {
-            // An error event ends the response: the rest of the body is not
-            // read and the stream finishes now.
             self.finish(controller);
             controller.terminate();
         }
@@ -576,15 +571,10 @@ impl HuggingFaceResponsesStream {
                         }
                     }
 
-                    _ => {
-                        // Unknown chunk type — ignore (matches the TS
-                        // fallback schema which silently drops unknowns).
-                    }
+                    _ => {}
                 }
             }
             Err(error) => {
-                // A clean end without the provider's completion signal is
-                // interrupted; an error before one is an error.
                 if finish_reason.unified == FinishReasonUnified::Interrupted {
                     *finish_reason = FinishReason {
                         unified: FinishReasonUnified::Error,
@@ -615,10 +605,6 @@ impl HuggingFaceResponsesStream {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Request body construction
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Result of building a request body (body + accumulated warnings).
 pub struct RequestBodyResult {
     pub body: Value,
@@ -643,7 +629,6 @@ pub fn build_request_body_with_warnings(
 ) -> Result<RequestBodyResult, AiMuxError> {
     let mut warnings = Vec::new();
 
-    // Unsupported settings → warnings.
     if options.top_k.is_some() {
         warnings.push(Warning::Unsupported {
             feature: "topK".into(),
@@ -678,21 +663,17 @@ pub fn build_request_body_with_warnings(
     let (input, message_warnings) = convert_to_huggingface_responses_messages(&options.prompt)?;
     warnings.extend(message_warnings);
 
-    // Parse provider options (providerOptions.huggingface.*).
     let hf_options = options::huggingface_options(options.provider_options.as_ref())?;
     let metadata = hf_options.metadata.map(|metadata| json!(metadata));
     let instructions = hf_options.instructions;
     let strict_json_schema = hf_options.strict_json_schema.unwrap_or(false);
     let reasoning_effort = hf_options.reasoning_effort;
 
-    // Prepare tools.
     let (tools, tool_choice, tool_warnings) =
         prepare_responses_tools_slice(options.tools.as_deref(), options.tool_choice.as_ref());
     warnings.extend(tool_warnings);
 
-    // Assemble the body. Key insertion order follows the TS `baseArgs` object
-    // literal so snapshots / strict comparisons match (serde_json preserves
-    // insertion order via the `preserve_order` feature).
+    // @ai-sdk/huggingface@2.0.62 orders request fields as in the `baseArgs` object.
     let mut body = Map::new();
     body.insert("model".into(), json!(model_id));
     body.insert("input".into(), input);
@@ -707,7 +688,6 @@ pub fn build_request_body_with_warnings(
         body.insert("max_output_tokens".into(), json!(max));
     }
 
-    // Structured output (text.format).
     if let Some(ResponseFormat::Json {
         schema,
         name,
@@ -755,10 +735,6 @@ pub fn build_request_body_with_warnings(
     })
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Response parsing
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Build the `GenerateContent` vector from a Responses API JSON body.
 ///
 /// Mirrors the TS `doGenerate` output-array processing.
@@ -790,7 +766,6 @@ fn build_generate_content(response: &Value) -> Result<Vec<GenerateContent>, AiMu
                         )),
                     });
 
-                    // Process annotations → source parts.
                     if let Some(annotations) = cp.get("annotations").and_then(|v| v.as_array()) {
                         for ann in annotations {
                             let url = ann.get("url").and_then(|v| v.as_str()).unwrap_or("");
@@ -936,7 +911,3 @@ fn parse_finish_reason(response: &Value) -> FinishReason {
         raw: incomplete_reason.map(std::string::ToString::to_string),
     }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────────────────────────

@@ -261,14 +261,15 @@ async fn openai_repair_shows_in_the_completion_but_not_in_the_stream() {
         r#"{"city":"Singapore","days":3}"#
     );
 
-    // The stream opened on the provider's name before repair could run, and
-    // its deltas carry the provider's own text.
     assert_eq!(stream_calls[0].function.name.as_deref(), Some("forecast"));
     let streamed_arguments = stream_calls
         .iter()
         .filter_map(|call| call.function.arguments.as_deref())
         .collect::<String>();
-    assert_eq!(streamed_arguments, r#"{"place":"Singapore"}"#);
+    assert_eq!(
+        streamed_arguments, r#"{"place":"Singapore"}"#,
+        "repair cannot change argument deltas already emitted by the provider"
+    );
 }
 
 #[tokio::test]
@@ -433,9 +434,6 @@ async fn known_tool_invalid_arguments_stay_raw_with_and_without_input_deltas() {
         }
     }
 }
-
-// ── Also deleted by cc5446fa, not in the review's list ──────────────────────
-// Native-API counterparts of the tests above (same mock).
 
 #[tokio::test]
 async fn generate_text_parses_provider_raw_input_at_the_core_boundary() {

@@ -72,7 +72,6 @@ async fn multipart_maps_standard_fields_and_repeated_reference_files() {
     let mut options = VideoCallOptions::new("a moving cat");
     options.duration = Some(4);
     options.resolution = Some("1344x768".parse().unwrap());
-    // Deliberately reversed input: the wire is first, then last.
     options.frame_images = Some(vec![
         VideoFrameImage {
             frame_type: VideoFrameType::LastFrame,
@@ -101,7 +100,10 @@ async fn multipart_maps_standard_fields_and_repeated_reference_files() {
     let body = String::from_utf8_lossy(&requests[0].body);
     assert_eq!(body.matches("name=\"input_references\"").count(), 2);
     assert!(!body.contains("name=\"input_reference\""));
-    assert!(body.find("first").unwrap() < body.find("last").unwrap());
+    assert!(
+        body.find("first").unwrap() < body.find("last").unwrap(),
+        "The first frame must precede the last frame regardless of input order"
+    );
     for (field, value) in [
         ("model", "minimax-h3"),
         ("prompt", "a moving cat"),
@@ -139,8 +141,7 @@ async fn single_reference_uses_the_singular_field() {
         .unwrap();
     let requests = server.received_requests().await.unwrap();
     let body = String::from_utf8_lossy(&requests[0].body);
-    // vLLM-Omni reads one file from `input_reference`; a repeated plural part
-    // would leave it unset.
+    // vLLM-Omni requires a single file in `input_reference`.
     assert_eq!(body.matches("name=\"input_reference\"").count(), 1);
     assert!(!body.contains("name=\"input_references\""));
 }
@@ -153,8 +154,6 @@ async fn pending_status_aliases_and_terminal_errors() {
         "processing",
         "in_progress",
         "running",
-        // A gateway alias the model does not know keeps polling instead of
-        // failing the task; the poll timeout bounds it.
         "gateway_alias",
     ] {
         let server = MockServer::start().await;
@@ -297,8 +296,6 @@ async fn relative_asset_keeps_the_gateway_query_parameters() {
     .await;
     Mock::given(method("GET"))
         .and(path("/v1/assets/movie.mp4"))
-        // The gateway's configured parameter is added next to the query the
-        // response's own URL carried.
         .and(query_param("api-version", "2024-01"))
         .and(query_param("Expires", "1"))
         .and(header("authorization", "Bearer fixture-key"))

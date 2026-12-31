@@ -39,8 +39,6 @@ use aimux_providers::{PresetSettings, create_provider, preset};
 
 use aimux_providers::test_support::replay;
 
-// ── shared helpers ───────────────────────────────────────────────────────────
-
 fn test_prompt() -> LanguageModelPrompt {
     vec![LanguageModelMessage::user_text("Hello")]
 }
@@ -244,10 +242,6 @@ async fn from_env_fails_without_env_var() {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Request body & message conversion
-// ════════════════════════════════════════════════════════════════════════════
-
 /// The body carries the model id and a single user message with string content.
 #[tokio::test]
 async fn sends_correct_request_body() {
@@ -308,10 +302,6 @@ async fn stream_request_body_has_stream_flag() {
     assert_eq!(req_body["model"], "openai/gpt-4o-mini");
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Usage extraction
-// ════════════════════════════════════════════════════════════════════════════
-
 /// prompt/completion tokens are surfaced.
 #[tokio::test]
 async fn extracts_usage() {
@@ -332,10 +322,6 @@ async fn extracts_usage() {
     assert_eq!(result.usage.input_tokens.total, Some(11));
     assert_eq!(result.usage.output_tokens.total, Some(392));
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// doGenerate / doStream / tools / errors / headers
-// ════════════════════════════════════════════════════════════════════════════
 
 /// do_generate returns text content.
 #[tokio::test]
@@ -557,17 +543,6 @@ async fn status_429_maps_to_rate_limited() {
     );
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Conformance — real recorded API responses (cassettes).
-//
-// The cassettes record requests against the real OpenRouter API at path
-// `/api/v1/chat/completions` (base `https://openrouter.ai/api/v1`). To make the
-// replay mock match, we override the base URL to `<server>/api/v1` so the
-// provider's request path becomes `/api/v1/chat/completions`. The shared replay
-// layer then scores cassettes by the `model` (and `stream`) fields and returns
-// the best-matching recorded response.
-// ════════════════════════════════════════════════════════════════════════════
-
 mod conformance {
     use super::*;
 
@@ -606,8 +581,6 @@ mod conformance {
         mount_cassettes(&server, "tests/cassettes/openrouter").await;
 
         let provider = make_cassette_provider(&server);
-        // `openai/gpt-4o-mini` matches the `completion_smoke` cassette (model
-        // field weight 10), so a real non-streaming JSON response is returned.
         let model = provider.chat("openai/gpt-4o-mini");
 
         let result = model.do_generate(&default_options(test_prompt())).await;
@@ -659,7 +632,6 @@ mod conformance {
         }
     }
 
-    // Replay helper.
     async fn mount_cassettes(server: &MockServer, dir: &str) -> usize {
         replay::mount_cassettes(server, dir).await
     }

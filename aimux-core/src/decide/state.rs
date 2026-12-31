@@ -84,9 +84,6 @@ pub(super) async fn prepare_decision_state(
                 provider_options: None,
             }];
 
-            // Do not silently fetch URL state through a default transport:
-            // callers must opt in with a guarded `download` hook
-            // (`ai@7.1.1 src/decide/decision-state.ts:56-70`).
             let download_fn = download.unwrap_or_else(|| {
                 DownloadFunction::new(|requests| async move {
                     if !requests.is_empty() {

@@ -232,8 +232,7 @@ mod thought_signatures {
     }
 }
 
-// Not an upstream case: an empty text part is replayed when it carries a
-// signature, as the stream keeps it (#467); an unsigned one is still skipped.
+// #467
 mod empty_signed_text {
     use super::*;
 
@@ -612,7 +611,6 @@ mod user_messages {
     /// upstream: @ai-sdk/google src/convert-to-google-messages.test.ts › user messages › should preserve original Google Cloud Storage file URIs
     #[test]
     fn should_preserve_original_google_cloud_storage_file_uris() {
-        // `new URL('gs://my-bucket/folder/My File.pdf').toString()`.
         let result = convert(json!([
             {
                 "role": "user",
@@ -997,7 +995,6 @@ mod tool_messages {
             },
         ]));
 
-        // `JSON.stringify(toolResult)`.
         assert_eq!(
             result["contents"][0]["parts"][0],
             json!({

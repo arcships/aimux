@@ -199,7 +199,6 @@ async fn owner_resolution_and_strict_controls_precede_side_effects() {
             .code(),
         203
     );
-    // Existing native recorder payloads still attach/flush; absent backend diagnostics are explicit.
     let native = HandleRegistry::global()
         .insert(owner, Entry::Recorder(Arc::new(RingRecorder::new())))
         .unwrap();
@@ -366,7 +365,6 @@ struct StalledDrop {
     release: std::sync::mpsc::Receiver<()>,
     completed: Arc<std::sync::atomic::AtomicBool>,
 }
-// The receiver is guarded for Sync without holding it during recorder lookup.
 struct DropRecorder {
     _cleanup: Mutex<StalledDrop>,
 }
@@ -403,7 +401,6 @@ async fn stalled_replacement(owner: Owner, replacement: HandleId) {
     call(owner, stalled_handle, "recorder.attach", json!({}))
         .await
         .unwrap();
-    // Drop the registry handle so owner devtools holds the final strong Arc.
     call(owner, stalled_handle, "handle.drop", json!({}))
         .await
         .unwrap();

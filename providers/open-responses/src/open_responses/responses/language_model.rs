@@ -56,7 +56,6 @@ fn open_responses_failed_response_handler() -> aimux_provider_utils::ResponseHan
 fn open_responses_successful_response_handler() -> aimux_provider_utils::ResponseHandler<Value> {
     aimux_provider_utils::ResponseHandler::new_with_source(|input, body_source| async move {
         let url = input.url.clone();
-        // Parsed once: nothing reads a second `raw_value` copy of the body.
         let output = aimux_provider_utils::create_json_bytes_response_handler::<Value>()
             .handle_with_source(input, Some(body_source.clone()))
             .await?;
@@ -75,7 +74,7 @@ fn open_responses_successful_response_handler() -> aimux_provider_utils::Respons
                 .get("message")
                 .and_then(Value::as_str)
                 .unwrap_or("Open Responses request failed");
-            // `errorMetadata?.statusCode ?? 400`: the HTTP status is a 200.
+            // Open Responses defaults embedded errors in HTTP 200 responses to status 400.
             return Err(AiMuxError::ApiCall(Box::new(ApiCallError {
                 status_code: Some(400),
                 data: Some(Value::Object(error.clone())),
@@ -90,9 +89,8 @@ fn open_responses_successful_response_handler() -> aimux_provider_utils::Respons
                 ..ApiCallError::new(message, url, body_source.materialize())
             })));
         }
-        // A response without `output` is an APICallError with status 500
-        // (open-responses-language-model.ts:428-441). It is built here so it
-        // carries the HTTP layer's sanitized URL and request values.
+        // Missing or null `output` maps to an API error with status 500.
+        // @ai-sdk/open-responses@2.0.58 src/responses/open-responses-language-model.ts:428-441
         if output.value.get("output").is_none_or(Value::is_null) {
             let detail = output
                 .value
@@ -117,9 +115,9 @@ fn open_responses_successful_response_handler() -> aimux_provider_utils::Respons
     })
 }
 
-// == Model ==
-
 /// An Open Responses language model.
+/// DeepSeek Flash at the official Responses endpoint retains replay data even with search off.
+/// An error in the first SSE event can fail stream creation.
 pub struct OpenResponsesModel {
     pub(crate) model_id: String,
     /// The providerOptions key read (first segment of the provider name).
@@ -149,9 +147,6 @@ impl LanguageModel for OpenResponsesModel {
         validate_file_media(&options.prompt)?;
         let (mut body, warnings) =
             build_request_body(&self.model_id, options, &self.provider_options_name)?;
-        // Opt-in, validation and replay substitution; `true` means this request
-        // is on the official DeepSeek Responses route, so the raw output is the
-        // replay record even when search itself is off for this call.
         let deepseek_compatible = deepseek::prepare(
             &self.model_id,
             &exchange.url("/responses"),
@@ -173,10 +168,8 @@ impl LanguageModel for OpenResponsesModel {
 
         let raw: Value = resp.value;
 
-        // The response handler has already failed a missing `output`.
         let output = raw.get("output");
 
-        // Build content array from output items.
         let mut content = Vec::new();
         let mut has_tool_calls = false;
 
@@ -203,8 +196,6 @@ impl LanguageModel for OpenResponsesModel {
                                 }
                             }
                         }
-                        // No reasoning content (a summary or encrypted-only
-                        // item): one part with the joined summary text.
                         None => {
                             let text = part["summary"]
                                 .as_array()
@@ -351,7 +342,6 @@ impl LanguageModel for OpenResponsesModel {
 
         let mut sse_stream = resp.value;
 
-        // Peek at the first SSE event to detect early errors.
         let first_event = match sse_stream.next().await {
             Some(Err(error @ AiMuxError::ApiCall(_))) => return Err(error),
             first_event => first_event,
@@ -468,9 +458,8 @@ impl Transformer for OpenResponsesStream {
         ) {
             self.terminal_seen = true;
         }
-        // Every chunk first, as `raw` when requested
-        // (open-responses-language-model.ts:685-690); a chunk that is not
-        // JSON has no raw value.
+        // When requested, raw events precede their parsed parts.
+        // @ai-sdk/open-responses@2.0.58 src/responses/open-responses-language-model.ts:685-690
         if self.include_raw_chunks {
             match &event {
                 Ok(chunk) => controller.enqueue(StreamPart::Raw {
@@ -505,7 +494,6 @@ impl Transformer for OpenResponsesStream {
                 let chunk_type = chunk.get("type").and_then(|t| t.as_str()).unwrap_or("");
 
                 match chunk_type {
-                    // -- Response metadata from the server --
                     "response.created" => {
                         if let Some(response) = chunk.get("response") {
                             controller.enqueue(StreamPart::ResponseMetadata(
@@ -523,7 +511,6 @@ impl Transformer for OpenResponsesStream {
                             ));
                         }
                     }
-                    // -- Tool call / reasoning / message item added --
                     "response.output_item.added" => {
                         if let Some(item) = chunk.get("item") {
                             let item_type = item.get("type").and_then(|t| t.as_str()).unwrap_or("");
@@ -647,7 +634,6 @@ impl Transformer for OpenResponsesStream {
                                                 .map(std::string::ToString::to_string)
                                         })
                                         .unwrap_or_default();
-                                    // The completed item's arguments win unless empty.
                                     let arguments = item
                                         .get("arguments")
                                         .and_then(Value::as_str)
@@ -713,7 +699,7 @@ impl Transformer for OpenResponsesStream {
                         }
                     }
 
-                    // -- Reasoning summary text delta, and reasoning text delta (LM Studio extension) --
+                    // LM Studio also sends response.reasoning_text.delta.
                     "response.reasoning_summary_text.delta" | "response.reasoning_text.delta" => {
                         let id = chunk
                             .get("item_id")
@@ -728,7 +714,6 @@ impl Transformer for OpenResponsesStream {
                         controller.reasoning_delta(id, delta);
                     }
 
-                    // -- Text delta --
                     "response.output_text.delta" => {
                         let id = chunk
                             .get("item_id")
@@ -743,7 +728,6 @@ impl Transformer for OpenResponsesStream {
                         controller.text_delta(id, delta);
                     }
 
-                    // -- Completion events --
                     "response.completed" | "response.incomplete" => {
                         if let Some(response) = chunk.get("response") {
                             let reason = response
@@ -795,14 +779,12 @@ impl Transformer for OpenResponsesStream {
                             stream_error(error, &chunk, url, request_body, response_headers);
                         controller.enqueue(StreamPart::Error { error });
                     }
-                    _ => {
-                        // Ignore unrecognised event types.
-                    }
+                    _ => {}
                 }
             }
             Err(error) => {
-                // A parse or stream failure finishes with `error`
-                // (open-responses-language-model.ts:692-697, :714-717).
+                // Stream and parse failures set the error finish reason.
+                // @ai-sdk/open-responses@2.0.58 src/responses/open-responses-language-model.ts:692-697,714-717
                 *finish_reason = FinishReason {
                     unified: FinishReasonUnified::Error,
                     raw: None,
@@ -824,7 +806,6 @@ impl Transformer for OpenResponsesStream {
             ));
             return;
         }
-        // Close any dangling reasoning segment.
         if let Some(id) = self.active_reasoning_id {
             controller.reasoning_end(id);
         }
@@ -836,8 +817,6 @@ impl Transformer for OpenResponsesStream {
         });
     }
 }
-
-// == Stream errors ==
 
 /// createOpenResponsesStreamError: the error of a `response.failed` or
 /// `error` event, with the event as `data` and no status code.
@@ -875,8 +854,6 @@ fn error_code(error: &Value) -> Option<String> {
         _ => None,
     }
 }
-
-// == Output provider metadata ==
 
 /// `{ <name>: { itemId } }` of a tool call item.
 fn item_id_metadata(provider_options_name: &str, item: &Value) -> Option<ProviderMetadata> {
@@ -946,15 +923,11 @@ fn reasoning_metadata(
     provider_namespace(provider_options_name, metadata).ok()
 }
 
-// == Tool call accumulator ==
-
 struct ToolCallAccum {
     tool_name: Option<String>,
     tool_call_id: Option<String>,
     arguments: Option<String>,
 }
-
-// == Request body builder ==
 
 /// `openResponsesLanguageModelOptions`
 /// (responses/open-responses-language-model-options.ts). Both keys are
@@ -980,6 +953,7 @@ enum ReasoningSummary {
 }
 
 /// Build the Open Responses request body and collect warnings.
+/// Provider-defined tools produce warnings and are omitted along with their tool choices.
 ///
 /// Mirrors the TS `getArgs` method.
 ///
@@ -994,7 +968,6 @@ fn build_request_body(
 ) -> Result<(Value, Vec<Warning>), AiMuxError> {
     let mut warnings = Vec::new();
 
-    // Warnings for unsupported features.
     if options.stop_sequences.is_some() {
         warnings.push(Warning::Unsupported {
             feature: "stopSequences".to_string(),
@@ -1014,12 +987,10 @@ fn build_request_body(
         });
     }
 
-    // Convert prompt to input + instructions.
     let (input, instructions, input_warnings) =
         convert_to_open_responses_input_with_namespace(&options.prompt, provider_options_name);
     warnings.extend(input_warnings);
 
-    // Convert function tools.
     let function_tools: Vec<Value> = options
         .tools
         .as_ref()
@@ -1041,8 +1012,6 @@ fn build_request_body(
                         }
                         Some(t)
                     }
-                    // No extension encodes provider tools here (getArgs
-                    // warns when none does).
                     Tool::Provider(tool) => {
                         warnings.push(Warning::Unsupported {
                             feature: format!("provider-defined tool {}", tool.id),
@@ -1061,7 +1030,6 @@ fn build_request_body(
             Some(LanguageModelV4ToolChoice::Auto) => Some(json!("auto")),
             Some(LanguageModelV4ToolChoice::None) => Some(json!("none")),
             Some(LanguageModelV4ToolChoice::Required) => Some(json!("required")),
-            // A provider tool's choice is omitted, as it has no encoding.
             Some(LanguageModelV4ToolChoice::Tool { tool_name }) => {
                 let provider_tool =
                     options.tools.as_deref().unwrap_or_default().iter().any(
@@ -1071,7 +1039,6 @@ fn build_request_body(
             }
         };
 
-    // Convert response format (text format).
     let text_format: Option<Value> = match &options.response_format {
         Some(aimux_provider::options::ResponseFormat::Json {
             schema,
@@ -1109,11 +1076,9 @@ fn build_request_body(
         )?
         .unwrap_or_default();
 
-    // `providerOptions.<name>.reasoningEffort`, else the top-level reasoning.
     let provider_reasoning_effort = open_responses_options.reasoning_effort;
-    // The Open Responses efforts, plus `max`, which is passed through so
-    // that compatible servers can interpret it
-    // (open-responses-language-model.ts:339-353).
+    // The `max` reasoning effort is sent unchanged.
+    // @ai-sdk/open-responses@2.0.58 src/responses/open-responses-language-model.ts:339-353
     let resolved_reasoning_effort: Option<String> =
         match options.reasoning.filter(|reasoning| reasoning.is_custom()) {
             Some(reasoning) => aimux_provider_utils::map_reasoning_to_provider_effort(
@@ -1133,10 +1098,8 @@ fn build_request_body(
             None => provider_reasoning_effort,
         };
 
-    // Resolve reasoning summary from provider options.
     let reasoning_summary = open_responses_options.reasoning_summary;
 
-    // Build reasoning object.
     let reasoning: Option<Value> =
         if resolved_reasoning_effort.is_some() || reasoning_summary.is_some() {
             let mut r = Map::new();
@@ -1151,7 +1114,6 @@ fn build_request_body(
             None
         };
 
-    // Build the body - only insert non-None fields (matching TS undefined omission).
     let mut body = Map::new();
     body.insert("model".to_string(), json!(model_id));
     body.insert("input".to_string(), input);
@@ -1189,8 +1151,6 @@ fn build_request_body(
     Ok((Value::Object(body), warnings))
 }
 
-// == Usage extraction ==
-
 /// Extract `Usage` from a response body `Value`.
 fn extract_usage(raw: &Value) -> Usage {
     let usage_val = match raw.get("usage") {
@@ -1226,7 +1186,7 @@ fn extract_usage_from_value(usage: &Value) -> Usage {
             None,
         ),
         output_tokens: OutputTokenUsage::from_inclusive_total(output_tokens, reasoning_tokens),
-        // RFC-0015 P0-3: keep the raw provider usage payload.
+        // RFC-0015 [P0-3](../../../../../docs/internal/cache-tracing/rounds/round-4-p0-integration-binding.md#p0-3-usageraw-填充13-处构造点)
         raw: usage.as_object().cloned(),
     }
 }

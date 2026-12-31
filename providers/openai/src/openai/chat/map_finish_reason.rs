@@ -8,8 +8,7 @@ pub fn parse_finish_reason(s: &str) -> FinishReason {
     let unified = match s {
         "stop" => FinishReasonUnified::Stop,
         "length" => FinishReasonUnified::Length,
-        // Legacy `function_call` is a tool-call stop too
-        // (upstream map-openai-finish-reason.ts:13-15).
+        // Legacy `function_call` also indicates a tool call (map-openai-finish-reason.ts:13-15).
         "function_call" | "tool_calls" => FinishReasonUnified::ToolCalls,
         "content_filter" => FinishReasonUnified::ContentFilter,
         _ => FinishReasonUnified::Other,

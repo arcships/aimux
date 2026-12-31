@@ -392,7 +392,7 @@ mod tests {
     }
     impl Drop for EnvVar {
         fn drop(&mut self) {
-            // SAFETY: as in `set`.
+            // SAFETY: Restoring the variable requires exclusive access to the environment.
             unsafe {
                 match &self.1 {
                     Some(value) => std::env::set_var(self.0, value),

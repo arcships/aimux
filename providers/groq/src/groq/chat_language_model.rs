@@ -126,9 +126,7 @@ impl GroqChatLanguageModel {
             && let Some(reasoning) = options.reasoning.filter(|effort| effort.is_custom())
         {
             let supports_none_reasoning = self.model_id == "qwen/qwen3.6-27b";
-            // GPT-OSS models always reason, so `none` maps to the lowest
-            // effort; other models do not reason, so there is nothing to
-            // disable.
+            // Groq GPT-OSS always reasons, so `none` selects the lowest effort.
             let always_reasons = self.model_id.starts_with("openai/gpt-oss");
             if reasoning == ReasoningEffort::None && !supports_none_reasoning && !always_reasons {
                 warnings.push(Warning::Unsupported {
@@ -162,10 +160,8 @@ impl GroqChatLanguageModel {
         }
 
         let mut body = Map::new();
-        // model id:
         body.insert("model".into(), json!(self.model_id));
 
-        // model specific settings:
         if let Some(user) = &groq_options.user {
             body.insert("user".into(), json!(user));
         }
@@ -173,7 +169,6 @@ impl GroqChatLanguageModel {
             body.insert("parallel_tool_calls".into(), json!(parallel));
         }
 
-        // standardized settings:
         if let Some(max_tokens) = options.max_output_tokens {
             body.insert("max_tokens".into(), json!(max_tokens));
         }
@@ -194,7 +189,6 @@ impl GroqChatLanguageModel {
             body.insert("seed".into(), json!(seed));
         }
 
-        // response format:
         if let Some(ResponseFormat::Json {
             schema,
             name,
@@ -220,7 +214,6 @@ impl GroqChatLanguageModel {
             body.insert("response_format".into(), response_format);
         }
 
-        // provider options:
         if let Some(format) = groq_options.reasoning_format {
             body.insert("reasoning_format".into(), json!(format));
         }
@@ -231,7 +224,6 @@ impl GroqChatLanguageModel {
             body.insert("service_tier".into(), json!(tier));
         }
 
-        // messages:
         body.insert(
             "messages".into(),
             Value::Array(convert_to_groq_chat_messages(
@@ -240,7 +232,6 @@ impl GroqChatLanguageModel {
             )?),
         );
 
-        // tools:
         if let Some(tools) = prepared.tools {
             body.insert("tools".into(), Value::Array(tools));
         }
@@ -291,7 +282,6 @@ impl LanguageModel for GroqChatLanguageModel {
 
         let mut content = Vec::new();
 
-        // text content:
         if let Some(text) = choice.message.content.filter(|text| !text.is_empty()) {
             content.push(GenerateContent::Text {
                 text,
@@ -299,7 +289,6 @@ impl LanguageModel for GroqChatLanguageModel {
             });
         }
 
-        // reasoning:
         if let Some(text) = choice.message.reasoning.filter(|text| !text.is_empty()) {
             content.push(GenerateContent::Reasoning(ReasoningOutput {
                 text,
@@ -307,7 +296,6 @@ impl LanguageModel for GroqChatLanguageModel {
             }));
         }
 
-        // tool calls:
         for tool_call in choice.message.tool_calls.into_iter().flatten() {
             content.push(GenerateContent::ToolCall(RawToolCall {
                 tool_call_id: tool_call
@@ -346,6 +334,7 @@ impl LanguageModel for GroqChatLanguageModel {
         })
     }
 
+    /// Recoverable parse failures produce error parts. Transport failures end the stream.
     async fn do_stream(&self, options: &CallOptions) -> Result<StreamResult, AiMuxError> {
         let (mut args, warnings) = self.get_args(options)?;
         args.insert("stream".into(), json!(true));
@@ -443,8 +432,6 @@ impl Transformer for GroqChatStream {
                 self.sse_end = SseStreamEnd::TruncatedFrame;
                 return;
             }
-            // a chunk that fails to parse is reported as an error part
-            // (`chunk.success === false`); a transport failure ends the stream.
             Err(error) => {
                 if !error.is_recoverable_stream_error() {
                     controller.error(error);
@@ -457,10 +444,8 @@ impl Transformer for GroqChatStream {
             }
         };
 
-        // Emit the raw chunk if requested (before anything else).
         self.ctx.raw(&parsed, controller);
 
-        // handle error chunks:
         if parsed.get("error").is_some_and(|error| !error.is_null()) {
             self.finish_reason = Some(FINISH_ERROR);
             controller.enqueue(StreamPart::Error {
@@ -474,7 +459,6 @@ impl Transformer for GroqChatStream {
             return;
         }
 
-        // handle failed chunk parsing / validation:
         let value: GroqChatChunk = match serde_json::from_value(parsed) {
             Ok(value) => value,
             Err(error) => {
@@ -526,7 +510,6 @@ impl Transformer for GroqChatStream {
 
         if let Some(text) = delta.content.filter(|text| !text.is_empty()) {
             self.has_output = true;
-            // end the active reasoning block before text starts
             self.end_active_reasoning(controller);
             if !self.is_active_text {
                 controller.text_start("txt-0");
@@ -536,7 +519,6 @@ impl Transformer for GroqChatStream {
         }
 
         if let Some(deltas) = delta.tool_calls.filter(|deltas| !deltas.is_empty()) {
-            // end the active reasoning block before tool calls start
             self.end_active_reasoning(controller);
             for tool_call in &deltas {
                 let delta = ToolCallDelta {
@@ -544,7 +526,6 @@ impl Transformer for GroqChatStream {
                     id: tool_call.id.as_deref(),
                     name: tool_call.function.name.as_deref(),
                     arguments: tool_call.function.arguments.as_deref(),
-                    // A call must start with `type: 'function'`.
                     invalid_type: tool_call.r#type.as_deref() != Some("function"),
                     provider_metadata: None,
                 };

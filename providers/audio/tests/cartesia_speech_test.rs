@@ -17,8 +17,6 @@ use aimux_provider::shared::Warning;
 use aimux_provider::speech_model::{AudioData, SpeechCallOptions, SpeechModel};
 use aimux_provider_utils::Resolvable;
 
-// ── helpers ─────────────────────────────────────────────────────────────────
-
 fn mock_audio_bytes() -> Vec<u8> {
     vec![0u8; 100]
 }
@@ -56,11 +54,6 @@ async fn mock_audio_response_with_headers(
 fn speech_options(text: &str) -> SpeechCallOptions {
     SpeechCallOptions::new(text.to_string())
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// doGenerate
-// (cartesia-speech-model.test.ts → describe('doGenerate'))
-// ════════════════════════════════════════════════════════════════════════════
 
 /// TS: "should generate speech with required parameters"
 #[tokio::test]

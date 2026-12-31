@@ -220,8 +220,6 @@ impl LanguageModel for GoogleModel {
             .map(convert_usage)
             .unwrap_or_default();
 
-        // Provider metadata under the namespace keys (the TS
-        // `wrapProviderMetadata`).
         let provider_metadata = Some(self.namespace.metadata(serde_json::json!({
             "promptFeedback": data.prompt_feedback,
             "groundingMetadata": candidate.grounding_metadata,
@@ -250,6 +248,8 @@ impl LanguageModel for GoogleModel {
         })
     }
 
+    /// Emits each source URL at most once and omits document sources. An SSE
+    /// error envelope produces an error part before the stream finishes.
     async fn do_stream(&self, options: &CallOptions) -> Result<StreamResult, AiMuxError> {
         let options = &*self.call_options(options)?;
         let code_execution_tool_name = code_execution_tool_name(options.tools.as_deref());
@@ -320,25 +320,19 @@ struct GoogleLanguageModelStream {
     response_metadata_emitted: bool,
     stream_errored: bool,
     prompt_blocked: bool,
-    // Provider-metadata accumulators (mirrors TS `lastGroundingMetadata` /
-    // `lastUrlContextMetadata` + the finishReason-chunk snapshot).
     last_grounding_metadata: Option<Value>,
     last_url_context_metadata: Option<Value>,
     last_prompt_feedback: Option<Value>,
     last_safety_ratings: Option<Value>,
     last_finish_message: Option<Value>,
     last_usage_metadata_value: Option<Value>,
-    // Source dedup across chunks (url sources only).
     emitted_source_urls: HashSet<String>,
     source_id: usize,
-    // Associates code-execution results with their preceding call.
     last_code_execution_tool_call_id: Option<String>,
 }
 
 impl GoogleLanguageModelStream {
     fn transform_chunk(&mut self, chunk: StreamChunk<'_>, controller: &mut Controller) {
-        // An error document can arrive inside the event stream. Report it as
-        // an error part; the stream keeps its order and ends afterwards.
         if let Some(error) = &chunk.error {
             if self.final_finish_reason.is_none() {
                 self.final_finish_reason = Some(FINISH_ERROR);
@@ -354,8 +348,6 @@ impl GoogleLanguageModelStream {
             return;
         }
 
-        // Emit ResponseMetadata from the first chunk that has
-        // a responseId (matches TS behaviour).
         if !self.response_metadata_emitted
             && let Some(id) = chunk.response_id
         {
@@ -408,9 +400,6 @@ impl GoogleLanguageModelStream {
             return;
         }
 
-        // Extract url sources from this chunk's grounding metadata
-        // (deduplicated across chunks; document sources are not
-        // emitted in the stream, matching TS).
         let chunk_sources =
             extract_sources(candidate.grounding_metadata.as_ref(), &mut self.source_id);
         for src in chunk_sources {
@@ -436,22 +425,19 @@ impl GoogleLanguageModelStream {
                 let StreamContentPart::Object { text, fields: part } = part else {
                     continue;
                 };
-                // thoughtSignature → provider_metadata (upstream :778-782)
+                // @ai-sdk/google@4.0.87 src/google-language-model.ts:778-782
                 let signature = part.get("thoughtSignature").and_then(Value::as_str);
                 let thought_sig_meta = thought_signature_metadata(self.namespace, signature);
 
-                // text part
                 if let Some(text) = text.and_then(StreamText::into_text) {
-                    // An empty part is kept when it carries a signature (#467).
+                    // Gemini can sign an empty part (#467).
                     if !text.is_empty() || thought_sig_meta.is_some() {
                         let is_thought = part
                             .get("thought")
                             .and_then(serde_json::Value::as_bool)
                             .unwrap_or(false);
                         if is_thought {
-                            // Close any open text block before starting reasoning
                             self.end_text(controller);
-                            // Start a reasoning block if not already active
                             if self.reasoning_id.is_none() {
                                 let id = format!("{}", self.block_counter);
                                 self.block_counter += 1;
@@ -469,7 +455,6 @@ impl GoogleLanguageModelStream {
                                 });
                             }
                         } else {
-                            // Close any open reasoning block before starting text
                             if let Some(id) = self.reasoning_id.take() {
                                 controller.reasoning_end(id);
                             }
@@ -489,18 +474,13 @@ impl GoogleLanguageModelStream {
                                     provider_metadata: thought_sig_meta.clone(),
                                 });
                             }
-                            // Gemini signs the last part of a text block (the
-                            // recordings end each block with an empty signed
-                            // part), so a signed part closes its block and
-                            // the next part opens a new one. Upstream appends
-                            // every part to one block (#467).
+                            // Gemini signs the last part of a text block (#467).
                             if thought_sig_meta.is_some() {
                                 self.end_text(controller);
                             }
                         }
                     }
                 } else if let Some(ec) = part.get("executableCode") {
-                    // Provider-executed code execution.
                     let has_code = ec
                         .get("code")
                         .and_then(|v| v.as_str())
@@ -517,13 +497,9 @@ impl GoogleLanguageModelStream {
                             dynamic: None,
                             provider_metadata: None,
                         }));
-                        // provider-executed → does NOT set has_tool_calls
                     }
                 } else if let Some(cer) = part.get("codeExecutionResult") {
-                    // Result corresponds to the most recent
-                    // executableCode part. Gemini may emit
-                    // several results for that one call, so
-                    // retain the association until a new call.
+                    // Gemini can return several results for one executableCode part.
                     if let Some(call_id) = self.last_code_execution_tool_call_id.as_ref() {
                         let outcome = cer.get("outcome").cloned().unwrap_or(json!(null));
                         let output = cer
@@ -542,7 +518,6 @@ impl GoogleLanguageModelStream {
                         }));
                     }
                 } else if let Some(tc) = part.get("toolCall") {
-                    // Server-side tool call (provider-executed).
                     let tool_type = tc.get("toolType").and_then(|v| v.as_str()).unwrap_or("");
                     let id = tc
                         .get("id")
@@ -561,13 +536,9 @@ impl GoogleLanguageModelStream {
                         dynamic: Some(true),
                         provider_metadata: Some(server_meta),
                     }));
-                    // provider-executed → does NOT set has_tool_calls
                 } else if let Some(tr) = part.get("toolResponse") {
-                    // Server-side tool response.
                     let tool_type = tr.get("toolType").and_then(|v| v.as_str()).unwrap_or("");
-                    // A response's id belongs to that response; a parallel
-                    // server tool call must not take the id of the call before
-                    // it.
+                    // Parallel Gemini tool responses have independent IDs.
                     let id = tr
                         .get("id")
                         .and_then(|v| v.as_str())
@@ -587,8 +558,7 @@ impl GoogleLanguageModelStream {
                         provider_metadata: Some(server_meta),
                     }));
                 } else if let Some(inline) = part.get("inlineData") {
-                    // File output — upstream :847-877.
-                    // Close any open text/reasoning block before file.
+                    // @ai-sdk/google@4.0.87 src/google-language-model.ts:847-877
                     self.end_text(controller);
                     if let Some(id) = self.reasoning_id.take() {
                         controller.reasoning_end(id);
@@ -617,9 +587,7 @@ impl GoogleLanguageModelStream {
                         );
                     }
                 } else if let Some(call) = part.get("functionCall") {
-                    // Text and reasoning close before the call, in part
-                    // order, so text after the call starts its own block.
-                    // Upstream handles the calls after the other parts (#467).
+                    // The AI SDK defers function calls until after other parts (#467).
                     self.end_text(controller);
                     if let Some(id) = self.reasoning_id.take() {
                         controller.reasoning_end(id);
@@ -807,10 +775,7 @@ impl Transformer for GoogleLanguageModelStream {
         match event {
             Ok(GoogleStreamEvent::Chunk(chunk)) => {
                 self.transform_chunk(chunk, controller);
-                // The turn is complete once it has both a finish reason (or a
-                // confirmed prompt block) and usage, in either order and
-                // possibly from separate chunks; the body itself may stay open
-                // (keep-alive, proxies). Upstream waits for its end (#469).
+                // Usage and finishReason can arrive separately before SSE closes (#469).
                 if self.last_usage_metadata_value.is_some() && self.final_finish_reason.is_some() {
                     self.finish(controller);
                     controller.terminate();
@@ -825,7 +790,6 @@ impl Transformer for GoogleLanguageModelStream {
                         self.ctx.response_headers.clone(),
                     ),
                 });
-                // The rest of the body is not read: the stream finishes now.
                 self.stream_errored = true;
                 self.finish(controller);
                 controller.terminate();
@@ -856,7 +820,6 @@ impl GoogleLanguageModelStream {
     /// Close the open segments and emit `Finish`: at the terminal chunk, at
     /// the end of the body, or right after an error event.
     fn finish(&mut self, controller: &mut Controller) {
-        // Close any remaining open text/reasoning segment.
         self.end_text(controller);
         if let Some(id) = self.reasoning_id.take() {
             controller.reasoning_end(id);
@@ -873,8 +836,6 @@ impl GoogleLanguageModelStream {
         })));
 
         controller.enqueue(StreamPart::Finish {
-            // A clean end without the provider's completion signal is
-            // interrupted; an error before any completion signal is an error.
             finish_reason: match self.final_finish_reason.take() {
                 Some(reason) => reason,
                 None if self.stream_errored => FINISH_ERROR,
@@ -892,8 +853,6 @@ impl GoogleLanguageModelStream {
         });
     }
 }
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
 
 /// `{ thoughtSignature }` under the namespace keys, when the part carries a
 /// non-empty signature.
@@ -961,22 +920,19 @@ fn extract_content_from_candidate(
     let mut has_tool_calls = false;
     let mut source_id = 0usize;
 
-    // Associates code-execution results with their preceding call.
     let mut last_code_execution_tool_call_id: Option<String> = None;
 
     let parts = candidate.content.as_ref().and_then(|c| c.parts.as_ref());
 
     if let Some(parts) = parts {
         for part in parts {
-            // thoughtSignature → provider_metadata (upstream :448-451)
+            // @ai-sdk/google@4.0.87 src/google-language-model.ts:448-451
             let thought_sig_meta = thought_signature_metadata(
                 namespace,
                 part.get("thoughtSignature").and_then(Value::as_str),
             );
 
-            // Branch order matches upstream (google-language-model.ts:420-534):
-            // executableCode → codeExecutionResult → text → functionCall
-            // → inlineData → toolCall → toolResponse
+            // @ai-sdk/google@4.0.87 src/google-language-model.ts:420-534
             if let Some(ec) = part.get("executableCode") {
                 let has_code = ec
                     .get("code")
@@ -996,7 +952,6 @@ fn extract_content_from_candidate(
                     }));
                 }
             } else if let Some(cer) = part.get("codeExecutionResult") {
-                // One executableCode may be followed by multiple results.
                 if let Some(call_id) = last_code_execution_tool_call_id.as_ref() {
                     let outcome = cer.get("outcome").cloned().unwrap_or(json!(null));
                     let output = cer
@@ -1016,8 +971,7 @@ fn extract_content_from_candidate(
                 }
             } else if let Some(text) = part.get("text").and_then(|v| v.as_str()) {
                 if text.is_empty() {
-                    // Empty-text part may carry a thoughtSignature to attach
-                    // to the preceding content item (upstream :454-458).
+                    // @ai-sdk/google@4.0.87 src/google-language-model.ts:454-458
                     if let (Some(meta), Some(last)) = (&thought_sig_meta, content.last_mut()) {
                         set_provider_metadata(last, meta.clone());
                     }
@@ -1068,7 +1022,7 @@ fn extract_content_from_candidate(
                 }));
                 has_tool_calls = true;
             } else if let Some(inline) = part.get("inlineData") {
-                // File output (e.g. gemini-2.5-flash-image) — upstream :478-490.
+                // @ai-sdk/google@4.0.87 src/google-language-model.ts:478-490
                 if let (Some(data), Some(mime)) = (
                     inline.get("data").and_then(|v| v.as_str()),
                     inline.get("mimeType").and_then(|v| v.as_str()),
@@ -1093,7 +1047,6 @@ fn extract_content_from_candidate(
                     );
                 }
             } else if let Some(tc) = part.get("toolCall") {
-                // Server-side tool call (provider-executed, Gemini 3).
                 let tool_type = tc.get("toolType").and_then(|v| v.as_str()).unwrap_or("");
                 let id = tc
                     .get("id")
@@ -1116,12 +1069,9 @@ fn extract_content_from_candidate(
                     dynamic: Some(true),
                     provider_metadata: Some(server_meta),
                 }));
-                // provider-executed → does NOT set has_tool_calls
             } else if let Some(tr) = part.get("toolResponse") {
-                // Server-side tool response (upstream :512-533).
+                // @ai-sdk/google@4.0.87 src/google-language-model.ts:512-533
                 let tool_type = tr.get("toolType").and_then(|v| v.as_str()).unwrap_or("");
-                // A response's id belongs to that response; a parallel server
-                // tool call must not take the id of the call before it.
                 let id = tr
                     .get("id")
                     .and_then(|v| v.as_str())
@@ -1148,7 +1098,6 @@ fn extract_content_from_candidate(
         }
     }
 
-    // Sources are appended after the parts (mirrors TS).
     let mut sources = extract_sources(candidate.grounding_metadata.as_ref(), &mut source_id);
     for source in &mut sources {
         if let GenerateContent::Source(Source::Url { id, .. } | Source::Document { id, .. }) =
@@ -1214,8 +1163,6 @@ fn confirmed_prompt_block_reason(feedback: Option<&Value>) -> Option<String> {
         .map(str::to_owned)
 }
 
-// ── getArgs (request body) ───────────────────────────────────────────────────
-
 /// Build a Vertex Gemini request body using Vertex's provider-metadata
 /// namespaces when replaying response parts. The provider options are
 /// checked first, by [`validate_call_options_for_namespace`].
@@ -1246,8 +1193,6 @@ pub(crate) fn build_request_body_with_warnings_for_namespace(
     options: &CallOptions,
     namespace: Namespace,
 ) -> (Value, Vec<Warning>) {
-    // `structuredOutputs` is a boolean: `validate_provider_options` checked
-    // the namespace before the body is built.
     let structured_outputs = options
         .provider_options
         .as_ref()
@@ -1396,7 +1341,6 @@ pub(crate) fn build_request_body_with_warnings_for_namespace(
         generation_config.insert("seed".to_string(), json!(seed));
     }
 
-    // JSON output uses responseMimeType and the sanitized responseJsonSchema.
     if let Some(rf) = &options.response_format
         && let ResponseFormat::Json { schema, .. } = rf
     {
@@ -1411,8 +1355,6 @@ pub(crate) fn build_request_body_with_warnings_for_namespace(
         }
     }
 
-    // Provider options (`providerOptions.google`, or `googleVertex` for
-    // Vertex): the generation-config members, then the top-level ones.
     for name in ["responseModalities", "audioTimestamp", "mediaResolution"] {
         if let Some(value) = option(name)
             && (name != "audioTimestamp" || value == &Value::Bool(true))
@@ -1482,7 +1424,6 @@ pub(crate) fn build_request_body_with_warnings_for_namespace(
     if let Some(sys) = system_instruction {
         body.insert("systemInstruction".to_string(), sys);
     }
-    // Always present, even when empty (`generationConfig: {}`), like the SDK.
     body.insert(
         "generationConfig".to_string(),
         Value::Object(generation_config),
@@ -1549,9 +1490,6 @@ pub(crate) fn build_request_body_with_warnings_for_namespace(
         body.insert("toolConfig".to_string(), tc);
     }
 
-    // Model id is *not* part of the body for Gemini — it's in the URL path
-    // (`models/{model}:generateContent`). We don't emit it here, matching
-    // the TS SDK. (Some callers include it; the API ignores extra fields.)
     let _ = model_id;
 
     warnings.extend(prompt_warnings);
@@ -1680,7 +1618,6 @@ fn resolve_thinking(
         && !model_id.contains("gemini-3-pro-image")
     {
         let name = lower.rsplit('/').next().unwrap_or(&lower);
-        // Gemini 4 models and the newer Gemini 3 flash models start at "low".
         let minimum = if lower.contains("gemini-4")
             || name.contains("-pro")
             || name == "gemini-flash-latest"
@@ -1703,10 +1640,7 @@ fn resolve_thinking(
         } else {
             "minimal"
         };
-        // It's not possible to fully disable thinking with Gemini 3, so
-        // reasoning `none` maps to the lowest supported thinking level. The
-        // map holds only the levels the model supports; another level warns
-        // and maps to the closest one.
+        // Gemini 3 cannot disable thinking.
         let mut effort_map = vec![(R::Low, "low"), (R::Medium, "medium"), (R::High, "high")];
         if minimum == "minimal" {
             effort_map.insert(0, (R::Minimal, "minimal"));
@@ -1722,8 +1656,7 @@ fn resolve_thinking(
         )?;
         return Some(Map::from_iter([("thinkingLevel".into(), json!(level))]));
     }
-    // Gemini 2.5 Pro cannot disable thinking and requires a budget of at least
-    // 128 tokens; other Gemini 2.5 models can disable it with a budget of 0.
+    // Gemini 2.5 Pro requires at least 128 thinking tokens.
     let min_budget = if lower.contains("2.5-pro") { 128 } else { 0 };
     if reasoning == R::None && min_budget == 0 {
         return Some(Map::from_iter([("thinkingBudget".into(), json!(0))]));
@@ -1757,8 +1690,6 @@ pub(crate) fn code_execution_tool_name(tools: Option<&[Tool]>) -> String {
     .to_custom_tool_name("code_execution")
     .to_owned()
 }
-
-// ── source extraction ────────────────────────────────────────────────────────
 
 /// Extract `GenerateContent::Source` items from `groundingMetadata.groundingChunks`,
 /// mirroring the TS `extractSources`.
@@ -1839,7 +1770,6 @@ pub fn extract_sources(
                         provider_metadata: None,
                     }));
                 } else {
-                    // Document with a file path (gs://, etc.).
                     let media_type = if uri.ends_with(".pdf") {
                         "application/pdf"
                     } else if uri.ends_with(".txt") {
@@ -1862,7 +1792,6 @@ pub fn extract_sources(
                     }));
                 }
             } else if let Some(file_search_store) = file_search_store {
-                // New File Search format (no uri, has fileSearchStore).
                 sources.push(GenerateContent::Source(Source::Document {
                     id: next_id(id_counter),
                     media_type: "application/octet-stream".to_string(),
@@ -1871,7 +1800,6 @@ pub fn extract_sources(
                     provider_metadata: None,
                 }));
             }
-            // else: no uri and no fileSearchStore → no source.
         } else if let Some(maps) = chunk.get("maps").filter(|value| !value.is_null())
             && let Some(uri) = maps
                 .get("uri")

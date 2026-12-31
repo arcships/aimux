@@ -206,8 +206,6 @@ mod google_vertex_provider_base {
 
         assert_eq!(model.model_id(), "gemini-2.5-flash-tts");
         assert_eq!(model.provider(), "google.vertex.speech");
-        // Not the Cloud Text-to-Speech model: the request is a Gemini
-        // `generateContent` call below the Gemini publisher URL.
         let _ = model.do_generate(&SpeechCallOptions::new("Hello")).await;
         let seen = only_request(&fetch);
         assert_eq!(
@@ -229,7 +227,6 @@ mod google_vertex_provider_base {
         let options = TranscriptionCallOptions::new(AudioInput::Binary(vec![0, 1, 2]), "audio/wav");
         let _ = model.do_generate(&options).await;
         let seen = only_request(&fetch);
-        // `project: 'test-project'`, `location: 'us-central1'`.
         assert!(
             seen.url
                 .contains("/projects/test-project/locations/us-central1/"),
@@ -262,8 +259,6 @@ mod google_vertex_provider_base {
         let fetch = MockFetch::new(vec![]);
         let model = provider(express_settings(&fetch)).transcription("chirp_3");
 
-        // Upstream throws when the model is created; aimux fails its first
-        // request, before anything is sent.
         let options = TranscriptionCallOptions::new(AudioInput::Binary(vec![0, 1, 2]), "audio/wav");
         let error = model.do_generate(&options).await.unwrap_err();
         assert!(
@@ -417,8 +412,6 @@ mod google_vertex_provider_base {
         let fetch = MockFetch::new(vec![]);
         let model = provider(express_settings(&fetch)).call("endpoints/1234567890");
 
-        // Upstream throws when the model is created; aimux fails its first
-        // request, before anything is sent.
         let error = model.do_generate(&prompt()).await.unwrap_err();
         assert!(
             matches!(&error, AiMuxError::InvalidArgument { .. }),
@@ -576,9 +569,6 @@ mod google_vertex_provider_base {
     async fn should_add_api_key_as_query_parameter_via_custom_fetch() {
         let _env = clean_environment();
         let fetch = MockFetch::new(vec![]);
-        // Upstream calls the provider's fetch wrapper directly with a
-        // streaming URL; aimux's wrapper is private, so a streaming request
-        // of the same model goes through it.
         let model = provider(express_settings(&fetch)).call("gemini-2.5-pro");
 
         let _ = model.do_stream(&prompt()).await;

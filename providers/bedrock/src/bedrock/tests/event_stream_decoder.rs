@@ -50,7 +50,6 @@ mod create_amazon_bedrock_event_stream_decoder {
 
         let items = decode_all(vec![corrupted_frame, create_event("later")]).await;
 
-        // The stream rejects, and no frame reaches the event processing.
         assert!(
             items.iter().any(Result::is_err),
             "the decode error is surfaced: {items:?}"
@@ -60,11 +59,6 @@ mod create_amazon_bedrock_event_stream_decoder {
             "no frame is processed: {items:?}"
         );
     }
-
-    // Not ported (sub-feature): "surfaces processEvent errors". `decode_stream`
-    // takes no `processEvent` callback; its consumer is the chat stream's
-    // `Transformer`, which reports problems as stream parts and has no
-    // throwing callback whose error the decoder could surface.
 
     /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-event-stream-decoder.test.ts › createAmazonBedrockEventStreamDecoder › processes frames split across chunks
     #[tokio::test]
@@ -108,7 +102,7 @@ mod create_amazon_bedrock_event_stream_decoder {
     }
 }
 
-// ── Frame length limit (#399; not upstream: the AI SDK decoder has no limit) ──
+// The AWS frame limit applies before buffering (#399).
 
 mod frame_length_limit {
     use std::time::Duration;
@@ -201,10 +195,10 @@ mod frame_length_limit {
     }
 }
 
-// ── Older aimux tests (previously the unit tests of `bedrock/event_stream.rs`) ──
-
 mod frame_round_trip_and_crc {
-    use crate::bedrock::event_stream_decoder::{decode_messages, encode_message, encode_messages};
+    use crate::bedrock::event_stream_decoder::{
+        PRELUDE_CRC_OFFSET, decode_messages, encode_message, encode_messages,
+    };
 
     #[test]
     fn round_trip_single_message() {
@@ -240,8 +234,7 @@ mod frame_round_trip_and_crc {
     fn corrupt_prelude_crc_is_rejected() {
         let payload = r#"{"delta":{"text":"Hi"}}"#;
         let mut encoded = encode_message("event", "contentBlockDelta", payload);
-        // Flip a byte in the prelude CRC (bytes 8..12).
-        encoded[8] ^= 0xFF;
+        encoded[PRELUDE_CRC_OFFSET] ^= 0xFF;
         let decoded = decode_messages(&encoded);
         assert_eq!(
             decoded.len(),
@@ -255,7 +248,6 @@ mod frame_round_trip_and_crc {
     fn corrupt_message_crc_is_rejected() {
         let payload = r#"{"delta":{"text":"Hi"}}"#;
         let mut encoded = encode_message("event", "contentBlockDelta", payload);
-        // Flip the last byte (part of the trailing message CRC).
         let last = encoded.len() - 1;
         encoded[last] ^= 0xFF;
         let decoded = decode_messages(&encoded);
@@ -270,7 +262,6 @@ mod frame_round_trip_and_crc {
     fn corrupt_payload_is_rejected_by_crc() {
         let payload = r#"{"delta":{"text":"Hi"}}"#;
         let mut encoded = encode_message("event", "contentBlockDelta", payload);
-        // Flip a byte in the payload region (middle of the frame).
         let mid = encoded.len() / 2;
         encoded[mid] ^= 0xFF;
         let decoded = decode_messages(&encoded);
@@ -283,7 +274,6 @@ mod frame_round_trip_and_crc {
 
     #[test]
     fn valid_frame_before_corrupt_one_is_kept() {
-        // Two frames: first valid, second with a flipped payload byte.
         let good = encode_message("event", "messageStart", r#"{"role":"assistant"}"#);
         let mut bad = encode_message("event", "contentBlockDelta", r#"{"delta":{"text":"x"}}"#);
         let bad_mid = bad.len() / 2;
@@ -291,7 +281,6 @@ mod frame_round_trip_and_crc {
         let mut buf = good.clone();
         buf.extend_from_slice(&bad);
         let decoded = decode_messages(&buf);
-        // First frame decodes; decoding stops (break) at the corrupt second frame.
         assert_eq!(decoded.len(), 1);
         assert_eq!(decoded[0].event_type, "messageStart");
     }

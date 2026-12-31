@@ -265,7 +265,6 @@ async fn list_models_carries_the_limits_the_provider_declares() {
     );
     assert_eq!(limits(&models, "odd/model"), Value::Null);
     assert_eq!(limits(&models, "bare/model"), Value::Null);
-    // A window declared only on `top_provider` is read from there.
     assert_eq!(
         limits(&models, "scoped/model"),
         serde_json::json!({ "context": 65536, "output": 8192 })
@@ -285,13 +284,11 @@ async fn list_models_carries_the_limits_the_provider_declares() {
         limits(&models, "Qwen/Qwen3-8B"),
         serde_json::json!({ "context": 32768 })
     );
-    // With both declared, the top-level `context_length` is the window.
     assert_eq!(
         limits(&models, "both/model"),
         serde_json::json!({ "context": 8192 })
     );
 
-    // A native package on the shared OpenAI-shaped list reads the same keys.
     let models = listed(
         "groq",
         serde_json::json!({ "data": [
@@ -313,7 +310,6 @@ async fn list_models_http_error() {
         .and(path("/v1/models"))
         .respond_with(
             ResponseTemplate::new(500)
-                // A zero retry hint keeps the default retries instant.
                 .insert_header("retry-after-ms", "0")
                 .set_body_bytes(br#"{"error":"internal"}"#.to_vec()),
         )

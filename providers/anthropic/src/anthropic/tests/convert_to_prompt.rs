@@ -4691,20 +4691,6 @@ mod toolsets {
     }
 }
 
-// ── Older ports (previously `tests/anthropic_remaining_test.rs`) ──
-//
-// Remaining Anthropic provider tests — ported from the TS SDK suite.
-//
-// Sources:
-//
-// - `anthropic-provider.test.ts` — provider configuration (baseURL, auth,
-//   custom provider name, `supportedUrls`).
-// - `anthropic-unknown-model-max-output-tokens.test.ts` — unknown-model
-//   `max_tokens` defaulting + compatibility warning.
-// - `sanitize-json-schema.test.ts` — JSON Schema sanitization.
-// - `anthropic-language-model.test.ts` → `mid-conversation tool changes`
-//   describe block.
-
 mod older_remaining {
 
     use aimux_provider::language_model_message::LanguageModelPrompt;

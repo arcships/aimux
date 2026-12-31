@@ -6,8 +6,6 @@ use serde_json::Value;
 
 use super::convert_usage::UsageResponse;
 
-// ── Non-streaming response ──
-
 #[derive(Debug, Deserialize)]
 pub struct ChatCompletionResponse {
     #[serde(default)]
@@ -51,8 +49,6 @@ pub struct FunctionCallResponse {
     #[serde(default)]
     pub arguments: String,
 }
-
-// ── Streaming response ──
 
 #[derive(Debug, Deserialize)]
 pub struct StreamChunk {

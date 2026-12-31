@@ -24,8 +24,6 @@ use aimux_provider_utils::test_support::mock_fetch::{Canned, MockFetch};
 
 const MODEL: &str = "deepseek-v4-flash";
 
-// ── helpers ─────────────────────────────────────────────────────────────────
-
 /// `createDeepSeek({ apiKey })` with a mock transport.
 fn provider(fetch: &Arc<MockFetch>) -> DeepSeekProvider {
     create_deepseek(DeepSeekProviderSettings {
@@ -196,7 +194,6 @@ mod deep_seek_chat_language_model_raw_usage {
                 reasoning_tokens,
             ),
         ];
-        // Every row runs; the rows the provider accepts are reported together.
         let mut accepted = Vec::new();
         for (field, usage) in rows {
             let fetch = MockFetch::new(vec![Canned::json(&create_response(usage))]);

@@ -34,6 +34,7 @@ impl Files for OpenAIFiles {
         &self.config.provider
     }
 
+    /// Makes at most one upload attempt per call.
     async fn upload_file(
         &self,
         options: &UploadFileCallOptions,
@@ -51,7 +52,6 @@ impl Files for OpenAIFiles {
             .clone()
             .unwrap_or_else(|| "blob".to_string());
 
-        // Build multipart/form-data body manually.
         let expiry_seconds = openai_options.expires_after.map(|value| value.to_string());
         let mut text_fields = vec![("purpose", purpose.as_str())];
         if let Some(seconds) = expiry_seconds.as_deref() {
@@ -68,15 +68,6 @@ impl Files for OpenAIFiles {
         let header_list = self.config.request_headers(None).await?;
         let url = self.config.url("/files")?;
 
-        // `send()` returns Ok only for 2xx; non-2xx responses are mapped to an
-        // error internally using the shared error structure. The multipart body
-        // and its content-type are carried by `HttpBody::Bytes` — the HTTP layer
-        // sets `Content-Type` from it, so it is intentionally not added to the
-        // header list above.
-        //
-        // One attempt: like the AI SDK's `uploadFile`, an upload is never
-        // replayed implicitly. A caller that wants a retry makes it around
-        // `upload_file`.
         let resp = aimux_provider_utils::post_to_api(
             self.config.http_request(url, header_list, options),
             HttpBody::Bytes(body, content_type),
@@ -87,7 +78,6 @@ impl Files for OpenAIFiles {
 
         let data: OpenAIFilesResponse = resp.value;
 
-        // Build provider metadata.
         let mut metadata = serde_json::Map::new();
         if let Some(ref filename) = data.filename {
             metadata.insert("filename".to_string(), json!(filename));
@@ -111,7 +101,6 @@ impl Files for OpenAIFiles {
         let mut provider_ref = aimux_provider::shared::SharedProviderReference::new();
         provider_ref.insert("openai".to_string(), data.id);
 
-        // Filename: prefer response filename, fall back to options filename.
         let result_filename = data.filename.or(options.filename.clone());
 
         Ok(UploadFileResult {
@@ -146,7 +135,6 @@ fn build_multipart_form(
     let boundary = generate_boundary();
     let mut body = Vec::new();
 
-    // Text fields first.
     for (name, value) in text_fields {
         body.extend_from_slice(b"--");
         body.extend_from_slice(boundary.as_bytes());
@@ -158,7 +146,6 @@ fn build_multipart_form(
         body.extend_from_slice(b"\r\n");
     }
 
-    // File part.
     body.extend_from_slice(b"--");
     body.extend_from_slice(boundary.as_bytes());
     body.extend_from_slice(b"\r\n");
@@ -169,7 +156,6 @@ fn build_multipart_form(
     body.extend_from_slice(file_bytes);
     body.extend_from_slice(b"\r\n");
 
-    // Closing boundary.
     body.extend_from_slice(b"--");
     body.extend_from_slice(boundary.as_bytes());
     body.extend_from_slice(b"--\r\n");

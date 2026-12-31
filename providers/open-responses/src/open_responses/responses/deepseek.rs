@@ -21,6 +21,9 @@ const TOOL: &str = "deepseek_web_search";
 
 /// Validate opt-in and replay even when search is off; never infer activation
 /// from a provider name alone (another server may use the same name).
+/// Replays saved outputs at their assistant message positions. Returns `true` for the
+/// supported model and endpoint even with search disabled. Search requires `tools` to
+/// be an array when present.
 pub(super) fn prepare(
     model: &str,
     endpoint: &str,
@@ -65,8 +68,6 @@ pub(super) fn prepare(
         if body.get("tools").is_none() {
             body["tools"] = json!([]);
         }
-        // A caller-supplied `tools` value that is not an array is an argument
-        // error, not a reason to panic.
         let tools = body
             .get_mut("tools")
             .and_then(Value::as_array_mut)
@@ -78,8 +79,6 @@ pub(super) fn prepare(
         tools.push(json!({"type": TOOL}));
     }
 
-    // Each replay belongs at one assistant message's position, rather than
-    // being prepended to the conversation or appended after the new question.
     if !options
         .prompt
         .iter()
@@ -193,16 +192,8 @@ pub(super) fn metadata(namespace: &str, items: Value) -> Option<ProviderMetadata
 #[derive(Default)]
 pub(super) struct DeepSeekStream {
     pub enabled: bool,
-    // Completion order can differ from output order. Only completed items are
-    // replayable; `added` items supply identity if a done or terminal item
-    // omits it.
     added: BTreeMap<u64, Value>,
-    // The first item reported for each output index. It decides publication
-    // only; the replay record uses it solely when the stream carries no
-    // terminal `output` array.
     reported: BTreeMap<u64, Value>,
-    // The terminal `response.output` array in provider order. When present,
-    // including when it is empty, it alone is the replay record.
     terminal: Option<Vec<Value>>,
 }
 
@@ -306,9 +297,6 @@ impl DeepSeekStream {
                 let Some(items) = event["response"]["output"].as_array() else {
                     return;
                 };
-                // The terminal array is the replay record, even when a filtered
-                // array drops items and its positions no longer match the
-                // earlier output indexes.
                 let indexes = self.align(items);
                 let mut replay = Vec::with_capacity(items.len());
                 for (position, item) in items.iter().enumerate() {
@@ -325,13 +313,13 @@ impl DeepSeekStream {
         }
     }
 
+    /// Replays the terminal `response.output` in provider order, including an empty array.
+    /// Without that array, completed items are ordered by output index. Missing IDs come
+    /// from the corresponding `response.output_item.added` events.
     pub fn metadata(self, namespace: &str) -> Option<ProviderMetadata> {
         if !self.enabled {
             return None;
         }
-        // A terminal array is authoritative for replay, including when the
-        // provider emptied it; only a stream that never carries one falls back
-        // to the items reported along the way.
         let items = match self.terminal {
             Some(items) => items,
             None => self.reported.into_values().collect(),
@@ -351,8 +339,6 @@ mod tests {
         options
     }
 
-    // A request whose `tools` value is not an array is an argument error, not
-    // a panic.
     #[test]
     fn non_array_request_tools_is_an_invalid_argument() {
         let mut body = json!({"model": MODEL, "tools": "deepseek_web_search"});

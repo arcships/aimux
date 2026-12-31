@@ -236,15 +236,11 @@ pub fn prepare_tools(
         return json!({});
     };
 
-    // `toolChoice: none` clears tools entirely (matches TS).
     if matches!(tool_choice, Some(LanguageModelV4ToolChoice::None)) {
         return json!({});
     }
 
-    // `toolChoice: tool` filters function tools to the named one, except for
-    // Anthropic models that accept forced tool use: they keep every function
-    // tool (the Converse `ToolChoice.tool` member already forces the named
-    // one), which preserves the prompt cache and the tool context.
+    // Converse `ToolChoice.tool` can force one tool without changing the cached tool list.
     let filtered: Vec<&FunctionTool> = match tool_choice {
         Some(LanguageModelV4ToolChoice::Tool { tool_name }) if !anthropic || rejects_forced => {
             tools.iter().filter(|t| &t.name == tool_name).collect()

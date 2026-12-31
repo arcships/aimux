@@ -57,6 +57,8 @@ const USER_AGENT: &str = "ai-sdk-amazon-bedrock/5.0.155";
 /// The signing date of upstream's mocked signer.
 const AMZ_DATE: &str = "20240315T000000Z";
 
+const LOCAL_TEST_SERVER_HOSTS: &str = "localhost,127.0.0.1";
+
 fn fixed_clock() -> jiff::Timestamp {
     jiff::tz::Offset::UTC
         .to_timestamp(jiff::civil::date(2024, 3, 15).at(0, 0, 0, 0))
@@ -270,7 +272,7 @@ impl FakeProxy {
     fn config(&self) -> ProxyConfig {
         ProxyConfig {
             http_url: Some(format!("http://127.0.0.1:{}", self.port)),
-            no_proxy: Some("localhost,127.0.0.1".to_string()),
+            no_proxy: Some(LOCAL_TEST_SERVER_HOSTS.to_string()),
             ..ProxyConfig::default()
         }
     }
@@ -332,14 +334,10 @@ const PROXIED_REQUEST_LINE: &str =
 mod create_sig_v4_fetch_function {
     use super::*;
 
-    // "should bypass signing for non-POST requests" and "should bypass signing
-    // if POST request has no body": registered (§9.1), see the file comment.
-
     /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-sigv4-fetch.test.ts › createSigV4FetchFunction › should handle a POST request with a string body and merge signed headers including user-agent
     #[tokio::test]
     async fn should_handle_a_post_request_with_a_string_body_and_merge_signed_headers() {
         let mock = MockFetch::new(vec![ok("Signed")]);
-        // The session token makes the signer add `x-amz-security-token`.
         let fetch = sigv4_fetch(
             Resolvable::from_fn(|| Ok(credentials(Some("test-session-token")))),
             mock.transport(),
@@ -367,7 +365,6 @@ mod create_sig_v4_fetch_function {
         assert_signed(&seen[0], "test-access-key", "us-west-2", "bedrock");
         assert_eq!(headers["x-amz-security-token"], "test-session-token");
         assert_eq!(headers["user-agent"], USER_AGENT);
-        // Body is left unmodified for a string body.
         assert_eq!(seen[0].body, br#"{"test": "data"}"#);
     }
 
@@ -439,11 +436,6 @@ mod create_sig_v4_fetch_function {
         assert_signed(&seen[0], "test-access-key", "us-west-2", "bedrock");
         assert_eq!(headers["user-agent"], USER_AGENT);
     }
-
-    // Not ported (ts-only): "should handle non-string body by stringifying
-    // it". Its only subject is a JS object passed as `body` and coerced with
-    // `JSON.stringify`. `FetchRequest.body` is bytes, so there is no
-    // non-string body to coerce.
 
     /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-sigv4-fetch.test.ts › createSigV4FetchFunction › should handle Uint8Array body
     ///
@@ -548,12 +540,8 @@ mod create_sig_v4_fetch_function {
         assert_eq!(seen.len(), 1);
         assert_eq!(seen[0].headers["array-header"], "array-value");
         assert_eq!(seen[0].headers["another-header"], "another-value");
-        // Also check that the signing headers are included.
         assert_signed(&seen[0], "test-access-key", "us-west-2", "bedrock");
     }
-
-    // "should call original fetch if init is undefined": registered (§9.1),
-    // see the file comment.
 
     /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-sigv4-fetch.test.ts › createSigV4FetchFunction › should correctly handle async credential providers
     #[tokio::test]
@@ -615,7 +603,6 @@ mod create_sig_v4_fetch_function {
             error.to_string().contains("Failed to get credentials"),
             "unexpected error: {error}"
         );
-        // The underlying fetch should not be called.
         assert!(mock.seen().is_empty());
     }
 
@@ -1009,11 +996,6 @@ mod create_api_key_fetch_function {
         );
     }
 
-    // Not ported (sub-feature): "should handle empty string API key". aimux
-    // has no `createApiKeyFetchFunction` that could be handed an empty key:
-    // the key is a provider header, set only for a non-blank key (as
-    // upstream's `createAmazonBedrock` only calls the function for one).
-
     /// upstream: @ai-sdk/amazon-bedrock src/amazon-bedrock-sigv4-fetch.test.ts › createApiKeyFetchFunction › should preserve request body and other properties
     ///
     /// `cache: 'no-cache'` has no Rust counterpart on `FetchRequest` and is not
@@ -1054,17 +1036,6 @@ mod create_api_key_fetch_function {
     }
 }
 
-// ── Older ports (previously `tests/bedrock_remaining_test.rs`) ──
-//
-// Remaining Amazon Bedrock upstream tests, restored from the tool-types branch.
-//
-// Pinned translation sources (`amazon-bedrock/src/`):
-// - `normalize-tool-call-id.test.ts`
-// - `convert-amazon-bedrock-usage.test.ts` (raw echo)
-// - `amazon-bedrock-provider.test.ts` (factory/auth variants)
-// - `convert-to-amazon-bedrock-chat-messages.test.ts` (Mistral IDs)
-// - `amazon-bedrock-chat-language-model.test.ts` (request/response cases)
-
 mod bedrock_remaining {
     use crate::bedrock::tests::remaining_support::*;
 
@@ -1092,11 +1063,9 @@ mod bedrock_remaining {
                 set_default_transport(ReqwestFetch::default());
             }
         }
-        // Loopback bypasses the proxy so the wiremock tests running beside this
-        // one in the lib test binary keep reaching their servers.
         let proxy = |port: u16| ProxyConfig {
             http_url: Some(format!("http://127.0.0.1:{port}")),
-            no_proxy: Some("localhost,127.0.0.1".to_string()),
+            no_proxy: Some(super::LOCAL_TEST_SERVER_HOSTS.to_string()),
             ..ProxyConfig::default()
         };
 
@@ -1174,11 +1143,9 @@ mod bedrock_remaining {
                 set_default_transport(ReqwestFetch::default());
             }
         }
-        // Loopback bypasses the proxy so the wiremock tests running beside this
-        // one in the lib test binary keep reaching their servers.
         let proxy = |port: u16| ProxyConfig {
             http_url: Some(format!("http://127.0.0.1:{port}")),
-            no_proxy: Some("localhost,127.0.0.1".to_string()),
+            no_proxy: Some(super::LOCAL_TEST_SERVER_HOSTS.to_string()),
             ..ProxyConfig::default()
         };
 

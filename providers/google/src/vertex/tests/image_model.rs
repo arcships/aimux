@@ -290,8 +290,6 @@ mod google_vertex_image_model {
                 ),
                 &[("request-id", "test-request-id")],
             );
-            // aimux cannot inject `currentDate`: the timestamp is asserted to
-            // be set, not to equal a fixed date.
             let before = aimux_provider::Timestamp::now();
             let result = model(&server)
                 .do_generate(&ImageCallOptions::new("A beautiful sunset"))
@@ -418,12 +416,6 @@ async fn a_value_outside_the_language_schema_fails_before_sending() {
         assert!(server.seen().is_empty(), "{vertex}");
     }
 }
-
-// ── Older ports (previously `tests/google_vertex_image_test.rs`) ──
-//
-// Rust translation of the Google Vertex AI image model tests.
-//
-// Source: `reference/ai/packages/google-vertex/src/google-vertex-image-model.test.ts`
 
 const PROMPT: &str = "A cute baby sea otter";
 
@@ -614,7 +606,6 @@ async fn gemini_should_throw_for_mask() {
     assert!(model.do_generate(&opts).await.is_err());
 }
 
-// Helper trait for warning feature access
 trait WarningFeature {
     fn feature(&self) -> &str;
 }

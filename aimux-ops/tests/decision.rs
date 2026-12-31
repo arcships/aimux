@@ -59,8 +59,6 @@ impl DecisionModel for Model {
         self.supported
     }
 
-    // Match DecisionModel's async-trait ABI without adding a dependency to the
-    // production crate solely for this test double.
     fn do_decide<'a, 'b, 'f>(
         &'a self,
         options: &'b DecisionCallOptions,

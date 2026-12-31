@@ -6,8 +6,6 @@ use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-// ── Non-streaming response ──
-
 #[derive(Debug, Deserialize)]
 pub struct AnthropicResponse {
     pub id: String,
@@ -92,11 +90,6 @@ pub enum ContentBlock {
         signature: Option<String>,
     },
 
-    // ── Provider-defined (server-side) tool content blocks ──
-    //
-    // Fields are decoded permissively (all `#[serde(default)]`, opaque `Value`
-    // payloads) so a malformed block never fails the whole response; the model
-    // layer decides how (or whether) to surface each kind.
     /// A tool call executed on Anthropic's servers (web_search, code_execution,
     /// web_fetch, advisor, tool_search, ...).
     #[serde(rename = "server_tool_use")]
@@ -224,8 +217,6 @@ pub struct FallbackModel {
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct AnthropicUsage(pub Value);
-
-// ── Streaming events ──
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type")]

@@ -53,6 +53,7 @@ pub(crate) struct UrlRules {
 #[cfg(feature = "azure")]
 impl UrlRules {
     /// The URL prefix: the base URL, or the resource's `/openai` endpoint.
+    /// Without a base URL, the resource name must be a single DNS label.
     pub(crate) fn prefix(&self) -> Result<String, AiMuxError> {
         if let Some(base_url) = &self.base_url {
             return Ok(without_trailing_slash(base_url));
@@ -62,8 +63,6 @@ impl UrlRules {
             AZURE_RESOURCE_NAME_ENV_VAR,
             "resourceName",
         )?;
-        // The resource name becomes part of the request host, so only a DNS
-        // label is accepted (`user@internal:8080/#` would rewrite the host).
         if !is_valid_hostname_part(&resource) {
             return Err(AiMuxError::invalid_argument(
                 "Invalid Azure resource name. Expected a single DNS label (letters, digits, and \
@@ -75,14 +74,13 @@ impl UrlRules {
     }
 
     /// The AI SDK's `url({ path, modelId })`.
+    /// Outside deployment routing, custom and versioned endpoints retain their own API versions.
     pub(crate) fn url(&self, path: &str, model_id: &str) -> Result<String, AiMuxError> {
         let prefix = self.prefix()?;
         let info = self.info;
         let full = if self.use_deployment_based_urls {
             format!("{prefix}/deployments/{model_id}{path}")
         } else if !info.is_azure_openai || info.is_versioned {
-            // Custom gateways own Azure routing and versioning themselves, and
-            // complete Azure OpenAI v1 URLs own theirs.
             format!("{prefix}{path}")
         } else {
             format!("{prefix}/v1{path}")
@@ -105,7 +103,6 @@ impl UrlRules {
         let prefix = match speech_base_url {
             Some(prefix) => without_trailing_slash(prefix),
             None => {
-                // Reuse the resource-name validation and lazy environment lookup.
                 let mut rules = self.clone();
                 rules.base_url = None;
                 rules

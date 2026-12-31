@@ -43,15 +43,15 @@ static void invalid_inputs(void) {
     out = &sentinel;
     check_error(aimux_operation_next_part(UINT64_MAX, 0, &out, NULL), 200);
     assert(out == NULL);
-    check_error(aimux_operation_push(UINT64_MAX, NULL, 1), 200);
-    /* Empty input is valid at the pointer boundary, then fails handle lookup. */
-    check_error(aimux_operation_push(UINT64_MAX, NULL, 0), 203);
+    check_error(aimux_operation_push(UINT64_MAX, NULL, 1), AIMUX_ERROR_BINDING_NULL_POINTER);
+    check_error(aimux_operation_push(UINT64_MAX, NULL, 0), AIMUX_ERROR_BINDING_INVALID_HANDLE);
     uint8_t byte = 0;
     aimux_error_t *error = aimux_operation_push(UINT64_MAX, &byte, SIZE_MAX);
     assert(error != NULL);
-    /* Rejection may happen at length validation or handle lookup, never a read. */
     int32_t code = aimux_error_code(error);
-    assert(code == 203 || code == 301 || code == 305);
+    assert(code == AIMUX_ERROR_BINDING_INVALID_HANDLE ||
+           code == AIMUX_ERROR_PROTOCOL_INVALID_PARAMS ||
+           code == AIMUX_ERROR_PROTOCOL_RESOURCE_LIMIT);
     check_error(error, code);
 
     unsigned callbacks = 0;
@@ -121,7 +121,6 @@ static void copy_frame(const char *frame, void *arg) {
     ctx->last_frame = strdup(frame);
     assert(ctx->last_frame != NULL);
     ++ctx->frames;
-    /* Match compact or spaced JSON without retaining a borrowed pointer. */
     const char *type = strstr(frame, "\"type\"");
     assert(type != NULL);
     const char *value = strchr(type + 6, ':');
@@ -129,7 +128,7 @@ static void copy_frame(const char *frame, void *arg) {
     ++value;
     while (*value == ' ' || *value == '\n' || *value == '\r' || *value == '\t') ++value;
     if (strncmp(value, "\"end\"", 5) == 0) ++ctx->ends;
-    aimux_abort(ctx->abort_handle); /* specifically permitted from callback */
+    aimux_abort(ctx->abort_handle);
 }
 static void stream_lifetime(void) {
     const char *provider = getenv("AIMUX_C_TEST_PROVIDER_PARAMS");

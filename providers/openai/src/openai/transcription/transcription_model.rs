@@ -34,8 +34,6 @@ use crate::openai::transcription::transcription_model_options::{
     ChunkingStrategy, parse_openai_options,
 };
 
-// ── Language map ────────────────────────────────────────────────────────────
-
 /// Maps OpenAI's full language names (e.g. `"english"`) to ISO 639-1 codes
 /// (e.g. `"en"`). Source: OpenAI speech-to-text supported languages.
 fn language_name_to_code(name: &str) -> Option<&'static str> {
@@ -160,6 +158,7 @@ impl TranscriptionModel for OpenAITranscriptionModel {
         &self.model_id
     }
 
+    /// With OpenAI options present, an omitted temperature defaults to zero.
     async fn do_generate(
         &self,
         options: &TranscriptionCallOptions,
@@ -174,7 +173,6 @@ impl TranscriptionModel for OpenAITranscriptionModel {
         let openai_options = parse_openai_options(options.provider_options.as_ref())?;
         let warnings: Vec<Warning> = Vec::new();
 
-        // Build multipart form.
         let audio_bytes = audio_input_to_bytes(&options.audio)?;
         let file_extension = media_type_to_extension(&options.media_type);
         let filename = format!("audio.{file_extension}");
@@ -183,12 +181,11 @@ impl TranscriptionModel for OpenAITranscriptionModel {
         form.text("model", &self.model_id)?;
         form.file("file", &filename, &options.media_type, &audio_bytes)?;
 
-        // whisper-1 defaults to verbose_json to get segments.
+        // `whisper-1` returns segment timestamps in `verbose_json`.
         if self.model_id == "whisper-1" {
             form.text("response_format", "verbose_json")?;
         }
 
-        // Provider-specific options.
         let is_gpt4o_transcribe_model =
             self.model_id == "gpt-4o-transcribe" || self.model_id == "gpt-4o-mini-transcribe";
 
@@ -198,7 +195,6 @@ impl TranscriptionModel for OpenAITranscriptionModel {
             .is_some_and(|options| options.contains_key("openai"));
 
         let is_diarization_model = self.model_id == "gpt-4o-transcribe-diarize";
-        // Upstream only selects a non-default format when its options exist.
         if self.model_id != "whisper-1" && has_openai_options {
             let response_format = if let Some(format) = openai_options.response_format {
                 format.as_str()
@@ -234,8 +230,6 @@ impl TranscriptionModel for OpenAITranscriptionModel {
             }
         }
 
-        // Temperature default is 0 when provider options are present (matching
-        // the TS schema's `.default(0)`).
         if has_openai_options && openai_options.timestamp_granularities.is_none() {
             form.text("timestamp_granularities[]", "segment")?;
         }
@@ -272,15 +266,14 @@ impl TranscriptionModel for OpenAITranscriptionModel {
         let raw_body = resp.raw_value.unwrap_or(Value::Null);
         let parsed = resp.value;
 
-        // Map language name to ISO 639-1 code.
         let language = parsed
             .language
             .as_deref()
             .and_then(language_name_to_code)
             .map(std::string::ToString::to_string);
 
-        // Diarized segments keep their speaker in `providerMetadata.openai.segments`
-        // (`transcription/openai-transcription-model.ts:315-353`).
+        // Diarization speaker IDs belong in `providerMetadata.openai.segments`
+        // (transcription/openai-transcription-model.ts:315-353).
         let diarized_segments: Vec<Value> = parsed
             .segments
             .iter()
@@ -304,7 +297,6 @@ impl TranscriptionModel for OpenAITranscriptionModel {
             )?)
         };
 
-        // Segments: prefer `segments`, fall back to `words`.
         let segments: Vec<TranscriptionSegment> = if let Some(segs) = parsed.segments {
             segs.into_iter()
                 .map(|s| TranscriptionSegment {
@@ -348,6 +340,9 @@ impl TranscriptionModel for OpenAITranscriptionModel {
 
     /// The model has a streaming method, as upstream; the session itself is
     /// `OpenAITranscriptionModel::stream_transcription`.
+    /// Connection failures are returned before streaming starts. A pending audio
+    /// write delays incoming events. A disconnect before transcript completion
+    /// produces a stream error.
     fn do_stream(
         &self,
         options: aimux_provider::transcription_model::TranscriptionStreamOptions,
@@ -373,7 +368,6 @@ fn realtime_connection(headers: Vec<(String, String)>) -> (Vec<String>, Vec<(Str
         .iter()
         .rfind(|(name, _)| name.eq_ignore_ascii_case("authorization"))
         .and_then(|(_, value)| {
-            // The HTTP auth scheme is case-insensitive.
             let (scheme, token) = value.split_once(char::is_whitespace)?;
             let token = token.trim_start();
             (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then(|| token.to_string())
@@ -419,8 +413,7 @@ impl OpenAITranscriptionModel {
 
         let openai_options = parse_openai_options(options.provider_options.as_ref())?;
 
-        // Options of the REST endpoint only, read from the raw options
-        // (`transcription/openai-transcription-model.ts:395-410`).
+        // @ai-sdk/openai@4.0.83 src/transcription/openai-transcription-model.ts:395-410
         let raw_openai = options
             .provider_options
             .as_ref()
@@ -440,13 +433,9 @@ impl OpenAITranscriptionModel {
             })
             .collect();
 
-        // wss URL from the REST base URL (https→wss / http→ws), matching the
-        // AI SDK's toWebSocketUrl.
         let ws_url = self.config.ws_url("/realtime?intent=transcription")?;
 
-        // session.update — exact upstream wire shape (RFC-0028 §3.2 B1): the
-        // model rides in session.audio.input.transcription.model, NOT in the
-        // URL; turn_detection nests under audio.input.
+        // The model belongs in `session.audio.input.transcription.model` (RFC-0028 §3.2 B1).
         let mut session_update = serde_json::json!({
             "type": "session.update",
             "session": {
@@ -471,9 +460,8 @@ impl OpenAITranscriptionModel {
             session_update["session"]["audio"]["input"]["transcription"]["language"] =
                 serde_json::json!(lang);
         }
-        // `providerOptions.openai.streaming` (`buildOpenAIRealtimeTranscriptionSession`,
-        // `transcription/openai-transcription-model.ts:580-617`); the REST
-        // `include` does not apply to the realtime session.
+        // Realtime and REST `include` are independent
+        // (transcription/openai-transcription-model.ts:580-617).
         let streaming = openai_options._streaming.as_ref();
         if let Some(delay) = streaming.and_then(|streaming| streaming._delay) {
             session_update["session"]["audio"]["input"]["transcription"]["delay"] =
@@ -493,9 +481,6 @@ impl OpenAITranscriptionModel {
         let language = openai_options.language.clone();
         let model_id = self.model_id.clone();
 
-        // Spawn the connect before entering the stream so connection errors
-        // surface from do_stream's Result (clear contract: connect failure =
-        // Err, not an in-stream error part).
         let (subprotocols, headers) = realtime_connection(std::mem::take(&mut header_list));
         let req = WebSocketRequest {
             url: ws_url.clone(),
@@ -507,8 +492,6 @@ impl OpenAITranscriptionModel {
         };
         let mut ws = ws_connect(&req).await?;
 
-        // Session establishment (send session.update). Send errors are
-        // abort-aware inside ws.send_text.
         ws.send_text(&serde_json::to_string(&session_update).map_err(|e| {
             AiMuxError::JsonParse {
                 message: format!("serialize session.update: {e}"),
@@ -527,10 +510,8 @@ impl OpenAITranscriptionModel {
             yield Ok(TranscriptionStreamPart::StreamStart { warnings });
 
             loop {
-                // Audio arm disabled once exhausted (select! precondition).
                 let audio_next = async {
                     if audio_done {
-                        // Permanently pending arm — exhausted.
                         std::future::pending::<()>().await;
                         None
                     } else {
@@ -540,11 +521,6 @@ impl OpenAITranscriptionModel {
 
                 tokio::select! {
                     biased;
-                    // Audio arm first: a backpressured send parks the loop
-                    // (socket-level backpressure), which is the correct
-                    // throttle for a saturated pre-recorded source. Inbound
-                    // events wait until the send completes; live-mic rates
-                    // interleave naturally.
 
                     chunk = audio_next => {
                         match chunk {
@@ -584,9 +560,6 @@ impl OpenAITranscriptionModel {
                     event = ws.next() => {
                         match event {
                             None => {
-                                // Peer closed. If we never got `completed`,
-                                // this is a truncated session — surface it
-                                // rather than ending silently.
                                 yield Err(AiMuxError::ApiCall(Box::new(
                                     aimux_provider::error::ApiCallError::new(
                                         "realtime transcription socket closed before completion",
@@ -600,10 +573,7 @@ impl OpenAITranscriptionModel {
                                 yield Err(e);
                                 break;
                             }
-                            Some(Ok(WsMessage::Binary(_))) => {
-                                // Realtime transcription events are JSON text;
-                                // ignore binary frames.
-                            }
+                            Some(Ok(WsMessage::Binary(_))) => {}
                             Some(Ok(WsMessage::Text(text))) => {
                                 let Ok(value) = serde_json::from_str::<Value>(&text) else {
                                     continue;
@@ -642,11 +612,7 @@ impl OpenAITranscriptionModel {
                                             duration_in_seconds: None,
                                             provider_metadata: None,
                                         });
-                                        // Termination: the realtime session is
-                                        // long-lived by design; the SERVER will
-                                        // not close after one transcript. Close
-                                        // client-side (1000) like upstream
-                                        // (RFC-0028 §3.2 B2).
+                                        // Realtime sessions remain open (RFC-0028 §3.2 B2).
                                         ws.close().await;
                                         break;
                                     }
@@ -667,9 +633,6 @@ impl OpenAITranscriptionModel {
                                         ws.close().await;
                                         break;
                                     }
-                                    // session.created / session.updated /
-                                    // input_audio_buffer.committed / rate_limits
-                                    // etc. — no part mapping.
                                     _ => {}
                                 }
                             }

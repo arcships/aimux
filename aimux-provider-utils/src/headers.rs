@@ -120,6 +120,7 @@ pub(crate) fn merge_header_layers(
     Ok(headers)
 }
 
+/// Header validation errors identify the header by name and omit its value.
 pub(crate) fn insert_header(
     headers: &mut http::HeaderMap,
     name: &str,
@@ -132,7 +133,6 @@ pub(crate) fn insert_header(
             message: format!("invalid header name: {name}"),
             cause: Some(ErrorCause::source(&error)),
         })?;
-    // Values are commonly credentials and must not be echoed on failure.
     let header_value =
         http::HeaderValue::try_from(value).map_err(|error| AiMuxError::InvalidArgument {
             message: format!("invalid header value for {name}"),

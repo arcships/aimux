@@ -59,6 +59,11 @@ impl StreamTextResult {
     /// Each step is recorded from the parts between its `StartStep` and
     /// `FinishStep` (the event processor of `stream-text.ts:1480-1700`); the
     /// total usage comes from `Finish`.
+    /// Tool errors, final tool results and approval responses keep arrival order
+    /// (`stream-text.ts:1529-1538`, `:1648-1650`). After a recoverable error,
+    /// consumption continues so a trailing `Finish` can still report usage.
+    /// An `Abort` part after a completed step preserves that step. Without
+    /// `Finish`, total usage is unknown (`stream-text.ts:1725-1757`).
     ///
     /// # Errors
     ///
@@ -87,10 +92,6 @@ impl StreamTextResult {
         while let Some(part) = stream.next().await {
             let part = match part {
                 Ok(part) => part,
-                // A recoverable frame error is data on this stream (core keeps
-                // the stream alive past it); fold it into the same first-error
-                // slot as an error part and keep consuming so the trailing
-                // Finish still lands (usage, recording).
                 Err(error) if error.is_recoverable_stream_error() => {
                     first_error.get_or_insert(error);
                     continue;
@@ -133,9 +134,6 @@ impl StreamTextResult {
                     provider_metadata,
                 } => rm.reasoning_end(&id, provider_metadata),
                 TextStreamPart::ToolCall(call) => rm.tool_call(&call),
-                // Tool results (not preliminary ones), tool errors and
-                // approval responses enter the step content as they arrive
-                // (stream-text.ts:1529-1538, :1648-1650).
                 TextStreamPart::ToolResult(result) => rm.typed_tool_result(result),
                 TextStreamPart::ToolError(error) => rm.tool_error(error),
                 TextStreamPart::ToolApprovalResponse(response) => rm.approval_response(response),
@@ -184,21 +182,12 @@ impl StreamTextResult {
                     total_usage = Some(usage);
                     break;
                 }
-                // stream-text.ts:1725-1757: an abort after a recorded step
-                // resolves the result (null total usage without `finish`);
-                // only a stream that recorded no step fails with the abort
-                // (:1729-1740). stream_text itself yields FinishStep and
-                // Finish back to back, so this order only comes from a
-                // caller-supplied stream.
                 TextStreamPart::Abort { reason } => {
                     aborted = Some(AiMuxError::Aborted(
                         reason.unwrap_or_else(|| "request aborted".into()),
                     ));
                     break;
                 }
-                // Keep consuming after an error part: a trailing Finish still
-                // carries usage for the recording layer. The error is
-                // returned once the stream reaches its end.
                 TextStreamPart::Error { error } => {
                     first_error.get_or_insert(error);
                 }

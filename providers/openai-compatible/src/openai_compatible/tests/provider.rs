@@ -126,7 +126,6 @@ mod open_ai_compatible_provider {
             };
 
             let provider = create_openai_compatible(options).unwrap();
-            // `provider('model-id')` is `call`, which returns `chat('model-id')`.
             assert_eq!(provider.call("model-id").provider(), "test-provider.chat");
             let model = provider.chat("model-id");
 
@@ -158,7 +157,6 @@ mod open_ai_compatible_provider {
             };
 
             let provider = create_openai_compatible(options).unwrap();
-            // `provider('model-id')` is `call`, which returns `chat('model-id')`.
             assert_eq!(provider.call("model-id").provider(), "test-provider.chat");
             let model = provider.chat("model-id");
 
@@ -279,7 +277,6 @@ mod open_ai_compatible_provider {
             };
 
             let provider = create_openai_compatible(options).unwrap();
-            // `provider('model-id')` is `call`, which returns `chat('model-id')`.
             assert_eq!(provider.call("model-id").provider(), "test-provider.chat");
             let model = provider.chat("model-id");
 
@@ -337,7 +334,6 @@ mod open_ai_compatible_provider {
             assert!(!completion_config(&completion).chat.include_usage);
 
             let model = provider.call("model-id");
-            // `false` and `undefined` both send no `stream_options`.
             assert_eq!(sends_include_usage(model.as_ref(), &mock).await, None);
         }
 
@@ -347,8 +343,6 @@ mod open_ai_compatible_provider {
             let mock = MockFetch::new(vec![chat_stream_response()]);
             let provider = create_openai_compatible(options(&mock, None)).unwrap();
 
-            // The model config holds a `bool`: upstream's `undefined` is its
-            // `false` default.
             let chat = provider.chat("chat-model");
             assert!(!chat.config.chat.include_usage);
 
@@ -409,22 +403,7 @@ mod open_ai_compatible_provider {
     }
 }
 
-// ── Older ports (previously `tests/openai_compatible_factory_test.rs`) ──
-//
-// `create_openai_compatible` against the recorded AI SDK behavior.
-//
-// `fixtures/aisdk/openai-compatible/*.json` hold what
-// `@ai-sdk/openai-compatible`'s `createOpenAICompatible` sent over a mocked
-// fetch for a fixed input: URL, headers, body and the model's `provider`
-// string. Each fixture is replayed here through an injected
-// [`Fetch`] (the factory's `fetch` setting), so the test also proves the
-// transport is the one the settings name. The expected request comes from the
-// fixture; the inputs are rebuilt from the fixture's recorded `sdk.input`.
-//
-// The recorded `authorization` is redacted, so the key the case used is
-// substituted back. The user-agent aimux sends is checked against the
-// recorded one (package and provider-utils parts).
-
+/// Replays `fixtures/aisdk/openai-compatible` with recorded inputs and substituted credentials.
 mod recorded_fixtures {
     use std::collections::{BTreeMap, HashMap, VecDeque};
     use std::path::PathBuf;
@@ -453,8 +432,6 @@ mod recorded_fixtures {
     use crate::openai_compatible::{
         OpenAICompatibleProvider, OpenAICompatibleProviderSettings, create_openai_compatible,
     };
-
-    // ── injected transport ───────────────────────────────────────────────────────
 
     const KEY: &str = "sk-test-fixture";
 
@@ -599,8 +576,6 @@ mod recorded_fixtures {
         }
     }
 
-    // ── fixtures ─────────────────────────────────────────────────────────────────
-
     /// Every fixture under `fixtures/aisdk/openai/`; the directory listing is
     /// compared to this so a new fixture cannot go unreplayed.
     const FIXTURES: [&str; 7] = [
@@ -694,10 +669,6 @@ mod recorded_fixtures {
                 .iter()
                 .map(|(k, v)| (k.to_ascii_lowercase(), v.as_str().unwrap().to_string()))
                 .collect();
-            // The user-agent is checked against the recording, not overwritten:
-            // aimux sends `ai-sdk-openai-compatible/<v> ai-sdk-provider-utils/<v>`; every
-            // recording carries the same provider-utils part, and a provider-layer
-            // recording (not made through `ai`) starts with the same package part.
             let recorded_ua = expected.remove("user-agent").expect("recorded user-agent");
             let mut sent_headers = seen.headers.clone();
             let sent_ua = sent_headers.remove("user-agent").expect("sent user-agent");
@@ -912,8 +883,6 @@ mod recorded_fixtures {
             .collect()
     }
 
-    // ── the fixtures ─────────────────────────────────────────────────────────────
-
     #[test]
     fn every_fixture_is_replayed() {
         let mut on_disk: Vec<String> = std::fs::read_dir(fixtures_dir())
@@ -981,8 +950,6 @@ mod recorded_fixtures {
     /// partial: `should include provider-specific options`; full port in src/openai_compatible/tests/chat/chat_language_model.rs.
     #[tokio::test]
     async fn chat_provider_options_namespace() {
-        // `groq.foo` passes through at the top level; `openaiCompatible.user` is a
-        // schema field.
         replay_groq_chat("chat-provider-options-namespace").await;
         let fixture = Fixture::load("chat-provider-options-namespace");
         assert_eq!(
@@ -1007,8 +974,6 @@ mod recorded_fixtures {
     async fn chat_query_params_and_headers() {
         let fixture = Fixture::load("chat-query-params-and-headers");
         let mock = fixture.mock();
-        // The recording was made with headers { "x-a": "1", "X-B": "2" } and
-        // queryParams { "api-version": "1" }.
         let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
             headers: Some(opt_map(&[("x-a", Some("1")), ("X-B", Some("2"))])),
             query_params: Some(HashMap::from([(
@@ -1025,7 +990,6 @@ mod recorded_fixtures {
         let seen = mock.seen();
         fixture.assert_request(&seen[0], Some(&bearer(KEY)));
         assert_generate_result(&fixture, &result);
-        // Case-insensitive override: the call's `x-b` replaced the provider's `X-B`.
         assert_eq!(seen[0].headers["x-b"], "3");
         let sent: Vec<&String> = seen[0]
             .headers
@@ -1045,7 +1009,6 @@ mod recorded_fixtures {
     async fn chat_without_an_api_key_sends_no_authorization() {
         let fixture = Fixture::load("chat-no-api-key");
         let mock = fixture.mock();
-        // A key in the environment must not leak in either.
         let _env = EnvVar::set("OPENAI_API_KEY", Some(ENV_KEY));
         let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
             name: "local".to_string(),
@@ -1121,10 +1084,6 @@ mod recorded_fixtures {
             .collect()
             .await;
 
-        // Unlike the native OpenAI package, the baseline asks for no
-        // `stream_options` unless `include_usage` is set: the recorded body has
-        // none. (The usage chunk is read anyway when the server sends it.) The
-        // recording's user-agent names the provider package.
         assert!(
             fixture.json["request"]["headers"]["user-agent"]
                 .as_str()
@@ -1135,7 +1094,10 @@ mod recorded_fixtures {
         let seen = mock.seen();
         assert_eq!(seen.len(), 1);
         fixture.assert_request(&seen[0], Some(&bearer(KEY)));
-        assert!(seen[0].json_body().get("stream_options").is_none());
+        assert!(
+            seen[0].json_body().get("stream_options").is_none(),
+            "The compatible provider requests streaming usage only when enabled"
+        );
 
         let text: String = parts
             .iter()
@@ -1204,8 +1166,6 @@ mod recorded_fixtures {
         fn shareable<T: Send + Sync + 'static>() {}
         shareable::<OpenAICompatibleProvider>();
     }
-
-    // ── compat request body key order ────────────────────────────────────────────
 
     /// One chat request with `options`; returns the body bytes as sent.
     async fn sent_chat_body(options: CallOptions) -> String {

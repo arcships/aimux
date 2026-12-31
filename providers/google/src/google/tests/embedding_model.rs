@@ -87,7 +87,6 @@ mod google_embedding_model {
     /// upstream: @ai-sdk/google src/google-embedding-model.test.ts › GoogleEmbeddingModel › should expose the raw response
     #[tokio::test]
     async fn should_expose_the_raw_response() {
-        // The test server writes the JSON body (80 bytes) with its length.
         let mut canned = batch_json_response(&[("test-header", "test-value")]);
         canned.body =
             br#"{"embeddings":[{"values":[0.1,0.2,0.3,0.4,0.5]},{"values":[0.6,0.7,0.8,0.9,1]}]}"#
@@ -235,7 +234,6 @@ mod google_embedding_model {
             .await
             .unwrap();
 
-        // The test server reports the user agent separately.
         let mut headers = mock.seen()[0].headers.clone();
         let user_agent = headers.remove("user-agent").unwrap_or_default();
         assert_eq!(
@@ -485,14 +483,6 @@ mod google_embedding_model {
         );
     }
 }
-
-// ── Older ports (previously `tests/google_embedding_test.rs`) ──
-//
-// Rust translations of the AI SDK Google embedding model tests.
-//
-// Source: `reference/ai/packages/google/src/google-embedding-model.test.ts`
-// (550 lines, 14 cases — text-only cases translated; multimodal `content`
-// provider-option cases documented as remaining).
 
 mod older_embedding {
     use std::collections::HashMap;
@@ -762,16 +752,6 @@ mod older_embedding {
         assert_eq!(requests.len(), 1);
         assert!(requests[0].url.as_str().ends_with(":embedContent"));
     }
-
-    // Remaining untranslated cases (multimodal `content` provider option):
-    // - "should merge multimodal content for single embedding"
-    // - "should merge per-value multimodal content for batch embedding"
-    // - "should handle null entries as text-only in batch embedding"
-    // - "should merge fileData content for single embedding"
-    // - "should merge fileData content for batch embedding"
-    // - "should throw error when content length does not match values length"
-    // These require the multimodal `content` provider option, which involves
-    // complex per-value part merging. Documented for future translation.
 }
 
 /// aimux's own: `providerOptions.google` is parsed against

@@ -374,8 +374,6 @@ mod tool_calls {
             })],
             provider_options: None,
         }];
-        // upstream convert-to-groq-chat-messages.ts: a provider reference
-        // throws UnsupportedFunctionalityError.
         let result = model.do_generate(&default_options(prompt)).await;
         assert!(result.is_err());
         let err = result.unwrap_err();

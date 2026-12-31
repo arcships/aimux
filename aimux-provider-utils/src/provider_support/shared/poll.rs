@@ -200,7 +200,6 @@ mod tests {
             poll_interval_ms(options.as_object(), POLL_INTERVAL_MS_KEY, 500),
             7
         );
-        // Only the key asked for is read.
         assert_eq!(
             poll_interval_ms(options.as_object(), POLL_INTERVAL_MILLIS_KEY, 500),
             500
@@ -210,7 +209,6 @@ mod tests {
             500
         );
         assert_eq!(poll_interval_ms(None, POLL_INTERVAL_MS_KEY, 500), 500);
-        // A string is not a number: the default stays.
         assert_eq!(
             poll_interval_ms(
                 serde_json::json!({ "pollIntervalMs": "7" }).as_object(),
@@ -322,7 +320,6 @@ mod tests {
         assert!(matches!(error, AiMuxError::Aborted(_)));
         assert_eq!(polls.load(Ordering::SeqCst), 1);
 
-        // Aborted before the first poll: no poll at all.
         let polls = AtomicU32::new(0);
         let error = poll_until::<(), _, _>("job", Some(&signal), Duration::ZERO, 10, || async {
             polls.fetch_add(1, Ordering::SeqCst);

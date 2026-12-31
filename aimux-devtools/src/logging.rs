@@ -120,6 +120,7 @@ pub fn auto_init_from_env() {
 /// Build the [`EnvFilter`] honoring the precedence documented on
 /// [`init_once`]. Unparseable directives fall back to `warn` rather than
 /// panicking.
+/// A plain level applies to all tracing targets with the `aimux` prefix.
 fn build_filter(level: Option<&str>) -> EnvFilter {
     if let Ok(directive) = std::env::var("AIMUX_LOG")
         && !directive.trim().is_empty()
@@ -131,8 +132,6 @@ fn build_filter(level: Option<&str>) -> EnvFilter {
         .filter(|s| !s.trim().is_empty())
         .or_else(|| level.map(str::to_owned))
         .unwrap_or_else(|| DEFAULT_LEVEL.to_owned());
-    // "aimux" is the shared target prefix of the aimux workspace crates
-    // (`aimux_provider_utils`, `aimux_provider`, and downstream crates).
     EnvFilter::try_new(format!("aimux={level}")).unwrap_or_else(|_| EnvFilter::new(DEFAULT_LEVEL))
 }
 
@@ -171,7 +170,7 @@ mod tests {
 
     impl EnvGuard {
         fn set(name: &str, value: &str) -> Self {
-            // SAFETY: test process, env access is exclusive inside the serial group.
+            // SAFETY: No other thread may access the environment while this test sets the filter.
             unsafe { std::env::set_var(name, value) };
             Self
         }
@@ -179,7 +178,7 @@ mod tests {
 
     impl Drop for EnvGuard {
         fn drop(&mut self) {
-            // SAFETY: see set().
+            // SAFETY: No other thread may access the environment while logging variables are removed.
             unsafe {
                 std::env::remove_var("AIMUX_LOG");
                 std::env::remove_var("AIMUX_LOG_LEVEL");
@@ -320,7 +319,7 @@ mod tests {
     #[serial]
     fn init_is_idempotent() {
         init_logging("debug");
-        init_logging("trace"); // second call must be a no-op, not a panic
+        init_logging("trace");
         assert!(tracing::dispatcher::has_been_set());
     }
 }

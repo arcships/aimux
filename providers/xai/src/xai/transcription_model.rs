@@ -74,7 +74,6 @@ struct TranscriptionOptions {
     keyterm: Vec<String>,
     #[serde(default)]
     filler_words: Option<bool>,
-    // Batch calls validate the streaming schema even without WebSocket support.
     #[serde(
         default,
         rename = "streaming",
@@ -143,6 +142,7 @@ impl TranscriptionModel for XaiTranscriptionModel {
         ""
     }
 
+    /// Batch calls validate streaming options even when the `realtime` feature is disabled.
     async fn do_generate(
         &self,
         options: &TranscriptionCallOptions,
@@ -257,6 +257,10 @@ impl TranscriptionModel for XaiTranscriptionModel {
         })
     }
 
+    /// Connection failures are reported on the stream. In a Tokio runtime, dropping
+    /// the stream schedules a socket close even before the first poll. A peer close
+    /// before `transcript.done` ends the stream without a finish event. An empty
+    /// final transcript uses the channel's finalized utterances and latest partial.
     #[cfg(feature = "realtime")]
     fn do_stream(
         &self,
@@ -446,8 +450,6 @@ mod stream {
             &xai,
         )?;
         let ws_url = url.to_string();
-        // Upstream opens the socket while it builds the stream and reports a
-        // connect failure on the stream, not from doStream.
         let connected = ws_connect(&WebSocketRequest::for_transcription(
             ws_url.clone(),
             exchange.headers(),
@@ -455,8 +457,6 @@ mod stream {
             model.web_socket.clone(),
         ))
         .await
-        // The guard is built here, outside the stream body, so a stream
-        // dropped before its first poll still closes the socket.
         .map(|ws| Socket(Some(ws)));
 
         let expected_done = if xai.multichannel == Some(true) {
@@ -479,8 +479,6 @@ mod stream {
             let mut created = false;
             let mut audio_done = false;
             let mut done_texts: BTreeMap<u32, String> = BTreeMap::new();
-            // Per-channel finalized utterances and the latest revisable text:
-            // `transcript.done` carries no text, so the finish text is rebuilt.
             let mut finalized: HashMap<u32, Vec<String>> = HashMap::new();
             let mut pending: HashMap<u32, String> = HashMap::new();
             let mut done_duration: Option<f64> = None;
@@ -520,7 +518,6 @@ mod stream {
 
                     event = ws.next() => {
                         let text = match event {
-                            // The peer closed before `transcript.done`: the stream just ends.
                             None => break,
                             Some(Err(error)) if peer_close(&error).is_some() => break,
                             Some(Err(error)) => {
@@ -548,8 +545,7 @@ mod stream {
                             }
                             Some("transcript.partial") => {
                                 let text = text_of();
-                                // Only `speech_final` completes an utterance; `is_final`
-                                // fragments are revised later, so they stay partials.
+                                // xAI can revise is_final fragments until speech_final is true.
                                 if flag("is_final") && flag("speech_final") {
                                     if !text.is_empty() {
                                         finalized.entry(channel).or_default().push(text.clone());
@@ -577,8 +573,6 @@ mod stream {
                                 }
                             }
                             Some("transcript.done") => {
-                                // The done text is empty: fall back to the accumulated
-                                // utterances plus any trailing unfinalized text.
                                 let mut parts = finalized.get(&channel).cloned().unwrap_or_default();
                                 parts.extend(pending.get(&channel).filter(|t| !t.is_empty()).cloned());
                                 let text = Some(text_of()).filter(|t| !t.is_empty()).unwrap_or_else(|| parts.join(" "));
@@ -596,7 +590,6 @@ mod stream {
                                     break;
                                 }
                             }
-                            // xAI STT errors are terminal: surface the server message.
                             Some("error") => {
                                 yield Err(AiMuxError::other(
                                     raw.get("message").and_then(Value::as_str).unwrap_or("xAI STT error").to_owned(),

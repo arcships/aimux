@@ -80,7 +80,6 @@ pub fn create_google_pse(
         base_url,
         credential: Credential::explicit_or_env(settings.api_key, API_KEY_ENV_VAR, "Google PSE"),
         cx: settings.cx,
-        // The key travels in the query string, so the headers carry none.
         headers: ProviderHeaders::new(
             Credential::None,
             AuthScheme::Bearer,

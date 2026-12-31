@@ -195,6 +195,7 @@ impl EnvVar {
     #[must_use]
     pub fn set(name: &'static str, value: Option<&str>) -> Self {
         let saved = std::env::var(name).ok();
+        // SAFETY: No other thread may access the environment while the test changes this variable.
         unsafe {
             match value {
                 Some(value) => std::env::set_var(name, value),
@@ -207,6 +208,7 @@ impl EnvVar {
 
 impl Drop for EnvVar {
     fn drop(&mut self) {
+        // SAFETY: No other thread may access the environment while the test restores this variable.
         unsafe {
             match &self.saved {
                 Some(value) => std::env::set_var(self.name, value),

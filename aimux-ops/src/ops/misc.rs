@@ -102,7 +102,7 @@ pub(crate) static OPS: &[OpDescriptor] = &[
         mode: OpMode::Call,
         allowed_handle_kinds: &[],
         request_type: TypeRef::of::<CodexRefreshRequest>(),
-        // The 0.9 manifest includes the original type ID in the schema hash.
+        // The ops 0.9 schema hash includes the original CodexTokens type ID.
         result_type: TypeRef {
             id: || "aimux_providers::codex::CodexTokens".into(),
             #[cfg(feature = "runtime-manifest")]
@@ -194,7 +194,7 @@ struct ToolRepairApplyResultRequest {
     reply: ToolCallRepairReply,
 }
 
-// Deliberately no Debug implementation: token-bearing requests must not be logged.
+// RFC-0040 §3.2 excludes refresh tokens from Debug output.
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CodexRefreshRequest {
@@ -209,8 +209,8 @@ struct OpenAiOutputRequest {
     metadata_namespace: String,
 }
 
+/// Protocol errors omit request values, including refresh tokens.
 fn params<'a, T: DeserializeOwned>(value: impl Into<Params<'a>>) -> Result<T, OpsError> {
-    // Avoid including request values (especially refresh tokens) in error messages.
     crate::dispatch::decode(value).map_err(|error| match error {
         OpsError::Protocol(_) => {
             ProtocolError::invalid_params("request does not match the operation schema").into()
@@ -221,18 +221,18 @@ fn params<'a, T: DeserializeOwned>(value: impl Into<Params<'a>>) -> Result<T, Op
 
 use crate::dispatch::serialize_result as output;
 
+const CATALOGUE_RESPONSE_TIMEOUT: Duration = Duration::from_secs(60);
+
 fn catalogue_fetch(ctx: Ctx, _target: Target, value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let request: CatalogueFetchRequest = params(value)?;
-        // Keep the existing source/default, parser and 60s exchange timeout while
-        // enabling the shared SSRF guard and bounded binary response handler.
         let response = aimux_provider_utils::get_from_api(
             aimux_provider_utils::HttpRequest {
                 url: request
                     .source_url
                     .unwrap_or_else(|| aimux_providers::catalogue::DEFAULT_ANYA2A_URL.into()),
                 validate_url: true,
-                response_timeout: Some(Duration::from_secs(60)),
+                response_timeout: Some(CATALOGUE_RESPONSE_TIMEOUT),
                 abort_signal: ctx.abort,
                 ..Default::default()
             },
@@ -260,7 +260,10 @@ struct ToolRepairContextResult(#[schemars(with = "Option<ToolRepairContextSchema
 
 #[derive(schemars::JsonSchema)]
 #[schemars(rename_all = "camelCase")]
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "These fields define the tool repair schema for schemars"
+)]
 struct ToolRepairContextSchema {
     #[schemars(with = "aimux_provider::tool::TaggedRawToolCall", extend("x-aimux-codec" = "tagged"))]
     tool_call: aimux_provider::tool::RawToolCall,
@@ -317,7 +320,7 @@ fn repair_apply_result(_ctx: Ctx, _target: Target, value: Params<'_>) -> CallFut
 fn codex_refresh(_ctx: Ctx, _target: Target, value: Params<'_>) -> CallFuture<'_> {
     Box::pin(async move {
         let request: CodexRefreshRequest = params(value)?;
-        // Exactly one refresh grant. The host owns token storage and retries.
+        // RFC-0040 §4.1 specifies one refresh grant with host-managed token storage and retries.
         output(
             &aimux_providers::codex_refresh(&request.refresh_token, &request.client_id)
                 .await
@@ -343,8 +346,6 @@ fn to_openai(_ctx: Ctx, target: Target, value: Params<'_>) -> CallFuture<'_> {
                 "metadataNamespace must not be empty",
             )));
         }
-        // Core's result facts remain private. Restrict the wire
-        // facts and lift it back before calling its existing converter.
         let mut result = serde_json::to_value(&request.result)
             .map_err(|error| BindingError::result_serialization(&error))?;
         if let Some(steps) = result.get_mut("steps").and_then(Value::as_array_mut) {

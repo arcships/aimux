@@ -438,7 +438,6 @@ async fn env_references_respect_policy_and_do_not_parse_env_prefix_strings() {
         Some("Bearer resolved-secret")
     );
 
-    // Legacy "env:..." string literals are sent verbatim rather than resolving env vars.
     let literal_prefix_spec: ProviderEntrySpec = serde_json::from_value(json!({
         "package": "openai_compatible",
         "settings": {
@@ -550,7 +549,6 @@ fn open_responses_config_defaults_name_and_requires_base_url_and_normalizes_hyph
         Err(AiMuxError::InvalidArgument { .. })
     ));
 
-    // The built-in factory accepts the protocol package with an explicit base_url.
     let builtin = aimux_providers::create_provider(
         "open-responses",
         aimux_providers::preset::PresetSettings {
@@ -611,7 +609,6 @@ fn config_loader_media_presets_keep_native_image_and_video_overlays() {
             Some(1),
             "{package}"
         );
-        // Non-native image IDs keep the preset's OpenAI-compatible factory.
         assert_eq!(
             minimax
                 .image_model("relay-image")
@@ -761,7 +758,6 @@ fn supports_specialized_packages_modes_and_strict_validation() {
     .unwrap();
     assert!(cloudflare.language_model("@cf/meta/llama").is_ok());
 
-    // Rejects unsupported field per package.
     let bad_field = provider_from_config(&ProviderEntrySpec {
         package: "anthropic".into(),
         settings: ProviderConfigSettings {
@@ -895,12 +891,10 @@ fn ambient_credential_packages_match_offline_exclusions() {
         }
         let ambient = provider_reads_ambient_credentials(&descriptor.id);
         let offline = is_offline_provider_supported(&descriptor.id);
-        // `codex` has its own offline recipe even though it reads ambient
-        // credentials; `searxng` has no default endpoint and needs none.
         assert_eq!(
             ambient && descriptor.id != "codex",
             !offline && descriptor.id != "searxng",
-            "offline recipe and ambient credential flag disagree for {}",
+            "{} offline support mismatch. Codex supports offline use and SearXNG needs a URL",
             descriptor.id
         );
     }
@@ -951,7 +945,6 @@ fn every_entry_point_reports_groq_chat() {
     );
     assert_eq!(groq().call("m").provider(), "groq.chat");
     assert_eq!(groq().language_model("m").unwrap().provider(), "groq.chat");
-    // The registry entry point and the preset build the same identity.
     let model =
         aimux_providers::create_provider("groq", aimux_providers::PresetSettings::default())
             .unwrap()

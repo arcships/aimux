@@ -87,9 +87,7 @@ mod map_anthropic_usage_iteration {
         }
     }
 
-    // Upstream (@ai-sdk/anthropic): the source uses Number.isSafeInteger, so
-    // integral JSON floats count as tokens. Local boundary test for that rule
-    // across the cache-write fields.
+    // `@ai-sdk/anthropic@4.0.127` accepts integral floats via `Number.isSafeInteger`.
     #[test]
     fn should_accept_integral_json_floats_as_safe_integers() {
         let mut iteration = advisor();

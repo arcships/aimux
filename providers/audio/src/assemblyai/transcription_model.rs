@@ -28,6 +28,7 @@ const POLL_INTERVAL_MS: u64 = 100;
 /// How many times a transcript is polled before the call gives up (ten minutes
 /// at the default interval).
 const MAX_POLL_ATTEMPTS: u32 = 6_000;
+const MILLIS_PER_SECOND: f64 = 1000.0;
 
 /// AssemblyAI errors: `{"error": "..."}` where `error` is a plain string
 /// (e.g. `"Authentication error, API token missing/invalid."`). No machine
@@ -55,8 +56,6 @@ fn assemblyai_error_parts(data: &Value) -> aimux_provider_utils::ProviderErrorPa
 fn assemblyai_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiMuxError> {
     aimux_provider_utils::create_json_error_response_handler(assemblyai_error_parts)
 }
-
-// ── Response schema ─────────────────────────────────────────────────────────
 
 #[derive(Debug, Deserialize)]
 struct AssemblyAIUploadResponse {
@@ -104,8 +103,6 @@ struct AssemblyAITranscriptResponse {
     error: Option<String>,
 }
 
-// ── Model ───────────────────────────────────────────────────────────────────
-
 /// An AssemblyAI transcription (STT) model.
 pub struct AssemblyAITranscriptionModel {
     model_id: String,
@@ -128,6 +125,7 @@ impl TranscriptionModel for AssemblyAITranscriptionModel {
         &self.model_id
     }
 
+    /// Uploads and submits at most once per call. Only status requests repeat.
     async fn do_generate(
         &self,
         options: &TranscriptionCallOptions,
@@ -139,8 +137,6 @@ impl TranscriptionModel for AssemblyAITranscriptionModel {
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let aai_options = namespaced_options(options.provider_options.as_ref(), NAMESPACE);
 
-        // Step 1: Upload audio. One attempt: an upload is never replayed
-        // implicitly.
         let resp = aimux_provider_utils::post_to_api(
             exchange.request(exchange.url("/v2/upload"), options),
             HttpBody::Bytes(audio_bytes, "application/octet-stream".to_string()),
@@ -151,10 +147,8 @@ impl TranscriptionModel for AssemblyAITranscriptionModel {
 
         let upload: AssemblyAIUploadResponse = resp.value;
 
-        // Step 2: Submit transcript request.
         let mut body = Map::new();
 
-        // Model selection.
         if self.model_id == "best" {
             body.insert("speech_model".to_string(), json!(self.model_id));
             warnings.push(unsupported(
@@ -167,8 +161,6 @@ impl TranscriptionModel for AssemblyAITranscriptionModel {
 
         body.insert("audio_url".to_string(), json!(upload.upload_url));
 
-        // Parse and forward provider options, except the poll interval, which
-        // is read here.
         if let Some(obj) = aai_options {
             for (k, v) in obj {
                 if !is_poll_control_key(k) {
@@ -177,8 +169,6 @@ impl TranscriptionModel for AssemblyAITranscriptionModel {
             }
         }
 
-        // This creates the transcript and is sent exactly once; only the status
-        // poll below repeats.
         let resp = aimux_provider_utils::post_json_to_api(
             exchange.request(exchange.url("/v2/transcript"), options),
             Value::Object(body),
@@ -189,7 +179,6 @@ impl TranscriptionModel for AssemblyAITranscriptionModel {
 
         let submit: AssemblyAISubmitResponse = resp.value;
 
-        // Step 3: Poll for completion.
         let poll_url = exchange.url(&format!("/v2/transcript/{}", submit.id));
         let resp = poll_until(
             &format!("assemblyai transcript {}", submit.id),
@@ -233,7 +222,6 @@ impl TranscriptionModel for AssemblyAITranscriptionModel {
         let raw_body = resp.raw_value.unwrap_or(Value::Null);
         let parsed = resp.value;
 
-        // Build segments from words (timestamps are in milliseconds).
         let segments: Vec<TranscriptionSegment> = parsed
             .words
             .as_ref()
@@ -242,8 +230,8 @@ impl TranscriptionModel for AssemblyAITranscriptionModel {
                     .iter()
                     .map(|w| TranscriptionSegment {
                         text: w.text.clone(),
-                        start_second: w.start / 1000.0,
-                        end_second: w.end / 1000.0,
+                        start_second: w.start / MILLIS_PER_SECOND,
+                        end_second: w.end / MILLIS_PER_SECOND,
                     })
                     .collect()
             })
@@ -255,12 +243,11 @@ impl TranscriptionModel for AssemblyAITranscriptionModel {
                 .words
                 .as_ref()
                 .and_then(|w| w.last())
-                .map(|w| w.end / 1000.0)
+                .map(|w| w.end / MILLIS_PER_SECOND)
         });
 
         let text = parsed.text.unwrap_or_default();
 
-        // Build provider metadata from extra fields.
         let mut provider_metadata: Option<SharedProviderMetadata> = None;
         let mut md = SharedProviderMetadata::new();
         let mut aai_meta = Map::new();

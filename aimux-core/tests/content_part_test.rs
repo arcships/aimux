@@ -52,8 +52,7 @@ async fn generate(content: Vec<GenerateContent>) -> aimux_core::generate::Genera
             tools: Some(
                 vec![
                     FunctionTool::new("weather", json!({ "type": "object" })).into(),
-                    // The provider tool whose late result `c0` answers; it
-                    // accepts deferred results (`convert-language-model-content.ts:87-104`).
+                    // convert-language-model-content.ts:87-104
                     Tool::Provider(ProviderTool {
                         id: NamespacedKind::new("openai.web_search").unwrap(),
                         name: "web_search".into(),
@@ -80,9 +79,7 @@ fn tags(content: &[ContentPart]) -> Vec<String> {
         .collect()
 }
 
-// `convert-language-model-content.ts:55-73`: a generated file is wrapped as
-// `{ file, providerMetadata }`, like a reasoning file, and the file is the
-// AI SDK's `GeneratedFile` (`generated-file.ts:10-32`).
+// convert-language-model-content.ts:55-73, generated-file.ts:10-32
 #[tokio::test]
 async fn a_generated_file_is_wrapped() {
     let file = LanguageModelFile {
@@ -109,11 +106,7 @@ async fn a_generated_file_is_wrapped() {
     assert_eq!(wire[0]["file"], wire[1]["file"]);
 }
 
-// `convert-language-model-content.ts:87-176`: a provider tool result is a
-// tool result, or a tool error when marked as one, with the input of its
-// call; a result whose call is not in the response has no input.
-// `generate-text.ts:1303-1323` with `:208-214`: a client tool call that
-// could not be parsed gets a tool error after the model's content.
+// convert-language-model-content.ts:87-176,208-214, generate-text.ts:1303-1323
 #[tokio::test]
 async fn tool_results_errors_and_invalid_calls_become_their_own_parts() {
     let result = generate(vec![
@@ -154,8 +147,7 @@ async fn tool_results_errors_and_invalid_calls_become_their_own_parts() {
             output: json!({ "hits": 3 }),
             provider_executed: Some(true),
             provider_metadata: None,
-            // The call is to a declared provider tool, so it is not dynamic
-            // (`parse-tool-call.ts:267`).
+            // parse-tool-call.ts:267
             dynamic: None,
             preliminary: None,
         }
@@ -195,9 +187,7 @@ async fn tool_results_errors_and_invalid_calls_become_their_own_parts() {
     );
 }
 
-// `to-response-messages.ts:17-228`: provider-executed results replay in the
-// assistant message (an error as an error-json output), the other tool
-// errors in a tool message as error text, ordered by tool call.
+// to-response-messages.ts:17-228
 #[tokio::test]
 async fn tool_errors_replay_where_upstream_puts_them() {
     let result = generate(vec![
@@ -230,7 +220,7 @@ async fn tool_errors_replay_where_upstream_puts_them() {
             provider_options: None
         }
     );
-    // The invalid input text is replayed as `{}` (`:93-94`).
+    // to-response-messages.ts:93-94
     let AssistantContentPart::ToolCall { input, .. } = &parts[0] else {
         panic!()
     };

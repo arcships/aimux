@@ -98,7 +98,6 @@ mod google_vertex_anthropic_provider {
         assert_eq!(model.provider(), "googleVertex.anthropic.messages");
 
         let seen = request(&provider, &fetch, "test-model-id").await;
-        // baseURL
         assert!(
             seen.url.contains(
                 "/projects/test-project/locations/test-location/publishers/anthropic/models"
@@ -106,17 +105,14 @@ mod google_vertex_anthropic_provider {
             "{}",
             seen.url
         );
-        // buildRequestUrl
         assert!(
             seen.url.ends_with("/test-model-id:rawPredict"),
             "{}",
             seen.url
         );
-        // transformRequestBody
         let body = seen.json_body();
         assert!(body.get("model").is_none(), "{body}");
         assert_eq!(body["anthropic_version"], "vertex-2023-10-16");
-        // headers: an object (only the token here)
         assert_eq!(seen.headers["authorization"], "Bearer test-token");
     }
 
@@ -193,7 +189,6 @@ mod google_vertex_anthropic_provider {
         });
 
         let custom_provider = custom_provider.unwrap();
-        // Callable (`call`), with a language model factory.
         let _ = custom_provider.call("test-model-id");
         assert!(custom_provider.language_model("test-model-id").is_ok());
     }
@@ -314,8 +309,7 @@ mod google_vertex_anthropic_provider {
     }
 }
 
-// `google-vertex-anthropic-labels.test.ts`: `providerOptions.vertex.labels`
-// becomes a base64 JSON `x-vertex-ai-labels` header on every request.
+// @ai-sdk/google-vertex@5.0.100 src/anthropic/google-vertex-anthropic-labels.test.ts
 mod labels {
     use super::*;
 

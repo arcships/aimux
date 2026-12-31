@@ -168,8 +168,6 @@ async fn rejects_a_redirect_to_a_non_public_target() {
 
 #[tokio::test]
 async fn rejects_a_redirect_onto_a_foreign_loopback_origin() {
-    // The trusted origin is one loopback server; a redirect to a DIFFERENT
-    // loopback origin must not inherit the exemption.
     let server = MockServer::start().await;
     let other = MockServer::start().await;
     Mock::given(method("GET"))
@@ -197,8 +195,6 @@ async fn rejects_a_redirect_onto_a_foreign_loopback_origin() {
 
 #[tokio::test]
 async fn rejects_a_redirect_to_a_data_url() {
-    // Fetch treats a redirect to a non-HTTP(S) scheme as a network error; a
-    // server must not be able to fabricate a response via Location: data:.
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/start"))

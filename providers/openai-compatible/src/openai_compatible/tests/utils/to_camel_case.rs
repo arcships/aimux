@@ -46,8 +46,10 @@ fn warnings_json(warnings: &[Warning]) -> Value {
     serde_json::to_value(warnings).expect("warnings serialize")
 }
 
-// The `toCamelCase` describe block shares the file's name.
-#[allow(clippy::module_inception)]
+#[allow(
+    clippy::module_inception,
+    reason = "The test module follows the upstream toCamelCase suite name"
+)]
 mod to_camel_case {
     use super::*;
 
@@ -215,8 +217,6 @@ mod warn_if_deprecated_provider_options_key {
         assert_eq!(warnings_json(&warnings), json!([]));
     }
 }
-
-// ── Older aimux tests (previously the unit tests of `openai_compatible/convert.rs`) ──
 
 mod camel_case {
     use crate::openai_compatible::utils::to_camel_case;

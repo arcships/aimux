@@ -14,10 +14,6 @@
 use aimux_core::util::{PartialJson, UtilError, cosine_similarity, fix_json};
 use serde_json::json;
 
-// ===========================================================================
-// fix-json.test.ts
-// ===========================================================================
-
 #[test]
 fn fix_json_should_handle_empty_input() {
     assert_eq!(fix_json(""), "");
@@ -99,14 +95,12 @@ mod fix_json_string {
 
     #[test]
     fn should_handle_escape_sequences() {
-        // TS: '"value with \\"quoted\\" text and \\\\ escape'
         let input = "\"value with \\\"quoted\\\" text and \\\\ escape\"";
         assert_eq!(fix_json(input), input);
     }
 
     #[test]
     fn should_handle_incomplete_escape_sequences() {
-        // TS: '"value with \\'  -> '"value with "'
         assert_eq!(fix_json("\"value with \\"), "\"value with \"");
     }
 
@@ -117,7 +111,6 @@ mod fix_json_string {
         assert_eq!(fix_json("\"text \\u00"), "\"text \"");
         assert_eq!(fix_json("{\"a\":\"\\u12"), "{\"a\":\"\"}");
 
-        // assert.doesNotThrow(() => JSON.parse(json)) for each of the above.
         for json in [
             fix_json("\"\\u"),
             fix_json("\"\\u12"),
@@ -133,7 +126,6 @@ mod fix_json_string {
 
     #[test]
     fn should_handle_unicode_characters() {
-        // TS: '"value with unicode \u003C"'  ('\u003C' is '<')
         let input = "\"value with unicode <\"";
         assert_eq!(fix_json(input), input);
     }
@@ -371,16 +363,11 @@ mod fix_json_regression {
     }
 }
 
-// ===========================================================================
-// parse-partial-json.test.ts
-// ===========================================================================
-
 mod parse_partial_json {
     use super::*;
 
     #[test]
     fn should_handle_nullish_input() {
-        // Upstream's `undefined-input` state is the caller's `Option`.
         let text: Option<&str> = None;
         assert_eq!(text.map(PartialJson::parse), None);
     }
@@ -390,8 +377,6 @@ mod parse_partial_json {
         let valid_json = r#"{"key": "value"}"#;
         let result = PartialJson::parse(valid_json);
         assert_eq!(result, PartialJson::Parsed(json!({"key": "value"})));
-        // TS also asserts `safeParseJSON` was called with `{ text: validJson }`;
-        // skipped: no mock in the Rust port (real serde_json parse is used).
     }
 
     #[test]
@@ -399,8 +384,6 @@ mod parse_partial_json {
         let partial_json = r#"{"key": "value""#;
         let result = PartialJson::parse(partial_json);
         assert_eq!(result, PartialJson::Repaired(json!({"key": "value"})));
-        // TS also asserts fixJson was called with the partial input and the
-        // second parse used the fixed text; skipped: no mock in the Rust port.
     }
 
     #[test]
@@ -409,26 +392,23 @@ mod parse_partial_json {
         let result = PartialJson::parse(invalid_json);
         assert_eq!(result, PartialJson::Failed);
         assert_eq!(result.value(), None);
-        // TS mocks fixJson to return the input unchanged; the real fixJson
-        // reduces this input to "n", which still fails to parse, so the
-        // observable outcome (`failed-parse`) is identical.
     }
 }
 
-// ===========================================================================
-// cosine-similarity.test.ts
-// ===========================================================================
-
 mod cosine_similarity_tests {
     use super::*;
+
+    const FIVE_DECIMAL_TOLERANCE: f64 = 5e-6;
 
     #[test]
     fn should_calculate_cosine_similarity_correctly() {
         let vector1 = vec![1.0, 2.0, 3.0];
         let vector2 = vec![4.0, 5.0, 6.0];
         let result = cosine_similarity(&vector1, &vector2).unwrap();
-        // toBeCloseTo(0.9746318461970762, 5) -> |diff| < 5e-6.
-        assert!((result - 0.9746318461970762).abs() < 5e-6, "got {result}");
+        assert!(
+            (result - 0.9746318461970762).abs() < FIVE_DECIMAL_TOLERANCE,
+            "got {result}"
+        );
     }
 
     #[test]
@@ -436,14 +416,16 @@ mod cosine_similarity_tests {
         let vector1 = vec![1.0, 0.0];
         let vector2 = vec![-1.0, 0.0];
         let result = cosine_similarity(&vector1, &vector2).unwrap();
-        assert!((result - (-1.0)).abs() < 5e-6, "got {result}");
+        assert!(
+            (result - (-1.0)).abs() < FIVE_DECIMAL_TOLERANCE,
+            "got {result}"
+        );
     }
 
     #[test]
     fn should_throw_an_error_when_vectors_have_different_lengths() {
         let vector1 = vec![1.0, 2.0, 3.0];
         let vector2 = vec![4.0, 5.0];
-        // TS: expect(() => cosineSimilarity(...)).toThrowError();
         assert_eq!(
             cosine_similarity(&vector1, &vector2),
             Err(UtilError::VectorLengthMismatch)
@@ -467,7 +449,6 @@ mod cosine_similarity_tests {
         let vector1 = vec![1e-10, 0.0, 0.0];
         let vector2 = vec![2e-10, 0.0, 0.0];
         let result = cosine_similarity(&vector1, &vector2).unwrap();
-        // toBe(1) - exact. IEEE-754 f64 produces the same value as the JS test.
         assert_eq!(result, 1.0);
 
         let vector3 = vec![1e-10, 0.0, 0.0];

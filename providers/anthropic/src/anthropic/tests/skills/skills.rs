@@ -176,7 +176,6 @@ mod anthropic_skills {
                 .iter()
                 .find(|part| part.name == "files[]")
                 .expect("files[] part");
-            // A `File`: a part with a filename.
             assert!(file.filename.is_some(), "{file:?}");
         }
 

@@ -86,7 +86,6 @@ async fn aws_accepts_the_signature() {
         None,
     )
     .await;
-    // `:` in the model id exercises path canonicalization.
     call(
         "bedrock",
         Method::POST,

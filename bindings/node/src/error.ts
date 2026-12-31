@@ -48,9 +48,9 @@ export class AimuxSourceError extends Error {
   }
 }
 
+/** A retry error without an explicit cause exposes the last failed attempt as its cause. */
 function causeOf(payload: Record<string, unknown>): unknown {
   if ('cause' in payload) return payload.cause
-  // The AI SDK's `lastError`, as Rust's `source()` of a retry error.
   if (payload.name === 'AI_RetryError' && Array.isArray(payload.errors)) return payload.errors[payload.errors.length - 1]
   return undefined
 }
@@ -61,7 +61,6 @@ function restore(cause: unknown): unknown {
   return typeof payload.name === 'string' ? new AimuxCauseError(payload) : new AimuxSourceError(payload)
 }
 
-// Like `new Error(message, { cause })`: an own, non-enumerable property.
 function attachCause(error: Error, payload: unknown): void {
   if (payload === null || typeof payload !== 'object') return
   const cause = causeOf(payload as Record<string, unknown>)
@@ -70,9 +69,9 @@ function attachCause(error: Error, payload: unknown): void {
   }
 }
 
+/** Preserves the native stack and payload. Restored causes are non-enumerable. */
 export function rethrow(error: unknown): never {
   if (isEnvelope(error)) {
-    // Preserve the original native error's stack and all payload fields.
     Object.setPrototypeOf(error, AimuxError.prototype)
     attachCause(error as AimuxError, error.error)
   }

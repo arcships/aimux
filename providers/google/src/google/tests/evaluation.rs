@@ -175,16 +175,7 @@ async fn evaluates_boolean_alongside_choice_and_score_in_one_gemini_request() {
     assert_eq!(schema["required"], json!(["q0", "q1", "q2"]));
 }
 
-// ── Older ports (previously `tests/google_evaluation_test.rs`) ──
-//
-// Port of `google/src/google-evaluation.test.ts` (`@ai-sdk/google@4.0.87`).
-// The tested `evaluationModel` is what the registry's decision lookup falls
-// back to (`ai@7.0.128 src/registry/provider-registry.ts:447-461`); in
-// aimux it is the provider's `decision_model`, a `DecisionModel`.
-//
-// The upstream fixture `google/src/__fixtures__/evaluation.json` is inlined
-// below. Not ported: the `request.signal` identity assertion (the injected
-// [`Fetch`] sees a request, not the caller's `AbortSignal`).
+// ai@7.0.128 src/registry/provider-registry.ts:447-461
 
 mod older_evaluation {
     use std::collections::HashMap;

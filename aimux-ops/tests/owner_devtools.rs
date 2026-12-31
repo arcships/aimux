@@ -287,7 +287,6 @@ async fn two_owners_have_completely_isolated_recorders_and_sessions() {
     .unwrap();
     call_ok(&owner_b, sess_b, "sessionStore.attach", json!({})).await;
 
-    // Creating an unattached infer=true store on owner_a must NOT enable inference on owner_a.
     let _unattached_infer: HandleId = serde_json::from_value(
         call_ok(
             &owner_a,
@@ -322,7 +321,6 @@ async fn two_owners_have_completely_isolated_recorders_and_sessions() {
         .insert(owner_a.id(), Entry::Decision(Arc::new(MockDecision)))
         .unwrap();
 
-    // Run text.generate, text.stream, decision.decide concurrently across both owners.
     let gen_a = call_ok(
         &owner_a,
         model_a,
@@ -420,7 +418,6 @@ async fn middleware_created_before_session_attach_still_records_inferred_session
     )
     .unwrap();
 
-    // Attach sessionStore with infer=true AFTER middleware.create.
     let sess: HandleId = serde_json::from_value(
         call_ok(
             &owner,
@@ -531,7 +528,6 @@ async fn single_resolved_model_injects_call_target_ref_while_router_omits_it() {
     assert_eq!(target_ref.method.as_ref(), "languageModel");
     assert_eq!(target_ref.model_id.as_ref(), "alpha");
 
-    // Router over two resolved models must omit CallTargetRef (multi-source composite).
     let resolved_b_resp = call_ok(
         &owner,
         reg,
@@ -588,7 +584,6 @@ async fn replay_live_records_under_owners_attached_recorder_only() {
         )
         .unwrap();
 
-    // First record one call on owner_a to get a valid JSONL recording.
     call_ok(
         &owner_a,
         model_a,
@@ -680,8 +675,6 @@ async fn release_owner_unbinds_devtools_and_flushes_jsonl_recorder_deterministic
     .await
     .unwrap();
 
-    // Release owner synchronously on a blocking thread — must drop the final JsonlRecorder
-    // Arc and join its writer thread so recordings.jsonl is already flushed on disk.
     tokio::task::spawn_blocking(move || HandleRegistry::global().release_owner(owner))
         .await
         .unwrap();
@@ -811,15 +804,12 @@ async fn in_flight_call_dropping_final_jsonl_recorder_offloads_off_current_threa
     ));
     entered.notified().await;
 
-    // Release owner while the call is still in flight; the in-flight CallGuard now holds
-    // the final strong Arc<RecorderHandle> and drops it on this current_thread Tokio worker.
     tokio::task::spawn_blocking(move || HandleRegistry::global().release_owner(owner))
         .await
         .unwrap();
     proceed.notify_one();
     call_task.await.unwrap().unwrap();
 
-    // Wait briefly for the offloaded JsonlRecorder::drop blocking task to drain and join.
     let jsonl_path = dir.join("recordings.jsonl");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     let mut lines = Vec::new();
@@ -836,7 +826,11 @@ async fn in_flight_call_dropping_final_jsonl_recorder_offloads_off_current_threa
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
-    assert_eq!(lines.len(), 1);
+    assert_eq!(
+        lines.len(),
+        1,
+        "The last active call must release the recorder and allow its writer to flush"
+    );
     assert!(lines[0].complete);
     assert_eq!(lines[0].target.model.model_id, "m-gated");
 }

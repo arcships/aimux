@@ -1011,11 +1011,6 @@ mod image_editing {
     }
 }
 
-// ── Older ports (previously `tests/amazon_bedrock_image_test.rs`) ──
-//
-// Rust translation of the Amazon Bedrock image model tests.
-// Source: `reference/ai/packages/amazon-bedrock/src/amazon-bedrock-image-model.test.ts`
-
 mod amazon_bedrock_image {
     use crate::bedrock::{AmazonBedrockProviderSettings, create_amazon_bedrock};
     use aimux_provider::image_model::{ImageCallOptions, ImageFile, ImageFileData, ImageOutputs};
@@ -1202,8 +1197,6 @@ mod amazon_bedrock_image {
         }
     }
 }
-
-// ── Older ports (previously `tests/bedrock_upstream_e2e_test.rs`) ──
 
 mod bedrock_upstream_e2e {
     use crate::bedrock::tests::upstream_e2e_support::*;

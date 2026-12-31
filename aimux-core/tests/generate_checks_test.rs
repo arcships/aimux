@@ -66,7 +66,7 @@ fn weather() -> ToolChoice {
     }
 }
 
-// `standardize-prompt.ts:78-83`.
+// standardize-prompt.ts:78-83
 #[tokio::test]
 async fn empty_messages_are_an_invalid_prompt() {
     let model = scripted(vec![text("hi")]);
@@ -94,9 +94,6 @@ async fn empty_messages_are_an_invalid_prompt() {
     );
 }
 
-// `generate-text.ts:1155-1176`: a `required` choice needs some tool call, a
-// `tool` choice a call to that tool; the error carries the choice, the
-// unified finish reason, the model and the provider content.
 #[tokio::test]
 async fn generate_text_rejects_a_response_that_breaks_the_tool_choice() {
     let prompt = || ModelPrompt::Messages(vec![ModelMessage::user("weather?")]);
@@ -126,7 +123,6 @@ async fn generate_text_rejects_a_response_that_breaks_the_tool_choice() {
     );
     assert_eq!(violation(&error).content, vec![call("search")]);
 
-    // A call that satisfies the choice, or a choice that enforces nothing.
     let model = scripted(vec![call("weather")]);
     generate_text(&model, prompt(), options(weather()))
         .await
@@ -140,10 +136,7 @@ async fn generate_text_rejects_a_response_that_breaks_the_tool_choice() {
         .unwrap();
 }
 
-// `stream-language-model-call.ts:644-687` and `stream-text.ts:2984-2989`:
-// the stream ends with the violation as an error part and an `error` finish
-// reason, the raw reason kept; the error carries the streamed provider
-// content (text blocks joined by id, `:892-953`).
+// stream-language-model-call.ts:644-687,892-953, stream-text.ts:2984-2989
 #[tokio::test]
 async fn stream_text_ends_with_the_violation() {
     let model = scripted(vec![
@@ -202,7 +195,6 @@ async fn stream_text_ends_with_the_violation() {
         ]
     );
 
-    // A satisfied choice finishes normally.
     let model = scripted(vec![call("weather")]);
     let result = stream_text(
         &model,

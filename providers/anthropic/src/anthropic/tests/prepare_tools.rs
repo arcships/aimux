@@ -1273,13 +1273,7 @@ mod rejects_forced_tool_use {
     }
 }
 
-// ── Older ports (previously `tests/anthropic_provider_tool_args_test.rs`) ──
-//
-// Provider-defined tool args are checked as `@ai-sdk/anthropic` 4.0.71
-// `prepareTools` checks them with `validateTypes`
-// (`anthropic-prepare-tools.ts:197-225`, `:264-276`, `:303-408`, `:425-445`):
-// a mismatch fails the call before any request, and the tools upstream does
-// not validate pass their args through unchecked.
+// @ai-sdk/anthropic@4.0.71 src/anthropic-prepare-tools.ts:197-225,264-276,303-408,425-445
 
 mod older_provider_tool_args {
 

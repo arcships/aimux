@@ -352,9 +352,6 @@ impl CodexImageModel {
         let response_headers = response.response_headers;
         let events = response.value;
 
-        // The drain owns its bound: `post_json_to_api` exempts streaming
-        // handlers from the exchange timeout, so without this a stalled stream
-        // would keep `do_generate` waiting forever.
         let ImageStream {
             retained,
             saw_image_call,
@@ -811,8 +808,7 @@ fn parse_image_data_url(url: &str) -> Result<Option<(String, Vec<u8>)>, AiMuxErr
     let Some(media_type) = image_media_type else {
         return invalid("the media type is not a full `image/<subtype>`");
     };
-    // RFC 2397 puts `;base64` last, after any media type parameters
-    // (`data:image/png;charset=utf-8;base64,...`).
+    // RFC 2397 §3 places `;base64` after all media type parameters.
     if !parameters
         .next_back()
         .is_some_and(|parameter| parameter.eq_ignore_ascii_case("base64"))
@@ -876,19 +872,17 @@ mod tests {
         ] {
             assert!(validate_size(w, h).is_ok(), "{w}x{h}");
         }
-        for (w, h) in [
-            (1000, 1000), // not a multiple of 16
-            (4096, 2048), // side over 3840
-            (3840, 1264), // ratio over 3
-            (800, 800),   // under 655,360 pixels
-            (3840, 2176), // over 8,294,400 pixels
+        for (w, h, reason) in [
+            (1000, 1000, "dimensions must be multiples of 16"),
+            (4096, 2048, "a side exceeds 3840 pixels"),
+            (3840, 1264, "aspect ratio exceeds 3 to 1"),
+            (800, 800, "fewer than 655,360 pixels"),
+            (3840, 2176, "more than 8,294,400 pixels"),
         ] {
-            assert!(validate_size(w, h).is_err(), "{w}x{h}");
+            assert!(validate_size(w, h).is_err(), "{w}x{h} ({reason})");
         }
     }
 
-    // The direct exchanges carry their own hang guard, longer than the 30 s
-    // default, so a slow generation is not cut off (and then replayed).
     #[test]
     fn direct_exchange_has_a_long_response_timeout() {
         let config = OpenAIModelConfig::fixed(
@@ -935,9 +929,6 @@ mod tests {
         ));
     }
 
-    // A stalled stream must not keep the call waiting:
-    // `post_json_to_api` exempts streaming handlers from the exchange timeout,
-    // so the drain carries its own bound.
     #[tokio::test]
     async fn stalled_stream_is_bounded_and_not_replayed() {
         let stalled = futures::stream::pending::<Result<Value, AiMuxError>>();
@@ -980,13 +971,10 @@ mod tests {
             parse_image_data_url("data:image/png;base64,SGVsbG8=").unwrap(),
             png
         );
-        // Media type parameters are allowed before the `;base64` marker.
         assert_eq!(
             parse_image_data_url("data:image/png;charset=utf-8;base64,SGVsbG8=").unwrap(),
             png
         );
-        // The scheme, media type and marker are case-insensitive; the rebuilt
-        // data URL is normalized.
         assert_eq!(
             parse_image_data_url("DATA:IMAGE/PNG;BASE64,SGVsbG8=").unwrap(),
             png
@@ -1011,8 +999,6 @@ mod tests {
                 "{invalid}: {error:?}"
             );
         }
-        // The error names the actual reason: the base64 marker is missing, not
-        // the payload being non-base64 text.
         let error = parse_image_data_url("data:image/png,SGVsbG8=").expect_err("no marker");
         assert!(
             error.to_string().contains("must end with `;base64`"),

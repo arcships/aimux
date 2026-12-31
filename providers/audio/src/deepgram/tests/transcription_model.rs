@@ -387,7 +387,6 @@ mod do_generate {
     mod provider_metadata {
         use super::*;
 
-        // Upstream (@ai-sdk/deepgram): src/deepgram-transcription-model.test.ts › doGenerate › provider metadata (local boundary variant: entities, speakers, and usage).
         #[tokio::test]
         async fn should_extract_audio_intelligence_entities_speakers_and_usage() {
             let fetch = MockFetch::new(vec![json_response(
@@ -611,7 +610,6 @@ mod do_generate {
             );
         }
 
-        // Upstream (@ai-sdk/deepgram): src/deepgram-transcription-model.test.ts › doGenerate › provider metadata (local boundary variant: malformed metadata is dropped).
         #[tokio::test]
         async fn should_leave_out_malformed_metadata_without_failing_the_call() {
             let fetch = MockFetch::new(vec![json_response(
@@ -676,7 +674,6 @@ mod do_generate {
             );
         }
 
-        // Upstream (@ai-sdk/deepgram): src/deepgram-transcription-model.test.ts › doGenerate › provider metadata (local boundary variant: warnings and control-character sanitization).
         #[tokio::test]
         async fn should_extract_response_warnings_and_sanitize_text() {
             let fetch = MockFetch::new(vec![json_response(

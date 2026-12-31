@@ -138,8 +138,6 @@ mod get_open_ai_language_model_capabilities {
         /// upstream: @ai-sdk/openai src/openai-language-model-capabilities.test.ts › getOpenAILanguageModelCapabilities › GPT-6 and later reasoning capabilities › supports the documented GPT-6.1 Sol capabilities
         #[test]
         fn supports_the_documented_gpt_6_1_sol_capabilities() {
-            // `supportsAsyncToolCalling: true` has no field on the Rust
-            // capabilities (see the report); every other field is compared.
             let caps = get_model_capabilities("gpt-6.1-sol");
             assert!(caps.is_reasoning_model);
             assert_eq!(caps.system_message_mode, SystemMessageMode::Developer);
@@ -156,9 +154,6 @@ mod get_open_ai_language_model_capabilities {
         /// upstream: @ai-sdk/openai src/openai-language-model-capabilities.test.ts › getOpenAILanguageModelCapabilities › GPT-6 and later reasoning capabilities › %s supports async tool calling: %s
         #[test]
         fn supports_async_tool_calling() {
-            // The Rust capabilities carry no `supportsAsyncToolCalling` field;
-            // the Responses request builder decides it per model id, so the
-            // capability is read from whether an async tool keeps `async`.
             for (model_id, expected) in [
                 ("gpt-5.6", false),
                 ("gpt-6-astra", true),
@@ -185,7 +180,7 @@ mod get_open_ai_language_model_capabilities {
                 assert_eq!(
                     result.body["tools"][0].get("async") == Some(&serde_json::json!(true)),
                     expected,
-                    "{model_id}"
+                    "{model_id} indicates async tool support by retaining the async request field"
                 );
             }
         }

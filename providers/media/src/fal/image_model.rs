@@ -259,10 +259,11 @@ impl ImageModel for FalImageModel {
         }
     }
 
+    /// For renamed options, a non-null snake_case value overrides its camelCase
+    /// alias and emits a deprecation warning. Nulls are omitted for known options
+    /// and preserved for extra request fields.
     async fn do_generate(&self, options: &ImageCallOptions) -> Result<ImageResult, AiMuxError> {
         let mut warnings: Vec<Warning> = Vec::new();
-        // `image_size` is undefined, so not sent, without a size or for an
-        // aspect ratio `convertAspectRatioToSize` does not map.
         let image_size = if let Some(s) = options.size {
             Some(json!({ "width": s.width(), "height": s.height() }))
         } else {
@@ -283,8 +284,6 @@ impl ImageModel for FalImageModel {
         }
         body.insert("num_images".into(), json!(options.n));
 
-        // fal-image-model.ts doGenerate: parseProviderOptions with
-        // falImageModelOptionsSchema before the body is built.
         aimux_provider_utils::parse_provider_options::<FalImageOptions>(
             options::NAMESPACE,
             Some(&options.provider_options),
@@ -329,10 +328,7 @@ impl ImageModel for FalImageModel {
         }
 
         if let Some(fal) = fal_opts {
-            // The schema's transform (fal-image-model-options.ts): a
-            // non-null snake_case key wins over its camelCase twin and is
-            // reported as deprecated; a null known key is dropped. Every
-            // other key passes through, `useMultipleImages` excepted.
+            // @ai-sdk/fal@3.0.54 src/fal-image-model-options.ts falImageModelOptionsSchema
             let set = |key: &str| fal.get(key).filter(|value| !value.is_null());
             let mut deprecated_keys = Vec::new();
             for (camel_key, snake_key) in FAL_IMAGE_RENAMED_KEYS {
@@ -405,8 +401,6 @@ impl ImageModel for FalImageModel {
         let mut downloaded: Vec<Vec<u8>> = Vec::new();
         for img in &target_images {
             if let Some(url) = img.get("url").and_then(|v| v.as_str()) {
-                // images[].url comes from the queue result response body, so
-                // it goes through the SSRF download guard.
                 let ir = retry_download(
                     options.abort_signal.as_ref(),
                     Duration::from_millis(poll_interval_ms(
@@ -436,8 +430,6 @@ impl ImageModel for FalImageModel {
 
         let mut metadata = aimux_provider::shared::NamespaceMap::new();
         let mut fm = Map::new();
-        // `nsfw` of image `index`: `has_nsfw_concepts?.[index] ??
-        // nsfw_content_detected?.[index]`, left out when neither has it.
         let nsfw_flag = |key: &str, index: usize| {
             rb.get(key)
                 .and_then(|flags| flags.get(index))

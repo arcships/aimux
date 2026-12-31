@@ -133,8 +133,6 @@ fn build_body(
     let mut warnings = Vec::new();
 
     let prompt = options.prompt.as_deref().unwrap_or_default();
-    // MiniMax documents the limit as Unicode characters excluding leading and
-    // trailing whitespace; the prompt itself goes on the wire unchanged.
     let prompt_chars = prompt.trim().chars().count();
     if prompt_chars == 0 || prompt_chars > MAX_PROMPT_CHARS {
         return Err(AiMuxError::invalid_argument(format!(
@@ -249,6 +247,9 @@ impl ImageModel for MiniMaxImageModel {
 
     /// Generate one image and download it.
     ///
+    /// The character limit excludes surrounding whitespace. The request retains
+    /// the original prompt.
+    ///
     /// MiniMax bills a generation even when the client gives up on it, and a
     /// repeated request generates and bills again. So no failure of this call
     /// is retryable except an HTTP 429 on the generation request: not a
@@ -303,8 +304,6 @@ impl ImageModel for MiniMaxImageModel {
                 )
             })?;
 
-        // The URL comes from the response body: it goes through the SSRF
-        // guard, and no provider header (the key) is sent with it.
         let downloaded = retry_download(
             options.abort_signal.as_ref(),
             DOWNLOAD_RETRY_INTERVAL,
@@ -479,7 +478,6 @@ mod tests {
         assert!(err(&o).contains("invalid minimax provider options"));
         assert!(err(&ImageCallOptions::new(" ")).contains("1 to 32000"));
         assert!(err(&ImageCallOptions::new("a".repeat(32_001))).contains("got 32001"));
-        // A boundary prompt padded with whitespace is accepted and sent as is.
         let boundary = format!(" \n{}\n ", "猫".repeat(MAX_PROMPT_CHARS));
         let (body, _) =
             build_body("MiniMax-H3-Image", &ImageCallOptions::new(boundary.clone())).unwrap();

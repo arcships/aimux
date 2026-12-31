@@ -15,6 +15,7 @@ use thiserror::Error;
 /// `retry-after` seconds, then an HTTP date. Only finite, non-negative delays
 /// fitting in `u64` are returned; fractional milliseconds round up so a retry
 /// never starts before the server's hint (#458).
+/// Parsing `u64::MAX` as `f64` rounds it up to `2^64`, which is out of range.
 #[must_use]
 pub fn retry_after_ms_from_headers(
     headers: &HashMap<String, String>,
@@ -33,7 +34,6 @@ pub fn retry_after_ms_from_headers(
     }
 
     fn milliseconds(value: f64) -> Option<u64> {
-        // u64::MAX rounds up to 2^64 as f64, so the upper bound is exclusive.
         if value.is_finite() && (0.0..u64::MAX as f64).contains(&value) {
             Some(value.ceil() as u64)
         } else {
@@ -142,9 +142,6 @@ pub struct ApiCallError {
 
 /// Where an [`ApiCallError`] was built. Orthogonal to its `cause`, which
 /// says what the underlying error was.
-// `#[non_exhaustive]`: more origins may be added, so a `match` outside this
-// crate needs a wildcard arm. (Kept out of the doc comment, which is part of
-// the bindings' manifest.)
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -1162,9 +1159,7 @@ mod tests {
             "No such provider: opeanai. Did you mean 'openai'? \
              (available providers: anthropic,google_vertex,groq,openai,openrouter)"
         );
-        // An adjacent swap counts once.
         assert!(no_such_provider("gorq", &available).contains("Did you mean 'groq'?"));
-        // Case and `-` versus `_` do not matter.
         assert!(
             no_such_provider("Google-Vertex", &available).contains("Did you mean 'google_vertex'?")
         );
@@ -1247,7 +1242,6 @@ mod tests {
             .status_code(),
             Some(403)
         );
-        // A message that merely *looks* like an HTTP prefix carries no status.
         assert_eq!(
             AiMuxError::ApiCall(Box::new(api_error("HTTP 403: forbidden"))).status_code(),
             None
@@ -1314,9 +1308,11 @@ mod tests {
                 "retry-after: {value}"
             );
         }
-        // Finite seconds that overflow once converted to milliseconds.
-        assert_eq!(hint_from("retry-after", "1e308"), None);
-        // Finite values keep working.
+        assert_eq!(
+            hint_from("retry-after", "1e308"),
+            None,
+            "finite seconds can overflow when converted to milliseconds"
+        );
         assert_eq!(hint_from("retry-after-ms", "250"), Some(250));
         assert_eq!(hint_from("retry-after", "1.5"), Some(1_500));
     }
@@ -1331,8 +1327,8 @@ mod tests {
 
     #[test]
     fn retry_after_ms_golden_vectors() {
-        // Wed, 21 Oct 2015 07:28:00 GMT
-        let now = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_445_412_480);
+        const OCT_21_2015_0728_UTC: u64 = 1_445_412_480;
+        let now = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(OCT_21_2015_0728_UTC);
         for (value, expected) in [
             ("250", Some(250)),
             ("250.999", Some(251)),
@@ -1345,7 +1341,6 @@ mod tests {
             ("-0.1", None),
             ("1e308", None),
             ("18446744073709551615", None),
-            // The largest f64 below 2^64 is valid; the endpoint itself is not.
             ("18446744073709549568", Some(18_446_744_073_709_549_568)),
             ("", None),
             ("12ms", None),
@@ -1371,8 +1366,6 @@ mod tests {
                 "retry-after: {value:?}"
             );
         }
-        // A numeric millisecond header wins even when it is unusable; only an
-        // absent or malformed one falls back to `retry-after`.
         for (ms, seconds, expected) in [
             ("250", "10", Some(250)),
             ("-1", "10", None),
@@ -1480,7 +1473,6 @@ mod tests {
         }));
         assert!(err.is_retryable());
         assert_eq!(err.retry_after_hint(), Some(7));
-        // A bare ApiCall error (no stored verdict) is not retryable.
         assert!(!AiMuxError::ApiCall(Box::new(api_error("boom"))).is_retryable());
 
         let json = serde_json::to_string(&err).unwrap();

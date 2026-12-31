@@ -14,12 +14,15 @@ use aimux_provider::error::AiMuxError;
 use aimux_provider::stream_part::StreamPart;
 use aimux_provider::types::Usage;
 
-use super::fingerprint::{BlockChainFingerprint, Chain, Fingerprint, denoised_to_vec};
+use super::fingerprint::{
+    BlockChainFingerprint, Chain, ESTIMATED_BYTES_PER_TOKEN, Fingerprint, denoised_to_vec,
+};
 use super::middleware::CacheAuditor;
 use super::record::{TraceRecord, UsageSnapshot};
 use super::store::{LcpResult, RingTraceStore, TraceSink};
 use super::verdict::{
-    JudgmentInput, LcpInput, ProviderFamily, SessionStats, matrix as verdict_matrix,
+    JudgmentInput, LOW_HIT_PREFIX_TOKENS, LcpInput, ProviderFamily, SessionStats,
+    matrix as verdict_matrix,
 };
 
 /// Maximum number of active `(scope_key, session_id)` pairs tracked in
@@ -73,7 +76,7 @@ impl BoundedSessionTracker {
             return SessionStats {
                 same_session_rounds: rounds,
                 prefix_stable: stable,
-                lcp_gt_1024: lcp_bytes / 4 > 1024,
+                lcp_gt_1024: lcp_bytes / ESTIMATED_BYTES_PER_TOKEN > LOW_HIT_PREFIX_TOKENS,
             };
         }
         while self.map.len() >= MAX_TRACKED_SESSIONS {
@@ -95,7 +98,7 @@ impl BoundedSessionTracker {
         SessionStats {
             same_session_rounds: 1,
             prefix_stable: false,
-            lcp_gt_1024: lcp_bytes / 4 > 1024,
+            lcp_gt_1024: lcp_bytes / ESTIMATED_BYTES_PER_TOKEN > LOW_HIT_PREFIX_TOKENS,
         }
     }
 
@@ -295,7 +298,7 @@ impl RecordCtx {
 
         let lcp_token_upper = if lcp_upper_bytes > 0 {
             Some(
-                (lcp_upper_bytes.min(fingerprint.len_bytes) / 4)
+                (lcp_upper_bytes.min(fingerprint.len_bytes) / ESTIMATED_BYTES_PER_TOKEN)
                     .min(usage.input_tokens.total.unwrap_or(0)),
             )
         } else {

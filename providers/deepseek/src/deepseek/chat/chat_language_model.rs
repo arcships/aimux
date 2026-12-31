@@ -412,7 +412,6 @@ impl LanguageModel for DeepSeekChatLanguageModel {
 
         let mut content = Vec::new();
 
-        // reasoning content (before text):
         if let Some(text) = choice
             .message
             .reasoning_content
@@ -424,7 +423,6 @@ impl LanguageModel for DeepSeekChatLanguageModel {
             }));
         }
 
-        // tool calls:
         for call in choice.message.tool_calls.into_iter().flatten() {
             content.push(GenerateContent::ToolCall(RawToolCall {
                 tool_call_id: call
@@ -439,7 +437,6 @@ impl LanguageModel for DeepSeekChatLanguageModel {
             }));
         }
 
-        // text content:
         if let Some(text) = choice.message.content.filter(|text| !text.is_empty()) {
             content.push(GenerateContent::Text {
                 text,
@@ -474,6 +471,8 @@ impl LanguageModel for DeepSeekChatLanguageModel {
         })
     }
 
+    /// Finish metadata uses the last non-null `system_fingerprint`.
+    /// A provider error in the first SSE event produces a stream error part.
     async fn do_stream(&self, options: &CallOptions) -> Result<StreamResult, AiMuxError> {
         let exchange = self
             .config
@@ -581,10 +580,8 @@ impl Transformer for DeepSeekChatStream {
             }
         };
 
-        // Emit the raw chunk if requested (before anything else).
         self.ctx.raw(&parsed, controller);
 
-        // handle error chunks:
         if parsed.get("error").is_some_and(|error| !error.is_null()) {
             self.finish_reason = Some(FINISH_ERROR);
             controller.enqueue(StreamPart::Error {
@@ -598,7 +595,6 @@ impl Transformer for DeepSeekChatStream {
             return;
         }
 
-        // handle failed chunk validation:
         let chunk: ChatChunk = match serde_json::from_value(parsed) {
             Ok(chunk) => chunk,
             Err(error) => {
@@ -629,8 +625,6 @@ impl Transformer for DeepSeekChatStream {
             self.response_object = chunk.object;
         }
 
-        // The fingerprint is repeated on stream chunks; keep the
-        // latest non-null value in case it changes during the response.
         if chunk.system_fingerprint.is_some() {
             self.system_fingerprint = chunk.system_fingerprint;
         }
@@ -669,7 +663,6 @@ impl Transformer for DeepSeekChatStream {
             self.message_role = delta.role;
         }
 
-        // enqueue reasoning before text deltas:
         if let Some(reasoning) = delta
             .reasoning_content
             .filter(|reasoning| !reasoning.is_empty())
@@ -689,14 +682,12 @@ impl Transformer for DeepSeekChatStream {
                 self.is_active_text = true;
             }
 
-            // end reasoning when text starts:
             self.end_active_reasoning(controller);
 
             controller.text_delta("txt-0", text);
         }
 
         if let Some(deltas) = delta.tool_calls.filter(|deltas| !deltas.is_empty()) {
-            // end reasoning when tool calls start:
             self.end_active_reasoning(controller);
 
             for tool_call in &deltas {

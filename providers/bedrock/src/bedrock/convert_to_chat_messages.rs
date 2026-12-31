@@ -27,8 +27,6 @@ use aimux_provider::shared::{FileBytes, FileData, SharedProviderOptions};
 use aimux_provider_utils::is_full_media_type;
 use serde_json::{Value, json};
 
-// ── Prompt conversion ───────────────────────────────────────────────────────
-
 /// Convert a provider-facing prompt into Bedrock's `{ system, messages }` shape.
 ///
 /// Returns `(system: Vec<Value>, messages: Vec<Value>)`.
@@ -49,6 +47,7 @@ pub(super) fn convert_prompt_to_bedrock(
     convert_prompt(prompt, false)
 }
 
+/// URL parts ignore provider options, so S3 images omit `guardContent`.
 pub(super) fn convert_prompt(
     prompt: &LanguageModelPrompt,
     is_mistral: bool,
@@ -61,7 +60,6 @@ pub(super) fn convert_prompt(
         Assistant,
     }
 
-    // Group consecutive same-block messages (user+tool fold into User).
     let mut blocks: Vec<(Blk, Vec<usize>)> = Vec::new();
     for (i, msg) in prompt.iter().enumerate() {
         let b = match msg {
@@ -179,7 +177,6 @@ pub(super) fn convert_prompt(
                         }
                         match p {
                             AssistantPart::Text(TextPart { text, .. }) => {
-                                // Skip empty text unless the message has reasoning.
                                 if !text.trim().is_empty() || has_reasoning {
                                     let t =
                                         if is_last_block && is_last_message && is_last_content_part
@@ -294,8 +291,7 @@ fn push_tool_result(
     is_mistral: bool,
 ) {
     let result_content = resolve_tool_result_output(&part.output, document_names);
-    // The Converse API carries the outcome beside the content; the AI SDK
-    // never writes it (#470).
+    // Converse supports `toolResult.status`, which the AI SDK omits (#470).
     let status = if tool_result_is_error(&part.output) {
         "error"
     } else {
@@ -376,8 +372,6 @@ fn push_file_part(file: &FilePart, content: &mut Vec<Value>, document_names: &mu
         } else {
             resolved_media_type.as_deref().unwrap_or(&file.media_type)
         };
-    // Upstream reads no options off a URL part: an `s3:` image is never
-    // wrapped in `guardContent`.
     let provider_options = match file.data {
         FileData::Url { .. } => None,
         _ => file.provider_options.clone(),
@@ -655,6 +649,9 @@ fn is_image_or_video(media_type: &str) -> bool {
 }
 
 /// Reject prompts the Converse API cannot express.
+/// Assistant text and file options are ignored. For tool results, document
+/// citation options are validated before the format. Tool result images and videos
+/// skip option validation.
 ///
 /// # Errors
 ///
@@ -686,10 +683,7 @@ pub fn validate_prompt(prompt: &LanguageModelPrompt) -> Result<(), aimux_provide
                 saw_non_system = true;
                 for part in content {
                     match part {
-                        // Upstream reads no options off an assistant text part.
                         AssistantPart::Text(_) => {}
-                        // Upstream drops an assistant file part without reading
-                        // its options.
                         AssistantPart::File(file) => validate_file(file, false)?,
                         AssistantPart::Reasoning(part) => {
                             validate_part_options::<ReasoningMetadata>(
@@ -802,10 +796,6 @@ fn validate_tool_result(result: &ToolResultOutput) -> Result<(), aimux_provider:
                     if is_s3_url && !is_image_or_video(&media_type) {
                         return Err(unsupported());
                     }
-                    // A document reads `citations` against the file part
-                    // schema before its format is checked
-                    // (`shouldEnableCitations`); an image or a video reads
-                    // no options.
                     if !is_image_or_video(&media_type) {
                         validate_part_options::<FilePartOptions>(file.provider_options.as_ref())?;
                     }

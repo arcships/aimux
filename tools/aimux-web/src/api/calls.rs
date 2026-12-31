@@ -85,9 +85,7 @@ async fn run(state: AppState, req: WireCallRequest) -> Result<Response, AiMuxErr
         };
         (model, true)
     } else {
-        // api_key: explicit spec (env: ref, or plaintext on loopback) > Settings
-        // key store > provider's registered env var (RFC-0029 §5.5). A custom
-        // base_url gets only a key carried in the request.
+        // RFC-0029 §5.5 defines key precedence. Custom endpoints accept only request keys.
         let key = wire::resolve_api_key(
             req.api_key.as_deref(),
             &req.provider,
@@ -192,7 +190,6 @@ async fn stream_response(
                         }
                     }
                 }
-                // Trace anchor: the newest completed recording for this call.
                 if let Some(mut meta) = state.last_meta(session_id.as_deref()) {
                     if approximate {
                         meta.approximate = Some(true);
@@ -309,7 +306,7 @@ mod tests {
 
     impl Drop for EnvVar {
         fn drop(&mut self) {
-            // SAFETY: as in `set`.
+            // SAFETY: Restoring the variable requires exclusive access to the environment.
             unsafe {
                 match &self.1 {
                     Some(value) => std::env::set_var(self.0, value),
@@ -324,7 +321,6 @@ mod tests {
     /// out without one.
     #[tokio::test]
     async fn custom_base_url_gets_no_stored_or_env_key() {
-        // A vendor package and a registry row, with their own key variables.
         let _package_key = EnvVar::set("DEEPSEEK_API_KEY", "env-secret-7");
         let _row_key = EnvVar::set("API2GPT_API_KEY", "env-secret-8");
 
@@ -340,18 +336,14 @@ mod tests {
             let (status, body) = call(app.clone(), request(provider, &url, None)).await;
             assert_eq!(status, StatusCode::OK, "{provider}: {body}");
         }
-        // An env: reference is refused outright for a custom base_url.
         let (status, body) = call(
             app.clone(),
             request("api2gpt", &url, Some("env:API2GPT_API_KEY")),
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-        // A provider that reads other credentials from the environment (AWS)
-        // is not called at a custom base_url.
         let (status, body) = call(app.clone(), request("amazon_bedrock", &url, None)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-        // A key carried in the request (loopback) is what the endpoint gets.
         let (status, body) =
             call(app, request("deepseek", &url, Some("sk-for-this-endpoint"))).await;
         assert_eq!(status, StatusCode::OK, "{body}");
@@ -396,13 +388,13 @@ mod tests {
         assert_eq!(scopes.len(), 3, "{scopes:?}");
         assert_eq!(scopes[0], scopes[1], "one endpoint, one scope");
         assert_ne!(scopes[0], scopes[2], "two endpoints, two scopes");
-        // Records still report the model's provider, not the scope name.
         let records = state.trace_sink.records();
         assert!(
             records
                 .iter()
                 .all(|record| record.provider == records[0].provider
-                    && !record.provider.contains(&first))
+                    && !record.provider.contains(&first)),
+            "Endpoint scopes must preserve the model provider ID"
         );
     }
 }

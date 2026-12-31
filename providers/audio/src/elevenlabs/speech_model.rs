@@ -16,8 +16,6 @@ use aimux_provider_utils::optional_field;
 use super::error::elevenlabs_failed_response_handler;
 use super::options;
 
-// ── Speech model ─────────────────────────────────────────────────────────────
-
 /// The default voice ID used when no voice is provided.
 const DEFAULT_VOICE_ID: &str = "21m00Tcm4TlvDq8ikWAM";
 
@@ -98,8 +96,6 @@ impl SpeechModel for ElevenLabsSpeechModel {
     }
 }
 
-// ── Request builder ──────────────────────────────────────────────────────────
-
 struct SpeechParameters {
     body: Map<String, Value>,
     query_params: Vec<(String, String)>,
@@ -120,6 +116,8 @@ struct SpeechParameters {
 ///   `languageCode`, `pronunciationDictionaryLocators`, `seed`, `previousText`,
 ///   `nextText`, `previousRequestIds`, `nextRequestIds`,
 ///   `applyTextNormalization`, `applyLanguageTextNormalization`, `enableLogging`.
+///
+/// A nonempty `language` takes precedence over `providerOptions.elevenlabs.languageCode`.
 fn build_request(
     options: &SpeechCallOptions,
     model_id: &str,
@@ -135,7 +133,6 @@ fn build_request(
     body.insert("text".to_string(), json!(options.text));
     body.insert("model_id".to_string(), json!(model_id));
 
-    // Map outputFormat to ElevenLabs format (as query param).
     let mut query_params: Vec<(String, String)> = Vec::new();
     let output_format = options
         .output_format
@@ -144,8 +141,6 @@ fn build_request(
     let mapped_format = map_output_format(output_format);
     query_params.push(("output_format".to_string(), mapped_format));
 
-    // Add language code if provided (`if (language)`: an empty string is
-    // not sent).
     if let Some(language) = options
         .language
         .as_deref()
@@ -154,16 +149,13 @@ fn build_request(
         body.insert("language_code".to_string(), json!(language));
     }
 
-    // Build voice_settings.
     let mut voice_settings = Map::new();
     if let Some(speed) = options.speed {
         voice_settings.insert("speed".to_string(), json!(speed));
     }
 
-    // Parse and apply provider-specific options.
     let elevenlabs_options = parse_elevenlabs_provider_options(options.provider_options.as_ref())?;
     if let Some(ref opts) = elevenlabs_options {
-        // Voice settings from provider options.
         if let Some(ref vs) = opts.voice_settings {
             if let Some(stability) = vs.stability {
                 voice_settings.insert("stability".to_string(), json!(stability));
@@ -179,8 +171,6 @@ fn build_request(
             }
         }
 
-        // Add language code from provider options if not already set
-        // (`languageCode && !requestBody.language_code`).
         if let Some(lc) = opts
             .language_code
             .as_deref()
@@ -190,7 +180,6 @@ fn build_request(
             body.insert("language_code".to_string(), json!(lc));
         }
 
-        // Pronunciation dictionary locators.
         if let Some(ref locators) = opts.pronunciation_dictionary_locators {
             let mapped: Vec<Value> = locators
                 .iter()
@@ -215,11 +204,9 @@ fn build_request(
         if let Some(ref seed) = opts.seed {
             body.insert("seed".to_string(), json!(seed));
         }
-        // `if (elevenLabsOptions.previousText)`: an empty string is not sent.
         if let Some(pt) = opts.previous_text.as_ref().filter(|text| !text.is_empty()) {
             body.insert("previous_text".to_string(), json!(pt));
         }
-        // `if (elevenLabsOptions.nextText)`: an empty string is not sent.
         if let Some(nt) = opts.next_text.as_ref().filter(|text| !text.is_empty()) {
             body.insert("next_text".to_string(), json!(nt));
         }
@@ -236,13 +223,11 @@ fn build_request(
             body.insert("apply_language_text_normalization".to_string(), json!(atln));
         }
 
-        // enable_logging is a query parameter.
         if let Some(el) = opts.enable_logging {
             query_params.push(("enable_logging".to_string(), el.to_string()));
         }
     }
 
-    // Only add voice_settings if there are settings to add.
     if !voice_settings.is_empty() {
         body.insert("voice_settings".to_string(), Value::Object(voice_settings));
     }
@@ -286,8 +271,6 @@ fn map_output_format(format: &str) -> String {
         other => other.to_string(),
     }
 }
-
-// ── Provider options parsing ─────────────────────────────────────────────────
 
 /// `elevenLabsSpeechModelOptionsSchema` (elevenlabs-speech-model-options.ts).
 /// Every key is `.optional()`: absent is `None`, `null` fails.

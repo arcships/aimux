@@ -68,7 +68,6 @@ impl EmbeddingModel for VertexEmbeddingModel {
         &self,
         options: &EmbeddingCallOptions,
     ) -> Result<EmbeddingResult, AiMuxError> {
-        // Parse provider options: `googleVertex`, then `google`.
         let vertex_options = parse_vertex_provider_options(options.provider_options.as_ref())?;
         let max = self.max_embeddings_per_call().unwrap_or(250);
         if options.values.len() > max as usize {
@@ -83,7 +82,6 @@ impl EmbeddingModel for VertexEmbeddingModel {
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
 
         if uses_embed_content_endpoint(&self.model_id) {
-            // gemini-embedding-2: use :embedContent endpoint (single value).
             let mut parts = Map::new();
             parts.insert(
                 "text".to_string(),
@@ -160,7 +158,6 @@ impl EmbeddingModel for VertexEmbeddingModel {
             });
         }
 
-        // Other models: use :predict endpoint (batch).
         let instances: Vec<Value> = options
             .values
             .iter()
@@ -203,7 +200,6 @@ impl EmbeddingModel for VertexEmbeddingModel {
 
         let raw_value: Value = resp.value;
 
-        // Batch: response.predictions[].embeddings.values
         let (embeddings, total_tokens): (Vec<Vec<f32>>, u64) = raw_value
             .get("predictions")
             .and_then(|p| p.as_array())

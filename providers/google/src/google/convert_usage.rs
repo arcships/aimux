@@ -24,7 +24,7 @@ pub fn convert_usage(usage: &super::api_types::GoogleUsageMetadata) -> Usage {
     Usage {
         input_tokens: InputTokenUsage::from_inclusive_total(Some(prompt), Some(cached), None),
         output_tokens: OutputTokenUsage::from_parts(Some(candidates), Some(thoughts)),
-        // RFC-0015 P0-3: keep the raw provider usage payload.
+        // RFC-0015 P0-3
         raw: serde_json::to_value(usage)
             .ok()
             .and_then(|value| value.as_object().cloned()),

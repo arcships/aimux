@@ -56,7 +56,6 @@ pub struct TraceAggregateParams {
     filter: TraceFilter,
 }
 
-// The schema uses the canonical filter type, with a closed object.
 #[derive(schemars::JsonSchema)]
 #[schemars(schema_with = "trace_filter_schema")]
 struct TraceAggregateFilter;

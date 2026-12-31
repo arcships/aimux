@@ -421,7 +421,6 @@ mod prepare_responses_tools {
         /// upstream: @ai-sdk/openai src/responses/openai-responses-prepare-tools.test.ts › prepareResponsesTools › code interpreter › should prepare code interpreter tool with undefined file IDs
         #[test]
         fn should_prepare_code_interpreter_tool_with_undefined_file_ids() {
-            // `fileIds: undefined` is an absent key.
             assert_single_tool(
                 tool(json!({"container": {}})),
                 json!({"container": {"type": "auto"}, "type": "code_interpreter"}),
@@ -778,8 +777,6 @@ mod prepare_responses_tools {
         /// upstream: @ai-sdk/openai src/responses/openai-responses-prepare-tools.test.ts › prepareResponsesTools › shell › should throw when a providerReference cannot be resolved for openai
         #[test]
         fn should_throw_when_a_provider_reference_cannot_be_resolved_for_openai() {
-            // aimux has no `NoSuchProviderReferenceError` type; its message
-            // names the provider (`openai`) and the providers of the reference.
             let result = prepare_with(
                 json!([tool(json!({"environment": {
                     "type": "containerAuto",
@@ -1309,10 +1306,6 @@ mod prepare_responses_tools {
                 },
             })
         }
-
-        // Upstream passes a `toolNameMapping` mirroring the provider-tool
-        // registry; aimux derives the same mapping from each provider tool's
-        // id, so those cases need no extra argument.
 
         /// upstream: @ai-sdk/openai src/responses/openai-responses-prepare-tools.test.ts › prepareResponsesTools › allowedTools provider option › should emit allowed_tools with default auto mode
         #[test]

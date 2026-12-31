@@ -350,7 +350,7 @@ impl Resolver {
         let base_url = self.base_url(express_key.is_some(), publisher)?;
         let headers = self.headers(express_key.as_deref()).await?;
         let headers = match publisher {
-            // google-vertex-provider-base.ts:283-289 appends the package part.
+            // @ai-sdk/google-vertex@5.0.100 src/google-vertex-provider-base.ts:283-289
             Publisher::Google => {
                 let package = GOOGLE_VERTEX;
                 let mut headers = normalize_headers(headers).into_iter().collect();
@@ -363,8 +363,7 @@ impl Resolver {
                     .map(|(name, value)| (name, Some(value)))
                     .collect()
             }
-            // The Anthropic sub-provider passes the caller's headers as they
-            // are (google-vertex-anthropic-provider.ts:216-220).
+            // @ai-sdk/google-vertex@5.0.100 src/anthropic/google-vertex-anthropic-provider.ts:216-220
             #[cfg(feature = "vertex-anthropic")]
             Publisher::Anthropic => headers,
         };

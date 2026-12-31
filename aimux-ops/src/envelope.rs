@@ -117,7 +117,7 @@ impl OpsError {
                 | AiMuxError::TypeValidation { .. }
                 | AiMuxError::ToolCallNotFoundForApproval { .. }
                 | AiMuxError::ToolChoiceViolation(_) => 3,
-                // Code 4 is retired. Preserve the existing FFI groupings.
+                // RFC-0039 §6.1 reserves error code 4.
                 AiMuxError::InvalidArgument { .. } => 5,
                 AiMuxError::InvalidPrompt { .. } | AiMuxError::MissingToolResults { .. } => 6,
                 AiMuxError::TokenExpired(_) => 7,

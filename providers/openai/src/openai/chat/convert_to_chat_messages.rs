@@ -122,7 +122,6 @@ fn convert_file_part_to_openai(
 
     let top_level = get_top_level_media_type(media_type);
 
-    // Image
     if top_level == "image" {
         let image_url = if let Some(url_str) = url {
             json!({ "url": url_str })
@@ -150,7 +149,6 @@ fn convert_file_part_to_openai(
         return Ok(part);
     }
 
-    // Audio
     if top_level == "audio" {
         if url.is_some() {
             return Err(AiMuxError::UnsupportedFunctionality(
@@ -178,7 +176,6 @@ fn convert_file_part_to_openai(
         return Ok(part);
     }
 
-    // PDF / application
     let full_mt = resolve_full_media_type(file)?;
 
     if full_mt != "application/pdf" {
@@ -302,15 +299,10 @@ fn convert_message_to_openai(
                         .is_some();
                         text_parts.push(convert_text_part_to_openai(part, provider_options_names));
                     }
-                    // Not in upstream @ai-sdk/openai: replayed as `reasoning_content`
-                    // like the openai-compatible converter, for OpenAI-shaped
-                    // thinking endpoints (DeepSeek, DashScope, ...) that require
-                    // it back. OpenAI itself ignores the field (#491).
+                    // Certain DeepSeek and DashScope models require reasoning replay (#491).
                     AssistantPart::Reasoning(part) => reasoning.push_str(&part.text),
                     AssistantPart::ToolCall(part) => {
-                        // Upstream `serializeToolCallArguments` (@ai-sdk/openai
-                        // 4.0.49+) replays any non-object input as `{}` on
-                        // purpose; OpenAI function arguments are always objects.
+                        // `@ai-sdk/openai` 4.0.49+ uses `{}` for non-object function arguments.
                         let arguments = if !part.input.is_object() {
                             "{}".to_string()
                         } else {

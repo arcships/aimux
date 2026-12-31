@@ -88,7 +88,6 @@ impl TranscriptionModel for CartesiaTranscriptionModel {
 
         let mut warnings: Vec<Warning> = Vec::new();
 
-        // Parse provider options.
         let mut language: Option<String> = None;
         let mut timestamp_granularities: Option<Vec<String>> = None;
         if let Some(cartesia) = namespaced_options(options.provider_options.as_ref(), NAMESPACE) {

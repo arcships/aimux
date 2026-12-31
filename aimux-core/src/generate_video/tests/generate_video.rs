@@ -84,8 +84,6 @@ impl VideoModel for ScriptedVideoModel {
         let in_flight = self.in_flight_starts.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak_concurrent_starts
             .fetch_max(in_flight, Ordering::SeqCst);
-        // Yield so concurrent batches actually overlap here rather than
-        // each running to completion on its first poll.
         tokio::task::yield_now().await;
         self.in_flight_starts.fetch_sub(1, Ordering::SeqCst);
         let key = idempotency_key(options);
@@ -93,7 +91,6 @@ impl VideoModel for ScriptedVideoModel {
             .lock()
             .expect("start key capture lock should not be poisoned")
             .push(key.clone());
-        // The Core-minted idempotency key must reach the start request.
         assert!(
             key.is_some(),
             "do_start should receive an idempotency-key header"
@@ -138,8 +135,6 @@ impl VideoModel for ScriptedVideoModel {
             }))),
             StatusStep::Pending => Ok(VideoOperationStatus::Pending),
             StatusStep::Complete => Ok(VideoOperationStatus::Completed(VideoResult {
-                // A loopback URL: an injected download fetches it, the
-                // guarded default download refuses it.
                 videos: vec![VideoData::Url {
                     url: "http://127.0.0.1:9/video.mp4".to_string(),
                     media_type: "video/mp4".to_string(),
@@ -207,7 +202,6 @@ async fn transient_status_failure_never_restarts_the_task() {
     assert_eq!(result.videos.len(), 1);
 }
 
-// Paused time: the fixed 2s retry delay must not make the test wait.
 #[tokio::test(start_paused = true)]
 async fn start_retry_reuses_one_idempotency_key() {
     let model = ScriptedVideoModel::new(vec![StatusStep::Complete]).with_start_failures(1);
@@ -276,7 +270,6 @@ async fn start_warnings_precede_completion_warnings() {
 #[tokio::test]
 async fn poll_timeout_fails_a_generation_that_never_completes() {
     let model = ScriptedVideoModel::new(vec![]);
-    // Script that always reports Pending.
     struct AlwaysPending(ScriptedVideoModel);
     #[async_trait]
     impl VideoModel for AlwaysPending {
@@ -478,7 +471,6 @@ async fn url_videos_are_downloaded_with_the_injected_download() {
     ));
     let result = generate_video(&model, options).await.unwrap();
     assert_eq!(*requests.lock().unwrap(), ["http://127.0.0.1:9/video.mp4"]);
-    // The video's own media type comes first.
     assert!(
         matches!(&result.videos[..], [VideoData::Binary { data, media_type }]
             if *data == [7, 7] && media_type == "video/mp4"),
@@ -558,10 +550,6 @@ async fn n_zero_is_rejected_before_any_network_call() {
 
 #[tokio::test]
 async fn n_above_max_per_call_splits_into_concurrent_batches() {
-    // `ScriptedVideoModel::max_videos_per_call()` is 1, so n=3 must run
-    // three independent start/poll cycles, concurrently, each with its
-    // own idempotency key (a batch, not the whole request, is the unit of
-    // idempotent replay).
     let model = ScriptedVideoModel::new(vec![]);
     let mut options = fast_poll_options();
     options.n = 3;

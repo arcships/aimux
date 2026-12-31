@@ -306,7 +306,6 @@ mod google_video_model {
         /// upstream: @ai-sdk/google src/google-video-model.test.ts › GoogleVideoModel › doStart › should include timestamp and modelId in response
         #[tokio::test]
         async fn should_include_timestamp_and_model_id_in_response() {
-            // No `currentDate` hook in Rust: the timestamp is the real time.
             let (model, _) = create_mock_model(MockModel::default());
 
             let before = aimux_provider::Timestamp::now();
@@ -520,8 +519,6 @@ mod google_video_model {
                 .await
                 .unwrap();
 
-            // aimux's `Pending` carries no response: upstream's
-            // `response.timestamp` / `response.modelId` have no Rust field.
             assert!(
                 matches!(result, VideoOperationStatus::Pending),
                 "{result:?}"
@@ -544,7 +541,6 @@ mod google_video_model {
                 }),
             );
 
-            // aimux maps the `error` status to `Err` (see `VideoOperationStatus`).
             let error = model
                 .do_status(
                     &json!({"operationName": "operations/error-op"}),
@@ -618,11 +614,6 @@ mod google_video_model {
     }
 }
 
-// ── Older ports (previously `tests/google_video_test.rs`) ──
-//
-// Rust translation of the Google video model tests.
-// Source: `reference/ai/packages/google/src/google-video-model.test.ts`
-
 mod older_video {
     use crate::google::{GoogleProviderSettings, create_google};
     use aimux_provider::provider::Provider;
@@ -644,7 +635,6 @@ mod older_video {
     }
 
     async fn mock_predict_and_poll(server: &MockServer, result: &Value) {
-        // predictLongRunning
         Mock::given(method("POST"))
             .and(path("/models/veo-3.0-generate-001:predictLongRunning"))
             .respond_with(
@@ -652,7 +642,6 @@ mod older_video {
             )
             .mount(server)
             .await;
-        // poll operation
         Mock::given(method("GET"))
             .and(path("/operations/test-op"))
             .respond_with(ResponseTemplate::new(200).set_body_json(result.clone()))

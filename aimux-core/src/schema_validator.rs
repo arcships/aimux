@@ -9,6 +9,7 @@ use serde_json::Value;
 const MAX_VALIDATORS: usize = 256;
 static VALIDATORS: LazyLock<ValidatorCache> = LazyLock::new(|| ValidatorCache::new(MAX_VALIDATORS));
 
+/// Schema keyword order is significant because it can change the first reported error.
 pub(crate) fn validator_for(schema: &Value) -> Result<Arc<Validator>, ValidationError<'static>> {
     VALIDATORS.get_or_compile(schema)
 }
@@ -27,14 +28,11 @@ impl ValidatorCache {
     }
 
     fn get_or_compile(&self, schema: &Value) -> Result<Arc<Validator>, ValidationError<'static>> {
-        // Compare the full key and preserve object order. Reordered keywords
-        // can affect which validation error is reported first.
         let key = serde_json::to_vec(schema).expect("JSON values serialize to JSON");
         if let Some(validator) = self.entries.lock().unwrap().get(&key) {
             return Ok(Arc::clone(validator));
         }
 
-        // Compilation can be expensive. Let unrelated hits and misses proceed.
         let compiled = Arc::new(jsonschema::validator_for(schema)?);
         let mut entries = self.entries.lock().unwrap();
         if let Some(validator) = entries.get(&key) {

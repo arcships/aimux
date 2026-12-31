@@ -9,6 +9,7 @@
 ///
 /// - When neither `start_line` nor `end_line` is provided, the input is
 ///   returned unchanged.
+/// - A `start_line` of zero selects the first line.
 /// - `end_line` past EOF clamps to the last line.
 /// - Mixed line endings are not supported: detection picks one and uses it for
 ///   both the split and the rejoin.
@@ -29,7 +30,7 @@ pub fn extract_lines(text: &str, start_line: Option<usize>, end_line: Option<usi
     };
 
     let lines: Vec<&str> = text.split(line_ending).collect();
-    let start = start_line.unwrap_or(1).saturating_sub(1); // 0-based, clamp at 0
+    let start = start_line.unwrap_or(1).saturating_sub(1);
     let start = start.min(lines.len());
     let end = end_line.unwrap_or(lines.len()).min(lines.len());
 

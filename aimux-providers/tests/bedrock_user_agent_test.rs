@@ -131,8 +131,7 @@ async fn bedrock_sigv4_user_agent_matches_the_ai_sdk() {
         authorization.starts_with("AWS4-HMAC-SHA256 "),
         "{authorization}"
     );
-    // Like aws4fetch in @ai-sdk/amazon-bedrock@5.0.100 (captured
-    // `SignedHeaders=host;x-amz-date`): the user-agent is sent, not signed.
+    // @ai-sdk/amazon-bedrock@5.0.100 sends User-Agent without signing it.
     assert!(
         authorization.contains(" SignedHeaders=host;x-amz-date, "),
         "{authorization}"
@@ -289,7 +288,7 @@ async fn anthropic_aws_sigv4_user_agent() {
         })))
         .await;
     let authorization = authorization.unwrap();
-    // @ai-sdk/anthropic-aws@2.0.63 (aws4fetch) signs exactly these.
+    // @ai-sdk/anthropic-aws@2.0.63 signs both Anthropic headers with aws4fetch.
     assert!(
         authorization
             .contains(" SignedHeaders=anthropic-version;anthropic-workspace-id;host;x-amz-date, "),

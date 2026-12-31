@@ -19,7 +19,6 @@ fn api_error(message: &str) -> ApiCallError {
 fn golden(err: &AiMuxError, expected: &str) {
     let json = serde_json::to_string(err).unwrap();
     assert_eq!(json, expected, "error_value changed for {err:?}");
-    // Every payload must deserialize back into the same variant.
     let back: AiMuxError = serde_json::from_str(&json).unwrap();
     assert_eq!(std::mem::discriminant(&back), std::mem::discriminant(err));
     assert_eq!(back.to_string(), err.to_string());
@@ -49,8 +48,6 @@ fn error_value_snapshots_api_call_shapes() {
         })),
         r#"{"name":"AI_APICallError","url":"https://example.test/v1","requestBodyValues":{},"statusCode":500,"providerCode":"server_error","message":"boom","responseBody":"{\"error\":{\"message\":\"boom\",\"type\":\"server_error\"}}","isRetryable":true}"#,
     );
-    // A transport failure (no response arrived): no status, retryable —
-    // exactly the AI SDK's handleFetchError shape.
     golden(
         &AiMuxError::ApiCall(Box::new(ApiCallError {
             is_retryable: true,
@@ -58,8 +55,6 @@ fn error_value_snapshots_api_call_shapes() {
         })),
         r#"{"name":"AI_APICallError","url":"https://example.test/v1","requestBodyValues":{},"message":"connection reset","isRetryable":true}"#,
     );
-    // A 429 is an ApiCall error whose classification is the status field —
-    // there is no RateLimited variant; the hint remains in response headers.
     golden(
         &AiMuxError::ApiCall(Box::new(ApiCallError {
             status_code: Some(429),
@@ -125,8 +120,6 @@ fn error_value_snapshots_plain_variants() {
             },
             r#"{"name":"AI_ToolCallNotFoundForApprovalError","toolCallId":"call-1","approvalId":"approval-1"}"#,
         ),
-        // NoSuchTool is pinned in both shapes: `skip_serializing_if` makes
-        // the wire payload vary with `available_tools`.
         (
             AiMuxError::NoSuchTool {
                 tool_name: "weathr".into(),
@@ -309,7 +302,10 @@ fn tool_choice_violation_message_matches_upstream() {
 /// Compile-time pin: adding an `AiMuxError` variant breaks this match, so
 /// the wire-tag list below and every binding's switch must be updated in the
 /// same change (the runtime assertion alone cannot see additions).
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "this exhaustive match checks the error variants at compile time"
+)]
 fn variant_addition_breaks_this_match(error: &AiMuxError) {
     match error {
         AiMuxError::ApiCall(_)
@@ -412,7 +408,6 @@ fn variant_set_is_exactly_the_wire_tag_list() {
         AiMuxError::Aborted("request aborted".into()),
         AiMuxError::other("x"),
     ];
-    // The wire tag is the AI SDK's error name, under `name`.
     let mut names: Vec<String> = all
         .iter()
         .map(|e| match serde_json::to_value(e).unwrap() {
@@ -480,7 +475,6 @@ fn status_lives_in_the_field_and_display_composes_it() {
     );
     assert_eq!(err.to_string(), "API call error: HTTP 429: quota exceeded");
 
-    // Without a status there is nothing to compose.
     let err = AiMuxError::ApiCall(Box::new(api_error("plain failure")));
     assert_eq!(err.to_string(), "API call error: plain failure");
 }

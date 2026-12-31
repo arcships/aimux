@@ -29,8 +29,6 @@ fn klingai_failed_response_handler() -> aimux_provider_utils::ResponseHandler<Ai
     })
 }
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
-
 /// Derive the KlingAI video mode from the model ID suffix.
 fn detect_mode(model_id: &str) -> &str {
     if model_id.ends_with("-i2v") {
@@ -46,8 +44,6 @@ fn get_api_model_name(model_id: &str, mode: &str) -> String {
     let base = model_id.strip_suffix(&suffix).unwrap_or(model_id);
     base.replace(".0", "").replace('.', "-")
 }
-
-// ── Response schema ─────────────────────────────────────────────────────────
 
 #[derive(Debug, Deserialize)]
 struct KlingAITaskResponse {
@@ -88,8 +84,6 @@ struct KlingAITaskVideos {
     videos: Option<Vec<Value>>,
 }
 
-// ── Model ───────────────────────────────────────────────────────────────────
-
 /// A KlingAI video generation model — implements [`VideoModel`].
 pub struct KlingAIVideoModel {
     model_id: String,
@@ -126,6 +120,7 @@ impl VideoModel for KlingAIVideoModel {
         Some(1)
     }
 
+    /// A nonzero KlingAI code returns `AiMuxError::ApiCall` even on HTTP 200.
     async fn do_start(
         &self,
         options: &VideoCallOptions,
@@ -156,7 +151,6 @@ impl VideoModel for KlingAIVideoModel {
             body.insert("aspect_ratio".to_string(), json!(ar.to_string()));
         }
 
-        // Image-to-video: add image field
         if mode == "i2v" {
             if let Some(ref image) = options.image {
                 body.insert(
@@ -177,7 +171,6 @@ impl VideoModel for KlingAIVideoModel {
 
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
 
-        // Submit task.
         let submit_url = exchange.url(mode_path(&mode));
         let request_body = Value::Object(body);
         let resp = aimux_provider_utils::post_json_to_api(
@@ -202,13 +195,7 @@ impl VideoModel for KlingAIVideoModel {
                             provider_code: Some(code.to_string()),
                             response_body,
                             origin: aimux_provider::ApiCallErrorOrigin::HttpResponse,
-                            ..ApiCallError::new(
-                                msg,
-                                url,
-                                // In-band failure inside a 2xx envelope: lazily materialize
-                                // the redacted request body only when an error occurs.
-                                body_source.materialize(),
-                            )
+                            ..ApiCallError::new(msg, url, body_source.materialize())
                         })));
                     }
                     Ok(out)
@@ -235,8 +222,6 @@ impl VideoModel for KlingAIVideoModel {
         })?;
 
         Ok(VideoOperationStart {
-            // `mode` and `id` are needed alongside `task_id` to rebuild the
-            // poll endpoint in `do_status`.
             operation: json!({ "mode": mode, "id": id, "task_id": task_id }),
             warnings: Vec::new(),
             provider_metadata: None,
@@ -248,6 +233,7 @@ impl VideoModel for KlingAIVideoModel {
         })
     }
 
+    /// Polling requires all three operation fields (`mode`, `id` and `task_id`).
     async fn do_status(
         &self,
         operation: &Value,

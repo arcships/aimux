@@ -1,5 +1,3 @@
-// Minimal line diff (LCS-based, size-capped) for the Replay comparison pane.
-
 export interface DiffOp {
   type: 'same' | 'add' | 'del'
   text: string
@@ -7,6 +5,7 @@ export interface DiffOp {
 
 const MAX_CELLS = 4_000_000
 
+/** Reports a full replacement when the line comparison exceeds `MAX_CELLS`. */
 export function diffLines(a: string, b: string): DiffOp[] {
   const la = a.split('\n')
   const lb = b.split('\n')
@@ -14,7 +13,6 @@ export function diffLines(a: string, b: string): DiffOp[] {
   const m = lb.length
   if (n === 0 && m === 0) return []
   if (n * m > MAX_CELLS) {
-    // Too large for DP — degrade to a coarse "changed" diff.
     const ops: DiffOp[] = []
     for (const t of la) ops.push({ type: 'del', text: t })
     for (const t of lb) ops.push({ type: 'add', text: t })

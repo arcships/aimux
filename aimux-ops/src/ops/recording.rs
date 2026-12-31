@@ -841,12 +841,14 @@ mod tests {
             std::fs::read_to_string(dir.join("recordings.jsonl")).unwrap(),
             exported
         );
-        // Export reports a real read failure rather than returning empty data.
         std::fs::remove_file(dir.join("recordings.jsonl")).unwrap();
-        assert!(matches!(
-            recorder.export(),
-            Err(OpsError::Recording(RecordingError::Write(_)))
-        ));
+        assert!(
+            matches!(
+                recorder.export(),
+                Err(OpsError::Recording(RecordingError::Write(_)))
+            ),
+            "A missing recording file must produce an export error"
+        );
         drop(recorder);
         let blocked_file = dir.join("blocked-file");
         std::fs::create_dir_all(blocked_file.join("recordings.jsonl")).unwrap();
@@ -890,17 +892,19 @@ mod tests {
             .unwrap(),
         );
         record(&recorder, "cannot-sync");
-        // The real writer receives ENOSPC when flushing its buffer.
         let owner = crate::handle::Owner::new_node().unwrap();
-        assert!(matches!(
-            flush(
-                Ctx { owner, abort: None },
-                Target::Handle(Entry::Recorder(recorder.clone())),
-                json!({}).into()
-            )
-            .await,
-            Err(OpsError::Recording(RecordingError::Write(_)))
-        ));
+        assert!(
+            matches!(
+                flush(
+                    Ctx { owner, abort: None },
+                    Target::Handle(Entry::Recorder(recorder.clone())),
+                    json!({}).into()
+                )
+                .await,
+                Err(OpsError::Recording(RecordingError::Write(_)))
+            ),
+            "flushing to /dev/full must report ENOSPC as a recording write error"
+        );
         HandleRegistry::global().release_owner(owner);
         assert!(recorder.export().is_err());
         drop(recorder);
@@ -998,7 +1002,6 @@ mod tests {
                 self.done.store(true, Ordering::SeqCst);
             }
         }
-        // 1. Direct drop on a current_thread Tokio worker must offload so sibling tasks run.
         let (started_tx, started_rx) = tokio::sync::oneshot::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
         let done = Arc::new(AtomicBool::new(false));
@@ -1009,7 +1012,10 @@ mod tests {
         });
         drop(wrapped);
         started_rx.await.unwrap();
-        assert!(!done.load(Ordering::SeqCst));
+        assert!(
+            !done.load(Ordering::SeqCst),
+            "A blocked destructor must allow other tasks on the current thread to run"
+        );
         release_tx.send(()).unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
         while !done.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
@@ -1017,7 +1023,6 @@ mod tests {
         }
         assert!(done.load(Ordering::SeqCst));
 
-        // 2. Drop inside run_blocking_drop executes inline before returning.
         let inline_done = Arc::new(AtomicBool::new(false));
         struct InlineDrop(Arc<AtomicBool>);
         impl Drop for InlineDrop {
@@ -1026,6 +1031,9 @@ mod tests {
             }
         }
         run_blocking_drop(|| drop(OffloadOnAsyncDrop::new(InlineDrop(inline_done.clone()))));
-        assert!(inline_done.load(Ordering::SeqCst));
+        assert!(
+            inline_done.load(Ordering::SeqCst),
+            "run_blocking_drop must complete destruction before returning"
+        );
     }
 }

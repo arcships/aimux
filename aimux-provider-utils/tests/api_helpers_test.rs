@@ -79,7 +79,6 @@ async fn post_json_bytes_handler_returns_the_value_and_the_wire_body() {
     assert_eq!(output.raw_value, None);
     assert_eq!(output.response_headers.get("x-test"), Some(&"yes".into()));
 
-    // An invalid body is the same `ApiCall` error as the typed handler's.
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/call"))
@@ -277,13 +276,11 @@ async fn event_source_handler_ends_at_done_while_the_body_stays_open() {
         let (mut socket, _) = listener.accept().await.unwrap();
         let mut buffer = vec![0u8; 8192];
         let _ = socket.read(&mut buffer).await;
-        // Chunked, no Content-Length: only the server closing ends the body.
         let events = "data: {\"value\":\"one\"}\n\ndata: [DONE]\n\ndata: {\"value\":\"after\"}\n\n";
         let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n";
         let chunk = format!("{head}{:x}\r\n{events}\r\n", events.len());
         socket.write_all(chunk.as_bytes()).await.unwrap();
         socket.flush().await.unwrap();
-        // Hold the connection open until the test is done.
         let _ = released.await;
     });
 
@@ -325,7 +322,6 @@ fn origin_of(error: &AiMuxError) -> aimux_provider::ApiCallErrorOrigin {
 async fn api_call_errors_record_where_they_were_built() {
     use aimux_provider::ApiCallErrorOrigin;
 
-    // Nothing listens on the port: no response arrived.
     let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = closed.local_addr().unwrap();
     drop(closed);
@@ -380,7 +376,6 @@ async fn api_call_errors_record_where_they_were_built() {
     .unwrap_err();
     assert_eq!(origin_of(&error), ApiCallErrorOrigin::HttpResponse);
 
-    // A provider's own error handler that does not set an origin.
     let own_handler = aimux_provider_utils::ResponseHandler::new(|input| async move {
         Ok(aimux_provider_utils::ResponseHandlerOutput {
             value: AiMuxError::ApiCall(Box::new(aimux_provider::ApiCallError::new(
@@ -422,7 +417,6 @@ async fn event_stream_errors_record_where_they_were_built() {
     use aimux_provider::ApiCallErrorOrigin;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    // Invalid UTF-8 inside an event: the SSE decoder rejects the frame.
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
@@ -450,7 +444,6 @@ async fn event_stream_errors_record_where_they_were_built() {
         "{items:?}"
     );
 
-    // A chunked body cut off mid-chunk.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move {
@@ -461,7 +454,6 @@ async fn event_stream_errors_record_where_they_were_built() {
         let partial = format!("{head}100\r\ndata: {{\"value\":\"one\"}}\n\n");
         socket.write_all(partial.as_bytes()).await.unwrap();
         socket.flush().await.unwrap();
-        // Dropping the socket ends the body before the declared chunk size.
     });
     let output = post_json_to_api(
         request(format!("http://{address}")),
@@ -666,8 +658,6 @@ async fn provider_utils_performs_exactly_one_exchange() {
 #[tokio::test]
 async fn oversize_error_body_is_truncated_not_replaced() {
     let server = MockServer::start().await;
-    // >64 KiB error body: the provider's bytes must survive (truncated),
-    // not be replaced by a size-limit error.
     let huge = format!(
         "{{\"error\":{{\"message\":\"real provider failure\",\"detail\":\"{}\"}}}}",
         "x".repeat(70 * 1024)
@@ -755,7 +745,7 @@ async fn oversize_json_success_body_is_rejected() {
 async fn framed_event_source_distinguishes_done_clean_eof_and_truncated_frame() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    // 1. Clean `[DONE]` yields `SseFrame::Done` and stops without waiting for EOF (#396).
+    // #396
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let (release, released) = tokio::sync::oneshot::channel::<()>();
@@ -799,7 +789,6 @@ async fn framed_event_source_distinguishes_done_clean_eof_and_truncated_frame() 
         ]
     );
 
-    // 2. Clean EOF at event boundary (including trailing comment or whitespace) emits neither Done nor TruncatedFrame.
     for body in [
         "data: {\"value\":\"one\"}\n\n",
         "data: {\"value\":\"one\"}\n\n: keep-alive\n",
@@ -839,7 +828,6 @@ async fn framed_event_source_distinguishes_done_clean_eof_and_truncated_frame() 
         );
     }
 
-    // 3. Truncated trailing `data:` frame (mid-JSON, single newline, unterminated [DONE], or BOM + truncated) emits TruncatedFrame.
     for (body, expect_first) in [
         (
             b"data: {\"value\":\"one\"}\n\ndata: {\"value\":\"two".as_slice(),
@@ -895,7 +883,6 @@ async fn framed_event_source_distinguishes_done_clean_eof_and_truncated_frame() 
         );
     }
 
-    // 4. Invalid UTF-8 in a complete frame ends with Err(ApiCall) and does not emit TruncatedFrame after it.
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(

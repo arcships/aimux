@@ -138,20 +138,7 @@ mod do_generate {
     }
 }
 
-// ── Older ports (previously `tests/openai_speech_test.rs`) ──
-//
-// Rust translation of the OpenAI speech (TTS) model tests.
-//
-// Source: `reference/ai/packages/openai/src/speech/openai-speech-model.test.ts`
-//
-// Each test spins up a `wiremock` mock server, configures a binary audio
-// response, creates an `OpenAISpeechModel` pointing at the mock, calls
-// `do_generate`, and asserts on the request body / headers / result.
-//
-// The TS tests inject a custom `currentDate` via `_internal` for timestamp
-// assertions. The Rust model always uses `Utc::now()`; the timestamp tests
-// therefore verify that a timestamp is present and that `model_id` matches,
-// rather than asserting an exact timestamp value.
+// @ai-sdk/openai@4.0.83 src/speech/openai-speech-model.test.ts
 
 mod older_speech {
     use std::collections::HashMap;
@@ -163,8 +150,6 @@ mod older_speech {
     use crate::openai::{OpenAIProviderSettings, create_openai};
     use aimux_provider::provider::Provider;
     use aimux_provider::speech_model::{AudioData, SpeechCallOptions};
-
-    // ── helpers ─────────────────────────────────────────────────────────────────
 
     /// 100 bytes of mock audio data, returned by the mock server.
     fn mock_audio_bytes() -> Vec<u8> {
@@ -207,11 +192,6 @@ mod older_speech {
     fn speech_options(text: &str) -> SpeechCallOptions {
         SpeechCallOptions::new(text.to_string())
     }
-
-    // ════════════════════════════════════════════════════════════════════════════
-    // doGenerate
-    // (openai-speech-model.test.ts → describe('doGenerate'))
-    // ════════════════════════════════════════════════════════════════════════════
 
     mod do_generate {
         use super::*;

@@ -155,14 +155,13 @@ impl GenerateTextOptions {
 
     /// Build the provider-facing `CallOptions` from user-facing options.
     /// The operation settings ([`Self::operation_settings`]) are left out.
+    /// An omitted tool choice becomes `auto` (`ai@7.0.127`
+    /// `src/generate-text/generate-text.ts:953-955`, `stream-text.ts:2382-2384`).
     #[must_use]
     pub fn into_call_options(
         self,
         prompt: aimux_provider::language_model_message::LanguageModelPrompt,
     ) -> CallOptions {
-        // `generateText` / `streamText` always send the prepared choice,
-        // `{type:"auto"}` when none is given (ai@7.0.127
-        // src/generate-text/generate-text.ts:953-955, stream-text.ts:2382-2384).
         let tool_choice = Some(prepare_tool_choice(self.tool_choice));
         CallOptions {
             prompt,
@@ -173,8 +172,7 @@ impl GenerateTextOptions {
             top_k: self.top_k,
             presence_penalty: self.presence_penalty,
             frequency_penalty: self.frequency_penalty,
-            // `responseFormat: await output?.responseFormat`
-            // (generate-text.ts:1048, stream-language-model-call.ts:361).
+            // generate-text.ts:1048, stream-language-model-call.ts:361
             response_format: self.output.as_ref().map(Output::response_format),
             seed: self.seed,
             tools: self.tools,

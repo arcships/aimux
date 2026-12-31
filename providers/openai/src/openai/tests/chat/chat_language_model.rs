@@ -323,7 +323,7 @@ fn tool_call_content() -> Value {
 }
 
 fn finish_usage(input: u32, output: u32, raw: Value) -> Value {
-    // #478: unreported counts stay unknown (the AI SDK fills 0).
+    // The AI SDK reports zero for missing counts (#478).
     json!({
         "inputTokens": { "noCache": input, "total": input },
         "outputTokens": { "text": output, "total": output },
@@ -465,7 +465,7 @@ mod do_generate {
         assert_eq!(
             json!(result.usage),
             json!({
-                // #478: unreported counts stay unknown (the AI SDK fills 0).
+                // The AI SDK reports zero for missing counts (#478).
                 "inputTokens": { "noCache": 20, "total": 20 },
                 "outputTokens": { "text": 5, "total": 5 },
                 "raw": { "completion_tokens": 5, "prompt_tokens": 20, "total_tokens": 25 },
@@ -545,7 +545,7 @@ mod do_generate {
 
         assert_eq!(
             json!(result.usage),
-            // #478: unreported counts stay unknown (the AI SDK fills 0).
+            // The AI SDK reports zero for missing counts (#478).
             json!({
                 "inputTokens": { "noCache": 20, "total": 20 },
                 "outputTokens": {},
@@ -947,7 +947,6 @@ mod do_generate {
         let (result, _) = generate("gpt-3.5-turbo", json_value(&body), json!({})).await;
 
         let mut content = json!(result.content);
-        // `id: expect.any(String)`
         assert!(content[1]["id"].is_string(), "{content}");
         content[1]["id"] = json!("<any string>");
         assert_eq!(
@@ -1249,7 +1248,7 @@ mod do_generate {
             json!(result.usage),
             json!({
                 "inputTokens": { "cacheRead": 1152, "cacheWrite": 256, "noCache": 592, "total": 2000 },
-                // #478: unreported counts stay unknown (the AI SDK fills 0).
+                // The AI SDK reports zero for missing counts (#478).
                 "outputTokens": { "text": 20, "total": 20 },
                 "raw": usage,
             })
@@ -1377,7 +1376,6 @@ mod do_generate {
                 )
                 .await;
 
-                // toMatchObject
                 let body = request_body(&mock);
                 assert_eq!(body["model"], json!(model_id), "{model_id}");
                 assert_eq!(
@@ -1607,7 +1605,7 @@ mod do_generate {
         assert_eq!(
             json!(result.usage),
             json!({
-                // #478: unreported counts stay unknown (the AI SDK fills 0).
+                // The AI SDK reports zero for missing counts (#478).
                 "inputTokens": { "noCache": 15, "total": 15 },
                 "outputTokens": { "reasoning": 10, "text": 10, "total": 20 },
                 "raw": usage,
@@ -2399,8 +2397,6 @@ mod do_stream {
                 "null",
                 r#","logprobs":{"content":[{"token":"Hello","logprob":-0.1,"top_logprobs":[]}],"refusal":[{"token":"Sorry","logprob":-0.3,"top_logprobs":[]}]}"#,
             ),
-            // An explicitly empty logprobs object does not interrupt the
-            // collection.
             text_chunk(
                 model,
                 0,
@@ -2463,7 +2459,6 @@ mod do_stream {
 
         let (parts, _) = stream_parts("gpt-3.5-turbo", stream_chunks(&chunks), no_raw()).await;
 
-        // expect.arrayContaining([...]) with objectContaining / expect.any(String)
         let contains = |expected: &Value| parts.iter().any(|part| part == expected);
         for expected in [
             stream_start(),
@@ -2595,7 +2590,6 @@ mod do_stream {
             chunk(&args(" news", "null"), &usage(243, 17)),
             chunk(&args(" on", "null"), &usage(244, 18)),
             chunk(&args(" ai\"}", "null"), &usage(245, 19)),
-            // empty arguments chunk after the tool call has already been finished:
             chunk(&last, &usage(246, 20)),
             format!(
                 r#"{{"id":"chat-2267f7e2910a4254bac0650ba74cfc1c","object":"chat.completion.chunk","created":1733162241,"model":"meta/llama-3.1-8b-instruct:fp8","choices":[],"usage":{}}}"#,
@@ -2736,7 +2730,6 @@ mod do_stream {
         let (parts, _) =
             stream_parts("gpt-3.5-turbo", stream_chunks(&chunks), tool_options()).await;
 
-        // toMatchObject
         let start = parts
             .iter()
             .find(|part| part["type"] == "tool-input-start")
@@ -2875,8 +2868,6 @@ mod do_stream {
 
         assert_eq!(parts.len(), 3, "{parts:?}");
         assert_eq!(parts[0], stream_start());
-        // `[AI_JSONParseError: JSON parsing failed: Text: {unparsable}.
-        // Error message: ...]`; the JS SyntaxError text is runtime-specific.
         assert_eq!(parts[1]["type"], "error", "{parts:?}");
         assert_eq!(parts[1]["error"]["name"], "AI_JSONParseError", "{parts:?}");
         assert!(
@@ -2884,7 +2875,7 @@ mod do_stream {
                 .as_str()
                 .is_some_and(|message| message
                     .starts_with("JSON parsing failed: Text: {unparsable}.\nError message: ")),
-            "{parts:?}"
+            "expected the stable parse error prefix before runtime-specific details, got {parts:?}"
         );
         assert_eq!(parts[2], error_finish());
     }
@@ -3021,7 +3012,7 @@ mod do_stream {
                 "type": "finish",
                 "usage": {
                     "inputTokens": { "cacheRead": 1152, "cacheWrite": 256, "noCache": 592, "total": 2000 },
-                    // #478: unreported counts stay unknown (the AI SDK fills 0).
+                    // The AI SDK reports zero for missing counts (#478).
                     "outputTokens": { "text": 20, "total": 20 },
                     "raw": {
                         "completion_tokens": 20,
@@ -3137,10 +3128,7 @@ mod do_stream {
         .await;
 
         let mut snapshot: Value = serde_json::from_str(MODEL_ROUTER_SNAPSHOT).unwrap();
-        // Upstream's `usage.raw` is the zod-parsed usage, which strips keys the
-        // schema does not know (`audio_tokens`). aimux keeps `Usage.raw` as the
-        // provider's verbatim usage object (RFC-0016), so the snapshot's raw is
-        // checked as a subset of the fixture's own usage, which replaces it.
+        // RFC-0016 preserves `audio_tokens` in raw usage even when the SDK schema omits it.
         let fixture_usage: Value = serde_json::from_str(
             AZURE_MODEL_ROUTER_CHUNKS
                 .lines()
@@ -3226,7 +3214,7 @@ mod do_stream {
             assert_eq!(
                 parts,
                 expected(json!({
-                    // #478: unreported counts stay unknown (the AI SDK fills 0).
+                    // The AI SDK reports zero for missing counts (#478).
                     "inputTokens": { "noCache": 15, "total": 15 },
                     "outputTokens": { "reasoning": 10, "text": 10, "total": 20 },
                     "raw": {
@@ -3317,9 +3305,6 @@ mod do_stream {
     }
 }
 
-// ── Older ports (previously the inline tests of `src/openai/model.rs`) ──
-
-// The Chat Completions stream driven chunk by chunk.
 mod older_stream {
     use serde_json::json;
 

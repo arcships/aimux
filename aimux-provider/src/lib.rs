@@ -102,7 +102,6 @@ pub mod prelude {
     };
 }
 
-// Root-level re-exports for convenience.
 pub use abort_signal::AbortSignal;
 pub use decision_model::DecisionModel;
 pub use embedding_model::EmbeddingModel;

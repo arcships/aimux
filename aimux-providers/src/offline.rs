@@ -42,7 +42,6 @@ fn recipe(package: &packages::Package) -> Option<OfflineRecipe> {
         });
     }
     let default_url = package.default_base_url()?;
-    // A single override would replace distinct per-modality endpoints.
     let base_url = package
         .descriptor
         .base_url_env
@@ -77,6 +76,7 @@ pub fn is_known_provider(name: &str) -> bool {
 /// Builds an offline [`Provider`] instance for `name` using [`OFFLINE_API_KEY`],
 /// a fixed or placeholder concrete base URL, and `fetch` as the sole transport.
 /// Never reads environment variables.
+/// Packages with separate modality endpoints retain their individual defaults.
 ///
 /// # Errors
 /// Returns [`AiMuxError::UnsupportedFunctionality`] when `name` is a known

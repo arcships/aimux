@@ -15,8 +15,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-// Keep the established shared-module paths while the canonical cancellation
-// implementation lives in its focused module.
 pub use crate::abort_signal::AbortSignal;
 pub use crate::types::Warning;
 
@@ -423,11 +421,9 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    // The AI SDK's namespace maps are JS objects
-    // (`@ai-sdk/provider@4.0.21` `shared-v4-provider-options.ts:24`,
-    // `shared-v4-provider-metadata.ts:24`, `shared-v4-provider-reference.ts:20`),
-    // so `JSON.stringify` writes their keys in insertion order. Keys here are
-    // deliberately out of alphabetical order.
+    // `JSON.stringify` preserves insertion order for these namespace keys
+    // (@ai-sdk/provider@4.0.21 shared-v4-provider-options.ts:24,
+    // shared-v4-provider-metadata.ts:24, shared-v4-provider-reference.ts:20).
 
     #[test]
     fn provider_options_keep_insertion_order_through_serde() {

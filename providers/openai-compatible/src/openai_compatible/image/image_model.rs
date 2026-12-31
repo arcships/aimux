@@ -74,8 +74,8 @@ async fn file_bytes(file: &ImageFile) -> Result<(Vec<u8>, String), AiMuxError> {
             Ok((bytes, media_type.clone()))
         }
         ImageFile::Url { url } => {
-            // openai-compatible-image-model.ts:241-244: `downloadBlob(file.url)`,
-            // with no headers and no abort signal.
+            // Blob downloads omit request headers and the abort signal.
+            // @ai-sdk/openai-compatible@3.0.62 src/image/openai-compatible-image-model.ts:241-244
             let response = aimux_provider_utils::download_blob(url.clone(), None).await?;
             let media_type = response
                 .response_headers

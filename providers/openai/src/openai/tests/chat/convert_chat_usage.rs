@@ -40,8 +40,7 @@ mod convert_open_ai_chat_usage {
 
     #[test]
     fn keeps_unreported_counts_unknown() {
-        // #478 (beyond the AI SDK): a count the provider did not report, absent
-        // or null, stays unknown; a reported zero stays zero.
+        // An unreported token count differs from an explicit zero (#478).
         for (usage, mut expected) in [
             (json!({}), json!({ "inputTokens": {}, "outputTokens": {} })),
             (

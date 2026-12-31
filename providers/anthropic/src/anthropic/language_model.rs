@@ -299,20 +299,14 @@ impl LanguageModel for AnthropicMessagesModel {
     }
 }
 
-// ── request/streaming core ───────────────────────────────────────────────────
-
 pub(crate) fn anthropic_stream_error(
     error: &StreamErrorData,
     url: &str,
     request_body_values: serde_json::Value,
     response_headers: HashMap<String, String>,
 ) -> AiMuxError {
-    // Upstream's `getAnthropicStreamErrorMetadata` (@ai-sdk/anthropic 4.0.71
-    // src/anthropic-language-model.ts:95-121): documented error types map to
-    // their statuses and retry flags; an unknown type carries no status and
-    // is not retried (fabricating a 500 here was the M3 bug). A status or
-    // retry flag in the frame itself wins (`createAnthropicStreamError`,
-    // :75-93).
+    // Frame status and retry flags override the defaults for known error types
+    // (@ai-sdk/anthropic@4.0.71 src/anthropic-language-model.ts:75-121).
     let (inferred_status, inferred_retryable) = match error.error_type.as_deref() {
         Some("api_error") => (Some(500), Some(true)),
         Some("overloaded_error") => (Some(529), Some(true)),
@@ -421,7 +415,6 @@ fn map_web_fetch_result(payload: &Value) -> (Value, Option<bool>) {
             },
         },
     });
-    // `citations` is optional upstream: a document without it has no key.
     if let Some(citations) = inner.get("citations").filter(|value| !value.is_null()) {
         result["content"]["citations"] = citations.clone();
     }
@@ -736,8 +729,6 @@ pub(crate) fn stream_parts_for_result_block(
                     provider_metadata: tool_call_caller_metadata(caller, CANONICAL),
                 })];
             };
-            // The tool result, then one Source per hit — the same pair the
-            // non-streaming path emits.
             let mut parts = vec![tool_result(
                 name,
                 (
@@ -960,6 +951,7 @@ fn compaction_metadata(signature: Option<&str>) -> ProviderMetadata {
 ///
 /// `names` maps Anthropic's wire tool names back to the names the caller used;
 /// pass the mapping built from `CallOptions.tools`.
+/// MCP and tool search results can precede the calls they reference.
 pub(crate) fn parse_anthropic_content(
     _options_name: &str,
     blocks: &[ContentBlock],
@@ -971,8 +963,6 @@ pub(crate) fn parse_anthropic_content(
 ) -> Vec<GenerateContent> {
     let options_name = CANONICAL;
     let mut content = Vec::new();
-    // Result blocks inherit information from their matching calls. Index the
-    // complete response first so ordering does not affect non-stream parsing.
     let mut mcp_tool_calls: HashMap<&str, (&str, &str)> = HashMap::new();
     let mut server_tool_calls: HashMap<&str, &str> = HashMap::new();
     for block in blocks {
@@ -1078,8 +1068,6 @@ pub(crate) fn parse_anthropic_content(
                     ),
                 }));
             }
-            // Provider-executed (server-side) tool calls are surfaced as tool
-            // calls so they round-trip on follow-up turns.
             ContentBlock::ServerToolUse {
                 id,
                 name,
@@ -1097,7 +1085,7 @@ pub(crate) fn parse_anthropic_content(
                     provider_metadata: tool_call_caller_metadata(caller.as_ref(), CANONICAL),
                 }));
             }
-            // MCP tool use — provider-executed + dynamic (upstream :1166-1182).
+            // @ai-sdk/anthropic@4.0.71 src/anthropic-language-model.ts:1166-1182
             ContentBlock::McpToolUse {
                 id,
                 name,
@@ -1119,7 +1107,6 @@ pub(crate) fn parse_anthropic_content(
                     ),
                 }));
             }
-            // Redacted thinking — upstream emits as reasoning with redactedData
             ContentBlock::RedactedThinking { data } => {
                 content.push(GenerateContent::Reasoning(ReasoningOutput {
                     text: String::new(),
@@ -1129,69 +1116,54 @@ pub(crate) fn parse_anthropic_content(
                     ),
                 }));
             }
-            // ── Server-tool result blocks → GenerateContent::ToolResult ──
-            // Payload shapes mirror the TS `doGenerate` switch one-for-one
-            // (anthropic-language-model.ts:1196-1400): keys are camel-cased and
-            // optional members normalized, so a caller written against the
-            // upstream contract reads the same fields.
+            // @ai-sdk/anthropic@4.0.71 src/anthropic-language-model.ts:1196-1400
             ContentBlock::WebSearchToolResult {
                 tool_use_id,
                 content: payload,
                 caller,
-            } => {
-                // Success is an array of results; anything else is the error
-                // object (upstream branches on `Array.isArray`).
-                match payload.as_array() {
-                    Some(results) => {
-                        content.push(GenerateContent::ToolResult(ToolResult {
-                            tool_call_id: tool_use_id.clone(),
-                            tool_name: names.to_custom_tool_name("web_search").to_string(),
-                            result: Value::Array(
-                                results.iter().map(map_web_search_result).collect(),
-                            ),
-                            is_error: None,
-                            preliminary: None,
-                            dynamic: None,
-                            provider_metadata: tool_call_caller_metadata(
-                                caller.as_ref(),
-                                CANONICAL,
-                            ),
-                        }));
-                        // Each result also becomes a `Source` — that is how the
-                        // URLs and titles reach `result.sources`.
-                        for result in results {
-                            content.push(GenerateContent::Source(Source::Url {
-                                id: generate_id(),
-                                url: str_field(result, "url").unwrap_or_default(),
-                                title: str_field(result, "title"),
-                                provider_metadata: Some(
-                                    provider_namespace(
-                                        options_name,
-                                        json!({
-                                            "pageAge": result.get("page_age").cloned()
-                                                .unwrap_or(Value::Null),
-                                        }),
-                                    )
-                                    .expect("provider metadata must be an object"),
-                                ),
-                            }));
-                        }
-                    }
-                    None => content.push(GenerateContent::ToolResult(ToolResult {
+            } => match payload.as_array() {
+                Some(results) => {
+                    content.push(GenerateContent::ToolResult(ToolResult {
                         tool_call_id: tool_use_id.clone(),
                         tool_name: names.to_custom_tool_name("web_search").to_string(),
-                        result: json!({
-                            "type": "web_search_tool_result_error",
-                            "errorCode": payload.get("error_code").cloned()
-                                .unwrap_or(Value::Null),
-                        }),
-                        is_error: Some(true),
+                        result: Value::Array(results.iter().map(map_web_search_result).collect()),
+                        is_error: None,
                         preliminary: None,
                         dynamic: None,
                         provider_metadata: tool_call_caller_metadata(caller.as_ref(), CANONICAL),
-                    })),
+                    }));
+                    for result in results {
+                        content.push(GenerateContent::Source(Source::Url {
+                            id: generate_id(),
+                            url: str_field(result, "url").unwrap_or_default(),
+                            title: str_field(result, "title"),
+                            provider_metadata: Some(
+                                provider_namespace(
+                                    options_name,
+                                    json!({
+                                        "pageAge": result.get("page_age").cloned()
+                                            .unwrap_or(Value::Null),
+                                    }),
+                                )
+                                .expect("provider metadata must be an object"),
+                            ),
+                        }));
+                    }
                 }
-            }
+                None => content.push(GenerateContent::ToolResult(ToolResult {
+                    tool_call_id: tool_use_id.clone(),
+                    tool_name: names.to_custom_tool_name("web_search").to_string(),
+                    result: json!({
+                        "type": "web_search_tool_result_error",
+                        "errorCode": payload.get("error_code").cloned()
+                            .unwrap_or(Value::Null),
+                    }),
+                    is_error: Some(true),
+                    preliminary: None,
+                    dynamic: None,
+                    provider_metadata: tool_call_caller_metadata(caller.as_ref(), CANONICAL),
+                })),
+            },
             ContentBlock::WebFetchToolResult {
                 tool_use_id,
                 content: payload,
@@ -1226,8 +1198,8 @@ pub(crate) fn parse_anthropic_content(
                     provider_metadata: None,
                 }));
             }
-            // Upstream shares one arm for these two and passes `content`
-            // through unmapped (anthropic-language-model.ts:1323-1334).
+            // Bash and text editor results retain their original payloads
+            // (anthropic-language-model.ts:1323-1334).
             ContentBlock::BashCodeExecutionToolResult {
                 tool_use_id,
                 content: payload,
@@ -1280,8 +1252,7 @@ pub(crate) fn parse_anthropic_content(
                     provider_metadata: None,
                 }));
             }
-            // MCP tool result — dynamic, and it inherits the name and metadata
-            // of the `mcp_tool_use` block it answers (upstream :1184-1194).
+            // MCP results reuse call metadata (anthropic-language-model.ts:1184-1194).
             ContentBlock::McpToolResult {
                 tool_use_id,
                 content: payload,
@@ -1320,7 +1291,10 @@ pub(crate) fn parse_anthropic_content(
 /// full version, so every host reports the same detailed token accounting.
 /// `config` supplies the providerOptions key the metadata is written under and
 /// the host's error shape.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "response parsing requires tool mappings, citation sources and provider settings"
+)]
 pub(crate) async fn anthropic_generate_core(
     request: HttpRequest,
     body: serde_json::Value,
@@ -1371,9 +1345,7 @@ pub(crate) async fn anthropic_generate_core(
         finish_reason.unified = FinishReasonUnified::Stop;
     }
 
-    // RFC-0015 P0-2: fill cache fields + raw; total = input + cache_read +
-    // cache_creation (Anthropic's input_tokens excludes cache). Output side
-    // breakdown (text/reasoning) comes from output_tokens_details.
+    // Anthropic excludes cache reads and writes from `input_tokens` (RFC-0015 P0-2).
     let usage = super::convert_usage::usage_from_anthropic(&data.usage);
 
     let service_tier = data
@@ -1462,8 +1434,7 @@ fn finish_tool_call(state: BlockState, controller: &mut Controller) {
         return;
     };
     if let Some(member_name) = toolset_member_name {
-        // Upstream parses with secureJsonParse and keeps the raw
-        // input when that fails (anthropic-language-model.ts:2606-2632).
+        // The SDK preserves invalid JSON inputs verbatim (anthropic-language-model.ts:2606-2632).
         let parsed = if accumulated_json.is_empty() {
             Some(json!({}))
         } else {
@@ -1494,7 +1465,14 @@ fn finish_tool_call(state: BlockState, controller: &mut Controller) {
 /// resolved by the model), then runs the Anthropic SSE event loop to produce a
 /// `StreamResult`. `config` supplies the providerOptions key the metadata is
 /// written under and the host's error shape.
-#[allow(clippy::too_many_arguments)]
+///
+/// A stream can contain multiple messages. Usage in `message_start` updates
+/// the input counts. Output counts persist until `message_delta` reports them.
+/// Strict mode rejects a stream that ends without its terminal event.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "stream events need the request options, provider settings and citation sources"
+)]
 pub(crate) async fn anthropic_stream_core(
     request: HttpRequest,
     body: serde_json::Value,
@@ -1529,9 +1507,7 @@ pub(crate) async fn anthropic_stream_core(
         && let (_, Ok(StreamEvent::Error { error })) =
             decode_sse_event::<StreamEvent<'_>>(data, false)
     {
-        // The thrown `APICallError` (anthropic-language-model.ts:3150-3160):
-        // `statusCode: error.statusCode ?? 500`, `responseBody:
-        // JSON.stringify(error.data)`, `isRetryable: error.isRetryable ?? false`.
+        // An initial error defaults to HTTP 500 (anthropic-language-model.ts:3150-3160).
         let mut thrown = anthropic_stream_error(&error, &endpoint, body.clone(), response_headers);
         if let AiMuxError::ApiCall(details) = &mut thrown {
             details.status_code.get_or_insert(500);
@@ -1566,9 +1542,6 @@ pub(crate) async fn anthropic_stream_core(
             ..AnthropicMessagesStream::default()
         },
     );
-    // Strict mode still fails a stream that ended without its terminal
-    // event; the interrupted-finish fallback only sees streams strict mode
-    // left alone.
     let mut result = strict_guard(
         StreamResult {
             stream: Box::pin(stream),
@@ -1756,8 +1729,6 @@ impl AnthropicMessagesStream {
             self.final_finish_reason = Some(parse_stop_reason(reason));
         }
         if let Some(usage) = &message.usage {
-            // Only the input side is the new message's; the output side
-            // stays until a `message_delta` reports it.
             if !self.effective_usage.is_object() {
                 self.effective_usage = json!({});
             }
@@ -1782,13 +1753,10 @@ impl AnthropicMessagesStream {
             timestamp: None,
             model_id: Some(message.model.clone()),
         }));
-        // Deferred programmatic tool calls and server tool results arrive
-        // whole in `message_start` (anthropic-language-model.ts:2905-2955).
+        // `message_start` can contain deferred calls and results
+        // (anthropic-language-model.ts:2905-2955).
         for (index, part) in message.content.iter().flatten().enumerate() {
             if part["type"] != "tool_use" {
-                // Reuse the block handler without emitting a raw chunk: the
-                // deferred server tool result is queued like one that came
-                // on its own `content_block_start`.
                 if let Ok(block) = serde_json::from_value::<ContentBlock>(part.clone()) {
                     self.content_block_start(index, block, controller);
                 }
@@ -1900,9 +1868,7 @@ impl AnthropicMessagesStream {
                     },
                 );
             }
-            // Server-side tool use follows the same input
-            // lifecycle as client tools because some code
-            // execution inputs arrive entirely via deltas.
+            // Anthropic can send the entire code execution input as deltas.
             ContentBlock::ServerToolUse {
                 id,
                 name,
@@ -1949,7 +1915,6 @@ impl AnthropicMessagesStream {
                     },
                 );
             }
-            // MCP tool use — provider-executed + dynamic.
             ContentBlock::McpToolUse {
                 id,
                 name,
@@ -1976,13 +1941,10 @@ impl AnthropicMessagesStream {
                     ),
                 }));
             }
-            // Not a block of its own downstream: no state, so its
-            // `content_block_stop` is ignored.
             ContentBlock::Fallback { from, to } => controller.enqueue(StreamPart::Custom {
                 kind: fallback_kind(),
                 provider_metadata: Some(fallback_metadata(&from, &to)),
             }),
-            // Redacted thinking — emit as ReasoningStart.
             ContentBlock::RedactedThinking { data } => {
                 let id = index.to_string();
                 controller.enqueue(StreamPart::ReasoningStart {
@@ -1994,10 +1956,7 @@ impl AnthropicMessagesStream {
                 });
                 self.blocks.insert(index, BlockState::Thinking);
             }
-            // Server-tool result blocks arrive whole on
-            // `content_block_start`, so they reuse the
-            // non-streaming payload mapping. Upstream
-            // mirrors its `doGenerate` switch here too
+            // Server tool results arrive complete in `content_block_start`
             // (anthropic-language-model.ts:1901-2178).
             other => {
                 if let ContentBlock::WebFetchToolResult { content, .. } = &other
@@ -2046,11 +2005,6 @@ impl AnthropicMessagesStream {
             }
         }
         if let Some(partial) = delta.partial_json {
-            // Accumulate the partial JSON fragment and emit
-            // a ToolInputDelta. Empty fragments (the
-            // leading `input_json_delta` with
-            // `partial_json: ""`) are skipped, matching the
-            // TS SDK.
             if self.is_json_response_from_tool
                 && matches!(self.blocks.get(&index), Some(BlockState::Text { .. }))
                 && !partial.is_empty()
@@ -2137,8 +2091,7 @@ impl AnthropicMessagesStream {
         transformations: Option<Value>,
         controller: &mut Controller,
     ) {
-        // At the output limit Anthropic can omit content_block_stop. Preserve
-        // partial client inputs for validation and reporting.
+        // Anthropic can omit `content_block_stop` at the output token limit.
         if delta.stop_reason.as_deref() == Some("max_tokens") {
             let mut truncated: Vec<usize> = self
                 .blocks
@@ -2204,9 +2157,8 @@ impl Transformer for AnthropicMessagesStream {
             Ok(ref data) => decode_sse_event::<StreamEvent<'_>>(data, self.ctx.include_raw_chunks),
             Err(error) => (None, Err(error)),
         };
-        // Every chunk, valid or not, is forwarded first when raw chunks are
-        // requested (anthropic@4.0.71 `anthropic-language-model.ts:1956-1958`);
-        // a chunk that is not JSON has no raw value.
+        // Raw events precede validation errors
+        // (@ai-sdk/anthropic@4.0.71 src/anthropic-language-model.ts:1956-1958).
         if self.ctx.include_raw_chunks
             && (raw.is_some()
                 || event
@@ -2245,8 +2197,6 @@ impl Transformer for AnthropicMessagesStream {
                 input_transformations: transformations,
             } => self.message_delta(delta, usage, edits, transformations, controller),
             StreamEvent::MessageStop => {
-                // Each message finishes on its own; a later `message_start`
-                // opens the next one in the same stream.
                 self.active_message_id = None;
                 self.finish(controller);
             }
@@ -2309,8 +2259,6 @@ impl AnthropicMessagesStream {
         });
     }
 }
-
-// ── model capabilities & reasoning config ───────────────────────────────────
 
 /// Resolved capabilities for an Anthropic model id, mirroring the TS
 /// `getModelCapabilities`.
@@ -2574,8 +2522,6 @@ fn strip_null_fields(value: &mut Value) {
     }
 }
 
-// ── Request-body construction (split into helpers, issue M11) ───────────────
-
 /// Strip temperature / topK / topP when the model rejects sampling parameters
 /// (with a compatibility warning per stripped value).
 fn strip_anthropic_sampling_params(
@@ -2754,8 +2700,8 @@ fn resolve_anthropic_thinking(
         effort = Some("high".to_string());
     }
 
-    // Newer models only allow disabling thinking at effort ≤ high; lower the
-    // effort to 'high' with a warning (TS L451-464).
+    // Some Claude models limit disabled thinking to high effort or lower
+    // (anthropic-language-model.ts:451-464).
     if caps.rejects_thinking_disabled_above_high_effort {
         let is_disabled = thinking_config
             .as_ref()
@@ -2851,7 +2797,10 @@ fn insert_anthropic_thinking(
 /// Thinking-enabled post-processing (TS L651-696): default budget warning,
 /// sampling-parameter stripping, and `max_tokens` adjustment. Returns the
 /// adjusted `max_tokens` (unchanged when thinking is not enabled).
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "thinking mode adjusts the token budget and sampling parameters together"
+)]
 fn apply_anthropic_thinking_post_processing(
     body: &mut Value,
     thinking_type: &Option<String>,
@@ -2871,18 +2820,16 @@ fn apply_anthropic_thinking_post_processing(
     }
 
     if thinking_type.as_deref() == Some("enabled") && thinking_budget.is_none() {
+        const DEFAULT_THINKING_BUDGET: u32 = 1024;
         warnings.push(Warning::Compatibility {
             feature: "extended thinking".to_string(),
             details: Some(
                 "thinking budget is required when thinking is enabled. using default budget of 1024 tokens.".to_string(),
             ),
         });
-        *thinking_budget = Some(1024);
-        // Mirrors the original implementation: the default budget must also be
-        // written into the `thinking` body field, not just added to max_tokens
-        // (audit finding — default budget was dropped during the M11 split).
+        *thinking_budget = Some(DEFAULT_THINKING_BUDGET);
         if let Some(thinking_obj) = body.get_mut("thinking") {
-            thinking_obj["budget_tokens"] = json!(1024);
+            thinking_obj["budget_tokens"] = json!(DEFAULT_THINKING_BUDGET);
         }
     }
 
@@ -2936,7 +2883,10 @@ fn insert_anthropic_sampling(
 /// Map user tools to `tools` / `tool_choice`, delegating to
 /// `prepare_tools_with_provider` (provider-defined tools, required beta
 /// headers, and tool warnings).
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "tool selection depends on schema, model capabilities and thinking mode"
+)]
 fn apply_anthropic_tools(
     body: &mut Value,
     options: &CallOptions,
@@ -2973,16 +2923,12 @@ fn apply_anthropic_tools(
         None => Vec::new(),
     };
 
-    // Manual budget thinking rejects forced tool use as some models do, so
-    // `required` and `tool` fall back to `auto` in both the JSON response
-    // tool path and the regular path (TS L1320-1358).
+    // Manual thinking budgets preclude forced tool use (anthropic-language-model.ts:1320-1358).
     let rejects_forced =
         caps.rejects_forced_tool_use || thinking_type.as_deref() == Some("enabled");
     let requested_choice = options.tool_choice.as_ref();
 
     if let Some(schema) = json_schema {
-        // The JSON response tool path keeps only the tools the caller's own
-        // choice allows, then appends the `json` tool and forces it.
         anthropic_tools.retain(|tool| match (requested_choice, tool) {
             (Some(LanguageModelV4ToolChoice::None), _) => false,
             (Some(LanguageModelV4ToolChoice::Tool { tool_name }), tool) => {
@@ -3022,9 +2968,7 @@ fn apply_anthropic_tools(
     betas.extend(prepared.betas);
 
     if let Some(tool_defs) = prepared.tools {
-        // Strip null-valued fields from tool definitions so the serialized
-        // request body matches the TS behaviour (JSON.stringify drops
-        // `undefined` args on provider-defined tools such as web_search).
+        // `JSON.stringify` omits undefined properties in Anthropic tool definitions.
         let mut defs = tool_defs;
         for def in defs.iter_mut() {
             strip_null_fields(def);
@@ -3153,7 +3097,6 @@ fn append_anthropic_container(
         container_obj.insert("skills".to_string(), json!(skills_mapped));
         body["container"] = json!(container_obj);
 
-        // Warn when skills are configured without a code execution tool.
         let has_code_exec = options
             .tools
             .as_ref()
@@ -3230,9 +3173,7 @@ pub(crate) fn build_request_body_for(
     let mut betas: IndexSet<String> = IndexSet::new();
     let caps = get_model_capabilities(model_id);
 
-    // Unknown-model max output tokens warning (TS L305-314): for models we do
-    // not recognise, note the applied default limit when the caller did not
-    // set maxOutputTokens.
+    // @ai-sdk/anthropic@4.0.71 src/anthropic-language-model.ts:305-314
     if !caps.is_known_model && options.max_output_tokens.is_none() {
         warnings.push(Warning::Compatibility {
             feature: "maxOutputTokens".to_string(),
@@ -3243,11 +3184,9 @@ pub(crate) fn build_request_body_for(
         });
     }
 
-    // rejectsSamplingParameters: strip temperature/topK/topP with warnings.
     let (mut temperature, mut top_p, mut top_k) =
         strip_anthropic_sampling_params(options, model_id, &caps, &mut warnings);
 
-    // providerOptions.anthropic.thinking / .effort + top-level `reasoning`.
     let (thinking_config, thinking_effort) =
         resolve_anthropic_thinking(model_id, options, profile, &caps, &mut warnings);
     let (thinking_type, send_thinking, mut thinking_budget, thinking_display) =
@@ -3278,7 +3217,6 @@ pub(crate) fn build_request_body_for(
         "messages": messages,
         "max_tokens": max_tokens,
     });
-    // `stream` is sent only when streaming, as the AI SDK does.
     if stream {
         body["stream"] = json!(true);
     }
@@ -3304,8 +3242,7 @@ pub(crate) fn build_request_body_for(
             json!({ "prefix_mismatch_behavior": binding.get("prefixMismatchBehavior") });
     }
 
-    // Thinking-enabled post-processing (TS L651-696): default budget,
-    // sampling-parameter stripping, `max_tokens` adjustment.
+    // @ai-sdk/anthropic@4.0.71 src/anthropic-language-model.ts:651-696
     let mut adjusted_max_tokens = apply_anthropic_thinking_post_processing(
         &mut body,
         &thinking_type,
@@ -3397,7 +3334,6 @@ pub(crate) fn build_request_body_for(
         }
     }
 
-    // providerOptions.anthropic.metadata.userId -> metadata.user_id.
     if let Some(user_id) = anthropic_option(&options.provider_options, profile, "metadata")
         .and_then(|metadata| metadata.get("userId").cloned())
         .filter(|user_id| !user_id.is_null())
@@ -3405,8 +3341,6 @@ pub(crate) fn build_request_body_for(
         body["metadata"] = json!({ "user_id": user_id });
     }
 
-    // Tools — provider-defined tools alongside function tools, plus the
-    // required beta headers / tool warnings.
     let mut tool_betas = IndexSet::new();
     apply_anthropic_tools(
         &mut body,
@@ -3422,10 +3356,8 @@ pub(crate) fn build_request_body_for(
     )?;
     warnings.extend(cache_validator.take_warnings());
 
-    // providerOptions.anthropic.mcpServers → mcp_servers + beta header.
     append_anthropic_mcp_servers(&mut body, options, profile);
 
-    // providerOptions.anthropic.container — programmatic tool calling / skills.
     append_anthropic_container(&mut body, options, profile, &mut warnings)?;
 
     let provider_options =

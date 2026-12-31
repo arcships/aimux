@@ -123,7 +123,6 @@ fn should_handle_mixed_function_and_provider_defined_tools() {
 
     let mapping = create_tool_name_mapping(Some(&tools), &provider_tool_names);
 
-    // Function tool should not be mapped
     assert_eq!(
         mapping.to_provider_tool_name("function-tool"),
         "function-tool"
@@ -133,7 +132,6 @@ fn should_handle_mixed_function_and_provider_defined_tools() {
         "function-tool"
     );
 
-    // Provider-defined tool should be mapped
     assert_eq!(
         mapping.to_provider_tool_name("provider-tool"),
         "computer_use"

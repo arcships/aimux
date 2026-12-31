@@ -562,7 +562,6 @@ mod user_messages {
                     "data": { "type": "url", "url": "https://example.com/x.pdf" },
                 })))
                 .expect_err("conversion must fail");
-                // toThrow(/media type "application".*not passed as inline bytes/)
                 let message = error.to_string();
                 let at = message
                     .find("media type \"application\"")
@@ -751,7 +750,6 @@ mod tool_calls {
     /// upstream: @ai-sdk/openai src/chat/convert-to-openai-chat-messages.test.ts › tool calls › should default missing tool call input to an empty object
     #[test]
     fn should_default_missing_tool_call_input_to_an_empty_object() {
-        // `input: undefined` is `null` in the Rust prompt (`input` is a `Value`).
         let result = convert(&prompt(json!([{
             "role": "assistant",
             "content": [{
@@ -996,7 +994,6 @@ mod azure_dual_provider_options {
     }
 }
 
-// ── Older ports (previously the inline tests of `src/openai/convert.rs`) ──
 mod older_convert {
     use aimux_provider::language_model_message::ToolCallPart;
 

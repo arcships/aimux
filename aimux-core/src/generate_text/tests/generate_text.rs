@@ -14,7 +14,7 @@ use futures::Stream;
 use serde_json::Value;
 
 use super::super::*;
-#[allow(deprecated)]
+#[allow(deprecated, reason = "the compatibility test calls generate_object")]
 use crate::generate_object::generate_object;
 use crate::generate_text::ContentPart;
 use crate::generate_text::LanguageModelUsage;
@@ -218,15 +218,14 @@ async fn the_stream_is_framed_as_the_ai_sdk_full_stream() {
     assert_eq!(*finish_reason, FinishReasonUnified::Stop);
     assert_eq!(raw_finish_reason.as_deref(), Some("end_turn"));
     assert!(provider_metadata.is_none());
-    // usage.ts:81-102: the step usage keeps the provider's raw usage.
+    // usage.ts:81-102
     assert_eq!(usage.input_tokens, Some(10));
     assert_eq!(usage.input_token_details.cache_read_tokens, Some(4));
     assert_eq!(usage.input_token_details.no_cache_tokens, Some(6));
     assert_eq!(usage.output_token_details.reasoning_tokens, Some(2));
     assert_eq!(usage.total_tokens, Some(16));
     assert!(usage.raw.is_some());
-    // stream-language-model-call.ts:597-624: a finished streamed call has
-    // the streaming rates and the first-output timing.
+    // stream-language-model-call.ts:597-624
     assert!(performance.time_to_first_output_ms.is_some());
     assert!(performance.output_tokens_per_second.is_some());
     assert!(performance.input_tokens_per_second.is_some());
@@ -249,7 +248,7 @@ async fn the_stream_is_framed_as_the_ai_sdk_full_stream() {
     };
     assert_eq!(*finish_reason, FinishReasonUnified::Stop);
     assert_eq!(raw_finish_reason.as_deref(), Some("end_turn"));
-    // types/usage.ts (ai@7.1.1): a single-step sum preserves raw usage.
+    // ai@7.1.1 types/usage.ts
     assert_eq!(total_usage.total_tokens, Some(16));
     assert_eq!(total_usage.raw, usage.raw);
     assert_eq!(
@@ -330,7 +329,6 @@ async fn generate_text_derives_its_result_from_the_step() {
     let step = result.final_step();
     assert_eq!(step.response.id, "resp-1");
     assert_eq!(step.response.model_id, "mock-model");
-    // The call layer stamps a response without a timestamp.
     assert!(step.response.timestamp.unix_millis() > 0);
     assert_eq!(step.response.body, None);
     assert_eq!(step.performance.time_to_first_output_ms, None);
@@ -348,15 +346,17 @@ async fn generate_text_derives_its_result_from_the_step() {
     assert_eq!(result.usage().raw, step.usage.raw);
     assert_eq!(result.warnings().len(), 1);
     assert_eq!(result.response_messages().len(), 1);
-    #[allow(deprecated)]
+    #[allow(
+        deprecated,
+        reason = "verify the legacy result accessors against the final step"
+    )]
     {
         assert_eq!(result.total_usage(), result.usage());
         assert_eq!(result.provider_metadata().unwrap()["mock"]["k"], json!(1));
         assert_eq!(result.response().id, "resp-1");
         assert_eq!(result.reasoning_text(), None);
     }
-    // generate-text.ts:1599-1612: a tool-calls step is not parsed, and
-    // reading the output is a NoOutputGeneratedError.
+    // generate-text.ts:1599-1612
     assert!(matches!(
         result.output(),
         Err(AiMuxError::NoOutputGenerated { message, .. }) if message == "No output generated."
@@ -408,8 +408,6 @@ async fn the_result_facts_round_trip() {
         assert_eq!(serde_json::to_value(&result).unwrap(), explicit);
     }
 
-    // NotParsed (e.g. a tool-calls step with no output spec) carries
-    // `outputParsed: false` and round-trips to `Err(NoOutputGenerated)`.
     let tool_model = ScriptedModel::generating(generated(
         vec![text_content("Calling tool")],
         FinishReasonUnified::ToolCalls,
@@ -472,8 +470,6 @@ async fn generate_text_parses_the_output() {
         "{error:?}"
     );
 
-    // A length step with text is parsed too (`finishReason !== 'tool-calls'
-    // && text.length > 0`).
     let model = ScriptedModel::generating(generated(
         vec![text_content(r#"{"name":"Bo"}"#)],
         FinishReasonUnified::Length,
@@ -645,8 +641,7 @@ async fn an_incomplete_stream_without_output_is_an_error() {
     };
     assert_eq!(*finish_reason, FinishReasonUnified::Other);
     assert_eq!(usage, &LanguageModelUsage::default());
-    // stream-text.ts:2755-2767: without a finish chunk the model call's
-    // performance stays zero.
+    // stream-text.ts:2755-2767
     assert_eq!(performance.response_time_ms, 0.0);
     assert_eq!(performance.time_to_first_output_ms, None);
 }
@@ -655,7 +650,10 @@ async fn an_incomplete_stream_without_output_is_an_error() {
 /// `generateText({ output })`; the wrapper returns the AI SDK's
 /// `GenerateObjectResult` fields (generate-object-result.ts:17-55).
 #[tokio::test]
-#[allow(deprecated)]
+#[allow(
+    deprecated,
+    reason = "verify the deprecated generate_object wrapper with structured output"
+)]
 async fn generate_object_wraps_the_output() {
     let model = ScriptedModel::generating(generated(
         vec![text_content(r#"{"name":"Ada"}"#)],
@@ -1069,7 +1067,6 @@ async fn an_invalid_tool_call_is_followed_by_a_tool_error() {
 async fn a_consumed_stream_keeps_an_invalid_calls_tool_error_in_place() {
     let mut parts = text_stream(&["hi"], FinishReasonUnified::ToolCalls);
     let finish = parts.pop().unwrap();
-    // The call goes before the text, so "in place" differs from "appended".
     parts.insert(
         1,
         Ok(StreamPart::ToolCall(RawToolCall {
@@ -1100,7 +1097,11 @@ async fn a_consumed_stream_keeps_an_invalid_calls_tool_error_in_place() {
             other => panic!("unexpected content {other:?}"),
         })
         .collect();
-    assert_eq!(kinds, ["ToolCall", "ToolError", "Text"]);
+    assert_eq!(
+        kinds,
+        ["ToolCall", "ToolError", "Text"],
+        "the invalid call's error must precede subsequent text"
+    );
     let ContentPart::ToolError(error) = &step.content[1] else {
         unreachable!()
     };
@@ -1578,8 +1579,6 @@ async fn an_abort_after_a_finished_step_keeps_the_step() {
             .map(|part| part.expect("no transport error"))
             .collect()
             .await;
-    // stream_text itself never lets an abort in here: Finish directly
-    // follows FinishStep.
     assert!(matches!(parts.pop(), Some(TextStreamPart::Finish { .. })));
     assert!(matches!(
         parts.last(),
@@ -1678,9 +1677,7 @@ async fn a_repeated_tool_call_id_maps_to_the_first_call_when_generated() {
     assert_eq!(inputs, [&json!({ "q": "first" }), &json!({ "q": "first" })]);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// RFC-0042 §8.1 cancellation & repair-timeout matrix
-// ─────────────────────────────────────────────────────────────────────────────
+// RFC-0042 §8.1
 
 struct DropFlag(std::sync::Arc<std::sync::atomic::AtomicBool>);
 
@@ -1936,8 +1933,6 @@ async fn assert_aborted_during_tool_input_deltas(
             deltas_seen += 1;
             if deltas_seen == abort_after_deltas {
                 signal.abort();
-                // Even if the provider immediately has trailing parts ready,
-                // the pump must not poll the provider stream again.
                 let _ = handle.gate_tx.send(true);
             }
         }
@@ -1964,7 +1959,11 @@ async fn assert_aborted_during_tool_input_deltas(
     .expect("provider stream must drop promptly")
     .unwrap();
     tokio::task::yield_now().await;
-    assert_eq!(handle.polls_after_abort.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        handle.polls_after_abort.load(Ordering::SeqCst),
+        0,
+        "cancellation takes precedence over ready provider events"
+    );
 }
 
 #[tokio::test]
@@ -2036,9 +2035,6 @@ async fn pre_start_abort_cancels_before_polling_the_model() {
     );
     assert_eq!(gen_model.generate_calls.load(Ordering::SeqCst), 0);
 
-    // Abort after setup returns Ok(StreamTextResult) and before the consumer polls
-    // the stream at all: only `start` and `abort` are emitted, no step/finish,
-    // and the provider stream is never polled.
     let signal = AbortSignal::new();
     let (model, mut handle) = TrackingModel::gated(
         tool_input_stream_with_trailing(vec![StreamPart::StreamStart { warnings: vec![] }]),
@@ -2059,7 +2055,11 @@ async fn pre_start_abort_cancels_before_polling_the_model() {
     let _ = handle.gate_tx.send(true);
     let parts = collect(result).await;
     let kinds: Vec<String> = parts.iter().map(kind).collect();
-    assert_eq!(kinds, ["start", "abort"]);
+    assert_eq!(
+        kinds,
+        ["start", "abort"],
+        "cancellation between setup and the first poll must not start a step"
+    );
     assert!(matches!(
         &parts[1],
         TextStreamPart::Abort { reason: Some(reason) } if reason == "request aborted"
@@ -2275,7 +2275,6 @@ async fn hung_repair_abort_cancels_stream_text_and_drops_repair_future() {
         "repair future must be dropped on abort"
     );
 
-    // Also verify `.consume()` fails with Aborted and drops the repair future.
     let model = ScriptedModel::streaming(invalid_weather_tool_call_stream());
     let signal = AbortSignal::new();
     let (repair, entered, dropped) = hung_repair();
@@ -2464,9 +2463,6 @@ async fn consumer_polling_after_deadline_delivers_sync_tool_call_but_times_out_h
             ..Default::default()
         },
     ] {
-        // Provider delivers a valid ToolCall + Finish before the deadline expires,
-        // so the pump exits cleanly. Even if the consumer polls past deadline.at,
-        // synchronous parse_tool_call must succeed without a spurious Timeout.
         let sync_parts = tool_input_stream_with_trailing(vec![
             StreamPart::StreamStart { warnings: vec![] },
             StreamPart::ToolInputStart {
@@ -2515,8 +2511,6 @@ async fn consumer_polling_after_deadline_delivers_sync_tool_call_but_times_out_h
         assert_eq!(consumed.tool_calls()[0].tool_name, "weather");
         assert_eq!(consumed.tool_calls()[0].input, json!({ "city": "Paris" }));
 
-        // With an invalid ToolCall and a pending async repair_tool_call polled
-        // past deadline.at, the expired deadline must still cancel the repair.
         let repair_parts: Vec<StreamPart> = invalid_weather_tool_call_stream()
             .into_iter()
             .map(Result::unwrap)
@@ -2549,7 +2543,10 @@ async fn consumer_polling_after_deadline_delivers_sync_tool_call_but_times_out_h
 
         let err = repair_result.consume().await.unwrap_err();
         assert!(matches!(err, AiMuxError::Timeout(_)), "{err:?}");
-        assert!(dropped.load(Ordering::SeqCst));
+        assert!(
+            dropped.load(Ordering::SeqCst),
+            "an expired operation deadline must cancel pending asynchronous repair"
+        );
     }
 }
 

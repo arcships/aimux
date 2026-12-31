@@ -24,6 +24,8 @@ pub fn selected_tool_name(
 }
 
 /// Convert the requested choice and report any unsupported forced choice.
+/// Anthropic's `none` omits `disable_parallel_tool_use` and preserves tool
+/// declarations needed by server tools and tool search history.
 pub fn prepare_tool_choice(
     tool_choice: Option<&LanguageModelV4ToolChoice>,
     disable_parallel_tool_use: bool,
@@ -38,9 +40,6 @@ pub fn prepare_tool_choice(
     };
     let auto_choice = || with_disable(json!({ "type": "auto" }));
 
-    // `none` is a native Anthropic tool choice: the declared tools stay in
-    // the request (server-tool and tool-search history needs them), and
-    // `disable_parallel_tool_use` is not attached to it.
     match tool_choice {
         None => disable_parallel_tool_use.then(auto_choice),
         Some(LanguageModelV4ToolChoice::Auto) => Some(auto_choice()),

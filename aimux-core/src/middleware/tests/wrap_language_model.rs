@@ -81,7 +81,6 @@ async fn supported_urls_come_from_the_override_else_the_model() {
     let wrapped = wrap_language_model(Arc::new(Model), &[passing], None, None);
     assert_eq!(keys(&wrapped.supported_urls().await), ["image/*"]);
 
-    // The first middleware is the outermost: its override wins.
     let inner: Arc<dyn LanguageModelMiddleware> =
         Arc::new(Override(Some(urls("audio/*", ".*")), AtomicUsize::new(0)));
     let wrapped = wrap_language_model(

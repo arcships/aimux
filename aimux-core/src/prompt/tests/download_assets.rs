@@ -138,8 +138,6 @@ async fn prompts_without_file_parts_plan_no_download() {
             json!([{ "role": "user", "content": [
                 { "type": "file", "data": "data:image/png;base64,AAAA", "mediaType": "image/png" }
             ] }]),
-            // Conservative: a `data:` file part plans nothing, but every
-            // user file part takes the planning path.
             true,
         ),
         (
@@ -198,11 +196,9 @@ async fn downloaded_urls_become_inline_data_and_the_others_stay_urls() {
     assert_eq!(
         files,
         [
-            // The model fetches it: the URL is sent.
             (url("https://model.test/a.png"), "image/png"),
-            // Downloaded: a top-level media type takes the downloaded one.
             (bytes(b"https://cdn.test/b"), "image/jpeg"),
-            // A `data:` URL is inline data (`file-part-data.ts:31-41`).
+            // file-part-data.ts:31-41
             (base64("AAAA"), "image/png"),
         ]
     );
@@ -232,10 +228,8 @@ async fn downloaded_urls_become_inline_data_and_the_others_stay_urls() {
     else {
         panic!("two files: {value:?}")
     };
-    // A full media type is kept.
     assert_eq!(file.data, bytes(b"https://cdn.test/c.pdf"));
     assert_eq!(file.media_type, "application/pdf");
-    // The deprecated file-url item is downloaded like the file item.
     assert_eq!(deprecated.data, bytes(b"https://cdn.test/c.pdf"));
     assert_eq!(deprecated.media_type, "application/pdf");
 }

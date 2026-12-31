@@ -20,7 +20,6 @@ struct SearxngResult {
     title: Option<String>,
     #[serde(default)]
     content: Option<String>,
-    // `engine` and other extra fields returned by SearXNG are ignored.
     #[serde(default)]
     score: Option<f64>,
 }

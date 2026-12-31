@@ -24,7 +24,10 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 #[derive(Deserialize)]
 struct Reply {
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "the test validates the response shape through deserialization"
+    )]
     ok: bool,
 }
 
@@ -428,8 +431,7 @@ async fn failed_http_response_is_still_one_observed_exchange() {
 
 #[tokio::test]
 async fn redirect_chain_records_each_hop_with_incrementing_exchange_index() {
-    // RFC-0044 §4.2 & RFC-0048 §4.1: each redirect hop is observed as an
-    // independent leaf exchange with incrementing `exchange_index`.
+    // RFC-0044 §4.2, RFC-0048 §4.1
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/call"))
@@ -670,15 +672,16 @@ async fn dropped_stream_after_head_records_abandoned_terminal_and_replayable_chu
         let chunk = body.next().await.expect("SSE chunk before [DONE]").unwrap();
         received.extend_from_slice(&chunk);
     }
-    // Simulate SSE decoder stopping at `[DONE]` / pump breaking at `Finish`
-    // without polling the transport stream to `None`.
     drop(body);
 
     finish_call(ring.as_ref(), "call-stream-early-drop");
     let recorded = ring
         .get("call-stream-early-drop")
         .expect("stream call recorded");
-    assert!(recorded.complete);
+    assert!(
+        recorded.complete,
+        "the SSE completion marker must suffice even when the reader stops before EOF"
+    );
     assert_eq!(recorded.exchanges.len(), 1);
     assert_eq!(
         recorded.exchanges[0].terminal,

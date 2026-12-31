@@ -75,7 +75,6 @@ pub(crate) fn validate_recording(rec: &Recording, line: usize) -> Result<(), Rep
         ));
     }
 
-    // Validate modelCalls uniqueness, attempt >= 1, parent existence, and acyclicity.
     let mut call_parents: HashMap<ModelCallRef, Option<ModelCallRef>> =
         HashMap::with_capacity(rec.model_calls.len());
     for call in &rec.model_calls {
@@ -123,7 +122,6 @@ pub(crate) fn validate_recording(rec: &Recording, line: usize) -> Result<(), Rep
         }
     }
 
-    // Validate exchanges.
     let mut last_index_by_call: HashMap<ModelCallRef, u32> = HashMap::new();
     for ex in &rec.exchanges {
         validate_exchange(
@@ -135,7 +133,6 @@ pub(crate) fn validate_recording(rec: &Recording, line: usize) -> Result<(), Rep
         )?;
     }
 
-    // Validate outcome not-applicable invariants.
     match rec.outcome.status {
         OutcomeStatus::Error => {
             if rec.outcome.error_detail.is_not_applicable() {
@@ -388,6 +385,8 @@ fn decode_strict_base64(input: &str) -> Result<Vec<u8>, base64::DecodeError> {
 impl Recording {
     /// Recomputes mock and live replayability directly from recorded structure
     /// and `policy`, ignoring the stored `self.replayability` field (RFC-0048 §3).
+    /// Missing request bodies and unrecorded semantic or unregistered header
+    /// values can prevent exact matching without preventing sequential replay.
     #[must_use]
     pub fn replayability(&self, policy: ExchangePolicyLookup) -> Replayability {
         let mut mock = true;
@@ -453,7 +452,6 @@ impl Recording {
                 ));
             }
 
-            // Exact-only preconditions: do not block transport-level Sequential mock.
             match &ex.request.body {
                 Captured::Captured { .. } | Captured::NotApplicable => {}
                 Captured::Forbidden { .. } | Captured::Missing { .. } => {

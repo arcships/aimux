@@ -154,7 +154,6 @@ async fn request_with(
             Err(error) => Err(error),
         }
     };
-    // The caller's prompt is left as it was.
     assert_eq!(&json!(args.prompt), prompt);
     let seen = fetch.seen();
     let result = result.map(|warnings| {

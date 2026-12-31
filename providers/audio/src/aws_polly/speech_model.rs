@@ -55,9 +55,9 @@ fn aws_error_parts(data: &Value) -> aimux_provider_utils::ProviderErrorParts {
     }
 }
 
-// ── Speech model ─────────────────────────────────────────────────────────────
-
 /// An Amazon Polly speech (TTS) model.
+///
+/// SigV4 signs the request bytes, caller-supplied headers and `Content-Type`.
 pub struct AwsPollySpeechModel {
     model_id: String,
     config: EndpointConfig,
@@ -87,9 +87,6 @@ impl SpeechModel for AwsPollySpeechModel {
                 cause: Some(ErrorCause::source(&e)),
             }
         })?;
-        // The request is signed by the transport (`SigV4Fetch`), over the exact
-        // bytes sent: user-supplied headers and `Content-Type` are part of the
-        // signature.
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
 
         let resp = aimux_provider_utils::post_to_api(
@@ -120,8 +117,6 @@ impl SpeechModel for AwsPollySpeechModel {
         })
     }
 }
-
-// ── Request builder ──────────────────────────────────────────────────────────
 
 /// Build the Polly `SynthesizeSpeech` request body and collect warnings.
 ///
@@ -169,7 +164,6 @@ fn build_request(
         body.insert("LanguageCode".to_string(), json!(language));
     }
 
-    // `speed` and `instructions` have no Polly equivalent.
     if options.speed.is_some() {
         warnings.push(unsupported(
             "speed",
@@ -183,7 +177,6 @@ fn build_request(
         ));
     }
 
-    // Provider-specific options (`aws_polly` key).
     if let Some(opts) = parse_polly_provider_options(options.provider_options.as_ref()) {
         if let Some(ref engine_override) = opts.engine {
             body.insert("Engine".to_string(), json!(engine_override));
@@ -226,8 +219,6 @@ fn resolve_engine(model_id: &str) -> (&'static str, Option<Warning>) {
         ),
     }
 }
-
-// ── Provider options parsing ─────────────────────────────────────────────────
 
 /// Parsed `aws_polly` speech provider options.
 #[derive(Debug, Default)]

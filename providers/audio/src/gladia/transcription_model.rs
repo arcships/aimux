@@ -33,8 +33,6 @@ fn gladia_failed_response_handler() -> aimux_provider_utils::ResponseHandler<AiM
     nested_error_response_handler("Gladia request failed")
 }
 
-// ── Response schema ─────────────────────────────────────────────────────────
-
 #[derive(Debug, Deserialize)]
 struct GladiaUploadResponse {
     audio_url: String,
@@ -77,8 +75,6 @@ struct GladiaResultResponse {
     result: Option<GladiaResult>,
 }
 
-// ── Model ───────────────────────────────────────────────────────────────────
-
 /// A Gladia transcription (STT) model.
 pub struct GladiaTranscriptionModel {
     model_id: String,
@@ -101,6 +97,8 @@ impl TranscriptionModel for GladiaTranscriptionModel {
         &self.model_id
     }
 
+    /// Uploads and submits at most once per call. Polling a result URL outside
+    /// the configured API origin omits the provider credentials.
     async fn do_generate(
         &self,
         options: &TranscriptionCallOptions,
@@ -114,8 +112,6 @@ impl TranscriptionModel for GladiaTranscriptionModel {
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let gladia_options = namespaced_options(options.provider_options.as_ref(), NAMESPACE);
 
-        // Step 1: Upload audio. One attempt: an upload is never replayed
-        // implicitly.
         let mut form = MultipartForm::new();
         form.file("audio", &filename, &options.media_type, &audio_bytes)?;
         let (body_bytes, content_type) = form.finish();
@@ -130,13 +126,9 @@ impl TranscriptionModel for GladiaTranscriptionModel {
 
         let upload: GladiaUploadResponse = resp.value;
 
-        // Step 2: Initiate transcription. This creates the job and is sent
-        // exactly once; only the status poll below repeats.
         let mut body = Map::new();
         body.insert("audio_url".to_string(), json!(upload.audio_url));
 
-        // Forward all provider options as-is (the API uses snake_case), except
-        // the poll interval, which is read here.
         if let Some(obj) = gladia_options {
             for (k, v) in obj {
                 if !is_poll_control_key(k) {
@@ -155,11 +147,6 @@ impl TranscriptionModel for GladiaTranscriptionModel {
 
         let init: GladiaInitResponse = resp.value;
 
-        // Step 3: Poll for the result.
-        //
-        // AI SDK polls result_url with validateUrl: true and credentialedOrigin
-        // = the API origin: the target is validated and headers survive only
-        // while it stays on base_url's origin.
         let resp = poll_until(
             "gladia transcription",
             options.abort_signal.as_ref(),

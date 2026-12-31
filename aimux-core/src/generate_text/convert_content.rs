@@ -128,6 +128,8 @@ pub(super) fn provider_tool_result_part(
 /// result. It is accepted only for a provider tool of that name that sets
 /// `supportsDeferredResults`, and otherwise fails with `Tool call {id} not
 /// found.` (`convert-language-model-content.ts:87-104`).
+/// Tool errors for unparseable calls follow the model's content
+/// (`generate-text.ts:1303-1323`, `convert-language-model-content.ts:208-214`).
 pub(super) async fn convert_generated_content(
     result: &GenerateResult,
     tool_calls: &[ToolCall],
@@ -209,9 +211,6 @@ pub(super) async fn convert_generated_content(
             }
         }
     }
-    // A tool call that could not be parsed gets a tool error, after the
-    // model's content (`generate-text.ts:1303-1323`,
-    // `convert-language-model-content.ts:208-214`).
     for call in tool_calls.iter().filter(|call| call.dynamic == Some(true)) {
         if let Some(error) = invalid_tool_call_error(call) {
             rm.tool_error(error);
@@ -287,6 +286,7 @@ pub(super) fn build_generated_step(
 /// `stream-language-model-call.ts:644-662`): a `required` tool choice needs
 /// some tool call, a `tool` choice a call to that tool. Every parsed call
 /// counts, invalid ones too.
+/// An interrupted stream has no completed choice to validate and reports no violation.
 pub(super) fn tool_choice_violation<'a>(
     tool_choice: Option<&aimux_provider::tool::LanguageModelV4ToolChoice>,
     tool_names: impl IntoIterator<Item = &'a str>,
@@ -313,8 +313,6 @@ pub(super) fn tool_choice_violation_error<'a>(
     content: impl FnOnce() -> Vec<GenerateContent>,
 ) -> Option<AiMuxError> {
     use aimux_provider::tool::LanguageModelV4ToolChoice as Choice;
-    // An interrupted stream has no completion signal; it cannot satisfy a
-    // tool choice and must not be reported as a violation either.
     if finish_reason == aimux_provider::types::FinishReasonUnified::Interrupted {
         return None;
     }

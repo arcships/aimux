@@ -98,8 +98,6 @@ mod create_auth_token_generator {
     #[tokio::test]
     #[serial]
     async fn should_generate_a_valid_auth_token() {
-        // `createAuthTokenGenerator()` with no options: the application
-        // default credentials, here from GOOGLE_APPLICATION_CREDENTIALS.
         let keys = KeyDirectory::new("valid-token");
         let path = keys.key_file("adc.json", "adc@test.iam.gserviceaccount.com");
         let _credentials = EnvVar::set(
@@ -117,9 +115,6 @@ mod create_auth_token_generator {
     /// upstream: @ai-sdk/google-vertex src/google-vertex-auth-google-auth-library.test.ts › createAuthTokenGenerator › should return null if no token is received
     #[tokio::test]
     async fn should_return_null_if_no_token_is_received() {
-        // The client answers `{ token: null }`. aimux's generator returns the
-        // token text that goes into `Authorization: Bearer <token>`, where a
-        // null token is the text `null`, as in upstream's template string.
         let fetch = MockFetch::new(vec![]);
         let generate_auth_token = generator(
             GoogleAuthOptions {
@@ -131,7 +126,7 @@ mod create_auth_token_generator {
 
         let token = generate_auth_token.access_token().await.unwrap();
 
-        assert_eq!(token, "null");
+        assert_eq!(token, "null", "Bearer tokens use JS null coercion");
     }
 
     /// upstream: @ai-sdk/google-vertex src/google-vertex-auth-google-auth-library.test.ts › createAuthTokenGenerator › should create a new auth instance with provided options
@@ -146,8 +141,6 @@ mod create_auth_token_generator {
             .await
             .unwrap();
 
-        // `{ scopes: [cloud-platform], keyFile: 'test-key.json' }`: the
-        // credentials of the key file, with the Cloud Platform scope.
         let claims = assertion_claims(&fetch.seen()[0]);
         assert_eq!(claims["iss"], "test-key@test.iam.gserviceaccount.com");
         assert_eq!(claims["scope"], CLOUD_SCOPE);
@@ -164,8 +157,6 @@ mod create_auth_token_generator {
         generate_auth_token.access_token().await.unwrap();
         generate_auth_token.access_token().await.unwrap();
 
-        // One auth instance: its client is set up (and its token fetched)
-        // once.
         assert_eq!(fetch.seen().len(), 1);
     }
 

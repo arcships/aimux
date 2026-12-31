@@ -35,9 +35,8 @@ fn result_serialization(error: serde_json::Error) -> OpsError {
     OpsError::Binding(crate::envelope::BindingError::result_serialization(&error))
 }
 
+/// Unary results, including attachment and export data, have no stream frame size limit.
 pub(crate) fn serialize_result(value: impl serde::Serialize) -> Result<String, OpsError> {
-    // Unary results can carry attachments and exports. The frame limit is
-    // enforced by the bounded writer at the streaming boundary.
     serde_json::to_string(&value).map_err(result_serialization)
 }
 

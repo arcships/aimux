@@ -158,7 +158,6 @@ enum ConsumerState {
 
 struct Terminal {
     summary: TerminalSummary,
-    // Taken exactly once by next; the independently cloned summary survives.
     error: Option<OpsError>,
 }
 
@@ -258,6 +257,7 @@ pub struct Operation {
 
 impl Operation {
     /// Check streaming capability before accepting; connection failures are terminal results.
+    /// Dropping the pending start future cancels the operation.
     ///
     /// # Errors
     /// Returns invalid limits/runtime state or unsupported streaming capability.
@@ -310,7 +310,6 @@ impl Operation {
                 );
             }
         });
-        // Hold the operation during admission so cancellation of start also drops/cancels it.
         let operation = Arc::new(Self {
             shared,
             task: Mutex::new(Some(task)),
@@ -551,6 +550,8 @@ impl Operation {
     }
 
     /// Cancel and join outside all operation locks, with a five-second cleanup cap.
+    /// Once scheduled, cleanup continues if the caller drops this future. Cancellation during
+    /// runtime shutdown does not count as a cleanup failure.
     pub async fn terminate(&self) {
         self.cancel();
         self.input_done();
@@ -560,8 +561,6 @@ impl Operation {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take();
         if let Some(task) = task {
-            // A completed driver needs no cleanup runtime or timer. Runtime
-            // shutdown also completes it by cancellation.
             if task.is_finished() {
                 if let Err(error) = task.await
                     && !error.is_cancelled()
@@ -572,11 +571,9 @@ impl Operation {
                 return;
             }
             let shared = self.shared.clone();
-            // The cleanup task keeps running even if this caller stops awaiting terminate.
             let cleanup = self
                 .runtime
                 .spawn(async move { join_driver(&shared, task).await });
-            // Shutdown can race with spawn; it already disposes the driver.
             if let Err(error) = cleanup.await
                 && !error.is_cancelled()
             {
@@ -621,7 +618,6 @@ impl Drop for Admission<'_> {
                 if !state.completed_admissions.remove(&sequence) {
                     break;
                 }
-                // Every admitted sequence has already passed checked_add in push.
                 state.send_sequence = sequence.saturating_add(1);
             }
         }
@@ -655,6 +651,7 @@ impl Stream for AudioStream {
     }
 }
 
+/// Publishes external cancellation before dropping the provider future.
 async fn run_driver(
     shared: Arc<Shared>,
     model: Arc<dyn TranscriptionModel>,
@@ -695,7 +692,6 @@ async fn run_driver(
             Some(signal) => signal.cancelled().await,
             None => std::future::pending::<()>().await,
         }
-        // Store cancellation before select drops a potentially slow provider future.
         shared.cancel();
     };
     let forward = async {

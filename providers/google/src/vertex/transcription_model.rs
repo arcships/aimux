@@ -26,8 +26,6 @@ use aimux_provider_utils::is_valid_hostname_part;
 
 use super::provider_base::ProjectLocationSource;
 
-// ── Provider options ────────────────────────────────────────────────────────
-
 /// `googleVertexTranscriptionProviderOptionsSchema`
 /// (google-vertex-transcription-model-options.ts). Every key is
 /// `.optional()`: absent is `None`, `null` fails.
@@ -47,8 +45,6 @@ struct VertexTranscriptionOptions {
     #[serde(default, deserialize_with = "aimux_provider_utils::optional_field")]
     region: Option<String>,
 }
-
-// ── Response schema ─────────────────────────────────────────────────────────
 
 #[derive(Debug, Deserialize)]
 struct GoogleVertexWord {
@@ -90,8 +86,6 @@ struct GoogleVertexResponse {
     metadata: Option<GoogleVertexMetadata>,
 }
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
-
 /// Parse a Speech-to-Text duration string like `"1.200s"` into seconds.
 fn parse_duration_seconds(value: &Option<String>) -> Option<f64> {
     value
@@ -116,8 +110,6 @@ fn convert_bcp47_to_iso6391(value: &Option<String>) -> Option<String> {
         })
         .filter(|s| s.len() == 2 && s.bytes().all(|b| b.is_ascii_alphabetic()))
 }
-
-// ── Model ───────────────────────────────────────────────────────────────────
 
 pub struct VertexTranscriptionModel {
     model_id: String,
@@ -172,7 +164,7 @@ impl TranscriptionModel for VertexTranscriptionModel {
     ) -> Result<TranscriptionResult, AiMuxError> {
         let warnings: Vec<Warning> = Vec::new();
 
-        // google-vertex-transcription-model.ts:101-111
+        // @ai-sdk/google-vertex@5.0.100 src/google-vertex-transcription-model.ts:101-111
         let vertex_options: VertexTranscriptionOptions = Namespace::Vertex
             .parse(options.provider_options.as_ref())?
             .unwrap_or_default();
@@ -187,7 +179,7 @@ impl TranscriptionModel for VertexTranscriptionModel {
         let enable_automatic_punctuation =
             vertex_options.enable_automatic_punctuation.unwrap_or(true);
 
-        // google-vertex-transcription-model.ts:113-120
+        // @ai-sdk/google-vertex@5.0.100 src/google-vertex-transcription-model.ts:113-120
         if !is_valid_hostname_part(&region) {
             return Err(AiMuxError::invalid_argument(
                 "Invalid Google Cloud Speech-to-Text region. Expected a single DNS label (letters, digits, and hyphens).",
@@ -212,9 +204,7 @@ impl TranscriptionModel for VertexTranscriptionModel {
         let exchange = self.config.exchange(options.headers.as_ref()).await?;
         let url = self.endpoint(exchange.base_url(), &target.project, &region);
 
-        // The recognizer lives on the Speech-to-Text host, not on the Vertex
-        // host the endpoint resolves to; it is the host these credentials
-        // are meant for.
+        // Speech-to-Text v2 authenticates on its own regional host.
         let mut request = exchange.request(url.clone(), options);
         request.credentialed_origin = Some(url);
         let resp = aimux_provider_utils::post_json_to_api(
@@ -232,7 +222,6 @@ impl TranscriptionModel for VertexTranscriptionModel {
 
         let results = parsed.results.unwrap_or_default();
 
-        // Concatenate transcript from all results.
         let text: String = results
             .iter()
             .map(|r| {
@@ -247,7 +236,6 @@ impl TranscriptionModel for VertexTranscriptionModel {
             .trim()
             .to_string();
 
-        // Collect word-level segments from all results.
         let segments: Vec<TranscriptionSegment> = results
             .iter()
             .flat_map(|r| {

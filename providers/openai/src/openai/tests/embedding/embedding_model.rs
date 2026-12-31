@@ -56,9 +56,6 @@ fn provider_options(value: Value) -> SharedProviderOptions {
     serde_json::from_value(value).unwrap()
 }
 
-// model limits › should expose the aggregate token limit: not ported
-// (sub-feature: `EmbeddingModel` has no max-input-bytes-per-call limit).
-
 mod do_embed {
     use super::*;
 
@@ -201,16 +198,7 @@ mod do_embed {
     }
 }
 
-// ── Older ports (previously `tests/openai_embedding_test.rs`) ──
-//
-// Rust translations of the AI SDK OpenAI embedding model tests.
-//
-// Source: `reference/ai/packages/openai/src/embedding/openai-embedding-model.test.ts`
-// (164 lines, 7 cases).
-//
-// Each test uses `wiremock` to spin up a mock HTTP server, configures a JSON
-// response, creates an `OpenAIEmbeddingModel` pointing at the mock, calls
-// `do_embed`, and asserts on the result.
+// @ai-sdk/openai@4.0.83 src/embedding/openai-embedding-model.test.ts
 
 mod older_embedding {
     use std::collections::HashMap;
@@ -222,8 +210,6 @@ mod older_embedding {
     use crate::openai::{OpenAIProviderSettings, create_openai};
     use aimux_provider::embedding_model::EmbeddingCallOptions;
     use aimux_provider::provider::Provider;
-
-    // ── helpers ─────────────────────────────────────────────────────────────────
 
     const TEST_VALUES: &[&str] = &["sunny day at the beach", "rainy day in the city"];
 
@@ -269,10 +255,6 @@ mod older_embedding {
             timeout: None,
         }
     }
-
-    // ════════════════════════════════════════════════════════════════════════════
-    // doEmbed
-    // ════════════════════════════════════════════════════════════════════════════
 
     mod do_embed {
         use super::*;
@@ -454,7 +436,6 @@ mod older_embedding {
             json!(["sunny day at the beach", "rainy day in the city"])
         );
         assert_eq!(body["encoding_format"], "float");
-        // dimensions and user should be absent when not provided
         assert!(body.get("dimensions").is_none());
         assert!(body.get("user").is_none());
     }
