@@ -629,6 +629,7 @@ fn build_native_provider(
         }
         "hume" => named_resolvable!(hume, create_hume, HumeProviderSettings),
         "jina_ai" => named_resolvable!(jina_ai, create_jina_ai, JinaAiProviderSettings),
+        "keenable" => named_resolvable!(keenable, create_keenable, KeenableProviderSettings),
         "klingai" => named_resolvable!(klingai, create_klingai, KlingAIProviderSettings),
         "linkup" => named_resolvable!(linkup, create_linkup, LinkupProviderSettings),
         "lmnt" => named_resolvable!(lmnt, create_lmnt, LMNTProviderSettings),

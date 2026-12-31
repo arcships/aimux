@@ -438,6 +438,7 @@ These providers are **not** name-addressable: `provider("anthropic", ...)` fails
 | `exa_ai` | `ExaAiProvider` / `ExaAiProviderSettings` / `create_exa_ai` |
 | `firecrawl` | `FirecrawlProvider` / `FirecrawlProviderSettings` / `create_firecrawl` |
 | `google_pse` | `GooglePseProvider` / `GooglePseProviderSettings` / `create_google_pse` |
+| `keenable` | `KeenableProvider` / `KeenableProviderSettings` / `create_keenable` |
 | `linkup` | `LinkupProvider` / `LinkupProviderSettings` / `create_linkup` |
 | `searxng` | `SearxngProvider` / `SearxngProviderSettings` / `create_searxng` |
 | `serper` | `SerperProvider` / `SerperProviderSettings` / `create_serper` |
