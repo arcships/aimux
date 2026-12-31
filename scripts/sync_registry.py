@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sync, diff, and offline-check `aimux-providers/src/provider_registry.json` (RFC-0033).
+"""Sync, diff, and offline-check `aimux-provider-utils/src/catalog/provider_registry.json` (RFC-0033).
 
 Usage examples:
     python3 scripts/sync_registry.py --report --source models-dev --snapshot registry/models_dev_snapshot.json --output report.json
@@ -26,20 +26,20 @@ import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import registry_sanitize as rs  # noqa: E402
+import registry_sanitize as rs
+from provider_paths import (
+    ALIASES as DEFAULT_ALIASES,
+    DESCRIPTORS as DEFAULT_PACKAGES_RS,
+    RECONCILE as DEFAULT_RECONCILE,
+    REGISTRY as DEFAULT_REGISTRY,
+    ROOT,
+)
 
 SCHEMA_VERSION = 1
 ADAPTER_VERSION = "1"
 DEFAULT_MODELS_DEV_URL = "https://models.dev/api.json"
 DEFAULT_TIMEOUT_SECS = 60
 DEFAULT_MAX_FETCH_BYTES = 32 * 1024 * 1024
-
-ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_REGISTRY = ROOT / "aimux-providers" / "src" / "provider_registry.json"
-DEFAULT_ALIASES = ROOT / "aimux-providers" / "src" / "provider_aliases.json"
-DEFAULT_RECONCILE = ROOT / "registry" / "reconcile.json"
-DEFAULT_PACKAGES_RS = ROOT / "aimux-providers" / "src" / "default_providers.rs"
 
 _IDENTIFIER_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -90,10 +90,14 @@ def load_native_packages(packages_rs: Path) -> set[str]:
         src = packages_rs.read_text(encoding="utf-8")
     except OSError as exc:
         raise RegistryInputError(f"packages source: failed to read: {exc}") from exc
-    match = re.search(r"const\s+PACKAGES\s*:\s*\[&str;\s*\d+\]\s*=\s*\[(.*?)\];", src, re.S)
+    match = re.search(r"const\s+NATIVE_SPECS\s*:\s*&\[NativeSpec\]\s*=\s*&\[(.*?)\];", src, re.S)
     if not match:
-        raise RegistryInputError(f"{packages_rs}: missing PACKAGES list")
-    return set(re.findall(r'"([^"]+)"', match.group(1)))
+        raise RegistryInputError(f"{packages_rs}: missing NATIVE_SPECS list")
+    specs = match.group(1)
+    names = set(re.findall(r'NativeSpec\s*\{\s*id:\s*"([^"]+)"', specs))
+    if not names or len(names) != len(re.findall(r"\bNativeSpec\s*\{", specs)):
+        raise RegistryInputError(f"{packages_rs}: missing or duplicate native package id")
+    return names
 
 
 def _validate_registry_row(idx: int, row: object, seen_names: set[str]) -> tuple[dict, str]:
@@ -226,7 +230,7 @@ def _validate_registry_row(idx: int, row: object, seen_names: set[str]) -> tuple
 
     entry = {
         "id": name,
-        "source_ref": f"aimux-providers/src/provider_registry.json#{name}",
+        "source_ref": f"{DEFAULT_REGISTRY.relative_to(ROOT).as_posix()}#{name}",
         "auth": auth,
         "key_mode": key_mode,
         "key_env_names": sorted(set(key_env_names)),

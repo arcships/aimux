@@ -1,0 +1,95 @@
+[package]
+name = "aimux-audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Speech and transcription providers for aimux"
+exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"]
+
+[dependencies]
+aimux-provider = { workspace = true }
+aimux-provider-utils = { workspace = true }
+async-stream = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+url = { workspace = true }
+
+[features]
+default = ["speech", "transcription", "realtime"]
+aws-polly = []
+elevenlabs = ["elevenlabs-speech", "elevenlabs-transcription"]
+elevenlabs-speech = []
+elevenlabs-transcription = []
+deepgram = []
+cartesia = ["cartesia-speech", "cartesia-transcription"]
+cartesia-speech = []
+cartesia-transcription = []
+assemblyai = []
+revai = []
+hume = []
+gladia = []
+lmnt = []
+speech = ["aws-polly", "hume", "lmnt", "elevenlabs-speech", "cartesia-speech"]
+transcription = ["deepgram", "assemblyai", "revai", "gladia", "elevenlabs-transcription", "cartesia-transcription"]
+realtime = ["aimux-provider-utils/ws"]
+
+[dev-dependencies]
+aimux-provider-utils = { workspace = true, features = ["test-support"] }
+tokio-tungstenite = { workspace = true }
+wiremock = { workspace = true }
+
+[[test]]
+name = "assemblyai_transcription_test"
+required-features = ["assemblyai"]
+
+[[test]]
+name = "aws_polly_test"
+required-features = ["aws-polly"]
+
+[[test]]
+name = "cartesia_speech_test"
+required-features = ["cartesia-speech"]
+
+[[test]]
+name = "cartesia_transcription_test"
+required-features = ["cartesia-transcription"]
+
+[[test]]
+name = "deepgram_transcription_test"
+required-features = ["deepgram"]
+
+[[test]]
+name = "elevenlabs_realtime_stream_test"
+required-features = ["elevenlabs-transcription", "realtime"]
+
+[[test]]
+name = "elevenlabs_speech_test"
+required-features = ["elevenlabs-speech"]
+
+[[test]]
+name = "elevenlabs_transcription_test"
+required-features = ["elevenlabs-transcription"]
+
+[[test]]
+name = "gladia_transcription_test"
+required-features = ["gladia"]
+
+[[test]]
+name = "hume_speech_test"
+required-features = ["hume"]
+
+[[test]]
+name = "lmnt_speech_test"
+required-features = ["lmnt"]
+
+[[test]]
+name = "revai_transcription_test"
+required-features = ["revai"]
+
+[lints]
+workspace = true

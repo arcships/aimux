@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify crate layering and dependency-edge invariants (RFC-0044 §8, RFC-0051 §9.1).
+"""Verify crate dependencies (RFC-0044 §8, RFC-0051 §9.1, RFC-0052 §7.2).
 
 Checks:
   1. `aimux-provider` has zero internal dependencies (normal, dev, or build).
@@ -11,12 +11,10 @@ Checks:
   7. `aimux-core` direct and transitive deps (normal/dev/build) exclude `aimux-devtools`.
   8. `aimux-devtools` internal deps (direct & transitive, normal/dev/build) are
      restricted to `aimux-provider`, `aimux-provider-utils`, and `aimux-core`.
-  9. `aimux-providers` internal deps (direct & transitive, normal/dev/build) are
-     restricted to `aimux-provider` and `aimux-provider-utils` (excluding `aimux-core`
-     and `aimux-devtools`).
- 10. All 4 core library crates (`aimux-provider`, `aimux-provider-utils`, `aimux-core`,
-     `aimux-providers`) exclude `tracing-subscriber` across all dep kinds.
- 11. L1 no-reexport covers `aimux-core/src`, `aimux-devtools/src`, and `aimux-providers/src`.
+  9. Implementations use provider and provider-utils. Vertex also has two optional protocol dependencies.
+     aimux-providers enables each implementation via an optional dependency without defaults.
+ 10. Core libraries and provider implementations exclude tracing-subscriber for all dep kinds.
+ 11. L1 no-reexport includes every provider crate.
  Plus C5b (devtools globals / `TraceLayer` / `wrap_model`).
 """
 
@@ -31,21 +29,70 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+from provider_paths import ROOT, provider_crates
 
 FORBIDDEN_TOKIO_FEATURES = frozenset(
     {"net", "io-util", "io-std", "process", "signal", "fs", "full", "rt-multi-thread"}
 )
 ALLOWED_PROVIDER_UTILS_INTERNAL_DEPS = frozenset({"aimux-provider"})
 ALLOWED_DEVTOOLS_INTERNAL_DEPS = frozenset({"aimux-provider", "aimux-provider-utils", "aimux-core"})
-ALLOWED_PROVIDERS_INTERNAL_DEPS = frozenset({"aimux-provider", "aimux-provider-utils"})
+PROVIDER_BASE_DEPS = frozenset({"aimux-provider", "aimux-provider-utils"})
+VERTEX_PROTOCOLS = frozenset({"aimux-anthropic", "aimux-openai-compatible"})
 CORE_LIBRARY_CRATES = ("aimux-provider", "aimux-provider-utils", "aimux-core", "aimux-providers")
 PUB_USE_STMT_RE = re.compile(r"\bpub\s+use\s+([^;]+);")
+PROVIDER_REEXPORTS = ("aimux_provider", "aimux_provider_utils", "aimux_core", "aimux_devtools")
 L1_FORBIDDEN_REEXPORTS = (
     ("aimux-core", ("aimux_provider", "aimux_provider_utils", "aimux_devtools")),
     ("aimux-devtools", ("aimux_provider", "aimux_provider_utils", "aimux_core")),
-    ("aimux-providers", ("aimux_provider", "aimux_provider_utils", "aimux_core", "aimux_devtools")),
+    ("aimux-providers", PROVIDER_REEXPORTS),
 )
+
+# Public paths retained when provider support and catalog data moved to utils.
+TRANSFORM_REQUEST_BODY = "provider_support::shared::TransformRequestBody"
+PRESET_EXPORTS = {
+    f"catalog::preset::{name}" for name in (
+        "AuthMode", "DeriveSpec", "MediaOverlayKind", "ParamSpec", "PresetDescriptor",
+        "PresetEntry", "PresetSettings", "PresetUsageProfile", "entries", "lookup", "names",
+    )
+}
+PROVIDER_UTILS_EXPORTS = {
+    "aimux-providers/src/lib.rs": {
+        "impl_modality_provider", "impl_single_modality_provider", "test_support",
+        "provider_support::decision::DecisionProbabilitySource",
+        *PRESET_EXPORTS,
+        "catalog::exchange_policy::exchange_policy", "catalog::exchange_policy::offline_provider_name",
+    },
+    "providers/openai-compatible/src/preset/mod.rs": PRESET_EXPORTS,
+    "providers/anthropic/src/anthropic/mod.rs": {"provider_support::anthropic_tools::sanitize_json_schema"},
+    "providers/media/src/minimax/mod.rs": {"catalog::endpoints::minimax::MINIMAX_CN_BASE_URL"},
+    "providers/openai/src/codex/mod.rs": {
+        TRANSFORM_REQUEST_BODY,
+        "catalog::endpoints::codex::CODEX_API_BASE_URL",
+        "catalog::endpoints::codex::CODEX_API_KEY_ENV_VAR",
+        "catalog::endpoints::codex::CODEX_OAUTH_TOKEN_URL",
+        "catalog::endpoints::codex::CODEX_SUBSCRIPTION_BASE_URL",
+    },
+    "providers/anthropic/src/anthropic_aws/mod.rs": {TRANSFORM_REQUEST_BODY},
+    "providers/huggingface/src/huggingface/mod.rs": {TRANSFORM_REQUEST_BODY},
+    "providers/openai/src/openai/config.rs": {TRANSFORM_REQUEST_BODY},
+    "providers/openai-compatible/src/openai_compatible/mod.rs": {TRANSFORM_REQUEST_BODY},
+    "providers/search/src/voyage/mod.rs": {TRANSFORM_REQUEST_BODY},
+}
+
+
+def _provider_utils_export(path: str, statement: str) -> bool:
+    allowed = PROVIDER_UTILS_EXPORTS.get(path)
+    if not allowed or not statement.startswith("aimux_provider_utils::"):
+        return False
+    target = statement.removeprefix("aimux_provider_utils::").strip()
+    prefix, group, names = target.partition("{")
+    if not group:
+        return target in allowed
+    if not names.endswith("}"):
+        return False
+    items = names[:-1].strip().removesuffix(",").split(",")
+    return all(prefix + name.strip() in allowed for name in items)
+
 
 DEVTOOLS_GLOBAL_RE = re.compile(
     r"\b(RECORDER|SESSION_STORE|SESSION_INFERER|INFER_ENV_CHECKED|AIMUX_SESSION_INFER)\b"
@@ -146,15 +193,27 @@ def _check_internal_dep_allowlist(
     workspace_names: set[str],
     pkg_by_id: dict[str, dict[str, Any]],
     node_by_id: dict[str, dict[str, Any]],
+    *,
+    optional: frozenset[str] = frozenset(),
 ) -> list[str]:
     if crate_name not in workspace_by_name:
         return [f"workspace member `{crate_name}` not found in cargo metadata"]
     crate_id = workspace_by_name[crate_name]
     errors: list[str] = []
-    for dep in pkg_by_id[crate_id].get("dependencies", []):
+    allowed = allowed | optional
+    dependencies = pkg_by_id[crate_id]["dependencies"]
+    for missing in sorted(optional - {dep["name"] for dep in dependencies}):
+        errors.append(f"{crate_name} must declare an optional dependency on {missing}")
+    for dep in dependencies:
         dep_name, kind = dep["name"], dep.get("kind") or "normal"
-        if dep_name == crate_name and kind == "dev":
+        if dep_name == crate_name == "aimux-providers" and kind == "dev":
             continue
+        if dep_name in optional and (
+            not dep["optional"] or dep["uses_default_features"] or "default" in dep["features"] or kind != "normal"
+        ):
+            errors.append(
+                f"{crate_name} dependency on {dep_name} must be optional, normal and disable default features"
+            )
         if _is_internal_crate(dep_name, workspace_names) and dep_name not in allowed:
             errors.append(f"{crate_name} must not depend on internal crate `{dep_name}` ({kind} dependency)")
     for pid in sorted(_transitive_closure(crate_id, node_by_id, include_dev=True)):
@@ -216,6 +275,10 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
         )
     )
 
+    utils_id = workspace_by_name.get("aimux-provider-utils")
+    if utils_id and any(dep["name"] == "regex" for dep in pkg_by_id[utils_id]["dependencies"]):
+        errors.append("aimux-provider-utils must not directly depend on `regex`")
+
     # 5 & 7. aimux-core: no direct aimux-providers/reqwest, no non-dev tokio/net, no aimux-devtools.
     if "aimux-core" not in workspace_by_name:
         errors.append("workspace member `aimux-core` not found in cargo metadata")
@@ -244,21 +307,20 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
         )
     )
 
-    # 9. aimux-providers: internal deps restricted to ALLOWED_PROVIDERS_INTERNAL_DEPS
-    #    across normal, dev, and build dependencies and their transitive closures.
-    errors.extend(
-        _check_internal_dep_allowlist(
-            "aimux-providers",
-            ALLOWED_PROVIDERS_INTERNAL_DEPS,
-            workspace_by_name,
-            workspace_names,
-            pkg_by_id,
-            node_by_id,
+    # 9. Include dev/build and transitive edges, including implementation tests.
+    root = metadata.get("workspace_root")
+    implementations = frozenset(provider_crates(Path(root))) if root else frozenset()
+    optional_protocols = {"aimux-providers": implementations, "aimux-google": VERTEX_PROTOCOLS}
+    for name in ("aimux-providers", *sorted(implementations)):
+        errors.extend(
+            _check_internal_dep_allowlist(
+                name, PROVIDER_BASE_DEPS, workspace_by_name, workspace_names, pkg_by_id, node_by_id,
+                optional=optional_protocols.get(name, frozenset()),
+            )
         )
-    )
 
-    # 10. All 4 core library crates exclude `tracing-subscriber` across all dep kinds.
-    for crate_name in CORE_LIBRARY_CRATES:
+    # 10. Exclude tracing-subscriber across all dependency kinds.
+    for crate_name in (*CORE_LIBRARY_CRATES, *sorted(implementations)):
         crate_id = workspace_by_name.get(crate_name)
         if not crate_id:
             continue
@@ -274,9 +336,13 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
 
 
 def check_no_core_reexports(repo_root: Path) -> list[str]:
-    """Rule 6 + Rule 11: L1 no-reexport across aimux-core, aimux-devtools, aimux-providers."""
+    """Check public re-exports in the core, devtools and provider crates."""
     errors: list[str] = []
-    for crate_dir, forbidden_crates in L1_FORBIDDEN_REEXPORTS:
+    implementations = (
+        (path.relative_to(repo_root), PROVIDER_REEXPORTS)
+        for path in provider_crates(repo_root).values()
+    )
+    for crate_dir, forbidden_crates in (*L1_FORBIDDEN_REEXPORTS, *implementations):
         src_dir = repo_root / crate_dir / "src"
         if not src_dir.exists():
             errors.append(f"missing {src_dir}")
@@ -290,6 +356,8 @@ def check_no_core_reexports(repo_root: Path) -> list[str]:
             raw_lines = path.read_text(encoding="utf-8").splitlines()
             stripped = "\n".join(line.split("//", 1)[0] for line in raw_lines)
             for stmt in PUB_USE_STMT_RE.finditer(stripped):
+                if _provider_utils_export(rel, stmt.group(1)):
+                    continue
                 if target_re.search(stmt.group(1)):
                     lineno = stripped.count("\n", 0, stmt.start()) + 1
                     errors.append(
@@ -342,7 +410,7 @@ def check_no_devtools_globals_or_wrap_model(repo_root: Path) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo-root", type=Path, default=REPO_ROOT)
+    parser.add_argument("--repo-root", type=Path, default=ROOT)
     args = parser.parse_args(argv)
 
     metadata = load_cargo_metadata(args.repo_root)

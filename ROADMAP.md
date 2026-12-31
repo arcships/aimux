@@ -68,7 +68,7 @@ aimux 是 **provider 接入与治理的运行时**：
 | **P** | 性能回归门禁：单请求开销、流式吞吐、RSS 增长 |
 | A2–A5 | 删 `ProviderName` 枚举及各语言副本；归档 `provider-inventory/`；aimux-web 类型副本；Flutter example 桌面脚手架 |
 | E1 | 内部清理 + 文档三层重组 |
-| 工具参数类型化 | ✅ 按 RFC-0042 交付：provider 输出 `RawToolCall`（原文），core 输出解析后的 `ToolCall`；tracker 已删除，chat 流的累积器在 `aimux-providers/src/stream/`（RFC-0042 T2） |
+| 工具参数类型化 | ✅ 按 RFC-0042 交付：provider 输出 `RawToolCall`（原文），core 输出解析后的 `ToolCall`；tracker 已删除，chat 流的累积器在 `aimux-provider-utils/src/provider_support/stream/`（RFC-0042 T2） |
 | registry 维护（#271） | sync/probe 脚本 + scheduled Action；27 个 base_url 分歧 triage |
 | **B1 + C2** | 解锁项：protocol 列 + `from_resolved`；40 个 FFI 构造器转发 shim（B1 形式由 descriptor 数据源 + `create_xxx` 工厂替代，C2 shim 已取消；调整：见 [docs/aisdk-architecture-alignment.md §0.7](docs/aisdk-architecture-alignment.md#07-与-roadmap--rfc-0036-既有承诺的关系)） |
 | **ops 协议 schema** | op 表、消息与错误信封、二进制帧、版本协商——先以文档 + 测试落地（RFC-0036 §4）；后置到全链路对齐切换之后，设计由 RFC-0039 承接（调整：见 [docs/aisdk-architecture-alignment.md §0.7](docs/aisdk-architecture-alignment.md#07-与-roadmap--rfc-0036-既有承诺的关系)） |

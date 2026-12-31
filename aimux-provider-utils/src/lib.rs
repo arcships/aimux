@@ -11,6 +11,7 @@
 
 mod aisdk_pins;
 pub mod api_key;
+pub mod catalog;
 pub mod convert_image_model_file_to_data_uri;
 pub mod convert_inline_file_data_to_uint8_array;
 pub mod create_language_model_response_metadata;
@@ -37,6 +38,7 @@ pub mod is_valid_hostname_part;
 pub mod map_reasoning_to_provider;
 pub mod media_type;
 pub mod message;
+mod modality_macro;
 pub mod model_catalogue;
 pub mod multipart;
 pub mod package_descriptor;
@@ -45,6 +47,8 @@ pub mod parse_provider_options;
 pub mod passthrough;
 pub mod post_to_api;
 pub mod provider_headers;
+#[doc(hidden)]
+pub mod provider_support;
 pub mod read_response_with_size_limit;
 pub mod redaction;
 pub mod resolvable;
@@ -53,6 +57,9 @@ pub mod resolve_provider_reference;
 pub mod response_handler;
 pub mod sigv4_fetch;
 pub mod strip_file_extension;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod test_support;
 #[cfg(test)]
 mod tests;
 pub mod tool_result_to_content;
@@ -60,8 +67,6 @@ pub mod transform_stream;
 pub mod uint8_utils;
 pub mod url;
 pub mod user_agent_fetch;
-/// WebSocket client for realtime provider APIs (RFC-0028). Empty unless the
-/// `ws` feature is enabled.
 #[cfg(feature = "ws")]
 pub mod ws;
 

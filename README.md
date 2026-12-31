@@ -214,9 +214,10 @@ aimux/
 ├── aimux-provider        # V4 provider specification traits, call options, prompt/result/stream types, errors
 ├── aimux-core            # Call-layer APIs (generate_text / stream_text / embed / ...), registry, middleware, observation
 ├── aimux-devtools        # Optional recording, replay, session tracking, cache-audit trace middleware, and logging init
-├── aimux-providers       # Provider implementations — registry-backed + typed (docs/api/providers.md)
+├── providers/            # Protocol crates and the audio, media and search crates
+├── aimux-providers       # Feature-selected provider modules, configuration and by-name factories
 ├── aimux-ops             # Shared operation dispatcher, manifest and generated DTOs
-├── aimux-provider-utils  # SSE decoding, one-exchange HTTP helpers, response handlers, API-key loading, streamed tool-call tracking
+├── aimux-provider-utils  # Provider catalog, shared protocol code, HTTP transport and SSE decoding
 ├── aimux-ffi             # C ABI (opaque handles + JSON results + owned aimux_error_t *) for non-native bindings
 └── tools/                # aimux-cli (cache probe) · aimux-replay · aimux-web (console)
 ```
@@ -233,6 +234,7 @@ bindings ──┤
 
 ```bash
 cargo add aimux-provider aimux-core aimux-providers
+cargo add tokio --features macros,rt-multi-thread
 ```
 
 | Crate | Description | crates.io |
@@ -240,12 +242,54 @@ cargo add aimux-provider aimux-core aimux-providers
 | `aimux-provider` | V4 provider specification traits (`LanguageModel`, `Provider`, `StreamPart`, `AiMuxError`) | [crates.io](https://crates.io/crates/aimux-provider) |
 | `aimux-core` | Call-layer APIs (`generate_text`, `stream_text`, `ModelMessage`, registry, middleware) | [crates.io](https://crates.io/crates/aimux-core) |
 | `aimux-devtools` | Recording, replay, session tracking, cache-audit trace middleware, logging subscriber init | [crates.io](https://crates.io/crates/aimux-devtools) |
-| `aimux-providers` | Provider implementations — [registry-backed + typed](docs/api/providers.md) | [crates.io](https://crates.io/crates/aimux-providers) |
+| `aimux-providers` | [Provider modules](docs/api/providers.md), by-name creation and configuration | [crates.io](https://crates.io/crates/aimux-providers) |
 | `aimux-ops` | Shared operation dispatcher, manifest and generated DTOs | [crates.io](https://crates.io/crates/aimux-ops) |
-| `aimux-provider-utils` | SSE decoding, one-exchange HTTP helpers, typed response handlers, streamed tool-call tracking | [crates.io](https://crates.io/crates/aimux-provider-utils) |
+| `aimux-provider-utils` | Complete catalog, shared protocol code, HTTP transport and SSE decoding | [crates.io](https://crates.io/crates/aimux-provider-utils) |
 | `aimux-ffi` | C ABI for non-native bindings | [crates.io](https://crates.io/crates/aimux-ffi) |
 
-**Node.js**:
+### Choose Rust providers
+
+The [RFC-0052](rfc/0052-provider-crate-split.md) split is unreleased. These
+examples use a checkout at `../aimux` relative to your application's `Cargo.toml`.
+For operations such as `generate_text` in the [quick start](#quick-start),
+also add `aimux-core = { path = "../aimux/aimux-core" }`.
+
+For typed calls, depend directly on the protocol or domain crates you use.
+This selection compiles OpenAI, DeepSeek and Deepgram. It excludes Azure,
+Codex, realtime transcription and the other providers in `aimux-audio`.
+
+```toml
+[dependencies]
+aimux-openai = { path = "../aimux/providers/openai", default-features = false }
+aimux-deepseek = { path = "../aimux/providers/deepseek" }
+aimux-audio = { path = "../aimux/providers/audio", default-features = false, features = ["deepgram"] }
+```
+
+```rust
+let chat = aimux_openai::openai().chat("gpt-4o-mini");
+let reasoner = aimux_deepseek::deepseek().chat("deepseek-reasoner");
+let transcription = aimux_audio::deepgram::deepgram().transcription("nova-3");
+```
+
+For `create_provider` or `providers_from_config`, select the providers on
+`aimux-providers`. It also exports their typed modules.
+
+```toml
+[dependencies]
+aimux-providers = { path = "../aimux/aimux-providers", default-features = false, features = [
+    "openai", "deepseek", "deepgram", "tavily",
+] }
+```
+
+Defaults enable `full` and `realtime`. Use `full` alone for all providers
+without WebSockets. With defaults disabled and no features selected, the
+facade compiles no provider implementations. `provider_names()` lists the
+enabled factories. A known but disabled name returns
+`UnsupportedFunctionality` with the required feature, and an unknown name
+returns `NoSuchProvider`. See the [feature list](aimux-providers/Cargo.toml)
+for individual modalities, hosted variants and the `preset` registry.
+
+### Node.js
 
 ```bash
 npm install @arcships/aimux
@@ -278,6 +322,7 @@ try {
 
 ```rust
 use aimux_core::prelude::*;
+use aimux_provider::AiMuxError;
 use aimux_providers::openai::openai;
 
 #[tokio::main]
@@ -291,7 +336,7 @@ async fn main() -> Result<(), AiMuxError> {
         GenerateTextOptions::default(),
     ).await?;
 
-    println!("{}", result.text);
+    println!("{}", result.text());
     Ok(())
 }
 ```
@@ -420,8 +465,8 @@ let names = provider_names();
 // model usage is identical — it's all dyn LanguageModel
 ```
 
-Rust by-name creation covers vendor packages and all 285 presets. Each vendor
-also has `create_xxx(XxxProviderSettings {..})` and a default instance `xxx()`.
+With default features, Rust by-name creation covers native packages and all
+presets. Individual modules expose typed factories and settings.
 Bindings use `provider.create` and `provider.model` with the shared operation
 names. Runtime model listing uses `Provider::discovery()` and then
 `ProviderDiscovery::list_models()` — see
@@ -463,7 +508,8 @@ See [bindings/README.md](bindings/README.md) and the [API docs](docs/API.md).
 ## Testing
 
 ```bash
-cargo test -p aimux-providers --tests
+cargo test --workspace
+python3 scripts/check_provider_pruning.py
 ```
 
 Tests run on cassette playback — no network and no keys. See

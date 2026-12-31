@@ -13,14 +13,12 @@
 //!   the loop alone does not cover the send path).
 //! - **Backpressure is socket-level**: tungstenite's `send().await` drives
 //!   flush and pends while the socket write buffer is full.
-//! - **Proxy support (RFC-0034 §2)**: a [`TungsteniteConnector`] carries its
-//!   own `ProxyConfig`; the built-in default shares the default HTTP
-//!   transport's. `wss` uses `https_url` (or `all_url`), `ws` uses `http_url`
+//! - [`TungsteniteConnector`] accepts a
+//!   `ProxyConfig` (RFC-0034 §2). The default connector uses the proxy settings
+//!   of the default HTTP transport. `wss` uses `https_url` (or `all_url`), `ws` uses `http_url`
 //!   (or `all_url`), `no_proxy` entries are honored, and tunneled
 //!   connections are established with a manual HTTP CONNECT before the
-//!   WebSocket handshake. tokio-tungstenite has no proxy
-//!   support (and will not add it), so the tunnel is ours. SOCKS proxies are
-//!   rejected loudly rather than silently bypassed.
+//!   WebSocket handshake. SOCKS proxies return an error.
 
 use std::future::pending;
 use std::sync::Arc;

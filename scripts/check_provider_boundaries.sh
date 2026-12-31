@@ -24,7 +24,7 @@
 #      spelled once, in each package's `options.rs` or `NAMESPACE` constant.
 #
 #   9. No provider code calls the operation-level retry: `prepare_retries` and
-#      `aimux_core::retry` are not used anywhere in aimux-providers/src (the
+#      `aimux_core::retry` are not used anywhere in provider sources (the
 #      exception list is empty). A provider's own stages (poll, download) are
 #      bounded by package constants through `shared::poll`; the call-level
 #      retry belongs to Core.
@@ -32,11 +32,8 @@
 #      image, video, reranking) keep no builder-era config state, and their
 #      providerOptions namespace keys are spelled once, in each package's
 #      `options.rs` or `NAMESPACE` constant.
-#  11. Vendor packages never reach into another vendor package except through
-#      the four upstream internal surfaces (`openai::internal`,
-#      `anthropic::internal`, `google::internal`,
-#      `openai_compatible::internal`), only from the packages that wrap them,
-#      and never through crate-root vendor re-exports.
+#  11. Check dependencies on other vendors against the protocol APIs used
+#      by the hosted providers.
 #
 #  12. Workspace crate dependency edges (RFC-0044 §8): `aimux-provider` has
 #      zero `aimux-*` dependencies, no `reqwest`, and no `tokio` network
@@ -50,6 +47,17 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 status=0
+support=aimux-provider-utils/src/provider_support
+catalog=aimux-provider-utils/src/catalog
+provider_sources=(aimux-providers/src providers/*/src "$support")
+provider_tests=(aimux-providers/tests providers/*/tests)
+
+vendor_paths() {
+    local array="$1" paths
+    shift
+    paths="$(python3 scripts/provider_paths.py "$@")"
+    read -r -a "$array" <<< "$paths"
+}
 
 # violation <rule> <grep output>: print and remember a failure when the grep
 # output is non-empty.
@@ -72,24 +80,26 @@ require_paths() {
     done
 }
 
-# ── Rule 1: no call-level reads inside aimux-providers/src ───────────────────
+# ── Rule 1: no call-level reads inside provider sources ───────────────────
 #
 # Allowed: lines that build `HttpRequest::new(`.
 # WebSocket realtime sessions are the one transport that the provider itself
 # opens, so they carry `options.timeout` into `WebSocketRequest` (no core
 # operation owns that timeout); the two sites are listed explicitly.
+paths="$(python3 scripts/provider_paths.py elevenlabs openai openai_compatible anthropic anthropic_aws google vertex)"
+read -r elevenlabs openai compatible anthropic anthropic_aws google vertex <<< "$paths"
 require_paths \
-    aimux-providers/src \
-    aimux-providers/src/elevenlabs/transcription_model.rs \
-    aimux-providers/src/openai/transcription/transcription_model.rs
+    "${provider_sources[@]}" \
+    "$elevenlabs/transcription_model.rs" \
+    "$openai/transcription/transcription_model.rs"
 rule1_pattern='options\.(max_retries|timeout|session_id|call_id)\b'
 rule1_hits="$(
-    { grep -rnE "$rule1_pattern" aimux-providers/src --include='*.rs' || true; } |
+    { grep -rnE "$rule1_pattern" "${provider_sources[@]}" --include='*.rs' || true; } |
         grep -v 'HttpRequest::new(' |
-        grep -vE '^aimux-providers/src/(elevenlabs/transcription_model\.rs|openai/transcription/transcription_model\.rs):[0-9]+: *timeout: options\.timeout,$' ||
+        grep -vE "^($elevenlabs/transcription_model\\.rs|$openai/transcription/transcription_model\\.rs):[0-9]+: *timeout: options\\.timeout,$" ||
         true
 )"
-violation 'aimux-providers/src reads options.max_retries / timeout / session_id / call_id' "$rule1_hits"
+violation 'provider code reads options.max_retries / timeout / session_id / call_id' "$rule1_hits"
 
 # ── Rule 2: removed names stay removed (whole repository) ────────────────────
 #
@@ -132,12 +142,12 @@ violation 'shared_client() used outside aimux-provider-utils/src/fetch.rs' "$sha
 # the credential is loaded in the request headers, the URL comes from the
 # config's `url` closure and provider-level body rewrites are
 # `transform_request_body`.
-require_paths aimux-providers/src/openai
+require_paths "$openai"
 rule3_hits="$(
     grep -rnE 'config\.api_key\b|config\.base_url\b|body_overrides|api_key_source|from_env' \
-        aimux-providers/src/openai --include='*.rs' || true
+        "$openai" --include='*.rs' || true
 )"
-violation 'aimux-providers/src/openai reads builder-era OpenAIConfig state' "$rule3_hits"
+violation "$openai reads builder-era OpenAIConfig state" "$rule3_hits"
 
 # ── Rule 4: no provider-name comparisons in the shared protocol packages ─────
 #
@@ -148,72 +158,58 @@ violation 'aimux-providers/src/openai reads builder-era OpenAIConfig state' "$ru
 # rewrite removed. The names checked are every registry row plus the native
 # packages; comparisons against media types, tool names and wire tags are fine.
 # (Unit tests live next to the code and compare no provider names.)
-require_paths \
-    aimux-providers/src/provider_registry.json \
-    aimux-providers/src/openai \
-    aimux-providers/src/openai_compatible \
-    aimux-providers/src/anthropic \
-    aimux-providers/src/google \
-    aimux-providers/src/bedrock \
-    aimux-providers/src/cohere
+vendor_paths protocol_family openai openai_compatible anthropic google bedrock cohere
+require_paths "$catalog/provider_registry.json" "$catalog/descriptors.rs" "${protocol_family[@]}"
 rule4_names="$(
     python3 - <<'PY'
 import json
+import sys
 
-with open("aimux-providers/src/provider_registry.json", encoding="utf-8") as f:
+sys.path.insert(0, "scripts")
+from sync_registry import DEFAULT_PACKAGES_RS, DEFAULT_REGISTRY, load_native_packages
+
+with DEFAULT_REGISTRY.open(encoding="utf-8") as f:
     names = {row["name"] for row in json.load(f)}
-names |= {
-    "openai", "anthropic", "google", "vertex", "bedrock", "cohere", "mistral", "xai",
-    "azure", "groq", "deepseek", "codex", "huggingface", "openai_compatible",
-}
+names |= load_native_packages(DEFAULT_PACKAGES_RS)
+names |= {"vertex", "bedrock", "openai_compatible", "open_responses"}
 print("|".join(sorted(names, key=lambda n: (-len(n), n))))
 PY
 )"
 rule4_hits="$(
     grep -rnE "(==|!=)[[:space:]]*\"($rule4_names)\"" \
-        aimux-providers/src/openai aimux-providers/src/openai_compatible \
-        aimux-providers/src/anthropic aimux-providers/src/google \
-        aimux-providers/src/bedrock aimux-providers/src/cohere --include='*.rs' || true
+        "${protocol_family[@]}" "$support" --include='*.rs' || true
 )"
-violation 'provider-name comparison in a shared protocol package (aimux-providers/src/{openai,openai_compatible,anthropic,google,bedrock,cohere})' "$rule4_hits"
+violation 'provider-name comparison in a shared protocol package' "$rule4_hits"
 
 # `"groq"` / `"deepseek"` literals belong to their own packages and the registry.
-# Two vendor test files may name them: the OpenAI evaluation test checks that
-# another preset has no decision model, and the openai-compatible fixtures were
-# recorded with a provider named `groq`.
-require_paths \
-    aimux-providers/src/openai/tests/evaluation.rs \
-    aimux-providers/src/openai_compatible/tests/provider.rs
+# The compatible provider tests use recordings made with the name `groq`.
+require_paths "$compatible/tests/provider.rs"
 rule4b_hits="$(
-    { grep -rnE '"(groq|deepseek)"' \
-        aimux-providers/src/openai aimux-providers/src/openai_compatible --include='*.rs' || true; } |
-        grep -vE '^aimux-providers/src/(openai/tests/evaluation|openai_compatible/tests/provider)\.rs:' ||
-        true
+    { grep -rnE '"(groq|deepseek)"' "$openai" "$compatible" --include='*.rs' || true; } |
+        grep -vE "^$compatible/tests/provider\.rs:" || true
 )"
 violation 'groq / deepseek literal in the shared OpenAI or compatible package' "$rule4b_hits"
 
-# `shared/` and `openai_compatible/` never reach into a vendor package: a
-# vendor's endpoint, base URL, headers or usage accounting is its own data
-# behind a trait or hook of the shared layer. Their code (doc links aside)
-# names only the shared layers (including `stream`) and the decision layer
-# (`decision`); the in-crate tests also name
-# `test_support`.
-require_paths aimux-providers/src/shared aimux-providers/src/openai_compatible
+# Shared code and the compatible protocol must be independent of vendor implementations.
+require_paths aimux-providers/src/shared/media_overlay.rs "$compatible" \
+    "$support/shared/factory.rs" "$support/anthropic_tools/sanitize_json_schema.rs" \
+    "$support/stream/mod.rs" "$support/decision/mod.rs"
 rule4c_hits="$(
     grep -rnE 'crate::[a-z_]+' aimux-providers/src/shared \
-        aimux-providers/src/openai_compatible --include='*.rs' |
+        "$compatible" --include='*.rs' |
         awk '{ code = $0; sub(/^[^:]*:[0-9]+:/, "", code) }
              code ~ /^[[:space:]]*\/\// { next }
-             { gsub(/crate::(shared|stream|openai_compatible|decision|test_support)([^a-z_]|$)/, "", code) }
+             { gsub(/crate::(shared|openai_compatible|test_support)([^a-z_]|$)/, "", code) }
              code ~ /crate::[a-z_]/' || true
+    grep -rnE '\baimux_providers::' "$support" "$catalog" --include='*.rs' || true
 )"
-violation 'shared or openai_compatible names a vendor package (implement its trait in the vendor module)' "$rule4c_hits"
+violation 'shared code or openai_compatible imports a vendor package' "$rule4c_hits"
 
 # ── Rule 5: the builder-era compat names stay removed in the providers crate ──
-require_paths aimux-providers/src aimux-providers/tests
+require_paths "${provider_sources[@]}" "${provider_tests[@]}"
 rule5_hits="$(
     grep -rnE 'OpenAIConfig\b|OpenAIConfigProvider|OpenAICompatProfile|PLACEHOLDER_API_KEY|openai_legacy' \
-        aimux-providers/src aimux-providers/tests --include='*.rs' || true
+        "${provider_sources[@]}" "${provider_tests[@]}" --include='*.rs' || true
 )"
 violation 'OpenAIConfig / OpenAIConfigProvider / OpenAICompatProfile / PLACEHOLDER_API_KEY / openai_legacy is back in aimux-providers' "$rule5_hits"
 
@@ -225,32 +221,29 @@ violation 'OpenAIConfig / OpenAIConfigProvider / OpenAICompatProfile / PLACEHOLD
 # `language_model_options::anthropic_options` /
 # `CANONICAL`: a `"anthropic"` literal anywhere else would read or write a key
 # that ignores the provider's custom name.
-anthropic_family='aimux-providers/src/anthropic aimux-providers/src/anthropic_aws aimux-providers/src/vertex/anthropic'
-# shellcheck disable=SC2086
+anthropic_family=("$anthropic" "$anthropic_aws" "$vertex/anthropic")
 require_paths \
-    $anthropic_family \
-    aimux-providers/src/anthropic/language_model_options.rs \
-    aimux-providers/src/anthropic_aws/tests/provider.rs \
-    aimux-providers/src/anthropic/tests/provider.rs
+    "${anthropic_family[@]}" \
+    "$anthropic/language_model_options.rs" \
+    "$anthropic_aws/tests/provider.rs" \
+    "$anthropic/tests/provider.rs"
 rule6_hits="$(
-    # shellcheck disable=SC2086
     { grep -rnE 'body_overrides|api_key_source|from_env' \
-        $anthropic_family --include='*.rs' || true; } |
+        "${anthropic_family[@]}" --include='*.rs' || true; } |
         # The upstream workspace-id test value, data rather than a `from_env` call.
-        grep -v '^aimux-providers/src/anthropic_aws/tests/provider\.rs:.*"wrkspc_from_env"' |
+        grep -v "^$anthropic_aws"'/tests/provider\.rs:.*"wrkspc_from_env"' |
         # A test name, not a `from_env` call.
-        grep -v '^aimux-providers/src/anthropic/tests/provider\.rs:.*fn normalizes_bare_anthropic_url_from_env' || true
+        grep -v "^$anthropic"'/tests/provider\.rs:.*fn normalizes_bare_anthropic_url_from_env' || true
 )"
 violation 'Anthropic family reads builder-era config state' "$rule6_hits"
 rule6b_hits="$(
-    # shellcheck disable=SC2086
-    { grep -rnE '"anthropic"' $anthropic_family --include='*.rs' --exclude-dir=tests || true; } |
-        grep -v '^aimux-providers/src/anthropic/language_model_options\.rs:' |
+    { grep -rnE '"anthropic"' "${anthropic_family[@]}" --include='*.rs' --exclude-dir=tests || true; } |
+        grep -v "^$anthropic"'/language_model_options\.rs:' |
         # Comments may quote it (upstream test names do).
         grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' ||
         true
 )"
-violation '"anthropic" literal outside aimux-providers/src/anthropic/language_model_options.rs (use language_model_options::CANONICAL / anthropic_options)' "$rule6b_hits"
+violation '"anthropic" literal outside anthropic/language_model_options.rs (use language_model_options::CANONICAL / anthropic_options)' "$rule6b_hits"
 
 # ── Rule 7: Google, Vertex and Bedrock read their settings through the model config ─
 #
@@ -263,16 +256,11 @@ violation '"anthropic" literal outside aimux-providers/src/anthropic/language_mo
 # `options.rs` helpers (comments, unit tests and the SigV4 service name
 # aside). The historical `vertex` / `bedrock` aliases are not ported at all, so
 # they are flagged too: no model may read or write them.
-gvb_family='aimux-providers/src/google aimux-providers/src/vertex aimux-providers/src/bedrock'
-# shellcheck disable=SC2086
-require_paths \
-    $gvb_family \
-    aimux-providers/src/google/options.rs \
-    aimux-providers/src/bedrock/options.rs
+vendor_paths gvb_family google vertex bedrock
+require_paths "${gvb_family[@]}" "${gvb_family[0]}/options.rs" "${gvb_family[2]}/options.rs"
 rule7_hits="$(
-    # shellcheck disable=SC2086
     grep -rnE 'GoogleConfig\b|VertexProviderConfig|BedrockProviderConfig|VertexAuth\b|BedrockAuth\b|api_key_source|\bfrom_env\b|body_overrides' \
-        $gvb_family --include='*.rs' || true
+        "${gvb_family[@]}" --include='*.rs' || true
 )"
 violation 'Google / Vertex / Bedrock reads builder-era config state' "$rule7_hits"
 rule7b_hits="$(
@@ -281,12 +269,13 @@ rule7b_hits="$(
 violation 'bedrock::sigv4 is back (use SigV4Fetch)' "$rule7b_hits"
 rule7c_hits="$(
     # Non-test, non-comment lines of every file but the two helpers.
-    find $gvb_family -name '*.rs' ! -name options.rs ! -path '*/tests/*' -print0 |
+    find "${gvb_family[@]}" -name '*.rs' ! -name options.rs ! -path '*/tests/*' -print0 |
         xargs -0 awk '
             FNR == 1 { in_tests = 0 }
             /^#\[cfg\(test\)\]/ { in_tests = 1 }
             in_tests { next }
             /^[[:space:]]*\/\// { next }
+            /^[[:space:]]*#\[cfg\(/ { next }
             /"(google|googleVertex|vertex|amazonBedrock|bedrock)"/ && !/SIGV4_SERVICE/ {
                 printf "%s:%d:%s\n", FILENAME, FNR, $0
             }
@@ -306,18 +295,16 @@ violation 'providerOptions namespace key spelled outside google/options.rs or be
 # unit tests and the `DEFAULT_NAME` provider-name constants aside). Codex reads the OpenAI
 # Responses namespace through the shared model, and Open Responses derives its
 # key from the provider name, so neither spells a key.
-vendor_family='aimux-providers/src/azure aimux-providers/src/xai aimux-providers/src/mistral aimux-providers/src/cohere aimux-providers/src/voyage aimux-providers/src/huggingface aimux-providers/src/codex aimux-providers/src/open_responses aimux-providers/src/elevenlabs'
-# shellcheck disable=SC2086
-require_paths $vendor_family
+vendor_paths vendor_family azure xai mistral cohere voyage huggingface codex open_responses elevenlabs
+require_paths "${vendor_family[@]}"
 rule8_hits="$(
-    # shellcheck disable=SC2086
     grep -rnE '\b(AzureConfig|AzureAuth|TokenProvider|XAIConfig|MistralConfig|CohereConfig|VoyageConfig|HuggingFaceConfig|CodexConfig|OpenResponsesConfig|ElevenLabsConfig|StaticBearerConfig)\b|body_overrides|api_key_source|from_env' \
-        $vendor_family --include='*.rs' || true
+        "${vendor_family[@]}" --include='*.rs' || true
 )"
 violation 'Azure / xAI / Mistral / Cohere / Hugging Face / Codex / Open Responses / Voyage / ElevenLabs reads builder-era config state' "$rule8_hits"
 rule8b_hits="$(
     # Non-test, non-comment lines of every file but the options helpers.
-    find $vendor_family -name '*.rs' ! -name options.rs ! -name '*_language_model_options.rs' ! -path '*/tests/*' -print0 |
+    find "${vendor_family[@]}" -name '*.rs' ! -name options.rs ! -name '*_language_model_options.rs' ! -path '*/tests/*' -print0 |
         xargs -0 awk '
             FNR == 1 { in_tests = 0 }
             /^#\[cfg\(test\)\]/ { in_tests = 1 }
@@ -356,20 +343,19 @@ check_single_namespace_const() {
     done
 }
 
-# shellcheck disable=SC2086
-rule8c_hits="$(check_single_namespace_const '(azure|xai|mistral|cohere|huggingface|voyage|elevenlabs)' $vendor_family)"
+rule8c_hits="$(check_single_namespace_const '(azure|xai|mistral|cohere|huggingface|voyage|elevenlabs)' "${vendor_family[@]}")"
 violation 'multiple const NAMESPACE declarations in one vendor package' "$rule8c_hits"
 
-# ── Rule 9: no operation-level retry inside aimux-providers/src ──────────────
+# ── Rule 9: no operation-level retry inside provider sources ──────────────
 #
 # Core owns `prepare_retries`. Providers run their poll / download stages with
 # the bounded helpers of `shared::poll`, and never re-submit a job.
-require_paths aimux-providers/src
+require_paths "${provider_sources[@]}"
 rule9_hits="$(
     grep -rnE 'prepare_retries|aimux_core::(util::)?retry|use aimux_core::(util::)?\{[^}]*\bretry\b' \
-        aimux-providers/src --include='*.rs' || true
+        "${provider_sources[@]}" --include='*.rs' || true
 )"
-violation 'prepare_retries / aimux_core::retry used in aimux-providers/src (exceptions: none)' "$rule9_hits"
+violation 'prepare_retries / aimux_core::retry used in provider code' "$rule9_hits"
 
 # ── Rule 10: the single-modality vendor packages read their settings through the model config ─
 #
@@ -381,25 +367,16 @@ violation 'prepare_retries / aimux_core::retry used in aimux-providers/src (exce
 # `NAMESPACE` constant when the package reads its options through
 # `shared::namespaced_options` (RFC-0046 §3.6; comments, unit tests and the
 # `DEFAULT_NAME` provider-name constants aside).
-single_family='serper prodia deepgram you_com luma lmnt klingai dataforseo replicate fal recraft aws_polly jina_ai gladia tavily linkup tinyfish black_forest_labs assemblyai revai hume cartesia searxng parallel_ai firecrawl runwayml exa_ai stability google_pse'
-single_paths=''
-for name in $single_family; do
-    # A moved package is a directory with a mod.rs, not a `<name>.rs`.
-    [[ -f "aimux-providers/src/$name.rs" ]] && single_paths="$single_paths aimux-providers/src/$name.rs"
-    [[ -d "aimux-providers/src/$name" ]] && single_paths="$single_paths aimux-providers/src/$name"
-done
-# shellcheck disable=SC2086
-require_paths $single_paths
+vendor_paths single_paths serper prodia deepgram you_com luma lmnt klingai dataforseo replicate fal recraft aws_polly jina_ai gladia tavily linkup tinyfish black_forest_labs assemblyai revai hume cartesia searxng parallel_ai firecrawl runwayml exa_ai stability google_pse
+require_paths "${single_paths[@]}"
 rule10_hits="$(
-    # shellcheck disable=SC2086
     grep -rnE '\b(SerperConfig|ProdiaConfig|DeepgramConfig|YouComConfig|LumaConfig|LMNTConfig|KlingAIConfig|DataforseoConfig|ReplicateConfig|FalConfig|RecraftConfig|AwsPollyConfig|JinaAiConfig|GladiaConfig|TavilyConfig|LinkupConfig|TinyfishConfig|BlackForestLabsConfig|AssemblyAIConfig|RevaiConfig|HumeConfig|CartesiaConfig|SearxngConfig|ParallelAiConfig|FirecrawlConfig|RunwaymlConfig|ExaAiConfig|StabilityConfig|GooglePseConfig)\b|body_overrides|api_key_source|from_env|with_base_url' \
-        $single_paths --include='*.rs' || true
+        "${single_paths[@]}" --include='*.rs' || true
 )"
 violation 'single-modality vendor packages read builder-era config state' "$rule10_hits"
 rule10b_hits="$(
     # Non-test, non-comment lines of every file but the options helpers.
-    # shellcheck disable=SC2086
-    find $single_paths -name '*.rs' ! -name options.rs ! -path '*/tests/*' -print0 |
+    find "${single_paths[@]}" -name '*.rs' ! -name options.rs ! -path '*/tests/*' -print0 |
         xargs -0 awk '
             FNR == 1 { in_tests = 0 }
             /^#\[cfg\(test\)\]/ { in_tests = 1 }
@@ -411,78 +388,69 @@ rule10b_hits="$(
         ' || true
 )"
 violation 'single-modality providerOptions namespace key spelled outside the package options.rs / NAMESPACE constant' "$rule10b_hits"
-# shellcheck disable=SC2086
-rule10c_hits="$(check_single_namespace_const '(lmnt|hume|deepgram|cartesia|stability|aws_polly|prodia|luma|klingai|replicate|fal|recraft|gladia|blackForestLabs|assemblyai|revai|linkup|jina|google_pse)' $single_paths)"
+rule10c_hits="$(check_single_namespace_const '(lmnt|hume|deepgram|cartesia|stability|aws_polly|prodia|luma|klingai|replicate|fal|recraft|gladia|blackForestLabs|assemblyai|revai|linkup|jina|google_pse)' "${single_paths[@]}")"
 violation 'multiple const NAMESPACE declarations in one single-modality vendor package' "$rule10c_hits"
 
-# ── Rule 11: cross-vendor references go only through <vendor>::internal ──────
-#
-# In the AI SDK only four packages have an `/internal` surface (`openai`,
-# `anthropic`, `google`, `openai-compatible`), and only their hosted variants
-# import from it:
-#   azure, codex, huggingface -> crate::openai::internal
-#   anthropic_aws, bedrock    -> crate::anthropic::internal
-#   vertex                    -> crate::{google,anthropic,openai_compatible}::internal
-#   preset                    -> crate::openai_compatible::internal
-# No other vendor module (or test) reaches into another vendor module or uses a
-# crate-root vendor re-export (`crate::OpenAI*`, `use crate::{...}`).
-# `stream/chat_tool_calls_tests.rs` is the sole cross-vendor test file until it
-# moves to `aimux-providers/tests/`.
+# ── Rule 11: hosted providers use explicit protocol interfaces ───────────────
 require_paths \
-    aimux-providers/src/openai/internal/mod.rs \
-    aimux-providers/src/anthropic/internal/mod.rs \
-    aimux-providers/src/google/internal/mod.rs \
-    aimux-providers/src/openai_compatible/internal/mod.rs \
-    aimux-providers/src/stream/chat_tool_calls_tests.rs
+    "$openai/internal/mod.rs" \
+    "$anthropic/internal/mod.rs" \
+    "$google/internal/mod.rs" \
+    "$compatible/mod.rs" \
+    aimux-providers/tests/chat_tool_calls_test.rs
 rule11_hits="$(
     python3 - <<'PY'
-import glob, re
+import re
 
-root = "aimux-providers/src"
-shared_items = {
-    "shared", "stream", "test_support", "decision",
-    "catalogue", "default_providers", "offline",
-    "AuthMode", "PresetDescriptor", "PresetEntry", "PresetSettings",
-    "create_provider", "default_providers", "provider_api_key_env",
-    "provider_default_base_url", "provider_names",
-    "get_model_specs", "Catalogue",
-    "__unsupported_required_model", "__optional_model",
-    "impl_single_modality_provider", "impl_modality_provider",
+from scripts.provider_paths import IMPLEMENTATION_SOURCES, PROVIDER_CRATES, PROVIDER_SRC, ROOT
+
+implementation_crates = {name.replace("-", "_") for name in PROVIDER_CRATES}
+implementation_path = re.compile(r"\b(" + "|".join(sorted(implementation_crates)) + r")::")
+
+vertex_imports = {
+    "aimux_anthropic": ("vertex/anthropic/",),
+    "aimux_openai_compatible": (
+        "vertex/maas/", "vertex/partner_provider.rs", "vertex/xai/",
+        "vertex/tests/maas/", "vertex/tests/request_rewrite.rs",
+    ),
 }
 allowed_internal = {
     "azure": {"openai"},
     "codex": {"openai"},
-    "huggingface": {"openai"},
     "anthropic_aws": {"anthropic"},
-    "bedrock": {"anthropic"},
-    "vertex": {"google", "anthropic", "openai_compatible"},
-    "preset": {"openai_compatible"},
+    "vertex": {"google"},
 }
+allowed_public = {"preset": {"openai_compatible"}}
 
-for path in sorted(glob.glob(f"{root}/**/*.rs", recursive=True)):
-    rel = path[len(root) + 1:]
-    if rel in ("lib.rs", "default_providers.rs", "descriptors.rs", "config_loader.rs", "catalogue.rs", "offline.rs", "stream/chat_tool_calls_tests.rs"):
-        continue
-    pkg = rel.split("/")[0].removesuffix(".rs")
-    with open(path, encoding="utf-8") as f:
-        for lineno, line in enumerate(f, 1):
-            code = line.split("//", 1)[0]
-            if not code.strip():
-                continue
-            if re.search(r"\bcrate::\{", code):
-                print(f"{path}:{lineno}:{line.rstrip()}")
-                continue
-            for m in re.finditer(r"\bcrate::([A-Za-z0-9_]+)(?:::([A-Za-z0-9_]+))?", code):
-                first, second = m.group(1), m.group(2)
-                if first == pkg or first in shared_items:
+for root in (*IMPLEMENTATION_SOURCES, PROVIDER_SRC / "shared"):
+    for file in sorted(root.rglob("*.rs")):
+        rel = file.relative_to(root).as_posix()
+        path = file.relative_to(ROOT)
+        pkg = rel.split("/")[0].removesuffix(".rs")
+        with open(path, encoding="utf-8") as f:
+            for lineno, line in enumerate(f, 1):
+                code = line.split("//", 1)[0]
+                if not code.strip():
                     continue
-                if first in allowed_internal.get(pkg, set()) and second == "internal":
+                for dep in implementation_path.findall(code):
+                    if not rel.startswith(vertex_imports.get(dep, ())):
+                        print(f"{path}:{lineno}:{line.rstrip()}")
+                if re.search(r"\bpub\s+mod\s+internal\b|\bcrate::\{", code):
+                    print(f"{path}:{lineno}:{line.rstrip()}")
                     continue
-                print(f"{path}:{lineno}:{line.rstrip()}")
-                break
+                for m in re.finditer(r"\bcrate::([A-Za-z0-9_]+)(?:::([A-Za-z0-9_]+))?", code):
+                    first, second = m.group(1), m.group(2)
+                    if first == pkg or (root == PROVIDER_SRC / "shared" and first == "shared"):
+                        continue
+                    if first in allowed_public.get(pkg, ()) and (second is None or second[0].isupper()):
+                        continue
+                    if first in allowed_internal.get(pkg, ()) and second == "internal":
+                        continue
+                    print(f"{path}:{lineno}:{line.rstrip()}")
+                    break
 PY
 )"
-violation 'cross-vendor reference outside crate::<vendor>::internal (or via crate-root re-export)' "$rule11_hits"
+violation 'cross-vendor reference outside the permitted protocol APIs' "$rule11_hits"
 
 # ── Rule 12: workspace crate dependency-edge and L1 invariants (RFC-0044 §8) ─
 require_paths scripts/check_crate_deps.py
@@ -493,16 +461,13 @@ fi
 # ── Rule 13: usage converters deny unchecked arithmetic and truncating casts ──
 rule13_hits="$(
     python3 - <<'PY'
-import glob
+from scripts.provider_paths import PROVIDER_SOURCES, ROOT, UTILS_SRC
 
 required = "#![deny(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]"
-for path in sorted(glob.glob("aimux-providers/src/**/convert*usage*.rs", recursive=True)):
-    if "/tests/" in path:
-        continue
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
-    if required not in text:
-        print(f"{path}: missing `{required}`")
+for root in (*PROVIDER_SOURCES, UTILS_SRC / "provider_support"):
+    for path in sorted(root.rglob("convert*usage*.rs")):
+        if "tests" not in path.relative_to(root).parts and required not in path.read_text(encoding="utf-8"):
+            print(f"{path.relative_to(ROOT)}: missing `{required}`")
 PY
 )"
 violation 'usage converter module must deny clippy::arithmetic_side_effects and clippy::cast_possible_truncation' "$rule13_hits"

@@ -5,14 +5,15 @@ use std::sync::Arc;
 
 use aimux_provider::error::AiMuxError;
 use aimux_provider::provider::Provider;
+#[cfg(feature = "anthropic-aws")]
+use aimux_provider_utils::AwsCredentials;
 use aimux_provider_utils::{
-    AwsCredentials, FetchFunction, Resolvable, StringOrEnv, package_descriptor::EnvVarRef,
+    FetchFunction, PackageKind, Resolvable, StringOrEnv, package_descriptor::EnvVarRef,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::descriptors::package_descriptor;
-use crate::preset::PresetSettings;
+use crate::{PresetSettings, packages};
 
 /// Host policy controlling which environment variables may be read for `{ "env": "VAR" }` fields.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -296,29 +297,24 @@ fn populated_fields(settings: &ProviderConfigSettings) -> Vec<&'static str> {
 fn validate_settings_for_package(
     package: &str,
     settings: &ProviderConfigSettings,
-) -> Result<aimux_provider_utils::PackageDescriptor, AiMuxError> {
-    let descriptor = package_descriptor(package).ok_or_else(|| {
-        let available_providers = crate::descriptors::package_descriptors()
-            .into_iter()
-            .map(|d| d.id)
-            .collect();
-        AiMuxError::NoSuchProvider {
-            provider_id: package.to_string(),
-            model_id: package.to_string(),
-            model_type: String::new(),
-            available_providers,
-        }
-    })?;
+) -> Result<&'static packages::Package, AiMuxError> {
+    let compiled = packages::resolve(package, packages::package_ids)?;
     for field in populated_fields(settings) {
-        if !descriptor.settings.iter().any(|spec| spec.name == field) {
+        if !compiled
+            .descriptor
+            .settings
+            .iter()
+            .any(|spec| spec.name == field)
+        {
             return Err(AiMuxError::invalid_argument(format!(
                 "provider '{package}' does not accept setting '{field}'"
             )));
         }
     }
-    Ok(descriptor)
+    Ok(compiled)
 }
 
+#[cfg(feature = "anthropic-aws")]
 fn build_anthropic_aws(
     settings: &ProviderConfigSettings,
     policy: &EnvLookupPolicy,
@@ -356,7 +352,6 @@ fn build_anthropic_aws(
     };
     let headers = (!settings.headers.is_empty()).then(|| settings.headers.clone());
     Ok(Arc::new(crate::anthropic_aws::create_anthropic_aws(
-        #[allow(clippy::needless_update)]
         crate::anthropic_aws::AnthropicAwsProviderSettings {
             base_url: settings.base_url.clone(),
             region: settings.region.clone(),
@@ -370,6 +365,7 @@ fn build_anthropic_aws(
     )?))
 }
 
+#[cfg(feature = "codex")]
 fn build_codex(
     settings: &ProviderConfigSettings,
     policy: &EnvLookupPolicy,
@@ -399,7 +395,6 @@ fn build_codex(
     };
     let headers = (!settings.headers.is_empty()).then(|| settings.headers.clone());
     Ok(Arc::new(crate::codex::create_codex(
-        #[allow(clippy::needless_update)]
         crate::codex::CodexProviderSettings {
             mode,
             base_url: settings.base_url.clone(),
@@ -412,6 +407,7 @@ fn build_codex(
     )?))
 }
 
+#[cfg(feature = "typesafe")]
 fn build_jev(
     settings: &ProviderConfigSettings,
     policy: &EnvLookupPolicy,
@@ -419,101 +415,100 @@ fn build_jev(
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
     let api_key = resolve_opt_cred(settings.api_key.as_ref(), policy)?.map(Resolvable::Value);
     let headers = (!settings.headers.is_empty()).then(|| settings.headers.clone());
-    let mut provider =
-        crate::jev::create_jev_from_preset(api_key, settings.endpoint.clone(), headers, fetch)?;
-    if let Some(source) = settings.probability_source.as_deref() {
-        provider = provider.with_probability_source(source.parse()?);
-    }
-    Ok(Arc::new(provider))
+    let source = settings
+        .probability_source
+        .as_deref()
+        .map(str::parse)
+        .transpose()?
+        .unwrap_or(crate::DecisionProbabilitySource::Native);
+    Ok(Arc::new(crate::jev::JevProvider::from_settings(
+        api_key,
+        settings.endpoint.clone(),
+        headers,
+        fetch,
+        source,
+    )?))
 }
 
-fn build_native_provider(
-    package: &str,
-    settings: &ProviderConfigSettings,
+fn build_provider_with_key_and_fetch(
+    spec: &ProviderEntrySpec,
+    default_name: Option<&str>,
     policy: &EnvLookupPolicy,
     fetch: Option<FetchFunction>,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
-    let api_key = resolve_opt_cred(settings.api_key.as_ref(), policy)?;
+    let settings = &spec.settings;
+    let package = validate_settings_for_package(&spec.package, settings)?;
+    let id = package.id();
+    #[cfg(feature = "anthropic-aws")]
+    if id == "anthropic_aws" {
+        return build_anthropic_aws(settings, policy, fetch);
+    }
+    #[cfg(feature = "codex")]
+    if id == "codex" {
+        return build_codex(settings, policy, fetch);
+    }
+    #[cfg(feature = "typesafe")]
+    if id == "jev" {
+        return build_jev(settings, policy, fetch);
+    }
+
     let headers = (!settings.headers.is_empty()).then(|| settings.headers.clone());
-    let base_url = settings.base_url.clone();
-    let name = settings.name.clone();
-
-    macro_rules! named_resolvable {
-        ($module:ident, $create:ident, $settings:ident) => {
-            Ok(Arc::new(crate::$module::$create(
-                #[allow(clippy::needless_update)]
-                crate::$module::$settings {
-                    api_key: api_key.map(Resolvable::Value),
-                    base_url,
-                    headers,
-                    name,
-                    fetch,
-                    ..Default::default()
-                },
-            )?))
-        };
-    }
-
-    macro_rules! named_string {
-        ($module:ident, $create:ident, $settings:ident) => {
-            Ok(Arc::new(crate::$module::$create(
-                #[allow(clippy::needless_update)]
-                crate::$module::$settings {
-                    api_key,
-                    base_url,
-                    headers,
-                    name,
-                    fetch,
-                    ..Default::default()
-                },
-            )?))
-        };
-    }
-
-    macro_rules! unnamed_string {
-        ($module:ident, $create:ident, $settings:ident) => {
-            Ok(Arc::new(crate::$module::$create(
-                #[allow(clippy::needless_update)]
-                crate::$module::$settings {
-                    api_key,
-                    base_url,
-                    headers,
-                    fetch,
-                    ..Default::default()
-                },
-            )?))
-        };
-    }
-
-    match package {
-        "anthropic_aws" => build_anthropic_aws(settings, policy, fetch),
-        "codex" => build_codex(settings, policy, fetch),
-        "jev" => build_jev(settings, policy, fetch),
-        "typesafe" => crate::default_providers::create_provider(
-            "typesafe",
-            PresetSettings {
-                api_key: api_key.map(Resolvable::Value),
-                base_url,
-                headers,
-                fetch,
-                ..Default::default()
-            },
-        ),
-        "openai" => Ok(Arc::new(crate::openai::create_openai(
-            #[allow(clippy::needless_update)]
-            crate::openai::OpenAIProviderSettings {
+    let (name, base_url) = if package.descriptor.kind == PackageKind::Protocol {
+        let base_url = package
+            .protocol_base_url(settings.base_url.as_deref())?
+            .to_owned();
+        let name = settings
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or_else(|| default_name.map(str::trim).filter(|s| !s.is_empty()))
+            .unwrap_or(id)
+            .to_owned();
+        #[cfg(feature = "openai-compatible")]
+        if matches!(package.factory, packages::Factory::OpenAICompatible) {
+            let api_key = resolve_opt_cred(settings.api_key.as_ref(), policy)?;
+            let query_params =
+                (!settings.query_params.is_empty()).then(|| settings.query_params.clone());
+            return Ok(Arc::new(
+                crate::openai_compatible::create_openai_compatible(
+                    crate::openai_compatible::OpenAICompatibleProviderSettings {
+                        name,
+                        base_url,
+                        api_key,
+                        headers,
+                        query_params,
+                        fetch,
+                        include_usage: settings.include_usage,
+                        supports_structured_outputs: settings.supports_structured_outputs,
+                        supports_multi_part_tool_content: settings.supports_multi_part_tool_content,
+                        ..Default::default()
+                    },
+                )?,
+            ));
+        }
+        (Some(name), Some(base_url))
+    } else {
+        (settings.name.clone(), settings.base_url.clone())
+    };
+    let api_key = resolve_opt_cred(settings.api_key.as_ref(), policy)?;
+    match id {
+        #[cfg(feature = "openai")]
+        "openai" => {
+            let mut options = crate::openai::OpenAIProviderSettings {
                 base_url,
                 api_key,
-                organization: settings.organization.clone(),
-                project: settings.project.clone(),
                 headers,
                 name,
                 fetch,
                 ..Default::default()
-            },
-        )?)),
+            };
+            options.organization = settings.organization.clone();
+            options.project = settings.project.clone();
+            Ok(Arc::new(crate::openai::create_openai(options)?))
+        }
+        #[cfg(feature = "anthropic")]
         "anthropic" => Ok(Arc::new(crate::anthropic::create_anthropic(
-            #[allow(clippy::needless_update)]
             crate::anthropic::AnthropicProviderSettings {
                 base_url,
                 api_key,
@@ -524,6 +519,7 @@ fn build_native_provider(
                 ..Default::default()
             },
         )?)),
+        #[cfg(feature = "azure")]
         "azure" => Ok(Arc::new(crate::azure::create_azure(
             crate::azure::AzureOpenAIProviderSettings {
                 resource_name: settings.resource_name.clone(),
@@ -538,8 +534,8 @@ fn build_native_provider(
                 use_deployment_based_urls: settings.use_deployment_based_urls.unwrap_or(false),
             },
         )?)),
+        #[cfg(feature = "bedrock")]
         "amazon_bedrock" => Ok(Arc::new(crate::bedrock::create_amazon_bedrock(
-            #[allow(clippy::needless_update)]
             crate::bedrock::AmazonBedrockProviderSettings {
                 region: settings.region.clone(),
                 api_key: api_key.map(Resolvable::Value),
@@ -552,8 +548,8 @@ fn build_native_provider(
                 ..Default::default()
             },
         )?)),
+        #[cfg(feature = "aws-polly")]
         "aws_polly" => Ok(Arc::new(crate::aws_polly::create_aws_polly(
-            #[allow(clippy::needless_update)]
             crate::aws_polly::AwsPollyProviderSettings {
                 region: settings.region.clone(),
                 access_key_id: resolve_opt_cred(settings.access_key_id.as_ref(), policy)?,
@@ -566,6 +562,7 @@ fn build_native_provider(
                 ..Default::default()
             },
         )?)),
+        #[cfg(feature = "dataforseo")]
         "dataforseo" => Ok(Arc::new(crate::dataforseo::create_dataforseo(
             crate::dataforseo::DataforseoProviderSettings {
                 base_url,
@@ -577,6 +574,7 @@ fn build_native_provider(
                 fetch,
             },
         )?)),
+        #[cfg(feature = "google-pse")]
         "google_pse" => Ok(Arc::new(crate::google_pse::create_google_pse(
             crate::google_pse::GooglePseProviderSettings {
                 base_url,
@@ -587,8 +585,8 @@ fn build_native_provider(
                 fetch,
             },
         )?)),
+        #[cfg(feature = "vertex")]
         "google_vertex" => Ok(Arc::new(crate::vertex::create_google_vertex(
-            #[allow(clippy::needless_update)]
             crate::vertex::VertexProviderSettings {
                 api_key: api_key.map(Resolvable::Value),
                 location: settings.location.clone(),
@@ -601,157 +599,17 @@ fn build_native_provider(
                 ..Default::default()
             },
         )?)),
-        "cohere" => unnamed_string!(cohere, create_cohere, CohereProviderSettings),
-        "deepseek" => unnamed_string!(deepseek, create_deepseek, DeepSeekProviderSettings),
-        "google" => named_string!(google, create_google, GoogleProviderSettings),
-        "groq" => unnamed_string!(groq, create_groq, GroqProviderSettings),
-        "mistral" => unnamed_string!(mistral, create_mistral, MistralProviderSettings),
-        "xai" => unnamed_string!(xai, create_xai, XAIProviderSettings),
-        "assemblyai" => {
-            named_resolvable!(assemblyai, create_assemblyai, AssemblyAIProviderSettings)
-        }
-        "black_forest_labs" => named_resolvable!(
-            black_forest_labs,
-            create_black_forest_labs,
-            BlackForestLabsProviderSettings
+        _ => package.create(
+            PresetSettings {
+                api_key: api_key.map(Resolvable::Value),
+                base_url,
+                headers,
+                fetch,
+                params: settings.params.clone(),
+                transform_request_body: None,
+            },
+            name,
         ),
-        "cartesia" => named_resolvable!(cartesia, create_cartesia, CartesiaProviderSettings),
-        "deepgram" => named_resolvable!(deepgram, create_deepgram, DeepgramProviderSettings),
-        "elevenlabs" => {
-            named_resolvable!(elevenlabs, create_elevenlabs, ElevenLabsProviderSettings)
-        }
-        "exa_ai" => named_resolvable!(exa_ai, create_exa_ai, ExaAiProviderSettings),
-        "fal" => named_resolvable!(fal, create_fal, FalProviderSettings),
-        "firecrawl" => named_resolvable!(firecrawl, create_firecrawl, FirecrawlProviderSettings),
-        "gladia" => named_resolvable!(gladia, create_gladia, GladiaProviderSettings),
-        "huggingface" => {
-            named_resolvable!(huggingface, create_huggingface, HuggingFaceProviderSettings)
-        }
-        "hume" => named_resolvable!(hume, create_hume, HumeProviderSettings),
-        "jina_ai" => named_resolvable!(jina_ai, create_jina_ai, JinaAiProviderSettings),
-        "klingai" => named_resolvable!(klingai, create_klingai, KlingAIProviderSettings),
-        "linkup" => named_resolvable!(linkup, create_linkup, LinkupProviderSettings),
-        "lmnt" => named_resolvable!(lmnt, create_lmnt, LMNTProviderSettings),
-        "luma" => named_resolvable!(luma, create_luma, LumaProviderSettings),
-        "parallel_ai" => {
-            named_resolvable!(parallel_ai, create_parallel_ai, ParallelAiProviderSettings)
-        }
-        "prodia" => named_resolvable!(prodia, create_prodia, ProdiaProviderSettings),
-        "recraft" => named_resolvable!(recraft, create_recraft, RecraftProviderSettings),
-        "replicate" => named_resolvable!(replicate, create_replicate, ReplicateProviderSettings),
-        "revai" => named_resolvable!(revai, create_revai, RevaiProviderSettings),
-        "runwayml" => named_resolvable!(runwayml, create_runwayml, RunwaymlProviderSettings),
-        "searxng" => named_resolvable!(searxng, create_searxng, SearxngProviderSettings),
-        "serper" => named_resolvable!(serper, create_serper, SerperProviderSettings),
-        "stability" => named_resolvable!(stability, create_stability, StabilityProviderSettings),
-        "tavily" => named_resolvable!(tavily, create_tavily, TavilyProviderSettings),
-        "tinyfish" => named_resolvable!(tinyfish, create_tinyfish, TinyfishProviderSettings),
-        "voyage" => named_resolvable!(voyage, create_voyage, VoyageProviderSettings),
-        "you_com" => named_resolvable!(you_com, create_you_com, YouComProviderSettings),
-        other => Err(AiMuxError::invalid_argument(format!(
-            "unsupported native package '{other}'"
-        ))),
-    }
-}
-
-fn build_provider_with_key_and_fetch(
-    spec: &ProviderEntrySpec,
-    default_name: Option<&str>,
-    policy: &EnvLookupPolicy,
-    fetch: Option<FetchFunction>,
-) -> Result<Arc<dyn Provider>, AiMuxError> {
-    let descriptor = validate_settings_for_package(&spec.package, &spec.settings)?;
-    match descriptor.kind {
-        aimux_provider_utils::PackageKind::Protocol => {
-            let name = spec
-                .settings
-                .name
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .or_else(|| default_name.map(str::trim).filter(|s| !s.is_empty()))
-                .unwrap_or(descriptor.id.as_str())
-                .to_owned();
-            let base_url = spec
-                .settings
-                .base_url
-                .clone()
-                .filter(|s| !s.trim().is_empty())
-                .ok_or_else(|| {
-                    AiMuxError::invalid_argument(format!(
-                        "provider '{}' requires a non-empty `baseUrl` setting",
-                        descriptor.id
-                    ))
-                })?;
-            let headers =
-                (!spec.settings.headers.is_empty()).then(|| spec.settings.headers.clone());
-            match descriptor.id.as_str() {
-                id if id == crate::openai_compatible::PACKAGE_ID => {
-                    let api_key = resolve_opt_cred(spec.settings.api_key.as_ref(), policy)?;
-                    let query_params = (!spec.settings.query_params.is_empty())
-                        .then(|| spec.settings.query_params.clone());
-                    Ok(Arc::new(
-                        crate::openai_compatible::create_openai_compatible(
-                            #[allow(clippy::needless_update)]
-                            crate::openai_compatible::OpenAICompatibleProviderSettings {
-                                name,
-                                base_url,
-                                api_key,
-                                headers,
-                                query_params,
-                                fetch,
-                                include_usage: spec.settings.include_usage,
-                                supports_structured_outputs: spec
-                                    .settings
-                                    .supports_structured_outputs,
-                                supports_multi_part_tool_content: spec
-                                    .settings
-                                    .supports_multi_part_tool_content,
-                                ..Default::default()
-                            },
-                        )?,
-                    ))
-                }
-                id if id == crate::open_responses::PACKAGE_ID => {
-                    let api_key = resolve_opt_cred(spec.settings.api_key.as_ref(), policy)?;
-                    let provider = crate::open_responses::OpenResponsesProviderConfig {
-                        name: Some(name),
-                        base_url: Some(base_url),
-                        api_key: api_key.map(Resolvable::Value),
-                        headers,
-                        fetch,
-                        transform_request_body: None,
-                    }
-                    .create()?;
-                    Ok(Arc::new(provider))
-                }
-                other => Err(AiMuxError::invalid_argument(format!(
-                    "unsupported protocol package '{other}'"
-                ))),
-            }
-        }
-        aimux_provider_utils::PackageKind::Specialized => Err(AiMuxError::invalid_argument(
-            format!("unsupported specialized package '{}'", descriptor.id),
-        )),
-        aimux_provider_utils::PackageKind::Preset => {
-            let api_key = resolve_opt_cred(spec.settings.api_key.as_ref(), policy)?;
-            let headers =
-                (!spec.settings.headers.is_empty()).then(|| spec.settings.headers.clone());
-            crate::default_providers::create_provider(
-                &descriptor.id,
-                PresetSettings {
-                    api_key: api_key.map(Resolvable::Value),
-                    base_url: spec.settings.base_url.clone(),
-                    headers,
-                    fetch,
-                    params: spec.settings.params.clone(),
-                    transform_request_body: None,
-                },
-            )
-        }
-        aimux_provider_utils::PackageKind::Native => {
-            build_native_provider(&descriptor.id, &spec.settings, policy, fetch)
-        }
     }
 }
 
@@ -759,7 +617,7 @@ fn build_provider_with_key_and_fetch(
 ///
 /// # Errors
 ///
-/// Returns `NoSuchProvider`, `InvalidArgument`, `LoadApiKey`, or factory errors.
+/// Returns `NoSuchProvider`, `UnsupportedFunctionality`, `InvalidArgument`, `LoadApiKey`, or factory errors.
 pub fn provider_from_config_with_transport(
     spec: &ProviderEntrySpec,
     policy: &EnvLookupPolicy,
@@ -772,7 +630,7 @@ pub fn provider_from_config_with_transport(
 ///
 /// # Errors
 ///
-/// Returns `NoSuchProvider`, `InvalidArgument`, `LoadApiKey`, or factory errors.
+/// Returns `NoSuchProvider`, `UnsupportedFunctionality`, `InvalidArgument`, `LoadApiKey`, or factory errors.
 pub fn provider_from_config(spec: &ProviderEntrySpec) -> Result<Arc<dyn Provider>, AiMuxError> {
     provider_from_config_with_policy(spec, &EnvLookupPolicy::AllowAll)
 }
@@ -781,7 +639,7 @@ pub fn provider_from_config(spec: &ProviderEntrySpec) -> Result<Arc<dyn Provider
 ///
 /// # Errors
 ///
-/// Returns `NoSuchProvider`, `InvalidArgument`, `LoadApiKey`, or factory errors.
+/// Returns `NoSuchProvider`, `UnsupportedFunctionality`, `InvalidArgument`, `LoadApiKey`, or factory errors.
 pub fn provider_from_config_with_policy(
     spec: &ProviderEntrySpec,
     policy: &EnvLookupPolicy,
@@ -793,7 +651,7 @@ pub fn provider_from_config_with_policy(
 ///
 /// # Errors
 ///
-/// Returns `InvalidArgument`, `NoSuchProvider`, `LoadApiKey`, or factory errors.
+/// Returns `InvalidArgument`, `NoSuchProvider`, `UnsupportedFunctionality`, `LoadApiKey`, or factory errors.
 pub fn providers_from_config(
     document: &ProviderConfigDocument,
 ) -> Result<BTreeMap<String, Arc<dyn Provider>>, AiMuxError> {
@@ -804,7 +662,7 @@ pub fn providers_from_config(
 ///
 /// # Errors
 ///
-/// Returns `InvalidArgument`, `NoSuchProvider`, `LoadApiKey`, or factory errors.
+/// Returns `InvalidArgument`, `NoSuchProvider`, `UnsupportedFunctionality`, `LoadApiKey`, or factory errors.
 pub fn providers_from_config_with_policy(
     document: &ProviderConfigDocument,
     policy: &EnvLookupPolicy,

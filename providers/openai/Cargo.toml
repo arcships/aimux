@@ -1,0 +1,51 @@
+[package]
+name = "aimux-openai"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "OpenAI and optional Azure and Codex providers for aimux"
+exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"]
+
+[dependencies]
+aimux-provider = { workspace = true }
+aimux-provider-utils = { workspace = true }
+async-stream = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+regex = { workspace = true }
+reqwest = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+url = { workspace = true }
+
+[features]
+default = ["realtime"]
+azure = []
+codex = []
+realtime = ["aimux-provider-utils/ws"]
+test-support = ["aimux-provider-utils/test-support"]
+
+[dev-dependencies]
+aimux-provider-utils = { workspace = true, features = ["test-support"] }
+base64 = { workspace = true }
+bytes = { workspace = true }
+indexmap = { workspace = true }
+jiff = { workspace = true }
+serial_test = { workspace = true }
+tokio-tungstenite = { workspace = true }
+wiremock = { workspace = true }
+
+[[test]]
+name = "codex_image_test"
+required-features = ["codex"]
+
+[[test]]
+name = "codex_test"
+required-features = ["codex"]
+
+[lints]
+workspace = true

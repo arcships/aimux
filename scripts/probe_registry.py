@@ -22,14 +22,11 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import unquote, urljoin
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import registry_sanitize as rs  # noqa: E402
+import registry_sanitize as rs
+from provider_paths import RECONCILE as DEFAULT_RECONCILE, REGISTRY as DEFAULT_REGISTRY, ROOT
 
 SCHEMA_VERSION = 1
-ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ALLOWLIST = ROOT / "registry" / "probe_allowlist.json"
-DEFAULT_REGISTRY = ROOT / "aimux-providers" / "src" / "provider_registry.json"
-DEFAULT_RECONCILE = ROOT / "registry" / "reconcile.json"
 
 DEFAULT_TIMEOUT_SECS = 8.0
 DEFAULT_CONCURRENCY = 8

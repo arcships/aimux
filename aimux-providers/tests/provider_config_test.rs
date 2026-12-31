@@ -8,10 +8,10 @@ use aimux_provider_utils::fetch::{Fetch, FetchError, FetchRequest, FetchResponse
 use aimux_provider_utils::{ModalityKind, PackageKind, StringOrEnv};
 use aimux_providers::{
     CodexModeSpec, EnvLookupPolicy, ProviderConfigDocument, ProviderConfigSettings,
-    ProviderEntrySpec, package_descriptor, package_descriptors, package_ids, provider_api_key_env,
-    provider_default_base_url, provider_from_config, provider_from_config_with_policy,
-    provider_from_config_with_transport, provider_names, providers_from_config,
-    providers_from_config_with_policy,
+    ProviderEntrySpec, is_offline_provider_supported, package_descriptor, package_descriptors,
+    package_ids, provider_api_key_env, provider_default_base_url, provider_from_config,
+    provider_from_config_with_policy, provider_from_config_with_transport, provider_names,
+    provider_reads_ambient_credentials, providers_from_config, providers_from_config_with_policy,
 };
 use futures::future::BoxFuture;
 use serde_json::json;
@@ -858,4 +858,143 @@ fn debug_formatting_redacts_all_secret_literals_and_headers() {
     assert!(!dbg.contains("sk-ant-literal-secret"));
     assert!(!dbg.contains("tok-literal-secret"));
     assert!(dbg.contains("[REDACTED]"));
+}
+
+/// The packages that read credentials from the environment besides their
+/// `api_key` setting. Pinned here so a new one cannot appear or disappear
+/// without the descriptor table and the offline recipe table agreeing.
+const AMBIENT_CREDENTIAL_PACKAGES: [&str; 8] = [
+    "amazon_bedrock",
+    "anthropic_aws",
+    "aws_polly",
+    "azure",
+    "codex",
+    "dataforseo",
+    "google_pse",
+    "google_vertex",
+];
+
+#[test]
+fn ambient_credential_packages_match_the_descriptor_flags() {
+    let descriptors = package_descriptors();
+    let mut actual: Vec<&str> = descriptors
+        .iter()
+        .filter(|descriptor| descriptor.kind == PackageKind::Native)
+        .map(|descriptor| descriptor.id.as_str())
+        .filter(|id| provider_reads_ambient_credentials(id))
+        .collect();
+    actual.sort_unstable();
+    assert_eq!(actual, AMBIENT_CREDENTIAL_PACKAGES);
+}
+
+#[test]
+fn ambient_credential_packages_match_offline_exclusions() {
+    for descriptor in package_descriptors() {
+        if descriptor.kind != PackageKind::Native {
+            continue;
+        }
+        let ambient = provider_reads_ambient_credentials(&descriptor.id);
+        let offline = is_offline_provider_supported(&descriptor.id);
+        // `codex` has its own offline recipe even though it reads ambient
+        // credentials; `searxng` has no default endpoint and needs none.
+        assert_eq!(
+            ambient && descriptor.id != "codex",
+            !offline && descriptor.id != "searxng",
+            "offline recipe and ambient credential flag disagree for {}",
+            descriptor.id
+        );
+    }
+}
+
+#[test]
+fn package_descriptor_accepts_hyphenated_package_spellings() {
+    for (alias, canonical) in [
+        ("amazon-bedrock", "amazon_bedrock"),
+        ("google-vertex", "google_vertex"),
+        ("open-responses", "open_responses"),
+    ] {
+        assert_eq!(
+            package_descriptor(alias).map(|descriptor| descriptor.id),
+            Some(canonical.to_owned())
+        );
+        assert_eq!(
+            provider_reads_ambient_credentials(alias),
+            provider_reads_ambient_credentials(canonical),
+            "ambient credential flag disagreed for {alias}"
+        );
+        assert_eq!(
+            provider_api_key_env(alias),
+            provider_api_key_env(canonical),
+            "api_key_env disagreed for {alias}"
+        );
+        assert_eq!(
+            provider_default_base_url(alias),
+            provider_default_base_url(canonical),
+            "default_base_url disagreed for {alias}"
+        );
+        assert_eq!(
+            is_offline_provider_supported(alias),
+            is_offline_provider_supported(canonical),
+            "offline support disagreed for {alias}"
+        );
+    }
+}
+
+#[test]
+fn every_entry_point_reports_groq_chat() {
+    use aimux_provider::{LanguageModel, Provider};
+    use aimux_providers::groq::groq;
+
+    assert_eq!(
+        groq().chat("llama-3.3-70b-versatile").provider(),
+        "groq.chat"
+    );
+    assert_eq!(groq().call("m").provider(), "groq.chat");
+    assert_eq!(groq().language_model("m").unwrap().provider(), "groq.chat");
+    // The registry entry point and the preset build the same identity.
+    let model =
+        aimux_providers::create_provider("groq", aimux_providers::PresetSettings::default())
+            .unwrap()
+            .language_model("m")
+            .unwrap();
+    assert_eq!(model.provider(), "groq.chat");
+}
+
+/// OpenAI exposes a native decision model. DeepSeek has no decision model.
+#[test]
+fn factory_is_explicit_and_preserves_the_provider_boundary() {
+    use aimux_provider::decision_model::DecisionQuestionType;
+    use aimux_providers::{PresetSettings, create_provider};
+
+    let provider = create_provider(
+        "openai",
+        PresetSettings {
+            api_key: Some("key".to_string().into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let model = provider
+        .decision_model("deployment-alias")
+        .unwrap()
+        .unwrap();
+    assert_eq!(model.model_id(), "deployment-alias");
+    assert_eq!(model.provider(), "openai");
+    assert_eq!(
+        model.supported_question_types(),
+        DecisionQuestionType::LANGUAGE_MODEL
+    );
+    assert!(matches!(
+        provider.decision_model(" "),
+        Some(Err(AiMuxError::InvalidArgument { .. }))
+    ));
+    let other = create_provider(
+        "deepseek",
+        PresetSettings {
+            api_key: Some("key".to_string().into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(other.decision_model("any").is_none());
 }

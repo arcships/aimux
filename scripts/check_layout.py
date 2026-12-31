@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Validate aimux-providers/layout.toml against aimux-providers/src/.
+"""Validate provider source paths in aimux-providers/layout.toml.
 
 Checks:
   1. Each `[<vendor>]` table names a `package` and an existing `src/<vendor>/` directory.
   2. Each `[[<vendor>.files]]` entry uses a valid `status`:
      `mapped`, `missing`, `elsewhere`, `not-applicable`, or `aimux`.
-  3. Every `rust = "..."` path resolves to an existing file under `aimux-providers/src/`.
+  3. Every `rust = "..."` path resolves to an existing file in the provider crate or shared provider support.
   4. Every `status = "aimux"` entry carries a non-empty `reason` (and `rust`).
   5. Every `status = "missing"` entry carries a positive integer `issue` (and `upstream`).
   6. Every `status = "mapped"` or `"elsewhere"` entry carries `upstream`, `rust`,
@@ -26,14 +26,16 @@ import pathlib
 import re
 import sys
 
+from provider_paths import PROVIDER_SRC, ROOT, UTILS_SRC, VENDOR_DIRS
+
 try:
-    import tomllib  # type: ignore[import-not-found]
+    import tomllib
 except ModuleNotFoundError:
     tomllib = None
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-DEFAULT_LAYOUT = ROOT / "aimux-providers" / "layout.toml"
-DEFAULT_SRC = ROOT / "aimux-providers" / "src"
+DEFAULT_LAYOUT = PROVIDER_SRC.parent / "layout.toml"
+DEFAULT_SRC = PROVIDER_SRC
+SHARED_PREFIX = (UTILS_SRC / "provider_support").relative_to(ROOT).as_posix() + "/"
 DEFAULT_VERSIONS = ROOT / "fixtures" / "aisdk" / "VERSIONS.json"
 NON_VENDOR_PACKAGES = frozenset({"ai", "@ai-sdk/provider", "@ai-sdk/provider-utils"})
 
@@ -347,6 +349,9 @@ def validate_layout(layout: dict, src_dir: pathlib.Path, versions: dict = None) 
     if not isinstance(layout, dict) or not layout:
         return ["layout.toml contains no vendor tables"]
 
+    vendor_dirs = VENDOR_DIRS if src_dir.resolve() == PROVIDER_SRC else {
+        path.name: path for path in src_dir.glob("*") if path.is_dir()
+    }
     seen_packages = set()
     for vendor, table in layout.items():
         if not isinstance(table, dict):
@@ -360,9 +365,9 @@ def validate_layout(layout: dict, src_dir: pathlib.Path, versions: dict = None) 
                 errors.append(f"[{vendor}]: duplicate `package` {package!r}")
             seen_packages.add(package)
 
-        vendor_dir = src_dir / vendor
-        if not vendor_dir.is_dir():
-            errors.append(f"[{vendor}]: vendor directory does not exist: {vendor_dir}")
+        vendor_dir = vendor_dirs.get(vendor)
+        if vendor_dir is None:
+            errors.append(f"[{vendor}]: vendor directory does not exist: src/{vendor}/")
 
         files = table.get("files")
         if not isinstance(files, list):
@@ -392,8 +397,14 @@ def validate_layout(layout: dict, src_dir: pathlib.Path, versions: dict = None) 
                 else:
                     rust_valid = True
                     listed_rust_paths.add(rust)
-                    rust_file = src_dir / rust
-                    if not rust_file.is_file():
+                    # Shared implementations use workspace-relative paths with status "elsewhere".
+                    if status == "elsewhere" and rust.startswith(SHARED_PREFIX):
+                        rust_file = src_dir.parent.parent / rust
+                    else:
+                        module = rust.split("/", 1)[0]
+                        directory = vendor_dirs.get(module)
+                        rust_file = directory.parent / rust if directory else None
+                    if rust_file is None or not rust_file.is_file():
                         errors.append(
                             f"{label}: `rust` file does not exist under src/: {rust}"
                         )
@@ -429,12 +440,12 @@ def validate_layout(layout: dict, src_dir: pathlib.Path, versions: dict = None) 
                 if not _is_nonempty_str(entry.get("upstream")):
                     errors.append(f"{label}: status = \"not-applicable\" requires `upstream`")
 
-        if vendor_dir.is_dir():
+        if vendor_dir is not None:
             for path in sorted(vendor_dir.rglob("*.rs")):
                 rel_to_vendor = path.relative_to(vendor_dir)
                 if "tests" in rel_to_vendor.parts or path.name == "mod.rs":
                     continue
-                rel_to_src = path.relative_to(src_dir).as_posix()
+                rel_to_src = path.relative_to(vendor_dir.parent).as_posix()
                 if rel_to_src not in listed_rust_paths:
                     errors.append(
                         f"[{vendor}]: unlisted Rust source file under {vendor}/: {rel_to_src}"
@@ -469,7 +480,7 @@ def check_layout_files(
         return [f"unable to read {layout_path}: {exc}"]
     try:
         parsed = parse_toml(text)
-    except Exception as exc:  # noqa: BLE001 - tomllib.TOMLDecodeError or TomlParseError
+    except ValueError as exc:
         return [f"invalid TOML in {layout_path}: {exc}"]
 
     versions = None

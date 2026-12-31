@@ -16,85 +16,22 @@ use std::sync::Arc;
 
 use aimux_provider::error::AiMuxError;
 use aimux_provider::provider::Provider;
+use aimux_provider_utils::catalog::preset::{MediaOverlayKind, PresetDescriptor, PresetSettings};
+use aimux_provider_utils::catalog::{descriptors, endpoints};
+use aimux_provider_utils::{ModalityKind, PackageKind};
 
-use crate::preset::{self, PresetSettings};
-
-/// The vendor packages, by the name of their default instance.
-const PACKAGES: [&str; 47] = [
-    "amazon_bedrock",
-    "anthropic",
-    "anthropic_aws",
-    "assemblyai",
-    "aws_polly",
-    "azure",
-    "black_forest_labs",
-    "cartesia",
-    "codex",
-    "cohere",
-    "dataforseo",
-    "deepgram",
-    "deepseek",
-    "elevenlabs",
-    "exa_ai",
-    "fal",
-    "firecrawl",
-    "gladia",
-    "google",
-    "google_pse",
-    "google_vertex",
-    "groq",
-    "huggingface",
-    "hume",
-    "jev",
-    "jina_ai",
-    "klingai",
-    "linkup",
-    "lmnt",
-    "luma",
-    "mistral",
-    "openai",
-    "parallel_ai",
-    "prodia",
-    "recraft",
-    "replicate",
-    "revai",
-    "runwayml",
-    "searxng",
-    "serper",
-    "stability",
-    "tavily",
-    "tinyfish",
-    "typesafe",
-    "voyage",
-    "xai",
-    "you_com",
-];
+use crate::packages::{self, Factory, Package};
+use crate::shared::NativeMediaModels;
 
 /// The names [`create_provider`] accepts: the vendor packages, the
 /// `open_responses` protocol package, and every registry row, sorted.
 #[must_use]
 pub fn provider_names() -> Vec<&'static str> {
-    let mut names: Vec<&'static str> = PACKAGES.to_vec();
-    names.push(crate::open_responses::PACKAGE_ID);
-    names.extend(
-        preset::names()
-            .filter(|name| !PACKAGES.contains(name) && *name != crate::open_responses::PACKAGE_ID),
-    );
-    names.sort_unstable();
-    names
-}
-
-/// `name` as an exact built-in package or registry row, without alias
-/// normalization.
-pub(crate) fn provider_name_exact(name: &str) -> Option<&'static str> {
-    if name == "open_responses" {
-        return Some("open_responses");
-    }
-    PACKAGES
+    packages::compiled_packages()
         .iter()
-        .copied()
-        .chain(preset::names())
-        .find(|candidate| *candidate == name)
+        .map(Package::id)
+        .filter(|id| *id != endpoints::openai_compatible::PACKAGE_ID)
+        .collect()
 }
 
 /// Create the built-in provider `name` with `settings` (key, base URL, extra
@@ -103,360 +40,408 @@ pub(crate) fn provider_name_exact(name: &str) -> Option<&'static str> {
 ///
 /// # Errors
 ///
-/// [`AiMuxError::NoSuchProvider`] for an unknown name (there is no fallback),
+/// [`AiMuxError::NoSuchProvider`] for an unknown name,
+/// [`AiMuxError::UnsupportedFunctionality`] for a disabled provider,
 /// `InvalidArgument` for a setting the selected factory does not have, and
 /// whatever the factory itself reports.
 pub fn create_provider(
     name: &str,
     settings: PresetSettings,
 ) -> Result<Arc<dyn Provider>, AiMuxError> {
-    let name = crate::descriptors::canonical_package_id(name);
-    if name == crate::open_responses::PACKAGE_ID {
-        if !settings.params.is_empty() {
-            return Err(AiMuxError::invalid_argument(format!(
-                "provider '{name}' has no `params` setting"
-            )));
+    packages::resolve(name, provider_names)?.create(settings, None)
+}
+
+impl Package {
+    pub(crate) fn create(&self, settings: PresetSettings, name: Option<String>) -> ProviderResult {
+        let id = self.id();
+        if self.descriptor.kind != PackageKind::Preset && !settings.params.is_empty() {
+            return Err(unsupported(id, "params"));
         }
-        let provider = crate::open_responses::OpenResponsesProviderConfig {
-            name: None,
-            base_url: settings.base_url,
-            api_key: settings.api_key,
-            headers: settings.headers,
-            fetch: settings.fetch,
-            transform_request_body: settings.transform_request_body,
+        match &self.factory {
+            Factory::Native(factory) => (factory.create)(id, settings, name),
+            #[cfg(feature = "open-responses")]
+            Factory::OpenResponses => {
+                let base_url = self.protocol_base_url(settings.base_url.as_deref())?.trim();
+                let provider = crate::open_responses::create_open_responses(
+                    crate::open_responses::OpenResponsesProviderSettings {
+                        api_key: settings.api_key,
+                        headers: settings
+                            .headers
+                            .map(aimux_provider_utils::Resolvable::Value),
+                        fetch: settings.fetch,
+                        transform_request_body: settings.transform_request_body,
+                        ..crate::open_responses::OpenResponsesProviderSettings::new(
+                            name.as_deref().unwrap_or(id),
+                            base_url,
+                        )
+                    },
+                )?;
+                Ok(Arc::new(provider))
+            }
+            #[cfg(feature = "openai-compatible")]
+            Factory::OpenAICompatible => Err(packages::unknown(id, provider_names)),
+            #[cfg(feature = "preset")]
+            Factory::Preset(descriptor, media) => {
+                let Some(factory) = media else {
+                    return Ok(Arc::new(crate::preset::create(id, settings)?));
+                };
+                let base = Arc::new(crate::preset::create(id, settings.clone())?);
+                let provider = (factory.create)(descriptor, settings)?;
+                Ok(Arc::new(crate::shared::media_overlay::MediaOverlay::new(
+                    base,
+                    provider,
+                    factory.models,
+                )))
+            }
+            #[cfg(not(feature = "preset"))]
+            Factory::Media(descriptor, factory) => {
+                aimux_provider_utils::catalog::preset::validate_params(
+                    descriptor,
+                    &settings.params,
+                )?;
+                (factory.create)(descriptor, settings)
+            }
         }
-        .create()?;
-        return Ok(Arc::new(provider));
     }
-    if !PACKAGES.contains(&name) {
-        // Checked here, not left to `preset::create`: its error lists only the
-        // registry rows, and a misspelled package name must list the packages.
-        let Some(entry) = preset::lookup(name) else {
-            return Err(AiMuxError::NoSuchProvider {
-                provider_id: name.to_string(),
-                model_id: name.to_string(),
-                model_type: String::new(),
-                available_providers: provider_names().into_iter().map(str::to_owned).collect(),
-            });
-        };
-        let base = Arc::new(preset::create(name, settings.clone())?);
-        return match entry.descriptor.media_overlay {
-            None => Ok(base),
-            Some(preset::MediaOverlayKind::ByteDance) => {
-                let media = crate::bytedance::create_bytedance(
+}
+
+type ProviderResult = Result<Arc<dyn Provider>, AiMuxError>;
+
+pub(crate) struct MediaFactory {
+    pub(crate) models: NativeMediaModels,
+    create: fn(&PresetDescriptor, PresetSettings) -> ProviderResult,
+}
+
+pub(crate) fn media_factory(kind: Option<MediaOverlayKind>) -> Option<MediaFactory> {
+    match kind {
+        #[cfg(any(feature = "bytedance-image", feature = "bytedance-video"))]
+        Some(MediaOverlayKind::ByteDance) => Some(MediaFactory {
+            models: &[
+                #[cfg(feature = "bytedance-image")]
+                (ModalityKind::ImageModel, |_| true),
+                #[cfg(feature = "bytedance-video")]
+                (ModalityKind::VideoModel, |_| true),
+            ],
+            create: |_, settings| {
+                Ok(Arc::new(crate::bytedance::create_bytedance(
                     crate::bytedance::ByteDanceProviderSettings {
                         api_key: settings.api_key,
                         base_url: settings.base_url,
                         headers: settings.headers,
                         fetch: settings.fetch,
                         transform_request_body: settings.transform_request_body,
-                        ..Default::default()
+                        name: None,
                     },
-                )?;
-                Ok(Arc::new(crate::shared::media_overlay::MediaOverlay::new(
-                    base,
-                    Arc::new(media),
-                )))
-            }
-            Some(preset::MediaOverlayKind::MiniMax) => {
-                let media = Arc::new(crate::minimax::create_minimax(
+                )?))
+            },
+        }),
+        #[cfg(any(feature = "minimax-image", feature = "minimax-video"))]
+        Some(MediaOverlayKind::MiniMax) => Some(MediaFactory {
+            models: &[
+                #[cfg(feature = "minimax-image")]
+                (ModalityKind::ImageModel, |id| {
+                    crate::minimax::IMAGE_MODEL_IDS.contains(&id)
+                }),
+                #[cfg(feature = "minimax-video")]
+                (ModalityKind::VideoModel, |id| {
+                    crate::minimax::VIDEO_MODEL_IDS.contains(&id)
+                }),
+            ],
+            create: |descriptor, settings| {
+                Ok(Arc::new(crate::minimax::create_minimax(
                     crate::minimax::MiniMaxProviderSettings {
                         base_url: settings
                             .base_url
-                            .or_else(|| Some(entry.descriptor.base_url.clone())),
+                            .or_else(|| Some(descriptor.base_url.clone())),
                         api_key: settings.api_key,
                         headers: settings.headers,
-                        name: Some(name.to_owned()),
+                        name: Some(descriptor.name.clone()),
                         fetch: settings.fetch,
                     },
-                )?);
-                Ok(Arc::new(
-                    crate::shared::media_overlay::MediaOverlay::with_native_ids(
-                        base,
-                        media,
-                        &crate::minimax::IMAGE_MODEL_IDS,
-                        &crate::minimax::VIDEO_MODEL_IDS,
-                    ),
-                ))
-            }
-        };
+                )?))
+            },
+        }),
+        _ => None,
     }
-    let PresetSettings {
-        api_key,
-        base_url,
-        headers,
-        fetch,
-        params,
-        transform_request_body,
-    } = settings;
-    let unsupported = |field: &str| {
-        Err(AiMuxError::invalid_argument(format!(
-            "provider '{name}' has no `{field}` setting"
-        )))
-    };
-    if !params.is_empty() {
-        return unsupported("params");
-    }
-    // The packages whose settings also support a body transform.
+}
+
+fn unsupported(name: &str, field: &str) -> AiMuxError {
+    AiMuxError::invalid_argument(format!("provider '{name}' has no `{field}` setting"))
+}
+
+pub(crate) struct NativeFactory {
+    create: fn(&str, PresetSettings, Option<String>) -> ProviderResult,
+    pub(crate) modalities: &'static [ModalityKind],
+}
+
+pub(crate) fn native_factory(name: &str) -> Option<NativeFactory> {
     macro_rules! package {
+        (@registry $(
+            $id:literal [ $( $feature:literal $(=> $modality:ident)? ),+ $(,)? ] => $create:expr,
+        )+) => {
+            match name {
+                $(
+                    #[cfg(any($(feature = $feature),+))]
+                    $id => Some(NativeFactory {
+                        create: $create,
+                        modalities: &[$($(
+                            #[cfg(feature = $feature)]
+                            ModalityKind::$modality,
+                        )?)+],
+                    }),
+                )+
+                _ => None,
+            }
+        };
         ($module:ident, $create:ident, $settings:ident) => {
-            Ok(Arc::new(crate::$module::$create(
-                #[allow(clippy::needless_update)]
-                crate::$module::$settings {
-                    api_key,
-                    base_url,
-                    headers,
-                    fetch,
-                    transform_request_body,
-                    ..Default::default()
-                },
-            )?))
+            |id, settings, name| {
+                if settings.transform_request_body.is_some() {
+                    return Err(unsupported(id, "transform_request_body"));
+                }
+                Ok(Arc::new(crate::$module::$create(crate::$module::$settings {
+                    api_key: settings.api_key,
+                    base_url: settings.base_url,
+                    headers: settings.headers,
+                    fetch: settings.fetch,
+                    name,
+                })?))
+            }
+        };
+        (@transport $module:ident, $settings:ident, $preset:ident) => {
+            crate::$module::$settings {
+                base_url: $preset.base_url,
+                headers: $preset.headers,
+                fetch: $preset.fetch,
+                ..Default::default()
+            }
+        };
+        ($module:ident, $create:ident, $settings:ident, transform) => {
+            |_, settings, name| {
+                let mut options = package!(@transport $module, $settings, settings);
+                options.api_key = settings.api_key;
+                options.name = name;
+                options.transform_request_body = settings.transform_request_body;
+                Ok(Arc::new(crate::$module::$create(options)?))
+            }
+        };
+        ($module:ident, $create:ident, $settings:ident, string_key $(+ $name:ident)?) => {
+            |id, settings, _name| {
+                if settings.transform_request_body.is_some() {
+                    return Err(unsupported(id, "transform_request_body"));
+                }
+                let mut options = package!(@transport $module, $settings, settings);
+                options.api_key = match settings.api_key {
+                    Some(aimux_provider_utils::Resolvable::Value(key)) => Some(key),
+                    None => None,
+                    Some(_) => return Err(unsupported(id, "resolvable api_key")),
+                };
+                $(options.$name = _name;)?
+                Ok(Arc::new(crate::$module::$create(options)?))
+            }
         };
     }
-    macro_rules! package_without_transform {
-        ($module:ident, $create:ident, $settings:ident $(, $api_key:ident)?) => {{
-            if transform_request_body.is_some() {
-                return unsupported("transform_request_body");
-            }
-            Ok(Arc::new(crate::$module::$create(
-                #[allow(clippy::needless_update)]
-                crate::$module::$settings {
-                    $($api_key,)?
-                    base_url,
-                    headers,
-                    fetch,
+
+    package! { @registry
+        "amazon_bedrock" ["bedrock"] => |_, settings, _| {
+            Ok(Arc::new(crate::bedrock::create_amazon_bedrock(
+                crate::bedrock::AmazonBedrockProviderSettings {
+                    api_key: settings.api_key,
+                    base_url: settings.base_url,
+                    headers: settings.headers,
+                    fetch: settings.fetch,
+                    transform_request_body: settings.transform_request_body,
                     ..Default::default()
                 },
             )?))
-        }};
-    }
-    macro_rules! package_with_string_key {
-        ($module:ident, $create:ident, $settings:ident $(, $defaults:expr)?) => {{
-            if transform_request_body.is_some() {
-                return unsupported("transform_request_body");
-            }
-            let api_key = match api_key {
-                Some(aimux_provider_utils::Resolvable::Value(key)) => Some(key),
-                None => None,
-                Some(_) => return unsupported("resolvable api_key"),
-            };
-            Ok(Arc::new(crate::$module::$create(
-                #[allow(clippy::needless_update)]
-                crate::$module::$settings {
-                    api_key,
-                    base_url,
-                    headers,
-                    fetch,
-                    $(..$defaults)?
-                },
-            )?))
-        }};
-    }
-    match name {
-        "amazon_bedrock" => package!(
-            bedrock,
-            create_amazon_bedrock,
-            AmazonBedrockProviderSettings
-        ),
-        "anthropic" => {
-            package_with_string_key!(
-                anthropic,
-                create_anthropic,
-                AnthropicProviderSettings,
-                Default::default()
-            )
-        }
-        "azure" => {
-            package_without_transform!(azure, create_azure, AzureOpenAIProviderSettings, api_key)
-        }
-        "cohere" => package_with_string_key!(
-            cohere,
-            create_cohere,
-            CohereProviderSettings,
-            Default::default()
-        ),
-        "deepseek" => package_with_string_key!(deepseek, create_deepseek, DeepSeekProviderSettings),
-        "elevenlabs" => package!(elevenlabs, create_elevenlabs, ElevenLabsProviderSettings),
-        "google" => package_with_string_key!(
-            google,
-            create_google,
-            GoogleProviderSettings,
-            Default::default()
-        ),
-        "groq" => package_with_string_key!(groq, create_groq, GroqProviderSettings),
-        "huggingface" => package!(huggingface, create_huggingface, HuggingFaceProviderSettings),
-        "mistral" => {
-            package_with_string_key!(
-                mistral,
-                create_mistral,
-                MistralProviderSettings,
-                Default::default()
-            )
-        }
-        "openai" => {
-            package_with_string_key!(
-                openai,
-                create_openai,
-                OpenAIProviderSettings,
-                Default::default()
-            )
-        }
-        "voyage" => package!(voyage, create_voyage, VoyageProviderSettings),
-        "xai" => {
-            package_with_string_key!(xai, create_xai, XAIProviderSettings, Default::default())
-        }
-        "assemblyai" => package_without_transform!(
-            assemblyai,
-            create_assemblyai,
-            AssemblyAIProviderSettings,
-            api_key
-        ),
-        "black_forest_labs" => package_without_transform!(
+        },
+        "anthropic" ["anthropic"] => package!(anthropic, create_anthropic, AnthropicProviderSettings, string_key),
+        "cohere" ["cohere"] => package!(cohere, create_cohere, CohereProviderSettings, string_key),
+        "deepseek" ["deepseek"] => package!(deepseek, create_deepseek, DeepSeekProviderSettings, string_key),
+        "google" ["google"] => package!(google, create_google, GoogleProviderSettings, string_key + name),
+        "groq" ["groq"] => package!(groq, create_groq, GroqProviderSettings, string_key),
+        "mistral" ["mistral"] => package!(mistral, create_mistral, MistralProviderSettings, string_key),
+        "openai" ["openai"] => package!(openai, create_openai, OpenAIProviderSettings, string_key),
+        "xai" ["xai"] => package!(xai, create_xai, XAIProviderSettings, string_key),
+        "elevenlabs" [
+            "elevenlabs-speech" => SpeechModel,
+            "elevenlabs-transcription" => TranscriptionModel,
+        ] => package!(elevenlabs, create_elevenlabs, ElevenLabsProviderSettings, transform),
+        "huggingface" ["huggingface"] => package!(huggingface, create_huggingface, HuggingFaceProviderSettings, transform),
+        "voyage" [
+            "voyage-embedding" => EmbeddingModel,
+            "voyage-reranking" => RerankingModel,
+        ] => package!(voyage, create_voyage, VoyageProviderSettings, transform),
+        "assemblyai" ["assemblyai"] => package!(assemblyai, create_assemblyai, AssemblyAIProviderSettings),
+        "black_forest_labs" ["black-forest-labs"] => package!(
             black_forest_labs,
             create_black_forest_labs,
-            BlackForestLabsProviderSettings,
-            api_key
+            BlackForestLabsProviderSettings
         ),
-        "cartesia" => {
-            package_without_transform!(cartesia, create_cartesia, CartesiaProviderSettings, api_key)
-        }
-        "deepgram" => {
-            package_without_transform!(deepgram, create_deepgram, DeepgramProviderSettings, api_key)
-        }
-        "exa_ai" => {
-            package_without_transform!(exa_ai, create_exa_ai, ExaAiProviderSettings, api_key)
-        }
-        "fal" => package_without_transform!(fal, create_fal, FalProviderSettings, api_key),
-        "firecrawl" => package_without_transform!(
-            firecrawl,
-            create_firecrawl,
-            FirecrawlProviderSettings,
-            api_key
-        ),
-        "gladia" => {
-            package_without_transform!(gladia, create_gladia, GladiaProviderSettings, api_key)
-        }
-        "google_pse" => package_without_transform!(
-            google_pse,
-            create_google_pse,
-            GooglePseProviderSettings,
-            api_key
-        ),
-        "hume" => package_without_transform!(hume, create_hume, HumeProviderSettings, api_key),
-        "jev" => {
-            if transform_request_body.is_some() {
-                return unsupported("transform_request_body");
+        "cartesia" [
+            "cartesia-speech" => SpeechModel,
+            "cartesia-transcription" => TranscriptionModel,
+        ] => package!(cartesia, create_cartesia, CartesiaProviderSettings),
+        "deepgram" ["deepgram"] => package!(deepgram, create_deepgram, DeepgramProviderSettings),
+        "exa_ai" ["exa-ai"] => package!(exa_ai, create_exa_ai, ExaAiProviderSettings),
+        "fal" [
+            "fal-image" => ImageModel,
+            "fal-video" => VideoModel,
+            "fal-transcription" => TranscriptionModel,
+        ] => package!(fal, create_fal, FalProviderSettings),
+        "firecrawl" ["firecrawl"] => package!(firecrawl, create_firecrawl, FirecrawlProviderSettings),
+        "gladia" ["gladia"] => package!(gladia, create_gladia, GladiaProviderSettings),
+        "hume" ["hume"] => package!(hume, create_hume, HumeProviderSettings),
+        "jina_ai" ["jina-ai"] => package!(jina_ai, create_jina_ai, JinaAiProviderSettings),
+        "klingai" ["klingai"] => package!(klingai, create_klingai, KlingAIProviderSettings),
+        "linkup" ["linkup"] => package!(linkup, create_linkup, LinkupProviderSettings),
+        "lmnt" ["lmnt"] => package!(lmnt, create_lmnt, LMNTProviderSettings),
+        "luma" ["luma"] => package!(luma, create_luma, LumaProviderSettings),
+        "parallel_ai" [
+            "parallel-ai-search" => SearchModel,
+            "parallel-ai-decision" => Decision,
+        ] => package!(parallel_ai, create_parallel_ai, ParallelAiProviderSettings),
+        "prodia" [
+            "prodia-image" => ImageModel,
+            "prodia-video" => VideoModel,
+        ] => package!(prodia, create_prodia, ProdiaProviderSettings),
+        "recraft" ["recraft"] => package!(recraft, create_recraft, RecraftProviderSettings),
+        "replicate" [
+            "replicate-image" => ImageModel,
+            "replicate-video" => VideoModel,
+        ] => package!(replicate, create_replicate, ReplicateProviderSettings),
+        "revai" ["revai"] => package!(revai, create_revai, RevaiProviderSettings),
+        "runwayml" ["runwayml"] => package!(runwayml, create_runwayml, RunwaymlProviderSettings),
+        "searxng" ["searxng"] => package!(searxng, create_searxng, SearxngProviderSettings),
+        "serper" ["serper"] => package!(serper, create_serper, SerperProviderSettings),
+        "stability" ["stability"] => package!(stability, create_stability, StabilityProviderSettings),
+        "tavily" ["tavily"] => package!(tavily, create_tavily, TavilyProviderSettings),
+        "tinyfish" ["tinyfish"] => package!(tinyfish, create_tinyfish, TinyfishProviderSettings),
+        "you_com" ["you-com"] => package!(you_com, create_you_com, YouComProviderSettings),
+        "jev" ["typesafe"] => |id, settings, _| {
+            if settings.transform_request_body.is_some() {
+                return Err(unsupported(id, "transform_request_body"));
             }
-            Ok(Arc::new(crate::jev::create_jev_from_preset(
-                api_key, base_url, headers, fetch,
+            Ok(Arc::new(crate::jev::JevProvider::from_settings(
+                settings.api_key,
+                settings.base_url,
+                settings.headers,
+                settings.fetch,
+                crate::DecisionProbabilitySource::Native,
             )?))
-        }
-        "jina_ai" => {
-            package_without_transform!(jina_ai, create_jina_ai, JinaAiProviderSettings, api_key)
-        }
-        "klingai" => {
-            package_without_transform!(klingai, create_klingai, KlingAIProviderSettings, api_key)
-        }
-        "linkup" => {
-            package_without_transform!(linkup, create_linkup, LinkupProviderSettings, api_key)
-        }
-        "lmnt" => package_without_transform!(lmnt, create_lmnt, LMNTProviderSettings, api_key),
-        "luma" => package_without_transform!(luma, create_luma, LumaProviderSettings, api_key),
-        "parallel_ai" => package_without_transform!(
-            parallel_ai,
-            create_parallel_ai,
-            ParallelAiProviderSettings,
-            api_key
-        ),
-        "prodia" => {
-            package_without_transform!(prodia, create_prodia, ProdiaProviderSettings, api_key)
-        }
-        "recraft" => {
-            package_without_transform!(recraft, create_recraft, RecraftProviderSettings, api_key)
-        }
-        "replicate" => package_without_transform!(
-            replicate,
-            create_replicate,
-            ReplicateProviderSettings,
-            api_key
-        ),
-        "revai" => package_without_transform!(revai, create_revai, RevaiProviderSettings, api_key),
-        "runwayml" => {
-            package_without_transform!(runwayml, create_runwayml, RunwaymlProviderSettings, api_key)
-        }
-        "searxng" => {
-            package_without_transform!(searxng, create_searxng, SearxngProviderSettings, api_key)
-        }
-        "serper" => {
-            package_without_transform!(serper, create_serper, SerperProviderSettings, api_key)
-        }
-        "stability" => package_without_transform!(
-            stability,
-            create_stability,
-            StabilityProviderSettings,
-            api_key
-        ),
-        "tavily" => {
-            package_without_transform!(tavily, create_tavily, TavilyProviderSettings, api_key)
-        }
-        "tinyfish" => {
-            package_without_transform!(tinyfish, create_tinyfish, TinyfishProviderSettings, api_key)
-        }
-        "typesafe" => {
-            package_without_transform!(jev, create_typesafe_ai, TypeSafeAiProviderSettings, api_key)
-        }
-        "you_com" => {
-            package_without_transform!(you_com, create_you_com, YouComProviderSettings, api_key)
-        }
-        "aws_polly" => {
-            if api_key.is_some() {
-                return unsupported("api_key");
+        },
+        "typesafe" ["typesafe"] => |id, settings, _| {
+            if settings.transform_request_body.is_some() {
+                return Err(unsupported(id, "transform_request_body"));
             }
-            package_without_transform!(aws_polly, create_aws_polly, AwsPollyProviderSettings)
-        }
-        "dataforseo" => {
-            if api_key.is_some() {
-                return unsupported("api_key");
+            Ok(Arc::new(crate::jev::create_typesafe_ai(
+                crate::jev::TypeSafeAiProviderSettings {
+                    base_url: settings.base_url,
+                    headers: settings.headers,
+                    fetch: settings.fetch,
+                    api_key: settings.api_key,
+                },
+            )?))
+        },
+        "azure" ["azure"] => |id, settings, _| {
+            if settings.transform_request_body.is_some() {
+                return Err(unsupported(id, "transform_request_body"));
             }
-            package_without_transform!(dataforseo, create_dataforseo, DataforseoProviderSettings)
-        }
-        "google_vertex" => Ok(Arc::new(crate::vertex::create_google_vertex(
-            crate::vertex::VertexProviderSettings {
-                api_key,
-                base_url,
-                headers: headers.map(Into::into),
-                fetch,
-                transform_request_body,
-                ..Default::default()
-            },
-        )?)),
-        "anthropic_aws" | "codex" => {
-            if api_key.is_some() {
-                return unsupported("api_key");
+            Ok(Arc::new(crate::azure::create_azure(
+                crate::azure::AzureOpenAIProviderSettings {
+                    base_url: settings.base_url,
+                    headers: settings.headers,
+                    fetch: settings.fetch,
+                    api_key: settings.api_key,
+                    ..Default::default()
+                },
+            )?))
+        },
+        "google_pse" ["google-pse"] => |id, settings, _| {
+            if settings.transform_request_body.is_some() {
+                return Err(unsupported(id, "transform_request_body"));
             }
-            if name == "codex" {
-                Ok(Arc::new(crate::codex::create_codex(
-                    crate::codex::CodexProviderSettings {
-                        base_url,
-                        headers,
-                        fetch,
-                        transform_request_body,
-                        ..Default::default()
-                    },
-                )?))
-            } else {
-                Ok(Arc::new(crate::anthropic_aws::create_anthropic_aws(
-                    crate::anthropic_aws::AnthropicAwsProviderSettings {
-                        base_url,
-                        headers,
-                        fetch,
-                        transform_request_body,
-                        ..Default::default()
-                    },
-                )?))
+            Ok(Arc::new(crate::google_pse::create_google_pse(
+                crate::google_pse::GooglePseProviderSettings {
+                    base_url: settings.base_url,
+                    headers: settings.headers,
+                    fetch: settings.fetch,
+                    api_key: settings.api_key,
+                    ..Default::default()
+                },
+            )?))
+        },
+        "aws_polly" ["aws-polly"] => |id, settings, _| {
+            if settings.api_key.is_some() {
+                return Err(unsupported(id, "api_key"));
             }
-        }
-        _ => unreachable!("every name in PACKAGES has an arm"),
+            if settings.transform_request_body.is_some() {
+                return Err(unsupported(id, "transform_request_body"));
+            }
+            Ok(Arc::new(crate::aws_polly::create_aws_polly(
+                crate::aws_polly::AwsPollyProviderSettings {
+                    base_url: settings.base_url,
+                    headers: settings.headers,
+                    fetch: settings.fetch,
+                    ..Default::default()
+                },
+            )?))
+        },
+        "dataforseo" ["dataforseo"] => |id, settings, _| {
+            if settings.api_key.is_some() {
+                return Err(unsupported(id, "api_key"));
+            }
+            if settings.transform_request_body.is_some() {
+                return Err(unsupported(id, "transform_request_body"));
+            }
+            Ok(Arc::new(crate::dataforseo::create_dataforseo(
+                crate::dataforseo::DataforseoProviderSettings {
+                    base_url: settings.base_url,
+                    headers: settings.headers,
+                    fetch: settings.fetch,
+                    ..Default::default()
+                },
+            )?))
+        },
+        "google_vertex" ["vertex"] => |_, settings, _| {
+            Ok(Arc::new(crate::vertex::create_google_vertex(
+                crate::vertex::VertexProviderSettings {
+                    api_key: settings.api_key,
+                    base_url: settings.base_url,
+                    headers: settings.headers.map(Into::into),
+                    fetch: settings.fetch,
+                    transform_request_body: settings.transform_request_body,
+                    ..Default::default()
+                },
+            )?))
+        },
+        "anthropic_aws" ["anthropic-aws"] => |id, settings, _| {
+            if settings.api_key.is_some() {
+                return Err(unsupported(id, "api_key"));
+            }
+            Ok(Arc::new(crate::anthropic_aws::create_anthropic_aws(
+                crate::anthropic_aws::AnthropicAwsProviderSettings {
+                    base_url: settings.base_url,
+                    headers: settings.headers,
+                    fetch: settings.fetch,
+                    transform_request_body: settings.transform_request_body,
+                    ..Default::default()
+                },
+            )?))
+        },
+        "codex" ["codex"] => |id, settings, _| {
+            if settings.api_key.is_some() {
+                return Err(unsupported(id, "api_key"));
+            }
+            Ok(Arc::new(crate::codex::create_codex(
+                crate::codex::CodexProviderSettings {
+                    base_url: settings.base_url,
+                    headers: settings.headers,
+                    fetch: settings.fetch,
+                    transform_request_body: settings.transform_request_body,
+                    ..Default::default()
+                },
+            )?))
+        },
     }
 }
 
@@ -471,13 +456,7 @@ pub fn create_provider(
 /// console's `env:VAR`) use it to allow only the provider's own variable.
 #[must_use]
 pub fn provider_api_key_env(name: &str) -> Option<&'static str> {
-    let name = crate::descriptors::canonical_package_id(name);
-    if PACKAGES.contains(&name) {
-        return crate::descriptors::native_api_key_env(name);
-    }
-    preset::lookup(name)
-        .map(|entry| entry.descriptor.env_var.as_str())
-        .filter(|var| !var.is_empty())
+    packages::lookup(name).and_then(|package| package.descriptor.api_key_env.as_deref())
 }
 
 /// The endpoint `name`'s factory calls when [`create_provider`] gets no
@@ -491,13 +470,7 @@ pub fn provider_api_key_env(name: &str) -> Option<&'static str> {
 /// to tell the provider's own endpoint from one the caller picked.
 #[must_use]
 pub fn provider_default_base_url(name: &str) -> Option<&'static str> {
-    let name = crate::descriptors::canonical_package_id(name);
-    if PACKAGES.contains(&name) {
-        return crate::descriptors::native_default_base_url(name);
-    }
-    preset::lookup(name)
-        .filter(|entry| entry.descriptor.params.is_empty())
-        .map(|entry| entry.descriptor.base_url.as_str())
+    packages::lookup(name).and_then(Package::default_base_url)
 }
 
 /// Whether `name` may read credentials other than its `api_key` setting from
@@ -511,8 +484,8 @@ pub fn provider_default_base_url(name: &str) -> Option<&'static str> {
 /// `canonical_package_id` normalizes hyphenated package spellings first.
 #[must_use]
 pub fn provider_reads_ambient_credentials(name: &str) -> bool {
-    let name = crate::descriptors::canonical_package_id(name);
-    PACKAGES.contains(&name) && crate::descriptors::native_reads_ambient_credentials(name)
+    let name = descriptors::canonical_package_id(name);
+    descriptors::native_reads_ambient_credentials(name)
 }
 
 /// Every built-in provider with default settings, keyed by name: pass it to
@@ -527,21 +500,20 @@ pub fn provider_reads_ambient_credentials(name: &str) -> bool {
 /// Registry rows read their base-URL variables per request.
 #[must_use]
 pub fn default_providers() -> BTreeMap<String, Arc<dyn Provider>> {
-    provider_names()
-        .into_iter()
-        .filter(|name| {
-            crate::descriptors::package_descriptor(name)
-                .is_some_and(|descriptor| descriptor.supports_default_instance)
-        })
-        .map(|name| {
-            let provider = create_provider(name, PresetSettings::default())
-                .expect("default settings have nothing a factory can reject");
-            (name.to_string(), provider)
+    packages::compiled_packages()
+        .iter()
+        .filter(|package| package.descriptor.supports_default_instance)
+        .map(|package| {
+            let name = package.id();
+            let provider = package
+                .create(PresetSettings::default(), None)
+                .expect("a provider with a default instance must accept default settings");
+            (name.to_owned(), provider)
         })
         .collect()
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "full"))]
 mod tests {
     use super::*;
 
@@ -646,7 +618,10 @@ mod tests {
             "dataforseo",
             "searxng",
         ];
-        for name in PACKAGES {
+        for name in provider_names()
+            .into_iter()
+            .filter(|name| descriptors::is_native_package(name))
+        {
             assert_eq!(
                 provider_api_key_env(name).is_some(),
                 !keyless.contains(&name),
@@ -654,7 +629,7 @@ mod tests {
             );
         }
         // A registry row without a variable, and an unknown name.
-        let without = preset::entries()
+        let without = crate::preset::entries()
             .find(|entry| entry.descriptor.env_var.is_empty())
             .map(|entry| entry.descriptor.name.as_str());
         if let Some(name) = without {

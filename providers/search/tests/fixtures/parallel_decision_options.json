@@ -1,0 +1,35 @@
+{
+  "state": [
+    {
+      "type": "json",
+      "value": {
+        "message": "A billing issue with a workaround."
+      }
+    }
+  ],
+  "questions": {
+    "department": {
+      "type": "choice",
+      "instructions": "Pick the team.",
+      "criteria": {
+        "technical": "Bugs",
+        "billing": "Charges"
+      }
+    },
+    "severity": {
+      "type": "score",
+      "instructions": [
+        "Rate severity."
+      ],
+      "criteria": [
+        "Low",
+        "Medium",
+        "High"
+      ]
+    },
+    "requestsRefund": {
+      "type": "boolean",
+      "instructions": "Is a refund requested?"
+    }
+  }
+}

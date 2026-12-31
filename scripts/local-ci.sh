@@ -3,7 +3,7 @@
 #
 # Mirrors .github/workflows/ci.yml (host jobs only; cross-platform matrix
 # targets and Flutter example builds stay in CI):
-#   rust      cargo fmt + clippy -D warnings + cargo test --workspace
+#   rust      fmt, clippy, provider pruning, rustdoc and workspace tests
 #   python    maturin develop --release + pytest (bindings/python venv)
 #   node      npm ci + napi build + npm test + tsc typecheck
 #   go        go vet + go test (needs local-ci-setup.sh)
@@ -104,10 +104,15 @@ fi
 
 # ── rust ───────────────────────────────────────────────────────────────────
 if want rust; then
-  section "rust: fmt + clippy + workspace tests"
+  section "rust: fmt, clippy, provider pruning, rustdoc and workspace tests"
   if cargo fmt --all -- --check \
      && cargo clippy --workspace --all-targets -- -D warnings \
-     && cargo test --workspace --quiet; then
+     && cargo clippy -p aimux-providers --no-default-features --features full -- -D warnings \
+     && cargo clippy -p aimux-providers --no-default-features -- -D warnings \
+     && python3 scripts/check_provider_pruning.py \
+     && RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps \
+     && cargo test --workspace --quiet \
+     && cargo test -p aimux-ops --no-default-features --quiet; then
     pass "rust"
   else
     fail "rust"

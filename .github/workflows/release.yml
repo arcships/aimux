@@ -52,16 +52,27 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Check workspace and verify all 7 .crate budgets
+      - name: Check workspace and verify all 22 .crate budgets
         run: |
           rustc -V
           cargo check --workspace
           VERSION=$(python3 -c 'import pathlib, tomllib; print(tomllib.loads(pathlib.Path("Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"])')
           rm -rf target/package
-          cargo package --no-verify \
-            -p aimux-provider -p aimux-provider-utils -p aimux-core \
-            -p aimux-devtools -p aimux-providers -p aimux-ops -p aimux-ffi
-          for crate in aimux-provider aimux-provider-utils aimux-core aimux-devtools aimux-providers aimux-ops aimux-ffi; do
+          CRATES=(
+            aimux-provider
+            aimux-provider-utils
+            aimux-core aimux-openai aimux-open-responses aimux-huggingface aimux-anthropic
+            aimux-openai-compatible aimux-deepseek aimux-groq aimux-bedrock aimux-xai
+            aimux-cohere aimux-mistral aimux-audio aimux-media aimux-search
+            aimux-devtools aimux-google
+            aimux-providers
+            aimux-ops
+            aimux-ffi
+          )
+          packages=()
+          for crate in "${CRATES[@]}"; do packages+=(-p "$crate"); done
+          cargo package --no-verify "${packages[@]}"
+          for crate in "${CRATES[@]}"; do
             test -f "target/package/${crate}-${VERSION}.crate" || { echo "Missing ${crate}-${VERSION}.crate" >&2; exit 1; }
           done
           python3 scripts/quality/check_budgets.py target/package/*.crate \
@@ -769,46 +780,63 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
           VERSION=$(python3 -c 'import pathlib, tomllib; print(tomllib.loads(pathlib.Path("Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"])')
-          CRATES=(aimux-provider aimux-provider-utils aimux-core aimux-devtools aimux-providers aimux-ops aimux-ffi)
-          published_any=false
+          CRATES=(
+            aimux-provider
+            aimux-provider-utils
+            aimux-core aimux-openai aimux-open-responses aimux-huggingface aimux-anthropic
+            aimux-openai-compatible aimux-deepseek aimux-groq aimux-bedrock aimux-xai
+            aimux-cohere aimux-mistral aimux-audio aimux-media aimux-search
+            aimux-devtools aimux-google
+            aimux-providers
+            aimux-ops
+            aimux-ffi
+          )
+          declare -A indexed=()
           for crate in "${CRATES[@]}"; do
             case "$crate" in
+              aimux-provider) deps=() ;;
               aimux-provider-utils) deps=(aimux-provider) ;;
-              aimux-core) deps=(aimux-provider aimux-provider-utils) ;;
+              aimux-core|aimux-openai|aimux-open-responses|aimux-huggingface|aimux-anthropic|\
+              aimux-openai-compatible|aimux-deepseek|aimux-groq|aimux-bedrock|aimux-xai|\
+              aimux-cohere|aimux-mistral|aimux-audio|aimux-media|aimux-search)
+                deps=(aimux-provider aimux-provider-utils) ;;
               aimux-devtools) deps=(aimux-provider aimux-provider-utils aimux-core) ;;
-              aimux-providers) deps=(aimux-provider aimux-provider-utils) ;;
+              aimux-google) deps=(aimux-provider aimux-provider-utils aimux-anthropic aimux-openai-compatible) ;;
+              aimux-providers)
+                deps=(
+                  aimux-provider aimux-provider-utils
+                  aimux-openai aimux-open-responses aimux-huggingface aimux-anthropic
+                  aimux-openai-compatible aimux-deepseek aimux-groq aimux-bedrock aimux-xai
+                  aimux-cohere aimux-mistral aimux-audio aimux-media aimux-search aimux-google
+                ) ;;
               aimux-ops) deps=(aimux-provider aimux-core aimux-devtools aimux-provider-utils aimux-providers) ;;
               aimux-ffi) deps=(aimux-provider aimux-ops aimux-core) ;;
-              *) deps=() ;;
+              *) echo "Missing publish dependencies for $crate" >&2; exit 1 ;;
             esac
-            if [ "$published_any" = true ] && [ "${#deps[@]}" -gt 0 ]; then
-              ready=false
-              for _ in $(seq 1 24); do
-                sleep 5
-                all_ok=true
-                for dep in "${deps[@]}"; do
-                  idx=$(python3 -c 'import sys; n=sys.argv[1].lower(); print(f"1/{n}" if len(n)==1 else f"2/{n}" if len(n)==2 else f"3/{n[0]}/{n}" if len(n)==3 else f"{n[:2]}/{n[2:4]}/{n}")' "$dep")
-                  if ! curl -sfL -H "Cache-Control: no-cache" -A "aimux-ci" "https://index.crates.io/${idx}" | grep -qF "\"vers\":\"${VERSION}\""; then
-                    all_ok=false; break
-                  fi
-                done
-                if [ "$all_ok" = true ]; then ready=true; break; fi
-              done
-              [ "$ready" = true ] || { echo "Timed out waiting for crates.io index for ${crate}@${VERSION}" >&2; exit 1; }
-              sleep 5
-            fi
             http_code=$(curl -sS -A "aimux-ci" "https://crates.io/api/v1/crates/${crate}/${VERSION}" -o /dev/null -w '%{http_code}')
             if [ "$http_code" = "200" ]; then
               echo "${crate}@${VERSION} already on crates.io, skipping"
-            elif [ "$http_code" = "404" ]; then
-              cargo package -p "$crate"
-              python3 scripts/quality/check_budgets.py "target/package/${crate}-${VERSION}.crate" --source-sha "${{ github.sha }}"
-              cargo publish -p "$crate"
-              published_any=true
-            else
+              continue
+            elif [ "$http_code" != "404" ]; then
               echo "Unexpected HTTP ${http_code} querying crates.io for ${crate}@${VERSION}" >&2
               exit 1
             fi
+
+            for dep in "${deps[@]}"; do
+              if [[ ${indexed[$dep]} ]]; then continue; fi
+              idx="${dep:0:2}/${dep:2:2}/$dep"
+              for _ in $(seq 1 24); do
+                if curl -sfL -H "Cache-Control: no-cache" -A "aimux-ci" "https://index.crates.io/${idx}" | grep -F "\"vers\":\"${VERSION}\"" >/dev/null; then
+                  indexed[$dep]=true
+                  break
+                fi
+                sleep 5
+              done
+              [[ ${indexed[$dep]} ]] || { echo "Timed out waiting for ${dep}@${VERSION} before publishing ${crate}" >&2; exit 1; }
+            done
+            cargo package -p "$crate"
+            python3 scripts/quality/check_budgets.py "target/package/${crate}-${VERSION}.crate" --source-sha "${{ github.sha }}"
+            cargo publish -p "$crate"
           done
 
   node-publish:

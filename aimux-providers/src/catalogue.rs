@@ -9,13 +9,13 @@
 //! `get_model_specs` does **no caching, no FS writes, no TTL** — it is a pure
 //! fetch + parse. The host decides how to cache/persist the result.
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::OnceLock;
+use std::collections::HashMap;
 use std::time::Duration;
 
 use aimux_provider::AiMuxError;
 use aimux_provider::ErrorCause;
 use aimux_provider::provider::ModelLimits;
+use aimux_provider_utils::catalog::{self, provider_name_exact};
 use aimux_provider_utils::model_catalogue::{
     CatalogueSource, Modality, ModelCapabilities, ModelCost, ModelModalities, ModelSpec, ModelType,
     ReasoningMode, ReasoningSpec, ReasoningVisibility,
@@ -26,67 +26,12 @@ use serde_json::Value;
 /// Default anya2a aggregate endpoint (raw `dist/all.json`).
 pub const DEFAULT_ANYA2A_URL: &str = "https://raw.githubusercontent.com/ThinkInAIXYZ/PublicProviderConf/refs/heads/dev/dist/all.json";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Provider name mapping
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Embedded external provider id aliases (`provider_aliases.json`), shared with
-/// the registry sync tooling (`scripts/sync_registry.py`). Each target is a
-/// name [`crate::create_provider`] accepts for the same vendor, checked by
-/// hand. The endpoint can differ (`minimax-cn` lists the Anthropic-format host,
-/// `minimax_cn` uses the OpenAI-format one). No two ids share a target, and a
-/// target that the catalogue also lists under its own id keeps that entry
-/// ([`parse_anya2a_all`]), so one id's models never overwrite another's.
-fn parse_provider_aliases(raw_json: &str) -> Result<BTreeMap<String, &'static str>, String> {
-    let raw: BTreeMap<String, String> = serde_json::from_str(raw_json)
-        .map_err(|err| format!("failed to parse provider_aliases.json: {err}"))?;
-    if raw.is_empty() {
-        return Err("provider_aliases.json must not be empty".to_string());
-    }
-    let mut aliases = BTreeMap::new();
-    let mut targets = std::collections::HashSet::new();
-    for (from, to) in raw {
-        if from.is_empty() {
-            return Err("provider_aliases.json contains an empty alias key".to_string());
-        }
-        if crate::default_providers::provider_name_exact(&from).is_some() {
-            return Err(format!("{from} is itself a provider name"));
-        }
-        let canonical = crate::default_providers::provider_name_exact(&to)
-            .ok_or_else(|| format!("{from} -> {to}: not a provider name"))?;
-        if !targets.insert(canonical) {
-            return Err(format!("{to} is the target of two aliases"));
-        }
-        aliases.insert(from, canonical);
-    }
-    Ok(aliases)
-}
-
-fn provider_aliases() -> &'static BTreeMap<String, &'static str> {
-    static ALIASES: OnceLock<BTreeMap<String, &'static str>> = OnceLock::new();
-    ALIASES.get_or_init(|| {
-        parse_provider_aliases(include_str!(concat!(
-            env!("OUT_DIR"),
-            "/provider_aliases.min.json"
-        )))
-        .unwrap_or_else(|err| panic!("invalid embedded provider_aliases.json: {err}"))
-    })
-}
-
-/// The aimux provider name for an anya2a or models.dev provider id: its alias,
-/// or the id itself when [`crate::create_provider`] accepts it. `None` for any
-/// other id; the name is never derived from the spelling.
+/// Resolve an external provider ID or alias to an enabled provider.
 #[must_use]
 pub fn normalize_provider_name(anya2a_id: &str) -> Option<&'static str> {
-    provider_aliases()
-        .get(anya2a_id)
-        .copied()
-        .or_else(|| crate::default_providers::provider_name_exact(anya2a_id))
+    catalog::normalize_provider_name(anya2a_id)
+        .filter(|name| crate::packages::lookup(name).is_some())
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Catalogue (in-memory)
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// In-memory catalogue: per-provider model specs, keyed by aimux provider
 /// name then model id.
@@ -177,7 +122,7 @@ pub fn parse_anya2a_all_owned(mut json: Value) -> Result<Catalogue, AiMuxError> 
     };
     let listed: std::collections::HashSet<&'static str> = providers
         .keys()
-        .filter_map(|id| crate::default_providers::provider_name_exact(id))
+        .filter_map(|id| provider_name_exact(id))
         .collect();
     for (anya2a_id, mut provider_val) in providers {
         let aimux_name = normalize_provider_name(&anya2a_id)
@@ -232,7 +177,7 @@ pub fn parse_anya2a_all(json: &Value) -> Result<Catalogue, AiMuxError> {
     // goes to `unmapped` instead of overwriting it.
     let listed: std::collections::HashSet<&'static str> = providers
         .keys()
-        .filter_map(|id| crate::default_providers::provider_name_exact(id))
+        .filter_map(|id| provider_name_exact(id))
         .collect();
     for (anya2a_id, provider_val) in providers {
         let aimux_name = normalize_provider_name(anya2a_id)
@@ -518,6 +463,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[cfg(all(feature = "preset", feature = "vertex", feature = "bedrock"))]
     #[test]
     fn aliases_name_the_provider_serving_the_same_endpoint() {
         assert_eq!(normalize_provider_name("fireworks-ai"), Some("fireworks"));
@@ -539,6 +485,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "deepseek")]
     #[test]
     fn an_id_without_alias_maps_only_when_it_is_a_provider_name() {
         assert_eq!(normalize_provider_name("deepseek"), Some("deepseek"));
@@ -546,25 +493,7 @@ mod tests {
         assert_eq!(normalize_provider_name("siliconflow-com"), None);
     }
 
-    #[test]
-    fn every_alias_names_a_distinct_provider() {
-        let parsed = parse_provider_aliases(include_str!("provider_aliases.json"))
-            .expect("provider_aliases.json must validate");
-        assert_eq!(provider_aliases().len(), parsed.len());
-    }
-
-    #[test]
-    fn parse_provider_aliases_rejects_malformed_and_conflicting_inputs() {
-        assert!(parse_provider_aliases("{not json").is_err());
-        assert!(parse_provider_aliases("{}").is_err());
-        assert!(parse_provider_aliases(r#"{"": "deepseek"}"#).is_err());
-        assert!(parse_provider_aliases(r#"{"deepseek": "openai"}"#).is_err());
-        assert!(parse_provider_aliases(r#"{"x": "no_such_provider"}"#).is_err());
-        assert!(
-            parse_provider_aliases(r#"{"alias-a": "deepseek", "alias-b": "deepseek"}"#).is_err()
-        );
-    }
-
+    #[cfg(feature = "preset")]
     #[test]
     fn an_alias_to_a_name_listed_under_its_own_id_stays_unmapped() {
         let raw = json!({
@@ -580,6 +509,7 @@ mod tests {
         assert_eq!(cat.unmapped["fireworks-ai"]["alias"].provider, None);
     }
 
+    #[cfg(feature = "vertex")]
     #[test]
     fn a_hyphenated_builtin_id_is_not_treated_as_already_listed() {
         let raw = json!({
@@ -600,6 +530,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "preset")]
     #[test]
     fn unknown_providers_keep_their_source_id() {
         let raw = json!({
@@ -618,6 +549,7 @@ mod tests {
         assert_eq!(unmapped.provider, None);
     }
 
+    #[cfg(all(feature = "deepseek", feature = "preset"))]
     #[test]
     fn parse_minimal_anya2a() {
         let raw = json!({
@@ -652,6 +584,7 @@ mod tests {
         assert_eq!(spec.cost.as_ref().unwrap().input, Some(0.14));
     }
 
+    #[cfg(feature = "anthropic")]
     #[test]
     fn parse_reasoning_portrait() {
         let raw = json!({
@@ -679,6 +612,7 @@ mod tests {
         assert_eq!(r.visibility, Some(ReasoningVisibility::Omitted));
     }
 
+    #[cfg(feature = "openai")]
     #[test]
     fn parse_models_dev_bool_reasoning() {
         let raw = json!({
@@ -707,6 +641,7 @@ mod tests {
         assert!(matches!(err, AiMuxError::JsonParse { .. }));
     }
 
+    #[cfg(feature = "deepseek")]
     #[test]
     fn budget_min_via_reasoning_options_fallback() {
         let raw = json!({
@@ -722,6 +657,7 @@ mod tests {
         assert_eq!(r.budget_min, Some(2048));
     }
 
+    #[cfg(feature = "deepseek")]
     #[test]
     fn budget_min_extra_capabilities_takes_precedence() {
         let raw = json!({
@@ -736,16 +672,5 @@ mod tests {
         let cat = parse_anya2a_all(&raw).unwrap();
         let r = cat.lookup("deepseek", "m1").unwrap().reasoning.unwrap();
         assert_eq!(r.budget_min, Some(1024));
-    }
-
-    #[test]
-    fn minified_aliases_match_source_json() {
-        let source: Value = serde_json::from_str(include_str!("provider_aliases.json")).unwrap();
-        let compact: Value = serde_json::from_str(include_str!(concat!(
-            env!("OUT_DIR"),
-            "/provider_aliases.min.json"
-        )))
-        .unwrap();
-        assert_eq!(compact, source);
     }
 }

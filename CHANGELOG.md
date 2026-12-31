@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- **Split `aimux-providers` into 15 protocol/domain crates and changed
+  `aimux-providers` `default-features = false` to zero implementations (0.10)**
+  ([RFC-0052](rfc/0052-provider-crate-split.md), #595, #596; Refs #547, #328):
+  - Extracted 12 protocol crates (`aimux-openai`, `aimux-open-responses`,
+    `aimux-huggingface`, `aimux-anthropic`, `aimux-google`, `aimux-bedrock`,
+    `aimux-openai-compatible`, `aimux-deepseek`, `aimux-groq`, `aimux-xai`,
+    `aimux-cohere`, `aimux-mistral`) and 3 per-vendor feature-gated specialty
+    crates (`aimux-audio`, `aimux-media`, `aimux-search`), backed by a pure-data
+    central catalog and recording redaction table in `aimux-provider-utils`.
+  - Default `aimux-providers` features (`full` + `realtime`) retain all 50
+    providers, presets, and `0.9.x` re-exports without source changes.
+  - **Migration for `default-features = false` consumers**: previously
+    `aimux-providers = { version = "0.9", default-features = false }` compiled
+    all 50 providers without `realtime`; in `0.10` it compiles zero provider
+    implementations. Enable `features = ["full"]` for all providers without
+    `realtime`, or list specific vendor/modality features (or depend on the
+    individual protocol/domain crates directly).
+
 ## [0.9.0] - 2026-12-29
 
 Pre-1.0 breaking release. Extracts developer-tooling modules into the new

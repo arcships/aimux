@@ -20,7 +20,7 @@ const PACKAGES = [
   { dir: 'google', pkg: '@ai-sdk/google' },
 ];
 // Pinned without recorded cases: aimux sends their user-agent versions
-// (aimux-providers/src/shared/aisdk_pins.rs).
+// (aimux-provider-utils/src/catalog/pins.rs).
 const PINNED_ONLY = [
   '@ai-sdk/amazon-bedrock',
   '@ai-sdk/anthropic-aws',
