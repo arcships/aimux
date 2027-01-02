@@ -9,7 +9,7 @@
 
 | category | count |
 |----------|-------|
-| Registry-backed OpenAI-compatible (`provider.create` + `provider.model`) | 285 |
+| Registry-backed OpenAI-compatible (`provider.create` + `provider.model`) | 286 |
 | Non-registry: Native protocol providers | 14 |
 | Non-registry: Speech-only providers (TTS) | 4 |
 | Non-registry: Transcription-only providers (STT) | 5 |
@@ -25,11 +25,11 @@
 | Non-registry: Video-only provider (runwayml) | 1 |
 | Non-registry: Search and decision provider (parallel_ai) | 1 |
 | Non-registry: Search-only providers (web search modality) | 10 |
-| **Total providers** | **332** |
+| **Total providers** | **333** |
 
-**285 registry-backed OpenAI-compatible providers** (create presets by name via `provider.create` + `provider.model`) + **47 non-registry providers** (construct via the typed factories listed below).
+**286 registry-backed OpenAI-compatible providers** (create presets by name via `provider.create` + `provider.model`) + **47 non-registry providers** (construct via the typed factories listed below).
 
-## Registry-backed (OpenAI-compatible) — 285
+## Registry-backed (OpenAI-compatible) — 286
 
 | name | display | auth | env var | base_url |
 |------|---------|------|---------|----------|
@@ -39,6 +39,7 @@
 | `ai302` | 302.AI | api_key | `AI302_API_KEY` | `https://api.302.ai/v1` |
 | `ai_router` | AI-ROUTER | api_key | `AI_ROUTER_API_KEY` | `https://api.ai-router.dev/v1` |
 | `aiand` | AIand | api_key | `AIAND_API_KEY` | `https://api.aiand.com/v1` |
+| `aiapi_network` | AI API (aiapi.network) | api_key | `AIAPI_NETWORK_API_KEY` | `https://api.aiapi.network/v1` |
 | `aibadgr` | AI Badgr | api_key | `AIBADGR_API_KEY` | `https://api.aibadgr.com/v1` |
 | `aigc2d` | AIGC2D | api_key | `AIGC2D_API_KEY` | `https://api.aigc2d.com/v1` |
 | `aihubmix` | AIHubMix | api_key | `AIHUBMIX_API_KEY` | `https://aihubmix.com/v1` |
