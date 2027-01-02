@@ -175,6 +175,7 @@ mod descriptors;
 pub mod google;
 pub mod groq;
 pub mod jev;
+pub mod keenable;
 pub use jev as typesafe;
 pub use jev::{
     JevConfig, JevDecisionModel, JevProvider, TypeSafeAiDecisionModel, TypeSafeAiProvider,
@@ -421,6 +422,9 @@ pub use firecrawl::{
 pub use google_pse::{
     GooglePseProvider, GooglePseProviderSettings, GooglePseSearchModel, create_google_pse,
     google_pse,
+};
+pub use keenable::{
+    KeenableProvider, KeenableProviderSettings, KeenableSearchModel, create_keenable, keenable,
 };
 pub use linkup::{
     LinkupProvider, LinkupProviderSettings, LinkupSearchModel, create_linkup, linkup,

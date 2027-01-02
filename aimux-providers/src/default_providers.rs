@@ -20,7 +20,7 @@ use aimux_provider::provider::Provider;
 use crate::preset::{self, PresetSettings};
 
 /// The vendor packages, by the name of their default instance.
-const PACKAGES: [&str; 47] = [
+const PACKAGES: [&str; 48] = [
     "amazon_bedrock",
     "anthropic",
     "anthropic_aws",
@@ -47,6 +47,7 @@ const PACKAGES: [&str; 47] = [
     "hume",
     "jev",
     "jina_ai",
+    "keenable",
     "klingai",
     "linkup",
     "lmnt",
@@ -353,6 +354,9 @@ pub fn create_provider(
         }
         "jina_ai" => {
             package_without_transform!(jina_ai, create_jina_ai, JinaAiProviderSettings, api_key)
+        }
+        "keenable" => {
+            package_without_transform!(keenable, create_keenable, KeenableProviderSettings, api_key)
         }
         "klingai" => {
             package_without_transform!(klingai, create_klingai, KlingAIProviderSettings, api_key)
