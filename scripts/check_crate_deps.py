@@ -228,6 +228,8 @@ def check_metadata(metadata: dict[str, Any]) -> list[str]:
                 errors.append(f"aimux-core must not depend on `{dep_name}` ({kind} dependency)")
             if dep_name == "tokio" and dep.get("kind") != "dev" and "net" in (dep.get("features") or []):
                 errors.append("aimux-core non-dev `tokio` dependency must not enable feature `net`")
+            if dep_name == "jsonschema" and dep.get("kind") != "dev" and not dep.get("optional", False):
+                errors.append("aimux-core non-dev `jsonschema` dependency must be optional")
         for pid in sorted(_transitive_closure(core_id, node_by_id, include_dev=True)):
             if pkg_by_id[pid]["name"] == "aimux-devtools":
                 errors.append("aimux-core transitive dependency graph must not include `aimux-devtools`")
@@ -340,6 +342,35 @@ def check_no_devtools_globals_or_wrap_model(repo_root: Path) -> list[str]:
     return errors
 
 
+def check_core_no_default_features(repo_root: Path) -> list[str]:
+    """Verify `aimux-core --no-default-features` excludes `jsonschema` from non-dev dependencies."""
+    result = subprocess.run(
+        [
+            "cargo",
+            "tree",
+            "-p",
+            "aimux-core",
+            "--no-default-features",
+            "--edges",
+            "no-dev",
+            "--prefix",
+            "none",
+            "--color",
+            "never",
+        ],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return [f"cargo tree -p aimux-core --no-default-features failed: {result.stderr.strip()}"]
+    packages = {line.split(" ", 1)[0] for line in result.stdout.splitlines() if " v" in line}
+    if "jsonschema" in packages:
+        return ["aimux-core --no-default-features non-dev dependency graph includes `jsonschema`"]
+    return []
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", type=Path, default=REPO_ROOT)
@@ -350,6 +381,7 @@ def main(argv: list[str] | None = None) -> int:
         check_metadata(metadata)
         + check_no_core_reexports(args.repo_root)
         + check_no_devtools_globals_or_wrap_model(args.repo_root)
+        + check_core_no_default_features(args.repo_root)
     )
     if errors:
         for err in errors:

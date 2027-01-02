@@ -10,6 +10,8 @@ documentation = "https://docs.rs/aimux-core"
 exclude = ["tests/**", "src/**/tests/**", "src/**/tests.rs", "src/**/*_tests.rs"]
 
 [features]
+default = ["generate-text"]
+generate-text = ["dep:jsonschema"]
 test-support = []
 
 [dependencies]
@@ -29,15 +31,51 @@ tokio = { version = "1", features = ["time", "macros", "rt", "sync"] }
 url = { workspace = true }
 rand = { workspace = true }
 base64 = "0.22"
-jsonschema = { workspace = true }
+jsonschema = { workspace = true, optional = true }
 
 [dev-dependencies]
-aimux-core = { path = ".", features = ["test-support"] }
+aimux-core = { path = ".", default-features = false, features = ["test-support"] }
 bytes = { workspace = true }
 http = "1"
 regex = "1"
 serial_test = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+
+[[test]]
+name = "ai_sdk_json_test"
+required-features = ["generate-text"]
+
+[[test]]
+name = "call_observation_test"
+required-features = ["generate-text"]
+
+[[test]]
+name = "content_part_test"
+required-features = ["generate-text"]
+
+[[test]]
+name = "generate_checks_test"
+required-features = ["generate-text"]
+
+[[test]]
+name = "openai_output_response_identity_test"
+required-features = ["generate-text"]
+
+[[test]]
+name = "openai_output_tool_input_test"
+required-features = ["generate-text"]
+
+[[test]]
+name = "operation_settings_test"
+required-features = ["generate-text"]
+
+[[test]]
+name = "tool_choice_test"
+required-features = ["generate-text"]
+
+[[test]]
+name = "tool_input_test"
+required-features = ["generate-text"]
 
 [lints]
 workspace = true

@@ -27,6 +27,7 @@ pub(crate) struct TimeoutDeadline {
 }
 
 impl TimeoutDeadline {
+    #[cfg(feature = "generate-text")]
     pub(crate) fn from_now(label: &'static str, duration_ms: u64) -> Result<Self, AiMuxError> {
         Self::after(Instant::now(), label, duration_ms)
     }
@@ -104,6 +105,7 @@ pub(crate) async fn run<T>(
 }
 
 /// The earlier of two optional deadlines.
+#[cfg(feature = "generate-text")]
 pub(crate) fn min_deadline(
     a: Option<TimeoutDeadline>,
     b: Option<TimeoutDeadline>,

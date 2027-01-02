@@ -6,7 +6,9 @@ mod stream;
 
 pub(crate) use active_call::{ActiveCall, CallGuard, enter_operation, run_attempt};
 pub use scope::CallScope;
-pub(crate) use scope::{new_call_id, scope_call};
+#[cfg(feature = "generate-text")]
+pub(crate) use scope::new_call_id;
+pub(crate) use scope::scope_call;
 pub(crate) use stream::ObservedStream;
 
 use std::future::Future;

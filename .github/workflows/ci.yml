@@ -252,6 +252,8 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Clippy without the realtime feature (deny warnings)
         run: cargo clippy -p aimux-providers --no-default-features -- -D warnings
+      - name: Clippy aimux-core without generate-text (deny warnings)
+        run: cargo clippy -p aimux-core --no-default-features --all-targets -- -D warnings
       - name: Clippy aimux-ops and aimux-ffi without runtime-manifest (deny warnings)
         run: cargo clippy -p aimux-ops -p aimux-ffi --no-default-features --all-targets -- -D warnings
       - name: Rustdoc (deny warnings)
@@ -264,6 +266,8 @@ jobs:
       # (feature-off) to keep the production snapshot-only path covered.
       - name: Test workspace
         run: cargo test --workspace
+      - name: Test aimux-core without generate-text
+        run: cargo test -p aimux-core --no-default-features
       - name: Test aimux-ops (default features, snapshot-only)
         run: cargo test -p aimux-ops --no-default-features
 
@@ -960,6 +964,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Provider and crate dependency boundaries (RFC-0036, RFC-0044 §8)
         run: |
+          python3 scripts/check_crate_deps.py
           python3 -m unittest scripts/tests/test_check_crate_deps.py
           bash scripts/check_provider_boundaries.sh
       - name: Ops manifest and generated artifact drift

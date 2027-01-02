@@ -114,6 +114,7 @@ fn retryable_error(name: &str) -> AiMuxError {
     }))
 }
 
+#[cfg(feature = "generate-text")]
 fn retry_child(
     name: &'static str,
     text: &str,
@@ -254,6 +255,7 @@ async fn stream_runs_references_then_streams_aggregator() {
     assert_eq!(finish_usage.unwrap().input_tokens.total, Some(17));
 }
 
+#[cfg(feature = "generate-text")]
 #[tokio::test]
 async fn retries_references_and_aggregator_independently_without_replaying_fanout() {
     let (ref_a, ref_a_calls) = retry_child("ref-a", "A", 1);
@@ -278,6 +280,7 @@ async fn retries_references_and_aggregator_independently_without_replaying_fanou
     assert_eq!(aggregator_calls.load(Ordering::SeqCst), 2);
 }
 
+#[cfg(feature = "generate-text")]
 #[tokio::test]
 async fn retries_aggregator_stream_setup_without_replaying_references() {
     let (reference, reference_calls) = retry_child("reference", "A", 0);

@@ -292,18 +292,7 @@ fn parse_error_message(error: &AiMuxError) -> &str {
     }
 }
 
-/// The AI SDK's `JSONParseError` (`@ai-sdk/provider` `errors/json-parse-error.ts`):
-/// its message, with the parser's error as its cause.
-pub(crate) fn json_parse_error(
-    text: &str,
-    message: &str,
-    source: Option<&(dyn std::error::Error + 'static)>,
-) -> AiMuxError {
-    AiMuxError::JsonParse {
-        message: format!("JSON parsing failed: Text: {text}.\nError message: {message}"),
-        cause: source.map(ErrorCause::source),
-    }
-}
+pub(crate) use crate::parse_tool_call::json_parse_error;
 
 /// The AI SDK's `TypeValidationError`
 /// (`@ai-sdk/provider` `errors/type-validation-error.ts`), with the

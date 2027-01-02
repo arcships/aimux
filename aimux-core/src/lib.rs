@@ -16,12 +16,29 @@
 //!
 //! Users call the free operation functions; providers implement the `do_*`
 //! methods that perform one provider attempt.
+//!
+//! ## Cargo Features
+//!
+//! - `generate-text` *(enabled by default)*: compiles `generate_text`,
+//!   `stream_text`, `generate_object`, `openai_output`, `Output`, tool-call
+//!   validation/repair APIs, and runtime JSON Schema validation (`jsonschema`).
+//!   Disabling default features (`default-features = false`) is a breaking 0.10
+//!   opt-out that omits those modules; callers with `default-features = false`
+//!   that still require high-level text generation should enable
+//!   `features = ["generate-text"]`. Hosts that drive
+//!   [`aimux_provider::language_model::LanguageModel::do_stream`] directly can
+//!   set `default-features = false` to keep prompt conversion,
+//!   [`parse_tool_call::parse_json_input`], media/search/decision operations,
+//!   middleware, registries, and composite models while dropping `jsonschema`
+//!   from the dependency graph.
 
 pub mod composite;
 pub mod decide;
 pub mod embed;
+#[cfg(feature = "generate-text")]
 pub mod generate;
 pub mod generate_image;
+#[cfg(feature = "generate-text")]
 pub mod generate_object;
 pub mod generate_speech;
 pub mod generate_text;
@@ -30,11 +47,13 @@ pub mod json_repair;
 pub mod math;
 pub mod middleware;
 pub mod observation;
+#[cfg(feature = "generate-text")]
 pub mod openai_output;
 pub mod operation;
 pub mod prompt;
 pub mod registry;
 pub mod rerank;
+#[cfg(feature = "generate-text")]
 mod schema_validator;
 pub mod search;
 #[cfg(any(test, feature = "test-support"))]
@@ -43,8 +62,11 @@ pub mod transcribe;
 pub mod util;
 
 pub use composite::{moa, router};
+#[cfg(feature = "generate-text")]
+pub use generate_text::output;
+#[cfg(feature = "generate-text")]
 pub(crate) use generate_text::to_response_messages as response_messages;
-pub use generate_text::{output, parse_tool_call, step_result};
+pub use generate_text::{parse_tool_call, step_result};
 pub use registry::{custom_provider, provider_registry, wrap_provider};
 pub use util::retry;
 
@@ -53,8 +75,10 @@ pub mod prelude {
     pub use crate::composite::ChildModel;
     pub use crate::decide::{DecideOptions, DecideResult, DecideUsage, decide};
     pub use crate::embed::embed;
+    #[cfg(feature = "generate-text")]
     #[allow(deprecated)]
     pub use crate::generate::generate_object;
+    #[cfg(feature = "generate-text")]
     pub use crate::generate::{
         GenerateObjectResponse, GenerateObjectResult, GenerateTextOptions, GenerateTextResult,
         IncludeOptions, StreamTextResult, generate_text, generate_text_as_openai,
@@ -70,12 +94,15 @@ pub mod prelude {
     pub use crate::generate_video::generate_video;
     pub use crate::middleware::{wrap_image_model, wrap_language_model};
     pub use crate::moa::{MoaConfig, MoaFailMode, MoaModel};
+    #[cfg(feature = "generate-text")]
     pub use crate::openai_output::{
         ChatCompletion, ChatCompletionChunk, ChatCompletionStream, DONE_FRAME, OpenAiStreamOptions,
         ResponseIdentity, encode_chunk_sse, to_chat_completion, to_chat_completion_stream,
         to_chat_completion_stream_with_identity,
     };
+    #[cfg(feature = "generate-text")]
     pub use crate::output::Output;
+    #[cfg(feature = "generate-text")]
     pub use crate::parse_tool_call::{
         RepairToolCall, ToolCallRepair, ToolCallRepairContext, ToolCallRepairReply,
         apply_tool_call_repair, apply_tool_call_repair_to_result, tool_call_repair_context,

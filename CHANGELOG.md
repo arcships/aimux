@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- **Gated `aimux-core` high-level text generation behind default `generate-text`
+  feature (0.10)** (#597):
+  - `aimux-core` now defines `default = ["generate-text"]` with
+    `generate-text = ["dep:jsonschema"]`, gating `generate_text`, `stream_text`,
+    `generate_object`, `openai_output`, `Output`, and tool-call schema
+    validation/repair APIs.
+  - Default consumers keep identical APIs and behavior; `aimux-core` consumers
+    setting `default-features = false` that still require those high-level text
+    generation APIs must add `features = ["generate-text"]`. Hosts driving
+    `LanguageModel::do_stream` directly can keep `default-features = false` to
+    retain prompt conversion, `parse_tool_call::parse_json_input`, non-text
+    modality entrypoints, middleware, registries, and composite models while
+    dropping `jsonschema` from the dependency graph.
+
 ## [0.9.0] - 2026-12-29
 
 Pre-1.0 breaking release. Extracts developer-tooling modules into the new

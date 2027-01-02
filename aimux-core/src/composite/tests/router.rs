@@ -104,6 +104,7 @@ fn retryable_error(name: &str) -> AiMuxError {
     }))
 }
 
+#[cfg(feature = "generate-text")]
 fn retry_child(
     name: &'static str,
     text: &str,
@@ -344,6 +345,7 @@ async fn stream_does_not_fallback_when_routed_child_fails() {
     );
 }
 
+#[cfg(feature = "generate-text")]
 #[tokio::test]
 async fn usable_as_dyn_language_model_via_generate_text() {
     // G7: the RFCs' headline claim — composite models drop into the
@@ -364,6 +366,7 @@ async fn usable_as_dyn_language_model_via_generate_text() {
     assert_eq!(r.text(), "works through trait object");
 }
 
+#[cfg(feature = "generate-text")]
 #[tokio::test]
 async fn retries_each_child_before_falling_back_without_rerouting() {
     let (primary, primary_calls) = retry_child("primary", "primary", usize::MAX);
@@ -462,6 +465,7 @@ async fn children_receive_step_labeled_diagnostic_scopes() {
 /// the composite operation must run exactly once: the exhausted child's
 /// `Retry` error passes through the outer retry loop instead of replaying
 /// routing and fallback.
+#[cfg(feature = "generate-text")]
 #[tokio::test]
 async fn all_children_failing_does_not_replay_the_composite() {
     let (primary, primary_calls) = retry_child("primary", "primary", usize::MAX);
@@ -494,6 +498,7 @@ async fn all_children_failing_does_not_replay_the_composite() {
     assert_eq!(backup_calls.load(Ordering::SeqCst), 3);
 }
 
+#[cfg(feature = "generate-text")]
 #[tokio::test]
 async fn retries_stream_setup_on_selected_child_without_fallback_or_rerouting() {
     let (primary, primary_stream_calls) = retry_child("primary", "primary", 1);
